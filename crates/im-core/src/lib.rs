@@ -4,6 +4,7 @@
 pub mod identity;
 pub mod path;
 pub mod replay;
+pub mod trust;
 
 pub const HEADER_LEN: usize = 8;
 pub const MAX_PAYLOAD_LEN: usize = 4096;
