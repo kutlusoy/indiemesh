@@ -211,3 +211,89 @@ fn openssl_and_rust_agree_in_both_roles() {
     let expected = [dir.read("kemsecret2"), dir.read("xsecret2")].concat();
     assert_eq!(secret.as_bytes().as_slice(), expected);
 }
+
+#[cfg(feature = "conservative")]
+#[test]
+#[ignore = "requires OpenSSL 3.5 or later"]
+fn openssl_cross_verifies_conservative_proof() {
+    use im_pq::conservative as c;
+    let dir = Directory::new();
+    let seeds: [u8; c::SEEDS_LEN] = core::array::from_fn(|i| i as u8 + 1);
+    let a = c::ConservativeIdentity::from_seeds(&seeds).unwrap();
+    let b = c::ConservativeIdentity::from_seeds(&core::array::from_fn(|i| i as u8 + 2)).unwrap();
+    let ctx = c::ProofContext::new(
+        Role::Initiator,
+        a.public_key().peer_id(),
+        b.public_key().peer_id(),
+        [5; 48],
+    )
+    .unwrap();
+    let mut sig = a.sign(&ctx, &mut SysRng).unwrap();
+    let slh_spki = [
+        0x30, 0x30, 0x30, 0x0b, 0x06, 0x09, 0x60, 0x86, 0x48, 0x01, 0x65, 0x03, 0x04, 0x03, 0x14,
+        0x03, 0x21, 0x00,
+    ];
+    dir.write("message", &ctx.encode());
+    dir.write("ed.der", &spki(ED_SPKI, &a.public_key().as_bytes()[..32]));
+    dir.write(
+        "pq.der",
+        &spki(DSA_SPKI, &a.public_key().as_bytes()[32..PUBLIC_LEN]),
+    );
+    dir.write(
+        "slh.der",
+        &spki(&slh_spki, &a.public_key().as_bytes()[PUBLIC_LEN..]),
+    );
+    dir.write("ed.sig", &sig[..64]);
+    dir.write("pq.sig", &sig[64..SIGNATURE_LEN]);
+    dir.write("slh.sig", &sig[SIGNATURE_LEN..]);
+    for (key, signature) in [
+        ("ed.der", "ed.sig"),
+        ("pq.der", "pq.sig"),
+        ("slh.der", "slh.sig"),
+    ] {
+        dir.openssl(&[
+            "pkeyutl", "-verify", "-pubin", "-keyform", "DER", "-inkey", key, "-rawin", "-in",
+            "message", "-sigfile", signature,
+        ]);
+    }
+    let seed_option = format!(
+        "hexseed:{}",
+        seeds[64..]
+            .iter()
+            .map(|b| format!("{b:02x}"))
+            .collect::<String>()
+    );
+    dir.openssl(&[
+        "genpkey",
+        "-algorithm",
+        "SLH-DSA-SHA2-128s",
+        "-pkeyopt",
+        &seed_option,
+        "-out",
+        "known.pem",
+    ]);
+    dir.openssl(&[
+        "pkey",
+        "-in",
+        "known.pem",
+        "-pubout",
+        "-outform",
+        "DER",
+        "-out",
+        "known.der",
+    ]);
+    assert_eq!(dir.read("known.der"), dir.read("slh.der"));
+    dir.openssl(&[
+        "pkeyutl",
+        "-sign",
+        "-inkey",
+        "known.pem",
+        "-rawin",
+        "-in",
+        "message",
+        "-out",
+        "openssl.sig",
+    ]);
+    sig[SIGNATURE_LEN..].copy_from_slice(&dir.read("openssl.sig"));
+    a.public_key().verify(&ctx, &sig).unwrap();
+}

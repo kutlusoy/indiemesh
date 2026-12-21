@@ -389,3 +389,87 @@ fn shared_admission_rejects_tls_before_handshake() {
         Err(Error::Admission(AdmissionError::Concurrent))
     ));
 }
+
+#[cfg(feature = "conservative")]
+fn conservative_id(offset: u8) -> crate::conservative::ConservativeIdentity {
+    crate::conservative::ConservativeIdentity::from_seeds(&core::array::from_fn(|i| {
+        offset.wrapping_add(i as u8)
+    }))
+    .unwrap()
+}
+
+#[cfg(feature = "conservative")]
+#[test]
+fn conservative_tls_mutual_authentication() {
+    let a = conservative_id(1);
+    let b = conservative_id(2);
+    let (cert, key) = certificate();
+    let (left, right) = sockets();
+    let timeout = Duration::from_secs(120);
+    let admission = Admission::new(im_link::admission::Config {
+        max_handshake: timeout,
+        ..im_link::admission::Config::default()
+    })
+    .unwrap();
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            ConservativeTlsSession::accept_conservative(
+                &admission,
+                right,
+                &cert,
+                &key,
+                &b,
+                a.public_key().peer_id(),
+                &mut SysRng,
+                timeout,
+            )
+            .unwrap()
+        });
+        let mut client = ConservativeTlsSession::initiate_conservative(
+            left,
+            &cert,
+            NAME,
+            &a,
+            b.public_key().peer_id(),
+            &mut SysRng,
+            timeout,
+        )
+        .unwrap();
+        let mut server = server.join().unwrap();
+        assert_eq!(client.peer(), b.public_key().peer_id());
+        assert_eq!(server.peer(), a.public_key().peer_id());
+        client.send(b"hello", WAIT).unwrap();
+        let mut out = [0; 32];
+        assert_eq!(server.receive(&mut out, WAIT), Ok(5));
+        assert_eq!(&out[..5], b"hello");
+        server.send(b"reply", WAIT).unwrap();
+        assert_eq!(client.receive(&mut out, WAIT), Ok(5));
+        assert_eq!(&out[..5], b"reply");
+    });
+}
+
+#[cfg(feature = "conservative")]
+#[test]
+fn conservative_tls_rejects_old_alpn() {
+    let a = conservative_id(1);
+    let b = conservative_id(2);
+    let (cert, key) = certificate();
+    let (left, right) = sockets();
+    let admission = Admission::default();
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            ConservativeTlsSession::accept_conservative(
+                &admission,
+                right,
+                &cert,
+                &key,
+                &b,
+                a.public_key().peer_id(),
+                &mut SysRng,
+                WAIT,
+            )
+        });
+        assert!(connect_tls(left, &cert, NAME, WAIT, ALPN).is_err());
+        assert!(server.join().unwrap().is_err());
+    });
+}

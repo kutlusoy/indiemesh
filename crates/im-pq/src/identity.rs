@@ -128,10 +128,16 @@ impl HybridPublicKey {
         if self.peer_id() != context.expected_signer() {
             return Err(Error::InvalidIdentity);
         }
-        let message = context.encode();
+        self.verify_message(&context.encode(), signature)
+    }
+
+    pub(crate) fn verify_message(&self, message: &[u8], signature: &[u8]) -> Result<(), Error> {
+        if signature.len() != SIGNATURE_LEN {
+            return Err(Error::InvalidLength);
+        }
         let ed_signature = signature[..ED_SIGNATURE_LEN].try_into().unwrap();
         self.ed
-            .verify(&message, ed_signature)
+            .verify(message, ed_signature)
             .map_err(|_| Error::InvalidSignature)?;
         let encoded = EncodedSignature::<MlDsa44>::try_from(&signature[ED_SIGNATURE_LEN..])
             .map_err(|_| Error::InvalidLength)?;
@@ -139,7 +145,7 @@ impl HybridPublicKey {
         let encoded_key = EncodedVerifyingKey::<MlDsa44>::try_from(&self.bytes[ED_PUBLIC_LEN..])
             .map_err(|_| Error::InvalidLength)?;
         let key = VerifyingKey::<MlDsa44>::decode(&encoded_key);
-        if !key.verify_with_context(&message, b"", &signature) {
+        if !key.verify_with_context(message, b"", &signature) {
             return Err(Error::InvalidSignature);
         }
         Ok(())
@@ -221,14 +227,21 @@ impl HybridIdentity {
         if self.public.peer_id() != context.expected_signer() {
             return Err(Error::InvalidIdentity);
         }
-        let message = context.encode();
+        self.sign_message(&context.encode(), rng)
+    }
+
+    pub(crate) fn sign_message<R: TryCryptoRng + ?Sized>(
+        &self,
+        message: &[u8],
+        rng: &mut R,
+    ) -> Result<[u8; SIGNATURE_LEN], Error> {
         let pq = self
             .pq
             .expanded_key()
-            .sign_randomized(&message, b"", rng)
+            .sign_randomized(message, b"", rng)
             .map_err(|_| Error::Signing)?;
         let mut signature = [0; SIGNATURE_LEN];
-        signature[..ED_SIGNATURE_LEN].copy_from_slice(&self.ed.sign(&message));
+        signature[..ED_SIGNATURE_LEN].copy_from_slice(&self.ed.sign(message));
         signature[ED_SIGNATURE_LEN..].copy_from_slice(&pq.encode());
         Ok(signature)
     }

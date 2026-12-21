@@ -103,7 +103,12 @@ fn deadline(timeout: Duration) -> Result<Instant, Error> {
 }
 type Stream = SslStream<DeadlineStream>;
 
+#[cfg(test)]
 fn context(server: bool) -> Result<SslContextBuilder, Error> {
+    context_for(server, ALPN)
+}
+
+fn context_for(server: bool, alpn: &'static [u8]) -> Result<SslContextBuilder, Error> {
     let mut ctx = SslContext::builder(if server {
         SslMethod::tls_server()
     } else {
@@ -124,12 +129,12 @@ fn context(server: bool) -> Result<SslContextBuilder, Error> {
     if server {
         // The client is authenticated by the application proof below, before delivery.
         ctx.set_verify(SslVerifyMode::NONE);
-        ctx.set_alpn_select_callback(|_, offered| {
-            select_next_proto(ALPN, offered).ok_or(AlpnError::ALERT_FATAL)
+        ctx.set_alpn_select_callback(move |_, offered| {
+            select_next_proto(alpn, offered).ok_or(AlpnError::ALERT_FATAL)
         });
     } else {
         ctx.set_verify(SslVerifyMode::PEER);
-        ctx.set_alpn_protos(ALPN).map_err(|_| Error::Config)?;
+        ctx.set_alpn_protos(alpn).map_err(|_| Error::Config)?;
     }
     Ok(ctx)
 }
@@ -139,23 +144,41 @@ fn binding(
     initiator: HybridPeerId,
     responder: HybridPeerId,
 ) -> Result<[u8; 48], Error> {
+    binding_for(
+        stream,
+        initiator.as_bytes(),
+        responder.as_bytes(),
+        ALPN,
+        EXPORTER,
+        BINDING_DOMAIN,
+    )
+}
+
+fn binding_for(
+    stream: &Stream,
+    initiator: &[u8; ID_LEN],
+    responder: &[u8; ID_LEN],
+    alpn: &[u8],
+    label: &str,
+    domain: &[u8],
+) -> Result<[u8; 48], Error> {
     if initiator == responder
-        || stream.ssl().selected_alpn_protocol() != Some(&ALPN[1..])
+        || stream.ssl().selected_alpn_protocol() != Some(&alpn[1..])
         || stream.ssl().version2() != Some(SslVersion::TLS1_3)
         || stream.ssl().session_reused()
     {
         return Err(Error::Authentication);
     }
     let mut context = [0; 2 * ID_LEN];
-    context[..ID_LEN].copy_from_slice(initiator.as_bytes());
-    context[ID_LEN..].copy_from_slice(responder.as_bytes());
+    context[..ID_LEN].copy_from_slice(initiator);
+    context[ID_LEN..].copy_from_slice(responder);
     let mut exporter = Zeroizing::new([0; 48]);
     stream
         .ssl()
-        .export_keying_material(&mut exporter[..], EXPORTER, Some(&context))
+        .export_keying_material(&mut exporter[..], label, Some(&context))
         .map_err(|_| Error::Authentication)?;
     let mut hash = Sha384::new();
-    hash.update(BINDING_DOMAIN);
+    hash.update(domain);
     hash.update(&exporter[..]);
     hash.update(context);
     Ok(hash.finalize().into())
@@ -197,10 +220,60 @@ fn expect(stream: &mut Stream, expected: &[u8; 5]) -> Result<(), Error> {
     Ok(())
 }
 
+fn connect_tls(
+    socket: TcpStream,
+    pinned_certificate: &X509Ref,
+    server_name: &str,
+    timeout: Duration,
+    alpn: &'static [u8],
+) -> Result<Stream, Error> {
+    let socket = DeadlineStream::new(socket, timeout)?;
+    let mut ctx = context_for(false, alpn)?;
+    ctx.cert_store_mut()
+        .add_cert(pinned_certificate.to_owned())
+        .map_err(|_| Error::Config)?;
+    let mut ssl = Ssl::new(&ctx.build()).map_err(|_| Error::Config)?;
+    ssl.set_hostname(server_name).map_err(|_| Error::Config)?;
+    ssl.param_mut()
+        .set_host(server_name)
+        .map_err(|_| Error::Config)?;
+    let stream = ssl.connect(socket).map_err(|_| Error::Tls)?;
+    let presented = stream
+        .ssl()
+        .peer_certificate()
+        .ok_or(Error::Authentication)?;
+    if stream.ssl().verify_result() != X509VerifyResult::OK
+        || presented.to_der().map_err(|_| Error::Authentication)?
+            != pinned_certificate.to_der().map_err(|_| Error::Config)?
+    {
+        return Err(Error::Authentication);
+    }
+    Ok(stream)
+}
+
+fn accept_tls(
+    socket: TcpStream,
+    certificate: &X509Ref,
+    private_key: &PKeyRef<Private>,
+    timeout: Duration,
+    alpn: &'static [u8],
+) -> Result<Stream, Error> {
+    let socket = DeadlineStream::new(socket, timeout)?;
+    let mut ctx = context_for(true, alpn)?;
+    ctx.set_certificate(certificate)
+        .map_err(|_| Error::Config)?;
+    ctx.set_private_key(private_key)
+        .map_err(|_| Error::Config)?;
+    ctx.check_private_key().map_err(|_| Error::Config)?;
+    let ssl = Ssl::new(&ctx.build()).map_err(|_| Error::Config)?;
+    let stream = ssl.accept(socket).map_err(|_| Error::Tls)?;
+    Ok(stream)
+}
+
 /// An authenticated ordered link. No application API is exposed during the handshake.
-pub struct TlsSession {
+pub struct TlsSession<P = HybridPeerId> {
     stream: Option<Stream>,
-    peer: HybridPeerId,
+    peer: P,
 }
 impl TlsSession {
     pub fn initiate<R: TryCryptoRng + ?Sized>(
@@ -216,27 +289,7 @@ impl TlsSession {
         if local == expected || server_name.is_empty() {
             return Err(Error::Config);
         }
-        let socket = DeadlineStream::new(socket, timeout)?;
-        let mut ctx = context(false)?;
-        ctx.cert_store_mut()
-            .add_cert(pinned_certificate.to_owned())
-            .map_err(|_| Error::Config)?;
-        let mut ssl = Ssl::new(&ctx.build()).map_err(|_| Error::Config)?;
-        ssl.set_hostname(server_name).map_err(|_| Error::Config)?;
-        ssl.param_mut()
-            .set_host(server_name)
-            .map_err(|_| Error::Config)?;
-        let mut stream = ssl.connect(socket).map_err(|_| Error::Tls)?;
-        let presented = stream
-            .ssl()
-            .peer_certificate()
-            .ok_or(Error::Authentication)?;
-        if stream.ssl().verify_result() != X509VerifyResult::OK
-            || presented.to_der().map_err(|_| Error::Authentication)?
-                != pinned_certificate.to_der().map_err(|_| Error::Config)?
-        {
-            return Err(Error::Authentication);
-        }
+        let mut stream = connect_tls(socket, pinned_certificate, server_name, timeout, ALPN)?;
         let hash = binding(&stream, local, expected)?;
         let initiator = ProofContext::new(Role::Initiator, local, expected, hash)?;
         let responder = ProofContext::new(Role::Responder, local, expected, hash)?;
@@ -270,15 +323,7 @@ impl TlsSession {
         let permit = admission
             .acquire(socket.peer_addr()?.ip(), timeout)
             .map_err(Error::Admission)?;
-        let socket = DeadlineStream::new(socket, permit.timeout())?;
-        let mut ctx = context(true)?;
-        ctx.set_certificate(certificate)
-            .map_err(|_| Error::Config)?;
-        ctx.set_private_key(private_key)
-            .map_err(|_| Error::Config)?;
-        ctx.check_private_key().map_err(|_| Error::Config)?;
-        let ssl = Ssl::new(&ctx.build()).map_err(|_| Error::Config)?;
-        let mut stream = ssl.accept(socket).map_err(|_| Error::Tls)?;
+        let mut stream = accept_tls(socket, certificate, private_key, permit.timeout(), ALPN)?;
         let hash = binding(&stream, expected, local)?;
         let initiator = ProofContext::new(Role::Initiator, expected, local, hash)?;
         let responder = ProofContext::new(Role::Responder, expected, local, hash)?;
@@ -293,8 +338,10 @@ impl TlsSession {
             peer: expected,
         })
     }
+}
 
-    pub fn peer(&self) -> HybridPeerId {
+impl<P: Copy> TlsSession<P> {
+    pub fn peer(&self) -> P {
         self.peer
     }
 
@@ -341,3 +388,8 @@ impl TlsSession {
 
 #[cfg(test)]
 mod tests;
+
+#[cfg(feature = "conservative")]
+mod conservative;
+#[cfg(feature = "conservative")]
+pub use conservative::ConservativeTlsSession;

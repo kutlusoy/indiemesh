@@ -2,6 +2,8 @@
 #![forbid(unsafe_code)]
 
 pub mod agreement;
+#[cfg(feature = "conservative")]
+pub mod conservative;
 pub mod identity;
 
 #[cfg(feature = "host-tls")]
