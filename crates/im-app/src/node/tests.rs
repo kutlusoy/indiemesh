@@ -1,6 +1,6 @@
 use super::*;
 use std::{
-    net::{Ipv4Addr, SocketAddr, TcpListener},
+    net::{Ipv4Addr, TcpListener},
     thread,
 };
 
