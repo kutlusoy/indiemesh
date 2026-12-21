@@ -65,9 +65,9 @@ jobs:
           release="app/build/outputs/apk/release/app-release-unsigned.apk"
           "$tools/aapt" dump badging "$debug" > debug-badging.txt
           "$tools/aapt" dump badging "$release" > release-badging.txt
-          grep -F "package: name='org.kutlusoy.indiemesh.debug'" debug-badging.txt
+          grep -F "package: name='com.kutlusoy.indiemesh.debug'" debug-badging.txt
           grep -Fx "application-label:'IndieMesh (Debug)'" debug-badging.txt
-          grep -F "package: name='org.kutlusoy.indiemesh'" release-badging.txt
+          grep -F "package: name='com.kutlusoy.indiemesh'" release-badging.txt
           grep -Fx "application-label:'IndieMesh'" release-badging.txt
           "$tools/apksigner" verify --print-certs "$debug"
           if "$tools/apksigner" verify "$release"; then

@@ -6,8 +6,8 @@ Experimental manual peer endpoint. The app shares the Rust identity, authenticat
 
 | Build | Launcher name | Application ID |
 | --- | --- | --- |
-| Release | IndieMesh | `org.kutlusoy.indiemesh` |
-| Debug | IndieMesh (Debug) | `org.kutlusoy.indiemesh.debug` |
+| Release | IndieMesh | `com.kutlusoy.indiemesh` |
+| Debug | IndieMesh (Debug) | `com.kutlusoy.indiemesh.debug` |
 
 Both variants have separate private app data and Android Keystore identities. The internal Java namespace is independent of the application ID. The old experimental ID `org.indiemesh.reference` is not an update target.
 

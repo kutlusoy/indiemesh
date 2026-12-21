@@ -6,7 +6,7 @@ Status: draft. The Android app is experimental and unaudited. Registration does 
 
 | Item | Release | Debug |
 | --- | --- | --- |
-| Application ID | `org.kutlusoy.indiemesh` | `org.kutlusoy.indiemesh.debug` |
+| Application ID | `com.kutlusoy.indiemesh` | `com.kutlusoy.indiemesh.debug` |
 | Launcher and notification name | IndieMesh | IndieMesh (Debug) |
 | Signing | Maintainer-owned release key | Local Android debug key |
 | Intended distribution | GitHub, direct APK, proposed F-Droid and Google Play | Development and CI |
@@ -67,7 +67,7 @@ Check the exact application ID, label and expected certificate fingerprint. Neve
 Use the [Android Developer Console guide](https://developer.android.com/developer-verification/guides/android-developer-console) for distribution outside Play, or the verification page in Play Console if applicable. Consult the current requirements rather than assuming fixed rollout dates.
 
 1. Complete developer identity verification with the appropriate Google account.
-2. On the package registration page, enter `org.kutlusoy.indiemesh`.
+2. On the package registration page, enter `com.kutlusoy.indiemesh`.
 3. Supply the SHA-256 fingerprint of the maintainer's release signing certificate. A new package may require only registration of the public certificate; the console determines additional requirements.
 4. If proof of ownership is requested, create `app/src/release/assets/adi-registration.properties` under `platform/android` and copy the exact snippet supplied by Google into the file. Do not invent a token. The file is ignored by Git.
 5. Build and sign with the registered key as in section 4. Confirm the file is in the APK at `assets/adi-registration.properties` (for example with `unzip -l`). Upload the signed proof APK to the console and wait for confirmation. Use a distinct local filename for the proof.
