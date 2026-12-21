@@ -1,0 +1,763 @@
+use crate::frame::{self, Frame, MAX_BODY};
+use crate::{Mode, Reason, ServiceId};
+use im_core::{
+    address::Address,
+    identity::{IdentityKey, PeerId},
+};
+use im_link::{
+    admission::Admission,
+    tcp::{LinkError, TcpLink},
+};
+use std::{
+    collections::{HashMap, HashSet, VecDeque},
+    net::TcpStream,
+    time::Duration,
+};
+
+/// Bounds of one node. Nothing grows beyond them.
+#[derive(Clone, Copy, Debug)]
+pub struct Config {
+    pub max_peers: usize,
+    pub max_channels_per_peer: usize,
+    pub max_listeners: usize,
+    /// Receive window granted per channel, in bytes.
+    pub window: u32,
+    pub max_events: usize,
+    pub io_timeout: Duration,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            max_peers: 16,
+            max_channels_per_peer: 32,
+            max_listeners: 16,
+            window: 16 * 1024,
+            max_events: 256,
+            io_timeout: Duration::from_secs(2),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Error {
+    Link(LinkError),
+    InvalidConfig,
+    PeerLimit,
+    DuplicatePeer,
+    SelfConnection,
+    NoPeer,
+    NoChannel,
+    ChannelLimit,
+    ListenerLimit,
+    ChannelIdsExhausted,
+    /// The channel is not open for this operation.
+    WrongState,
+    /// No credit or queue space now; try again after a `Writable` event.
+    WouldBlock,
+    TooLarge,
+    /// Empty messages are not allowed; they would look like the end of the channel.
+    EmptyMessage,
+    BufferTooSmall,
+}
+
+impl From<LinkError> for Error {
+    fn from(error: LinkError) -> Self {
+        Self::Link(error)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct ChannelId {
+    peer: PeerId,
+    id: u32,
+}
+
+impl ChannelId {
+    pub fn peer(&self) -> PeerId {
+        self.peer
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Event {
+    /// A remote opened a channel to a service this node listens on.
+    /// Answer with `accept` or `reject`.
+    Incoming {
+        channel: ChannelId,
+        service: ServiceId,
+        mode: Mode,
+    },
+    Accepted(ChannelId),
+    Rejected(ChannelId, Reason),
+    Readable(ChannelId),
+    Writable(ChannelId),
+    /// The remote finished sending; remaining data can still be read.
+    RemoteFinished(ChannelId),
+    /// The channel was aborted by the remote or by a protocol violation.
+    Reset(ChannelId),
+    Datagram {
+        peer: PeerId,
+        service: ServiceId,
+        data: Vec<u8>,
+    },
+    PeerClosed(PeerId),
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum State {
+    /// We sent OPEN and wait for the answer.
+    Opening,
+    /// The remote sent OPEN and the application has not answered yet.
+    Pending,
+    Open,
+}
+
+struct Chan {
+    service: ServiceId,
+    mode: Mode,
+    state: State,
+    /// Bytes we may still send.
+    credit: u64,
+    /// Bytes the remote may still send to us.
+    allowance: u64,
+    /// The window the remote granted in total; credit never exceeds it.
+    peer_window: u32,
+    queue: VecDeque<Vec<u8>>,
+    offset: usize,
+    local_fin: bool,
+    remote_fin: bool,
+}
+
+impl Chan {
+    fn new(service: ServiceId, mode: Mode, state: State, window: u32) -> Self {
+        Self {
+            service,
+            mode,
+            state,
+            credit: 0,
+            allowance: u64::from(window),
+            peer_window: 0,
+            queue: VecDeque::new(),
+            offset: 0,
+            local_fin: false,
+            remote_fin: false,
+        }
+    }
+
+    fn drained(&self) -> bool {
+        self.queue.is_empty()
+    }
+}
+
+struct Peer {
+    id: PeerId,
+    link: TcpLink,
+    channels: HashMap<u32, Chan>,
+    next_id: u32,
+}
+
+impl Peer {
+    /// The side with the smaller identifier uses odd channel numbers, so that
+    /// both sides can open channels without coordination.
+    fn parity(local: PeerId, remote: PeerId) -> u32 {
+        if local.as_bytes() < remote.as_bytes() {
+            1
+        } else {
+            2
+        }
+    }
+
+    fn remote_parity(&self, local: PeerId) -> u32 {
+        3 - Self::parity(local, self.id)
+    }
+}
+
+pub struct Node {
+    identity: IdentityKey,
+    local: PeerId,
+    config: Config,
+    admission: Admission,
+    peers: Vec<Peer>,
+    listeners: HashSet<ServiceId>,
+    events: VecDeque<Event>,
+}
+
+enum Violation {
+    Frame,
+    Protocol,
+    /// The peer was already removed by a failed send.
+    Gone,
+}
+
+impl Node {
+    pub fn new(identity: IdentityKey, config: Config) -> Result<Self, Error> {
+        if config.max_peers == 0
+            || config.max_channels_per_peer == 0
+            || config.window == 0
+            || config.max_events == 0
+            || config.io_timeout.is_zero()
+        {
+            return Err(Error::InvalidConfig);
+        }
+        let local = identity.peer_id().map_err(|_| Error::InvalidConfig)?;
+        Ok(Self {
+            identity,
+            local,
+            config,
+            admission: Admission::default(),
+            peers: Vec::new(),
+            listeners: HashSet::new(),
+            events: VecDeque::new(),
+        })
+    }
+
+    pub fn peer_id(&self) -> PeerId {
+        self.local
+    }
+
+    pub fn address(&self) -> Address {
+        Address::from_peer_id(&self.local)
+    }
+
+    pub fn peers(&self) -> impl Iterator<Item = PeerId> + '_ {
+        self.peers.iter().map(|peer| peer.id)
+    }
+
+    pub fn listen(&mut self, service: ServiceId) -> Result<(), Error> {
+        if !self.listeners.contains(&service) && self.listeners.len() >= self.config.max_listeners {
+            return Err(Error::ListenerLimit);
+        }
+        self.listeners.insert(service);
+        Ok(())
+    }
+
+    pub fn unlisten(&mut self, service: ServiceId) {
+        self.listeners.remove(&service);
+    }
+
+    /// Opens the open-profile handshake as initiator. `expected` pins the peer.
+    pub fn connect_tcp(
+        &mut self,
+        stream: TcpStream,
+        expected: Option<PeerId>,
+        timeout: Duration,
+    ) -> Result<PeerId, Error> {
+        self.check_capacity()?;
+        let link = TcpLink::initiate_open(stream, &self.identity, expected, timeout)?;
+        self.attach(link)
+    }
+
+    /// Accepts an unknown initiator; `policy` decides on its identity.
+    pub fn accept_tcp<F>(
+        &mut self,
+        stream: TcpStream,
+        policy: F,
+        timeout: Duration,
+    ) -> Result<PeerId, Error>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        self.check_capacity()?;
+        let link = TcpLink::accept_open(&self.admission, stream, &self.identity, policy, timeout)?;
+        self.attach(link)
+    }
+
+    fn check_capacity(&self) -> Result<(), Error> {
+        if self.peers.len() >= self.config.max_peers {
+            return Err(Error::PeerLimit);
+        }
+        Ok(())
+    }
+
+    /// Adds an authenticated link. One link per peer.
+    pub fn attach(&mut self, link: TcpLink) -> Result<PeerId, Error> {
+        self.check_capacity()?;
+        let id = link.peer();
+        if id == self.local {
+            return Err(Error::SelfConnection);
+        }
+        if self.peers.iter().any(|peer| peer.id == id) {
+            return Err(Error::DuplicatePeer);
+        }
+        let parity = Peer::parity(self.local, id);
+        self.peers.push(Peer {
+            id,
+            link,
+            channels: HashMap::new(),
+            next_id: parity,
+        });
+        Ok(id)
+    }
+
+    fn index(&self, peer: PeerId) -> Result<usize, Error> {
+        self.peers
+            .iter()
+            .position(|p| p.id == peer)
+            .ok_or(Error::NoPeer)
+    }
+
+    fn push_event(&mut self, event: Event) {
+        // The oldest event is dropped when the application stops polling.
+        if self.events.len() >= self.config.max_events {
+            self.events.pop_front();
+        }
+        self.events.push_back(event);
+    }
+
+    fn drop_peer(&mut self, index: usize) {
+        let peer = self.peers.remove(index);
+        self.push_event(Event::PeerClosed(peer.id));
+    }
+
+    fn transmit(&mut self, index: usize, frame: &Frame<'_>) -> Result<(), Error> {
+        let mut buffer = [0; frame::HEADER_LEN + MAX_BODY];
+        let n = frame.encode(&mut buffer).map_err(|_| Error::TooLarge)?;
+        match self.peers[index]
+            .link
+            .send(&buffer[..n], self.config.io_timeout)
+        {
+            Ok(()) => Ok(()),
+            Err(error) => {
+                self.drop_peer(index);
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Requests a channel to `service` at `peer`.
+    pub fn open(
+        &mut self,
+        peer: PeerId,
+        service: ServiceId,
+        mode: Mode,
+    ) -> Result<ChannelId, Error> {
+        let index = self.index(peer)?;
+        let entry = &mut self.peers[index];
+        if entry.channels.len() >= self.config.max_channels_per_peer {
+            return Err(Error::ChannelLimit);
+        }
+        let id = entry.next_id;
+        entry.next_id = id.checked_add(2).ok_or(Error::ChannelIdsExhausted)?;
+        entry.channels.insert(
+            id,
+            Chan::new(service, mode, State::Opening, self.config.window),
+        );
+        let window = self.config.window;
+        self.transmit(
+            index,
+            &Frame::Open {
+                channel: id,
+                service,
+                mode,
+                window,
+            },
+        )?;
+        Ok(ChannelId { peer, id })
+    }
+
+    fn chan(&mut self, channel: ChannelId) -> Result<(usize, u32), Error> {
+        let index = self.index(channel.peer)?;
+        if !self.peers[index].channels.contains_key(&channel.id) {
+            return Err(Error::NoChannel);
+        }
+        Ok((index, channel.id))
+    }
+
+    /// Service and mode of a channel.
+    pub fn info(&self, channel: ChannelId) -> Result<(ServiceId, Mode), Error> {
+        let index = self.index(channel.peer)?;
+        self.peers[index]
+            .channels
+            .get(&channel.id)
+            .map(|chan| (chan.service, chan.mode))
+            .ok_or(Error::NoChannel)
+    }
+
+    /// Accepts a channel announced by `Event::Incoming`.
+    pub fn accept(&mut self, channel: ChannelId) -> Result<(), Error> {
+        let (index, id) = self.chan(channel)?;
+        let window = self.config.window;
+        let chan = self.peers[index]
+            .channels
+            .get_mut(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Pending {
+            return Err(Error::WrongState);
+        }
+        chan.state = State::Open;
+        self.transmit(
+            index,
+            &Frame::Accept {
+                channel: id,
+                window,
+            },
+        )
+    }
+
+    pub fn reject(&mut self, channel: ChannelId, reason: Reason) -> Result<(), Error> {
+        let (index, id) = self.chan(channel)?;
+        let chan = self.peers[index]
+            .channels
+            .get(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Pending {
+            return Err(Error::WrongState);
+        }
+        self.peers[index].channels.remove(&id);
+        self.transmit(
+            index,
+            &Frame::Reject {
+                channel: id,
+                reason,
+            },
+        )
+    }
+
+    /// Sends data. A stream accepts as many bytes as credit allows and
+    /// returns the count; a message is sent whole or not at all.
+    pub fn send(&mut self, channel: ChannelId, data: &[u8]) -> Result<usize, Error> {
+        let (index, id) = self.chan(channel)?;
+        let chan = self.peers[index]
+            .channels
+            .get_mut(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Open || chan.local_fin {
+            return Err(Error::WrongState);
+        }
+        let take = match chan.mode {
+            Mode::Message => {
+                if data.is_empty() {
+                    return Err(Error::EmptyMessage);
+                }
+                if data.len() > MAX_BODY {
+                    return Err(Error::TooLarge);
+                }
+                if (data.len() as u64) > chan.credit {
+                    return Err(Error::WouldBlock);
+                }
+                data.len()
+            }
+            Mode::Stream => {
+                if data.is_empty() {
+                    return Ok(0);
+                }
+                let n = data
+                    .len()
+                    .min(MAX_BODY)
+                    .min(chan.credit.min(u64::from(u32::MAX)) as usize);
+                if n == 0 && !data.is_empty() {
+                    return Err(Error::WouldBlock);
+                }
+                n
+            }
+        };
+        chan.credit -= take as u64;
+        self.transmit(
+            index,
+            &Frame::Data {
+                channel: id,
+                data: &data[..take],
+            },
+        )?;
+        Ok(take)
+    }
+
+    /// Reads received data. A stream returns bytes, a message returns one whole
+    /// message and needs a large enough buffer. `Ok(0)` means the remote
+    /// finished and everything was read; once this side has finished as well,
+    /// reading the end removes the channel. `Err(WouldBlock)` means nothing is
+    /// available yet.
+    pub fn receive(&mut self, channel: ChannelId, out: &mut [u8]) -> Result<usize, Error> {
+        let (index, id) = self.chan(channel)?;
+        let chan = self.peers[index]
+            .channels
+            .get_mut(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Open {
+            return Err(Error::WrongState);
+        }
+        if chan.queue.is_empty() {
+            if !chan.remote_fin {
+                return Err(Error::WouldBlock);
+            }
+            if chan.local_fin {
+                self.peers[index].channels.remove(&id);
+            }
+            return Ok(0);
+        }
+        let taken = match chan.mode {
+            Mode::Message => {
+                let needed = chan.queue.front().map_or(0, Vec::len);
+                if out.len() < needed {
+                    return Err(Error::BufferTooSmall);
+                }
+                let message = chan.queue.pop_front().unwrap_or_default();
+                out[..message.len()].copy_from_slice(&message);
+                message.len()
+            }
+            Mode::Stream => {
+                let mut copied = 0;
+                while copied < out.len() {
+                    let Some(front) = chan.queue.front() else {
+                        break;
+                    };
+                    let available = &front[chan.offset..];
+                    let n = available.len().min(out.len() - copied);
+                    out[copied..copied + n].copy_from_slice(&available[..n]);
+                    copied += n;
+                    if n == available.len() {
+                        chan.queue.pop_front();
+                        chan.offset = 0;
+                    } else {
+                        chan.offset += n;
+                    }
+                }
+                copied
+            }
+        };
+        // The window reopens as the application consumes data.
+        chan.allowance += taken as u64;
+        let grant = (taken > 0 && !chan.remote_fin).then_some(taken as u32);
+        if let Some(amount) = grant {
+            self.transmit(
+                index,
+                &Frame::Credit {
+                    channel: id,
+                    amount,
+                },
+            )?;
+        }
+        Ok(taken)
+    }
+
+    /// Ends the sending direction. Reading remains possible.
+    pub fn finish(&mut self, channel: ChannelId) -> Result<(), Error> {
+        let (index, id) = self.chan(channel)?;
+        let chan = self.peers[index]
+            .channels
+            .get_mut(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Open || chan.local_fin {
+            return Err(Error::WrongState);
+        }
+        chan.local_fin = true;
+        if chan.remote_fin && chan.drained() {
+            self.peers[index].channels.remove(&id);
+        }
+        self.transmit(index, &Frame::Fin { channel: id })
+    }
+
+    /// Aborts a channel in both directions.
+    pub fn reset(&mut self, channel: ChannelId) -> Result<(), Error> {
+        let (index, id) = self.chan(channel)?;
+        self.peers[index].channels.remove(&id);
+        self.transmit(index, &Frame::Reset { channel: id })
+    }
+
+    /// One unreliable message to a service of a peer.
+    pub fn send_datagram(
+        &mut self,
+        peer: PeerId,
+        service: ServiceId,
+        data: &[u8],
+    ) -> Result<(), Error> {
+        let index = self.index(peer)?;
+        if data.len() > MAX_BODY - crate::SERVICE_LEN {
+            return Err(Error::TooLarge);
+        }
+        self.transmit(index, &Frame::Datagram { service, data })
+    }
+
+    pub fn close_peer(&mut self, peer: PeerId) -> Result<(), Error> {
+        let index = self.index(peer)?;
+        self.peers[index].link.close();
+        self.drop_peer(index);
+        Ok(())
+    }
+
+    /// Reads from all peers for at most about `timeout` and returns events.
+    pub fn poll(&mut self, timeout: Duration) -> Vec<Event> {
+        let slice = (timeout / (self.peers.len().max(1) as u32)).max(Duration::from_millis(1));
+        let mut index = 0;
+        while index < self.peers.len() {
+            let before = self.peers.len();
+            self.poll_peer(index, slice);
+            if self.peers.len() == before {
+                index += 1;
+            }
+        }
+        self.events.drain(..).collect()
+    }
+
+    fn poll_peer(&mut self, index: usize, first: Duration) {
+        let mut buffer = [0; im_session::MAX_PLAINTEXT];
+        let mut wait = first;
+        for _ in 0..64 {
+            match self.peers[index].link.receive(&mut buffer, wait) {
+                Ok(n) => {
+                    wait = Duration::from_millis(1);
+                    let outcome = match frame::decode(&buffer[..n]) {
+                        Ok(frame) => self.handle(index, frame),
+                        Err(_) => Err(Violation::Frame),
+                    };
+                    match outcome {
+                        Ok(()) => {}
+                        Err(Violation::Frame | Violation::Protocol) => {
+                            self.peers[index].link.close();
+                            self.drop_peer(index);
+                            return;
+                        }
+                        Err(Violation::Gone) => return,
+                    }
+                }
+                Err(LinkError::Timeout) => return,
+                Err(_) => {
+                    self.drop_peer(index);
+                    return;
+                }
+            }
+        }
+    }
+
+    fn handle(&mut self, index: usize, frame: Frame<'_>) -> Result<(), Violation> {
+        let peer = self.peers[index].id;
+        let id = |channel| ChannelId { peer, id: channel };
+        match frame {
+            Frame::Open {
+                channel,
+                service,
+                mode,
+                window,
+            } => {
+                let remote_parity = self.peers[index].remote_parity(self.local);
+                if channel % 2 != remote_parity % 2
+                    || self.peers[index].channels.contains_key(&channel)
+                {
+                    return Err(Violation::Protocol);
+                }
+                if !self.listeners.contains(&service) {
+                    return self.answer(
+                        index,
+                        Frame::Reject {
+                            channel,
+                            reason: Reason::NoService,
+                        },
+                    );
+                }
+                if self.peers[index].channels.len() >= self.config.max_channels_per_peer {
+                    return self.answer(
+                        index,
+                        Frame::Reject {
+                            channel,
+                            reason: Reason::Busy,
+                        },
+                    );
+                }
+                let mut chan = Chan::new(service, mode, State::Pending, self.config.window);
+                chan.credit = u64::from(window);
+                chan.peer_window = window;
+                self.peers[index].channels.insert(channel, chan);
+                self.push_event(Event::Incoming {
+                    channel: id(channel),
+                    service,
+                    mode,
+                });
+            }
+            Frame::Accept { channel, window } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get_mut(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Opening {
+                    return Err(Violation::Protocol);
+                }
+                chan.state = State::Open;
+                chan.credit = u64::from(window);
+                chan.peer_window = window;
+                self.push_event(Event::Accepted(id(channel)));
+            }
+            Frame::Reject { channel, reason } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Opening {
+                    return Err(Violation::Protocol);
+                }
+                self.peers[index].channels.remove(&channel);
+                self.push_event(Event::Rejected(id(channel), reason));
+            }
+            Frame::Data { channel, data } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get_mut(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Open || chan.remote_fin {
+                    return Err(Violation::Protocol);
+                }
+                if (data.len() as u64) > chan.allowance {
+                    // The sender ignored the credit: abort only this channel.
+                    self.peers[index].channels.remove(&channel);
+                    self.push_event(Event::Reset(id(channel)));
+                    return self.answer(index, Frame::Reset { channel });
+                }
+                chan.allowance -= data.len() as u64;
+                if !data.is_empty() {
+                    chan.queue.push_back(data.to_vec());
+                }
+                self.push_event(Event::Readable(id(channel)));
+            }
+            Frame::Credit { channel, amount } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get_mut(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Open {
+                    return Err(Violation::Protocol);
+                }
+                chan.credit = chan
+                    .credit
+                    .checked_add(u64::from(amount))
+                    .filter(|total| *total <= u64::from(chan.peer_window))
+                    .ok_or(Violation::Protocol)?;
+                self.push_event(Event::Writable(id(channel)));
+            }
+            Frame::Fin { channel } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get_mut(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Open || chan.remote_fin {
+                    return Err(Violation::Protocol);
+                }
+                chan.remote_fin = true;
+                self.push_event(Event::RemoteFinished(id(channel)));
+            }
+            Frame::Reset { channel } => {
+                // A reset may race with our own close; unknown channels are ignored.
+                if self.peers[index].channels.remove(&channel).is_some() {
+                    self.push_event(Event::Reset(id(channel)));
+                }
+            }
+            Frame::Datagram { service, data } => {
+                if self.listeners.contains(&service) {
+                    self.push_event(Event::Datagram {
+                        peer,
+                        service,
+                        data: data.to_vec(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn answer(&mut self, index: usize, frame: Frame<'_>) -> Result<(), Violation> {
+        // A failed send already removed the peer.
+        self.transmit(index, &frame).map_err(|_| Violation::Gone)
+    }
+}
+
+#[cfg(test)]
+mod tests;

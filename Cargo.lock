@@ -354,6 +354,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-app"
+version = "0.1.0"
+dependencies = [
+ "im-core",
+ "im-link",
+ "im-session",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "im-core"
 version = "0.1.0"
 dependencies = [

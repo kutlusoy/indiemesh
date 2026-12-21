@@ -1,0 +1,454 @@
+use super::*;
+use std::{
+    net::{Ipv4Addr, SocketAddr, TcpListener},
+    thread,
+};
+
+const WAIT: Duration = Duration::from_secs(2);
+const TICK: Duration = Duration::from_millis(20);
+
+fn key(seed: u8) -> IdentityKey {
+    IdentityKey::from_seed(&[seed; 32]).unwrap()
+}
+
+fn sockets() -> (TcpStream, TcpStream) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    let a = TcpStream::connect_timeout(&address, WAIT).unwrap();
+    let (b, _) = listener.accept().unwrap();
+    (a, b)
+}
+
+fn pair_with(a_config: Config, b_config: Config) -> (Node, Node) {
+    let mut a = Node::new(key(1), a_config).unwrap();
+    let mut b = Node::new(key(2), b_config).unwrap();
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        a.connect_tcp(left, None, WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+        // Return the borrow of `b` to the caller after the scope ends.
+    });
+    (a, b)
+}
+
+fn pair() -> (Node, Node) {
+    pair_with(Config::default(), Config::default())
+}
+
+/// Polls both nodes a few times and returns their events.
+fn settle(a: &mut Node, b: &mut Node) -> (Vec<Event>, Vec<Event>) {
+    let (mut ea, mut eb) = (Vec::new(), Vec::new());
+    for _ in 0..4 {
+        ea.extend(a.poll(TICK));
+        eb.extend(b.poll(TICK));
+    }
+    (ea, eb)
+}
+
+fn incoming(events: &[Event]) -> ChannelId {
+    events
+        .iter()
+        .find_map(|event| match event {
+            Event::Incoming { channel, .. } => Some(*channel),
+            _ => None,
+        })
+        .expect("incoming channel")
+}
+
+fn open_channel(a: &mut Node, b: &mut Node, name: &str, mode: Mode) -> (ChannelId, ChannelId) {
+    let service = ServiceId::from_name(name);
+    b.listen(service).unwrap();
+    let from_a = a.open(b.peer_id(), service, mode).unwrap();
+    let (_, eb) = settle(a, b);
+    let at_b = incoming(&eb);
+    b.accept(at_b).unwrap();
+    let (ea, _) = settle(a, b);
+    assert!(ea.contains(&Event::Accepted(from_a)));
+    (from_a, at_b)
+}
+
+#[test]
+fn nodes_learn_each_other_and_report_addresses() {
+    let (a, b) = pair();
+    assert_eq!(a.peers().collect::<Vec<_>>(), vec![b.peer_id()]);
+    assert_eq!(b.peers().collect::<Vec<_>>(), vec![a.peer_id()]);
+    assert_eq!(a.address().to_peer_id().unwrap(), a.peer_id());
+}
+
+#[test]
+fn stream_transfers_bytes_in_both_directions() {
+    let (mut a, mut b) = pair();
+    let (from_a, at_b) = open_channel(&mut a, &mut b, "chat/1", Mode::Stream);
+    assert_eq!(a.send(from_a, b"hello").unwrap(), 5);
+    let (_, eb) = settle(&mut a, &mut b);
+    assert!(eb.contains(&Event::Readable(at_b)));
+    let mut out = [0; 16];
+    assert_eq!(b.receive(at_b, &mut out).unwrap(), 5);
+    assert_eq!(&out[..5], b"hello");
+    assert_eq!(b.send(at_b, b"world!").unwrap(), 6);
+    settle(&mut a, &mut b);
+    assert_eq!(a.receive(from_a, &mut out).unwrap(), 6);
+    assert_eq!(&out[..6], b"world!");
+    assert!(matches!(
+        a.receive(from_a, &mut out),
+        Err(Error::WouldBlock)
+    ));
+}
+
+#[test]
+fn stream_reads_may_split_a_chunk() {
+    let (mut a, mut b) = pair();
+    let (from_a, at_b) = open_channel(&mut a, &mut b, "chat/1", Mode::Stream);
+    a.send(from_a, b"abcdef").unwrap();
+    settle(&mut a, &mut b);
+    let mut out = [0; 4];
+    assert_eq!(b.receive(at_b, &mut out).unwrap(), 4);
+    assert_eq!(&out, b"abcd");
+    assert_eq!(b.receive(at_b, &mut out).unwrap(), 2);
+    assert_eq!(&out[..2], b"ef");
+}
+
+#[test]
+fn message_boundaries_are_preserved() {
+    let (mut a, mut b) = pair();
+    let (from_a, at_b) = open_channel(&mut a, &mut b, "msg/1", Mode::Message);
+    a.send(from_a, b"one").unwrap();
+    a.send(from_a, b"second").unwrap();
+    settle(&mut a, &mut b);
+    let mut small = [0; 2];
+    assert!(matches!(
+        b.receive(at_b, &mut small),
+        Err(Error::BufferTooSmall)
+    ));
+    let mut out = [0; 16];
+    assert_eq!(b.receive(at_b, &mut out).unwrap(), 3);
+    assert_eq!(&out[..3], b"one");
+    assert_eq!(b.receive(at_b, &mut out).unwrap(), 6);
+    assert_eq!(&out[..6], b"second");
+    assert!(matches!(a.send(from_a, b""), Err(Error::EmptyMessage)));
+    assert!(matches!(
+        a.send(from_a, &[0; MAX_BODY + 1]),
+        Err(Error::TooLarge)
+    ));
+}
+
+#[test]
+fn unknown_service_is_rejected() {
+    let (mut a, mut b) = pair();
+    let channel = a
+        .open(b.peer_id(), ServiceId::from_name("nothing/1"), Mode::Stream)
+        .unwrap();
+    let (ea, _) = settle(&mut a, &mut b);
+    assert!(ea.contains(&Event::Rejected(channel, Reason::NoService)));
+    assert!(matches!(a.send(channel, b"x"), Err(Error::NoChannel)));
+}
+
+#[test]
+fn application_can_reject_an_incoming_channel() {
+    let (mut a, mut b) = pair();
+    let service = ServiceId::from_name("chat/1");
+    b.listen(service).unwrap();
+    let channel = a.open(b.peer_id(), service, Mode::Stream).unwrap();
+    let (_, eb) = settle(&mut a, &mut b);
+    b.reject(incoming(&eb), Reason::Refused).unwrap();
+    let (ea, _) = settle(&mut a, &mut b);
+    assert!(ea.contains(&Event::Rejected(channel, Reason::Refused)));
+}
+
+#[test]
+fn credit_limits_a_fast_sender_until_the_receiver_reads() {
+    let small = Config {
+        window: 100,
+        ..Config::default()
+    };
+    let (mut a, mut b) = pair_with(small, small);
+    let (from_a, at_b) = open_channel(&mut a, &mut b, "bulk/1", Mode::Stream);
+    let data = [7; 300];
+    assert_eq!(a.send(from_a, &data).unwrap(), 100);
+    assert!(matches!(a.send(from_a, &data), Err(Error::WouldBlock)));
+    settle(&mut a, &mut b);
+    let mut out = [0; 60];
+    assert_eq!(b.receive(at_b, &mut out).unwrap(), 60);
+    let (ea, _) = settle(&mut a, &mut b);
+    assert!(ea.contains(&Event::Writable(from_a)));
+    assert_eq!(a.send(from_a, &data).unwrap(), 60);
+    assert!(matches!(a.send(from_a, &data), Err(Error::WouldBlock)));
+}
+
+#[test]
+fn local_and_remote_channel_limits_apply() {
+    let tight = Config {
+        max_channels_per_peer: 2,
+        ..Config::default()
+    };
+    let (mut a, mut b) = pair_with(Config::default(), tight);
+    let service = ServiceId::from_name("chat/1");
+    b.listen(service).unwrap();
+    let mut opened = Vec::new();
+    for _ in 0..3 {
+        opened.push(a.open(b.peer_id(), service, Mode::Stream).unwrap());
+    }
+    let (ea, _) = settle(&mut a, &mut b);
+    assert!(ea.contains(&Event::Rejected(opened[2], Reason::Busy)));
+    let (mut c, mut d) = pair_with(tight, Config::default());
+    d.listen(service).unwrap();
+    c.open(d.peer_id(), service, Mode::Stream).unwrap();
+    c.open(d.peer_id(), service, Mode::Stream).unwrap();
+    assert!(matches!(
+        c.open(d.peer_id(), service, Mode::Stream),
+        Err(Error::ChannelLimit)
+    ));
+}
+
+#[test]
+fn both_sides_can_open_channels_with_distinct_numbers() {
+    let (mut a, mut b) = pair();
+    let service = ServiceId::from_name("chat/1");
+    a.listen(service).unwrap();
+    b.listen(service).unwrap();
+    let from_a = a.open(b.peer_id(), service, Mode::Stream).unwrap();
+    let from_b = b.open(a.peer_id(), service, Mode::Stream).unwrap();
+    let (ea, eb) = settle(&mut a, &mut b);
+    a.accept(incoming(&ea)).unwrap();
+    b.accept(incoming(&eb)).unwrap();
+    let (ea, eb) = settle(&mut a, &mut b);
+    assert!(ea.contains(&Event::Accepted(from_a)));
+    assert!(eb.contains(&Event::Accepted(from_b)));
+    assert_ne!(from_a.id % 2, from_b.id % 2);
+}
+
+#[test]
+fn finish_ends_the_stream_after_the_data() {
+    let (mut a, mut b) = pair();
+    let (from_a, at_b) = open_channel(&mut a, &mut b, "chat/1", Mode::Stream);
+    a.send(from_a, b"bye").unwrap();
+    a.finish(from_a).unwrap();
+    assert!(matches!(a.send(from_a, b"x"), Err(Error::WrongState)));
+    let (_, eb) = settle(&mut a, &mut b);
+    assert!(eb.contains(&Event::RemoteFinished(at_b)));
+    let mut out = [0; 8];
+    assert_eq!(b.receive(at_b, &mut out).unwrap(), 3);
+    assert_eq!(b.receive(at_b, &mut out).unwrap(), 0);
+    b.finish(at_b).unwrap();
+    settle(&mut a, &mut b);
+    assert_eq!(a.receive(from_a, &mut out).unwrap(), 0);
+    // Both directions finished: the channel is gone.
+    assert!(matches!(a.receive(from_a, &mut out), Err(Error::NoChannel)));
+}
+
+#[test]
+fn reset_removes_the_channel_on_both_sides() {
+    let (mut a, mut b) = pair();
+    let (from_a, at_b) = open_channel(&mut a, &mut b, "chat/1", Mode::Stream);
+    a.reset(from_a).unwrap();
+    let (_, eb) = settle(&mut a, &mut b);
+    assert!(eb.contains(&Event::Reset(at_b)));
+    assert!(matches!(b.send(at_b, b"x"), Err(Error::NoChannel)));
+    assert!(matches!(a.send(from_a, b"x"), Err(Error::NoChannel)));
+}
+
+#[test]
+fn datagrams_reach_only_listening_services() {
+    let (mut a, mut b) = pair();
+    let heard = ServiceId::from_name("ping/1");
+    let ignored = ServiceId::from_name("other/1");
+    b.listen(heard).unwrap();
+    a.send_datagram(b.peer_id(), ignored, b"nobody").unwrap();
+    a.send_datagram(b.peer_id(), heard, b"ping").unwrap();
+    let (_, eb) = settle(&mut a, &mut b);
+    assert_eq!(
+        eb,
+        vec![Event::Datagram {
+            peer: a.peer_id(),
+            service: heard,
+            data: b"ping".to_vec(),
+        }]
+    );
+}
+
+#[test]
+fn closing_a_peer_is_reported_on_both_sides() {
+    let (mut a, mut b) = pair();
+    let peer = b.peer_id();
+    a.close_peer(peer).unwrap();
+    assert!(matches!(
+        a.open(peer, ServiceId::from_name("x"), Mode::Stream),
+        Err(Error::NoPeer)
+    ));
+    let (ea, eb) = settle(&mut a, &mut b);
+    assert!(ea.contains(&Event::PeerClosed(peer)));
+    assert!(eb.contains(&Event::PeerClosed(a.peer_id())));
+    assert_eq!(b.peers().count(), 0);
+}
+
+#[test]
+fn a_second_link_to_the_same_peer_is_refused() {
+    let (a, b) = pair();
+    let mut a = a;
+    let (left, right) = sockets();
+    let second = thread::scope(|scope| {
+        let server = scope
+            .spawn(|| TcpLink::accept_open(&Admission::default(), right, &key(2), |_| true, WAIT));
+        let link = TcpLink::initiate_open(left, &key(1), None, WAIT).unwrap();
+        server.join().unwrap().unwrap();
+        link
+    });
+    assert!(matches!(a.attach(second), Err(Error::DuplicatePeer)));
+    drop(b);
+}
+
+#[test]
+fn invalid_configuration_is_refused() {
+    for config in [
+        Config {
+            window: 0,
+            ..Config::default()
+        },
+        Config {
+            max_peers: 0,
+            ..Config::default()
+        },
+        Config {
+            io_timeout: Duration::ZERO,
+            ..Config::default()
+        },
+    ] {
+        assert!(matches!(
+            Node::new(key(1), config),
+            Err(Error::InvalidConfig)
+        ));
+    }
+}
+
+/// A raw authenticated link on one side and a node on the other.
+fn raw_pair() -> (TcpLink, Node) {
+    let mut node = Node::new(key(2), Config::default()).unwrap();
+    let (left, right) = sockets();
+    let link = thread::scope(|scope| {
+        let accepted = scope.spawn(|| node.accept_tcp(right, |_| true, WAIT));
+        let link = TcpLink::initiate_open(left, &key(1), None, WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+        link
+    });
+    (link, node)
+}
+
+/// The raw side (seed 1) opens odd channel numbers only if its identifier is
+/// the smaller one.
+fn raw_channel(wrong: bool) -> u32 {
+    let raw_smaller = key(1).peer_id().unwrap().as_bytes() < key(2).peer_id().unwrap().as_bytes();
+    if raw_smaller != wrong {
+        1
+    } else {
+        2
+    }
+}
+
+fn send_raw(link: &mut TcpLink, frame: &Frame<'_>) {
+    let mut buffer = [0; 5000];
+    let n = frame.encode(&mut buffer).unwrap();
+    link.send(&buffer[..n], WAIT).unwrap();
+}
+
+#[test]
+fn malformed_frames_close_the_peer() {
+    let (mut link, mut node) = raw_pair();
+    link.send(&[99, 0, 0, 0, 1], WAIT).unwrap();
+    let events = node.poll(TICK);
+    assert!(events.contains(&Event::PeerClosed(key(1).peer_id().unwrap())));
+    assert_eq!(node.peers().count(), 0);
+}
+
+#[test]
+fn wrong_channel_parity_closes_the_peer() {
+    let (mut link, mut node) = raw_pair();
+    let service = ServiceId::from_name("chat/1");
+    node.listen(service).unwrap();
+    // Peer 1 has the smaller identifier and must use odd numbers; 2 is the node's.
+    send_raw(
+        &mut link,
+        &Frame::Open {
+            channel: raw_channel(true),
+            service,
+            mode: Mode::Stream,
+            window: 10,
+        },
+    );
+    assert!(node
+        .poll(TICK)
+        .contains(&Event::PeerClosed(key(1).peer_id().unwrap())));
+}
+
+#[test]
+fn data_beyond_the_window_resets_only_that_channel() {
+    let (mut link, mut node) = raw_pair();
+    let ch = raw_channel(false);
+    let service = ServiceId::from_name("chat/1");
+    node.listen(service).unwrap();
+    send_raw(
+        &mut link,
+        &Frame::Open {
+            channel: ch,
+            service,
+            mode: Mode::Stream,
+            window: 10,
+        },
+    );
+    let events = node.poll(TICK);
+    node.accept(incoming(&events)).unwrap();
+    let window = Config::default().window as usize;
+    let too_much = vec![0; window.min(MAX_BODY) + 1];
+    // Fill the window, then exceed it.
+    let mut sent = 0;
+    while sent < window {
+        let n = (window - sent).min(MAX_BODY);
+        send_raw(
+            &mut link,
+            &Frame::Data {
+                channel: ch,
+                data: &too_much[..n],
+            },
+        );
+        sent += n;
+    }
+    send_raw(
+        &mut link,
+        &Frame::Data {
+            channel: ch,
+            data: &too_much[..1],
+        },
+    );
+    let events = node.poll(TICK);
+    assert!(events.iter().any(|event| matches!(event, Event::Reset(_))));
+    assert_eq!(node.peers().count(), 1);
+}
+
+#[test]
+fn credit_above_the_granted_window_closes_the_peer() {
+    let (mut link, mut node) = raw_pair();
+    let ch = raw_channel(false);
+    let service = ServiceId::from_name("chat/1");
+    node.listen(service).unwrap();
+    send_raw(
+        &mut link,
+        &Frame::Open {
+            channel: ch,
+            service,
+            mode: Mode::Stream,
+            window: 10,
+        },
+    );
+    let events = node.poll(TICK);
+    node.accept(incoming(&events)).unwrap();
+    send_raw(
+        &mut link,
+        &Frame::Credit {
+            channel: ch,
+            amount: 11,
+        },
+    );
+    assert!(node
+        .poll(TICK)
+        .contains(&Event::PeerClosed(key(1).peer_id().unwrap())));
+}
