@@ -29,14 +29,24 @@ jobs:
         run: |
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target aarch64-linux-android --target x86_64-linux-android
           rustup default ${{ env.RUST_VERSION }}
-      - name: Install Android SDK and NDK
+      - name: Select Java 17
         shell: bash
         run: |
-          echo "JAVA_HOME=$JAVA_HOME_17_X64" >> "$GITHUB_ENV"
+          echo "JAVA_HOME=${JAVA_HOME_17_X64:?Java 17 is required}" >> "$GITHUB_ENV"
           echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
-          export JAVA_HOME="$JAVA_HOME_17_X64"
-          sdkmanager "platforms;android-36" "ndk;$ANDROID_NDK_VERSION"
-          echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: "15859902"
+          packages: "platform-tools platforms;android-36 ndk;${{ env.ANDROID_NDK_VERSION }}"
+      - name: Verify Android toolchain
+        shell: bash
+        run: |
+          sdkmanager --version
+          ndk="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
       - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
         with:
           gradle-version: "8.13"

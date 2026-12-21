@@ -196,26 +196,31 @@ fn path_pool_rejects_mismatched_peer_and_overflow() {
     assert_ne!(pool.attach(another).unwrap(), id);
 }
 
+fn copy_exact(reader: impl Read, mut writer: impl Write, bytes: usize) -> io::Result<()> {
+    let count = io::copy(&mut reader.take(bytes as u64), &mut writer)?;
+    if count != bytes as u64 {
+        return Err(io::Error::from(io::ErrorKind::UnexpectedEof));
+    }
+    Ok(())
+}
+
 fn forward(listener: TcpListener, target: SocketAddr) -> io::Result<()> {
-    let (mut inbound, _) = listener.accept()?;
-    let mut outbound = TcpStream::connect_timeout(&target, WAIT)?;
+    let (inbound, _) = listener.accept()?;
+    let outbound = TcpStream::connect_timeout(&target, WAIT)?;
     for stream in [&inbound, &outbound] {
         stream.set_read_timeout(Some(WAIT))?;
         stream.set_write_timeout(Some(WAIT))?;
     }
-    let mut reader = inbound.try_clone()?;
-    let mut writer = outbound.try_clone()?;
+    let reader = inbound.try_clone()?;
+    let writer = outbound.try_clone()?;
     thread::scope(|scope| {
+        // Forward the complete test exchange without waiting for platform-specific EOF.
         let forward = scope.spawn(move || {
-            let result = io::copy(&mut reader, &mut writer);
-            let _ = writer.shutdown(Shutdown::Write);
-            result
+            copy_exact(reader, writer, FIRST_LEN + THIRD_LEN + 2 + TAG_LEN + 10)
         });
-        let result = io::copy(&mut outbound, &mut inbound);
-        let _ = inbound.shutdown(Shutdown::Write);
-        result?;
+        let result = copy_exact(outbound, inbound, SECOND_LEN + CONFIRM_LEN + 2 + TAG_LEN + 9);
         forward.join().unwrap()?;
-        Ok(())
+        result
     })
 }
 

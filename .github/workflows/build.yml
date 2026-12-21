@@ -47,6 +47,11 @@ jobs:
           prefix="$(brew --prefix openssl@3)"
           echo "OPENSSL_DIR=$prefix" >> "$GITHUB_ENV"
           echo "$prefix/bin" >> "$GITHUB_PATH"
+          if [ "$RUNNER_OS" = Linux ]; then
+            test -f "$prefix/lib/libssl.a"
+            test -f "$prefix/lib/libcrypto.a"
+            echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
+          fi
 
       - name: Install OpenSSL (Windows)
         if: runner.os == 'Windows'
