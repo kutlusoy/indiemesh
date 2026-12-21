@@ -1,6 +1,6 @@
 use crate::host::MAX_MESSAGE;
 use crate::policy::{Observation, PolicyEngine, Reason};
-use crate::tcp::{PathId, Paths, Session, MAX_TCP_MESSAGE, MAX_TCP_PATHS};
+use crate::tcp::{PathId, PathQuality, Paths, Session, MAX_TCP_MESSAGE, MAX_TCP_PATHS};
 use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN};
 use im_session::{fragment::group::Group, EntropySource};
 use std::net::TcpStream;
@@ -233,6 +233,20 @@ impl Supervisor {
         Ok(inner.tcp.ids())
     }
 
+    /// Local observations for currently live paths; no probes are sent.
+    pub fn tcp_quality(&self) -> Result<[Option<PathQuality>; MAX_TCP_PATHS], Error> {
+        let mut inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
+        if inner.state != State::Running
+            || !inner
+                .environment_at(Instant::now())
+                .allows_direct_transfer()
+        {
+            inner.revoke_tcp();
+        }
+        inner.tcp.prune();
+        Ok(inner.tcp.quality())
+    }
+
     /// Legacy single-association open: retire all previous paths first.
     pub fn open_tcp(
         &self,
@@ -347,6 +361,26 @@ impl Supervisor {
         result
     }
 
+    /// Select only among paths authenticated for this group.
+    pub fn send_group_tcp_preferred(&self, group: Group, data: &[u8]) -> Result<PathId, TcpError> {
+        if im_session::fragment::multipath::validate_record(data, group.outbound()).is_err() {
+            return Err(TcpError::Transport(crate::host::Error::InvalidInput));
+        }
+        let operation = self.begin().map_err(TcpError::Supervisor)?;
+        let mut paths = operation.take_tcp().map_err(TcpError::Supervisor)?;
+        let result = (|| {
+            let id = paths.select(Some(group), true).ok_or(TcpError::Missing)?;
+            paths
+                .get_mut(id)
+                .ok_or(TcpError::Missing)?
+                .send_group(group, data)
+                .map_err(TcpError::Transport)?;
+            Ok(id)
+        })();
+        operation.retain_tcp(paths).map_err(TcpError::Supervisor)?;
+        result
+    }
+
     pub fn receive_group_tcp_on(
         &self,
         id: PathId,
@@ -361,7 +395,9 @@ impl Supervisor {
                 .get_mut(id)
                 .ok_or(TcpError::Missing)
                 .and_then(|session| {
-                    session.receive_group(group, output).map_err(TcpError::Transport)
+                    session
+                        .receive_group(group, output)
+                        .map_err(TcpError::Transport)
                 });
             operation.retain_tcp(paths).map_err(TcpError::Supervisor)?;
             result
@@ -373,22 +409,28 @@ impl Supervisor {
     }
 
     pub fn send_tcp(&self, data: &[u8]) -> Result<(), TcpError> {
-        self.send_selected(None, false, data).map(|_| ())
+        self.send_selected(None, false, false, data).map(|_| ())
     }
 
     pub fn send_tcp_on(&self, id: PathId, data: &[u8]) -> Result<(), TcpError> {
-        self.send_selected(Some(id), false, data).map(|_| ())
+        self.send_selected(Some(id), false, false, data).map(|_| ())
     }
 
     /// Round-robin across live paths; never retry a failed or partial send.
     pub fn send_tcp_next(&self, data: &[u8]) -> Result<PathId, TcpError> {
-        self.send_selected(None, true, data)
+        self.send_selected(None, true, false, data)
+    }
+
+    /// Prefer recent local write observations, with bounded exploration.
+    pub fn send_tcp_preferred(&self, data: &[u8]) -> Result<PathId, TcpError> {
+        self.send_selected(None, true, true, data)
     }
 
     fn send_selected(
         &self,
         id: Option<PathId>,
         round_robin: bool,
+        preferred: bool,
         data: &[u8],
     ) -> Result<PathId, TcpError> {
         if data.is_empty() || data.len() > MAX_TCP_MESSAGE {
@@ -399,7 +441,9 @@ impl Supervisor {
         let result = (|| {
             let id = id
                 .or_else(|| {
-                    if round_robin {
+                    if preferred {
+                        paths.select(None, true)
+                    } else if round_robin {
                         paths.next()
                     } else {
                         paths.first()
@@ -737,6 +781,17 @@ mod tests {
         assert_eq!(&output[..5], b"right");
         assert_eq!(b.receive_tcp_on(b1, &mut output), Ok(4));
         assert_eq!(&output[..4], b"left");
+        let chosen = a.send_tcp_preferred(b"preferred").unwrap();
+        let remote = if chosen == a1 { b1 } else { b2 };
+        assert_eq!(b.receive_tcp_on(remote, &mut output), Ok(9));
+        assert_eq!(&output[..9], b"preferred");
+        let metrics = a.tcp_quality().unwrap();
+        let sent: u64 = metrics
+            .iter()
+            .flatten()
+            .map(|p| p.quality.sent_records)
+            .sum();
+        assert_eq!(sent, 3);
 
         // Explicit application group reconstruction using both authenticated paths.
         use im_session::fragment::{
@@ -810,15 +865,21 @@ mod tests {
         let data = b"group-confirmed data";
         let outbound = sender.start(data, 10).unwrap();
         let len = outbound.encode(0, &mut fragment).unwrap();
-        a.send_group_tcp_on(a3, ga, &fragment[..len]).unwrap();
+        let selected = a.send_group_tcp_preferred(ga, &fragment[..len]).unwrap();
+        assert!(selected == a3 || selected == a4);
+        let (other, first_remote, second_remote) = if selected == a3 {
+            (a4, b3, b4)
+        } else {
+            (a3, b4, b3)
+        };
         let len = outbound.encode(1, &mut fragment).unwrap();
-        a.send_group_tcp_on(a4, ga, &fragment[..len]).unwrap();
-        let len = b.receive_group_tcp_on(b4, gb, &mut output).unwrap();
+        a.send_group_tcp_on(other, ga, &fragment[..len]).unwrap();
+        let len = b.receive_group_tcp_on(second_remote, gb, &mut output).unwrap();
         assert!(matches!(
             receiver.accept_authenticated(&output[..len], 0),
             Ok(Progress::Pending { .. })
         ));
-        let len = b.receive_group_tcp_on(b3, gb, &mut output).unwrap();
+        let len = b.receive_group_tcp_on(first_remote, gb, &mut output).unwrap();
         assert_eq!(
             receiver.accept_authenticated(&output[..len], 1),
             Ok(Progress::Complete {
@@ -826,6 +887,14 @@ mod tests {
                 message: data
             })
         );
+        let metrics = a.tcp_quality().unwrap();
+        for path in metrics
+            .iter()
+            .flatten()
+            .filter(|p| p.id == a3 || p.id == a4)
+        {
+            assert_eq!(path.quality.sent_records, 1);
+        }
         let count = a.tcp_paths().unwrap().iter().flatten().count();
         assert_eq!(count, MAX_TCP_PATHS);
         let stream = TcpStream::connect(address).unwrap();
@@ -836,5 +905,6 @@ mod tests {
         );
         assert_eq!(a.command(Command::Pause), Ok(State::Paused));
         assert_eq!(a.tcp_paths().unwrap(), [None; MAX_TCP_PATHS]);
+        assert_eq!(a.tcp_quality().unwrap(), [None; MAX_TCP_PATHS]);
     }
 }

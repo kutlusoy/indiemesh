@@ -1,4 +1,5 @@
 use crate::host::Error;
+use crate::quality::{Candidate, Observations, Quality, Selector};
 use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN};
 use im_link::{
     admission::Admission,
@@ -12,13 +13,24 @@ use im_session::{
     },
     EntropySource,
 };
-use std::{net::TcpStream, sync::OnceLock, time::Duration};
+use std::{
+    net::TcpStream,
+    sync::OnceLock,
+    time::{Duration, Instant},
+};
 
 pub const MAX_TCP_MESSAGE: usize = im_session::MAX_PLAINTEXT;
 pub const MAX_TCP_PATHS: usize = 4;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct PathId(pub(crate) u64);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct PathQuality {
+    pub id: PathId,
+    pub quality: Quality,
+}
+
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const IO_TIMEOUT: Duration = Duration::from_secs(2);
 static ADMISSION: OnceLock<Admission> = OnceLock::new();
@@ -26,6 +38,7 @@ static ADMISSION: OnceLock<Admission> = OnceLock::new();
 pub(crate) struct Session {
     link: Managed<TcpLink>,
     group: Option<Group>,
+    observations: Observations,
 }
 
 impl Session {
@@ -42,6 +55,7 @@ impl Session {
         }
         stream.local_addr().map_err(|_| Error::Network)?;
         stream.peer_addr().map_err(|_| Error::Network)?;
+        let started = Instant::now();
         let link = if responder {
             TcpLink::accept(
                 ADMISSION.get_or_init(Admission::default),
@@ -61,7 +75,11 @@ impl Session {
             }
         })?;
         let link = Managed::new(link, Policy::default()).map_err(|_| Error::Handshake)?;
-        Ok(Self { link, group: None })
+        Ok(Self {
+            link,
+            group: None,
+            observations: Observations::new(started.elapsed()),
+        })
     }
 
     pub(crate) fn binding(&self) -> (PeerId, PeerId) {
@@ -76,14 +94,16 @@ impl Session {
         if self.group.is_some() || data.is_empty() || data.len() > MAX_TCP_MESSAGE {
             return Err(Error::InvalidInput);
         }
-        self.link.send(data, IO_TIMEOUT).map_err(io_error)
+        self.write_measured(data)
     }
 
     pub(crate) fn receive(&mut self, output: &mut [u8]) -> Result<usize, Error> {
         if self.group.is_some() || output.len() < MAX_TCP_MESSAGE {
             return Err(Error::InvalidInput);
         }
-        self.link.receive(output, IO_TIMEOUT).map_err(io_error)
+        let len = self.read_measured(output)?;
+        self.observations.received(len);
+        Ok(len)
     }
 
     pub(crate) fn group(&self) -> Option<Group> {
@@ -115,22 +135,56 @@ impl Session {
     }
 
     pub(crate) fn send_group(&mut self, group: Group, data: &[u8]) -> Result<(), Error> {
-        if self.group != Some(group) || multipath::validate_record(data, group.outbound()).is_err() {
+        if self.group != Some(group) || multipath::validate_record(data, group.outbound()).is_err()
+        {
             return Err(Error::InvalidInput);
         }
-        self.link.send(data, IO_TIMEOUT).map_err(io_error)
+        self.write_measured(data)
     }
 
-    pub(crate) fn receive_group(&mut self, group: Group, output: &mut [u8]) -> Result<usize, Error> {
+    pub(crate) fn receive_group(
+        &mut self,
+        group: Group,
+        output: &mut [u8],
+    ) -> Result<usize, Error> {
         if self.group != Some(group) || output.len() < MAX_TCP_MESSAGE {
             return Err(Error::InvalidInput);
         }
-        let len = self.link.receive(output, IO_TIMEOUT).map_err(io_error)?;
+        let len = self.read_measured(output)?;
         if multipath::validate_record(&output[..len], group.inbound()).is_err() {
             self.link.disconnect();
+            self.observations.receive_error(false);
             return Err(Error::Delivery);
         }
+        self.observations.received(len);
         Ok(len)
+    }
+
+    fn write_measured(&mut self, data: &[u8]) -> Result<(), Error> {
+        let start = Instant::now();
+        let result = self.link.send(data, IO_TIMEOUT).map_err(io_error);
+        match result {
+            Ok(()) => {
+                let now = Instant::now();
+                self.observations
+                    .sent(data.len(), now.saturating_duration_since(start), now);
+            }
+            Err(_) => self.observations.send_error(),
+        }
+        result
+    }
+
+    fn read_measured(&mut self, output: &mut [u8]) -> Result<usize, Error> {
+        let result = self.link.receive(output, IO_TIMEOUT).map_err(io_error);
+        if let Err(error) = result {
+            self.observations
+                .receive_error(error == Error::Timeout && self.link.is_open());
+        }
+        result
+    }
+
+    fn quality(&self, now: Instant) -> Quality {
+        self.observations.snapshot(now)
     }
 }
 
@@ -159,7 +213,8 @@ fn io_error(error: IoError<LinkError>) -> Error {
 
 pub(crate) struct Paths {
     entries: [Option<(PathId, Session)>; MAX_TCP_PATHS],
-    cursor: usize,
+    raw_selector: Selector<MAX_TCP_PATHS>,
+    group_selector: Selector<MAX_TCP_PATHS>,
 }
 
 impl Default for Paths {
@@ -172,7 +227,8 @@ impl Paths {
     pub(crate) const fn new() -> Self {
         Self {
             entries: [const { None }; MAX_TCP_PATHS],
-            cursor: 0,
+            raw_selector: Selector::new(),
+            group_selector: Selector::new(),
         }
     }
 
@@ -238,18 +294,45 @@ impl Paths {
     }
 
     pub(crate) fn first(&self) -> Option<PathId> {
-        self.entries.iter().flatten().next().map(|(id, _)| *id)
+        self.entries
+            .iter()
+            .flatten()
+            .find(|(_, session)| session.group().is_none())
+            .map(|(id, _)| *id)
     }
 
     pub(crate) fn next(&mut self) -> Option<PathId> {
-        for _ in 0..MAX_TCP_PATHS {
-            let index = self.cursor;
-            self.cursor = (index + 1) % MAX_TCP_PATHS;
-            if let Some((id, _)) = &self.entries[index] {
-                return Some(*id);
+        self.select(None, false)
+    }
+
+    pub(crate) fn select(&mut self, group: Option<Group>, preferred: bool) -> Option<PathId> {
+        let now = Instant::now();
+        let candidates = core::array::from_fn(|index| {
+            let (_, session) = self.entries[index].as_ref()?;
+            if !session.is_open() || session.group() != group {
+                return None;
             }
-        }
-        None
+            Some(Candidate {
+                cost: session.quality(now).recent_write_us_per_kib,
+            })
+        });
+        let selector = if group.is_some() {
+            &mut self.group_selector
+        } else {
+            &mut self.raw_selector
+        };
+        let index = selector.choose(candidates, preferred)?;
+        self.entries[index].as_ref().map(|(id, _)| *id)
+    }
+
+    pub(crate) fn quality(&self) -> [Option<PathQuality>; MAX_TCP_PATHS] {
+        let now = Instant::now();
+        core::array::from_fn(|index| {
+            self.entries[index].as_ref().map(|(id, session)| PathQuality {
+                id: *id,
+                quality: session.quality(now),
+            })
+        })
     }
 
     pub(crate) fn get_mut(&mut self, id: PathId) -> Option<&mut Session> {
