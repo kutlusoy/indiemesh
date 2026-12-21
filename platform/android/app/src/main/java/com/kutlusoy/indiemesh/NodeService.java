@@ -160,16 +160,16 @@ public final class NodeService extends Service {
         if (owner == null || owner.nearby == null) return false;
         NearbyDiscovery.Candidate candidate = owner.nearby.firstCandidate(peer);
         return candidate != null && owner.openTcp(candidate.network, candidate.local,
-                candidate.remote, candidate.port, candidate.peer, false);
+                candidate.remote, candidate.port, candidate.peer, false, false);
     }
 
     static boolean manualTcp(InetAddress local, InetAddress remote, int port, byte[] peer,
-                             boolean responder) {
+                             boolean responder, boolean advertise) {
         NodeService owner = active;
         if (owner == null || Build.VERSION.SDK_INT < 34) return false;
         ConnectivityManager manager = owner.getSystemService(ConnectivityManager.class);
         Network network = manager == null ? null : manager.getActiveNetwork();
-        return network != null && owner.openTcp(network, local, remote, port, peer, responder);
+        return network != null && owner.openTcp(network, local, remote, port, peer, responder, advertise);
     }
 
     private boolean canKeepTcp(long generation) {
@@ -206,21 +206,22 @@ public final class NodeService extends Service {
     }
 
     private boolean openTcp(Network network, InetAddress local, InetAddress remote,
-                            int port, byte[] peer, boolean responder) {
+                            int port, byte[] peer, boolean responder, boolean advertise) {
         if (Build.VERSION.SDK_INT < 34 || !NearbyDiscovery.validPinned(peer) || busy()
                 || !visible || state() != RUNNING || !DevicePolicy.allowsTransfer(observePolicy())) {
             return false;
         }
         revokeTcp();
         long generation = tcpGeneration;
-        tcpStatus = responder ? "Waiting for pinned TCP peer" : "Authenticating TCP peer";
+        tcpStatus = advertise ? "Advertising listener (up to 30 seconds)"
+                : responder ? "Waiting for pinned TCP peer" : "Authenticating TCP peer";
         boolean accepted = submit(() -> {
             byte[] seed = null;
             ScopedTcp opened = null;
             try {
                 seed = IdentityStore.load(this);
                 opened = ScopedTcp.open(this, network, local, remote, port, seed, peer,
-                        responder, () -> canKeepTcp(generation));
+                        responder, advertise, () -> canKeepTcp(generation));
                 if (installTcp(opened, generation)) opened = null;
             } catch (Exception | LinkageError failure) {
                 synchronized (this) {

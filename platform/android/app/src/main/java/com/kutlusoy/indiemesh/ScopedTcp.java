@@ -8,17 +8,21 @@ import android.net.LinkProperties;
 import android.net.Network;
 import android.net.NetworkCapabilities;
 import android.os.ParcelFileDescriptor;
+import android.os.SystemClock;
 
 import java.io.IOException;
 import java.net.InetAddress;
 import java.net.InetSocketAddress;
 import java.net.ServerSocket;
 import java.net.Socket;
+import java.net.SocketTimeoutException;
 import java.util.function.BooleanSupplier;
 
 @TargetApi(34)
 final class ScopedTcp implements AutoCloseable {
     private static final int TIMEOUT_MS = 3000;
+    private static final int ADVERTISE_MS = 30000;
+    private static final int ACCEPT_POLL_MS = 250;
     private final Socket socket;
     private final Network network;
     private final InetAddress local, remote;
@@ -69,10 +73,11 @@ final class ScopedTcp implements AutoCloseable {
     // Invoke on a supervised worker, never on the main thread.
     // The owner must close its previous session before opening another.
     static ScopedTcp open(Context context, Network network, InetAddress local, InetAddress remote,
-                          int port, byte[] seed, byte[] peer, boolean responder,
+                          int port, byte[] seed, byte[] peer, boolean responder, boolean advertise,
                           BooleanSupplier permitted) throws IOException {
         if (port < 1 || port > 65535 || seed == null || seed.length != 32
-                || !NearbyDiscovery.validPinned(peer) || local == null || remote == null) {
+                || !NearbyDiscovery.validPinned(peer) || local == null || remote == null
+                || (advertise && !responder)) {
             throw new IOException("Invalid TCP parameters");
         }
         requireScope(context, network, local, remote, permitted);
@@ -83,8 +88,21 @@ final class ScopedTcp implements AutoCloseable {
             if (responder) {
                 try (ServerSocket listener = new ServerSocket()) {
                     listener.bind(new InetSocketAddress(local, port), 1);
-                    listener.setSoTimeout(TIMEOUT_MS);
-                    socket = listener.accept();
+                    if (advertise) {
+                        byte[] identity = new byte[38];
+                        if (NativeBridge.peerId(seed, identity) != 0) {
+                            throw new IOException("Local identity unavailable");
+                        }
+                        requireScope(context, network, local, remote, permitted);
+                        try (NearbyAdvertisement publication = NearbyAdvertisement.start(
+                                context, network, listener.getLocalPort(), identity)) {
+                            socket = acceptAdvertised(listener, publication, context, network,
+                                    local, remote, permitted);
+                        }
+                    } else {
+                        listener.setSoTimeout(TIMEOUT_MS);
+                        socket = listener.accept();
+                    }
                 }
             } else {
                 socket = network.getSocketFactory().createSocket();
@@ -114,6 +132,33 @@ final class ScopedTcp implements AutoCloseable {
                 }
             }
         }
+    }
+
+    private static Socket acceptAdvertised(ServerSocket listener, NearbyAdvertisement publication,
+                                           Context context, Network network, InetAddress local,
+                                           InetAddress remote, BooleanSupplier permitted) throws IOException {
+        long deadline = SystemClock.elapsedRealtime() + ADVERTISE_MS;
+        listener.setSoTimeout(ACCEPT_POLL_MS);
+        while (SystemClock.elapsedRealtime() < deadline) {
+            requireScope(context, network, local, remote, permitted);
+            if (publication.failed()) throw new IOException("Advertisement failed");
+            if (!publication.ready()) {
+                SystemClock.sleep(ACCEPT_POLL_MS);
+                continue;
+            }
+            try {
+                Socket accepted = listener.accept();
+                if (SystemClock.elapsedRealtime() >= deadline || publication.failed()
+                        || !permitted.getAsBoolean()) {
+                    accepted.close();
+                    throw new IOException("Listener no longer permitted");
+                }
+                return accepted;
+            } catch (SocketTimeoutException ignored) {
+                // Recheck local policy before the next bounded accept.
+            }
+        }
+        throw new SocketTimeoutException("Advertisement window expired");
     }
 
     @Override public synchronized void close() throws IOException {

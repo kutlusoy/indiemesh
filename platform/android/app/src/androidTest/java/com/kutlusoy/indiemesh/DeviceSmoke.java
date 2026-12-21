@@ -61,6 +61,15 @@ public final class DeviceSmoke extends Instrumentation {
         attributes.put("v", new byte[]{'1'});
         attributes.put("id", expected);
         require(NearbyDiscovery.matchesPinned(attributes, expected), "matching discovery TXT");
+        String identityHex = NearbyDiscovery.encodeHex(expected);
+        require(identityHex.equals("002408011220d75a980182b10ab7d54bfed3c964073a0ee172f3daa62325af021a68f707511a"),
+                "canonical identity hex");
+        attributes.put("id", identityHex.getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        require(NearbyDiscovery.matchesPinned(attributes, expected), "hex discovery identity");
+        attributes.put("id", identityHex.toUpperCase(java.util.Locale.ROOT)
+                .getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+        require(!NearbyDiscovery.matchesPinned(attributes, expected), "noncanonical identity rejected");
+        attributes.put("id", expected);
         attributes.put("v", new byte[]{'2'});
         require(!NearbyDiscovery.matchesPinned(attributes, expected), "wrong discovery version");
         attributes.put("v", new byte[]{'1'});

@@ -1,5 +1,5 @@
 use crate::Discovery;
-use im_core::identity::PeerId;
+use im_core::identity::{PeerId, PEER_ID_LEN};
 use mdns_sd::{
     IfKind, IfPredicate, Receiver, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo,
     TryRecvError, TxtProperty,
@@ -239,6 +239,27 @@ fn service_info(
     Ok(service)
 }
 
+fn decode_identity_hex(input: &[u8], output: &mut [u8; PEER_ID_LEN]) -> bool {
+    fn nibble(value: u8) -> Option<u8> {
+        match value {
+            b'0'..=b'9' => Some(value - b'0'),
+            b'a'..=b'f' => Some(value - b'a' + 10),
+            _ => None,
+        }
+    }
+
+    if input.len() != PEER_ID_LEN * 2 {
+        return false;
+    }
+    for (pair, byte) in input.chunks_exact(2).zip(output.iter_mut()) {
+        let (Some(high), Some(low)) = (nibble(pair[0]), nibble(pair[1])) else {
+            return false;
+        };
+        *byte = (high << 4) | low;
+    }
+    true
+}
+
 fn admit<'a, const N: usize>(
     cache: &mut Discovery<'_, Endpoint, N>,
     scope: Scope,
@@ -252,6 +273,14 @@ fn admit<'a, const N: usize>(
         return 0;
     }
     let Some(advertised) = advertised else {
+        return 0;
+    };
+    let mut decoded = [0; PEER_ID_LEN];
+    let advertised = if advertised.len() == PEER_ID_LEN {
+        advertised
+    } else if decode_identity_hex(advertised, &mut decoded) {
+        &decoded
+    } else {
         return 0;
     };
     addresses
@@ -381,6 +410,35 @@ mod tests {
             "im-12121212121212121212121212121212.local."
         );
         assert_eq!(info.get_type(), SERVICE_TYPE);
+    }
+
+    #[test]
+    fn canonical_hex_identity_matches_binary_identity() {
+        let scope = Scope::new(4, Ipv4Addr::new(192, 168, 10, 5), 24).unwrap();
+        let remote = peer(2);
+        let allowed = [remote];
+        let mut book = Discovery::<Endpoint, 8>::new(peer(1), &allowed, 4, 60000);
+        let addresses = [addr([192, 168, 10, 6], 4)];
+        let mut hex = String::new();
+        for byte in remote.as_bytes() {
+            hex.push_str(&format!("{byte:02x}"));
+        }
+        assert_eq!(
+            admit(
+                &mut book,
+                scope,
+                Some(b"1"),
+                Some(hex.as_bytes()),
+                1234,
+                addresses.iter(),
+                0
+            ),
+            1
+        );
+        let mut decoded = [0; PEER_ID_LEN];
+        assert!(!decode_identity_hex(b"00", &mut decoded));
+        assert!(!decode_identity_hex(&[b'G'; PEER_ID_LEN * 2], &mut decoded));
+        assert_eq!(book.candidates(remote, 0).count(), 1);
     }
 
     #[test]

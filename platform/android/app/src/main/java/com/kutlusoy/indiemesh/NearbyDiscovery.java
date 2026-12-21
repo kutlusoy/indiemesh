@@ -21,7 +21,7 @@ import java.util.function.BooleanSupplier;
 
 @TargetApi(34)
 final class NearbyDiscovery implements NsdManager.DiscoveryListener {
-    private static final String TYPE = "_indiemesh._tcp";
+    static final String TYPE = "_indiemesh._tcp";
     private static final int MAX_WATCHES = 4;
     private static final int MAX_ADDRESSES = 4;
     private static final long WINDOW_MS = 30_000;
@@ -190,9 +190,22 @@ final class NearbyDiscovery implements NsdManager.DiscoveryListener {
     }
 
     static boolean matchesPinned(Map<String, byte[]> attributes, byte[] expected) {
-        return validPinned(expected)
-                && Arrays.equals(attributes.get("v"), new byte[]{'1'})
-                && Arrays.equals(attributes.get("id"), expected);
+        if (!validPinned(expected) || !Arrays.equals(attributes.get("v"), new byte[]{'1'})) {
+            return false;
+        }
+        byte[] advertised = attributes.get("id");
+        return Arrays.equals(advertised, expected)
+                || Arrays.equals(advertised, encodeHex(expected).getBytes(java.nio.charset.StandardCharsets.US_ASCII));
+    }
+
+    static String encodeHex(byte[] bytes) {
+        char[] result = new char[bytes.length * 2];
+        String digits = "0123456789abcdef";
+        for (int i = 0; i < bytes.length; i++) {
+            result[2 * i] = digits.charAt((bytes[i] & 255) >>> 4);
+            result[2 * i + 1] = digits.charAt(bytes[i] & 15);
+        }
+        return new String(result);
     }
 
     private static long ipv4(InetAddress address) {

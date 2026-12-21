@@ -25,7 +25,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private TextView ownId, status, received, stats, nodeStatus, policyStatus, nearbyStatus, tcpStatus;
     private EditText localAddress, localPort, remoteAddress, remotePort, peerId, message;
-    private Button send, receive, start, stop, pause, nearbyButton, connectTcp, manualTcp, listenTcp, disconnectTcp, sendTcp, receiveTcp;
+    private Button send, receive, start, stop, pause, nearbyButton, connectTcp, manualTcp, listenTcp, advertiseTcp, disconnectTcp, sendTcp, receiveTcp;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private boolean identityReady;
     private long sentMessages, receivedMessages, sentBytes, receivedBytes, tcpSent, tcpSentBytes;
@@ -151,11 +151,20 @@ public final class MainActivity extends Activity {
         listenTcp = new Button(this);
         listenTcp.setText("Listen for pinned TCP peer");
         form.addView(listenTcp);
-        listenTcp.setOnClickListener(v -> manualTcp(true));
+        listenTcp.setOnClickListener(v -> manualTcp(true, false));
+        advertiseTcp = new Button(this);
+        advertiseTcp.setText("Advertise ID and listen (30 seconds)");
+        form.addView(advertiseTcp);
+        advertiseTcp.setOnClickListener(v -> new android.app.AlertDialog.Builder(this)
+                .setTitle("Advertise local peer ID?")
+                .setMessage("Your stable public identity will be visible on this local network. Only the configured pinned peer can authenticate.")
+                .setNegativeButton("Cancel", null)
+                .setPositiveButton("Advertise", (dialog, which) -> manualTcp(true, true))
+                .show());
         manualTcp = new Button(this);
         manualTcp.setText("Connect pinned TCP peer");
         form.addView(manualTcp);
-        manualTcp.setOnClickListener(v -> manualTcp(false));
+        manualTcp.setOnClickListener(v -> manualTcp(false, false));
         tcpStatus = label(form, "Disconnected");
         disconnectTcp = new Button(this);
         disconnectTcp.setText("Disconnect TCP");
@@ -286,6 +295,7 @@ public final class MainActivity extends Activity {
         }
         connectTcp.setEnabled(tcpReady && hint && !connected);
         listenTcp.setEnabled(tcpReady && !connected);
+        advertiseTcp.setEnabled(tcpReady && !connected);
         manualTcp.setEnabled(tcpReady && !connected);
         disconnectTcp.setEnabled(state == NodeService.RUNNING && (connected || busy));
         sendTcp.setEnabled(tcpReady && connected);
@@ -385,13 +395,13 @@ public final class MainActivity extends Activity {
         refreshControls();
     }
 
-    private void manualTcp(boolean responder) {
+    private void manualTcp(boolean responder, boolean advertise) {
         try {
             byte[] expected = hex(peerId.getText().toString().trim());
             if (toHex(expected).contentEquals(ownId.getText())
                     || !NodeService.manualTcp(InetAddress.getByAddress(ipv4(localAddress.getText().toString())),
                     InetAddress.getByAddress(ipv4(remoteAddress.getText().toString())),
-                    port((responder ? localPort : remotePort).getText().toString()), expected, responder)) {
+                    port((responder ? localPort : remotePort).getText().toString()), expected, responder, advertise)) {
                 status.setText("TCP connection unavailable.");
             }
         } catch (IllegalArgumentException | UnknownHostException failure) {
