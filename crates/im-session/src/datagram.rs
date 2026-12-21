@@ -56,6 +56,14 @@ impl Initiator {
         Self::start_profile(local, expected, entropy, Profile::Fragmented)
     }
 
+    pub fn start_reliable(
+        local: &IdentityKey,
+        expected: PeerId,
+        entropy: EntropySource,
+    ) -> Result<(Self, [u8; FIRST_LEN]), SessionError> {
+        Self::start_profile(local, expected, entropy, Profile::Reliable)
+    }
+
     fn start_profile(
         local: &IdentityKey,
         expected: PeerId,
@@ -124,6 +132,15 @@ impl Responder {
         message: &[u8],
     ) -> Result<(Self, [u8; SECOND_LEN]), SessionError> {
         Self::accept_profile(local, expected, entropy, message, Profile::Fragmented)
+    }
+
+    pub fn accept_reliable(
+        local: &IdentityKey,
+        expected: PeerId,
+        entropy: EntropySource,
+        message: &[u8],
+    ) -> Result<(Self, [u8; SECOND_LEN]), SessionError> {
+        Self::accept_profile(local, expected, entropy, message, Profile::Reliable)
     }
 
     fn accept_profile(
@@ -205,13 +222,17 @@ impl Session {
         self.profile == Profile::Fragmented
     }
 
+    pub(crate) fn is_reliable(&self) -> bool {
+        self.profile == Profile::Reliable
+    }
+
     pub fn seal(
         &mut self,
         plaintext: &[u8],
         mtu: usize,
         output: &mut [u8],
     ) -> Result<usize, DatagramError> {
-        if self.is_fragmented() {
+        if self.profile != Profile::Datagram {
             return Err(DatagramError::WrongProfile);
         }
         self.seal_record(plaintext, mtu, output)
@@ -255,7 +276,7 @@ impl Session {
     }
 
     pub fn open(&mut self, record: &[u8], output: &mut [u8]) -> Result<usize, DatagramError> {
-        if self.is_fragmented() {
+        if self.profile != Profile::Datagram {
             return Err(DatagramError::WrongProfile);
         }
         self.open_record(record, output)

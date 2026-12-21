@@ -27,6 +27,7 @@ enum Profile {
     Ordered,
     Datagram,
     Fragmented,
+    Reliable,
 }
 
 impl Profile {
@@ -35,6 +36,7 @@ impl Profile {
             Self::Ordered => b"IndieMesh/IM-0005/v1",
             Self::Datagram => b"IndieMesh/IM-0009/v1",
             Self::Fragmented => b"IndieMesh/IM-0010/v1",
+            Self::Reliable => b"IndieMesh/IM-0011/v1",
         }
     }
 
@@ -43,6 +45,7 @@ impl Profile {
             Self::Ordered => b"IndieMesh/IM-0005/v1/static-key:",
             Self::Datagram => b"IndieMesh/IM-0009/v1/static-key:",
             Self::Fragmented => b"IndieMesh/IM-0010/v1/static-key:",
+            Self::Reliable => b"IndieMesh/IM-0011/v1/static-key:",
         }
     }
 }

@@ -2,6 +2,8 @@ use crate::datagram::{self, DatagramError, Session};
 use im_core::identity::PeerId;
 use zeroize::Zeroize;
 
+pub mod reliable;
+
 pub const HEADER_LEN: usize = 16;
 pub const MAX_MESSAGE: usize = u16::MAX as usize;
 pub const MAX_FRAGMENTS: usize = 256;

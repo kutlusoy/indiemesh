@@ -206,3 +206,82 @@ fn fragmented_messages_over_two_controlled_relays() {
         r2.join().unwrap();
     });
 }
+
+#[test]
+fn reliable_udp_recovers_dropped_packet_and_ack() {
+    let (a, b) = keys();
+    let (left, right) = sockets();
+    let config = ReliableConfig {
+        mtu: MTU,
+        window: 4,
+        min_interval_ms: 1,
+        retry_ms: 60,
+        send_timeout_ms: 1500,
+        receive_timeout_ms: 1500,
+        max_attempts: 8,
+    };
+    let mut at = [0; 1024];
+    let mut ar = [0; 1024];
+    let mut bt = [0; 1024];
+    let mut br = [0; 1024];
+    let (mut client, mut server) = thread::scope(|scope| {
+        let s = scope.spawn(|| {
+            UdpReliableLink::accept(
+                right,
+                &b,
+                a.peer_id().unwrap(),
+                config,
+                WAIT,
+                &mut bt,
+                &mut br,
+            )
+            .unwrap()
+        });
+        let c = UdpReliableLink::initiate(
+            left,
+            &a,
+            b.peer_id().unwrap(),
+            config,
+            WAIT,
+            &mut at,
+            &mut ar,
+        )
+        .unwrap();
+        (c, s.join().unwrap())
+    });
+    let msg = core::array::from_fn::<_, 500, _>(|i| (i % 251) as u8);
+    assert_eq!(client.start(&msg).unwrap(), 1);
+    let mut dropped_data = false;
+    let mut dropped_ack = false;
+    let mut delivered = 0;
+    let mut discard = [0; MTU];
+    let until = Instant::now() + WAIT;
+    while Instant::now() < until && client.status() != SendStatus::Delivered(1) {
+        if client.poll(WAIT).unwrap() {
+            if !dropped_data {
+                server.socket.set_read_timeout(Some(WAIT)).unwrap();
+                server.socket.recv(&mut discard).unwrap();
+                dropped_data = true;
+            } else if let Event::Data(Progress::Complete { id, message }) =
+                server.receive(WAIT).unwrap()
+            {
+                assert_eq!(id, 1);
+                assert_eq!(message, &msg);
+                delivered += 1;
+            }
+        }
+        if server.poll(WAIT).unwrap() {
+            if delivered == 1 && !dropped_ack {
+                client.socket.set_read_timeout(Some(WAIT)).unwrap();
+                client.socket.recv(&mut discard).unwrap();
+                dropped_ack = true;
+            } else {
+                assert_eq!(client.receive(WAIT).unwrap(), Event::Ack);
+            }
+        }
+        thread::sleep(Duration::from_millis(2));
+    }
+    assert!(dropped_data && dropped_ack);
+    assert_eq!(delivered, 1);
+    assert_eq!(client.status(), SendStatus::Delivered(1));
+}

@@ -1,7 +1,12 @@
 use im_core::identity::{IdentityKey, PeerId};
 use im_session::{
     datagram::{DatagramError, Initiator, Responder, Session, MAX_RECORD},
-    fragment::{FragmentError, MessageSession, Progress},
+    fragment::{
+        reliable::{
+            Config as ReliableConfig, Error as ReliableError, Event, ReliableSession, SendStatus,
+        },
+        FragmentError, MessageSession, Progress,
+    },
     EntropyError, SessionError, CONFIRM_LEN, FIRST_LEN, SECOND_LEN, THIRD_LEN,
 };
 use std::{
@@ -16,6 +21,7 @@ pub enum UdpError {
     Handshake(SessionError),
     Datagram(DatagramError),
     Fragment(FragmentError),
+    Reliable(ReliableError),
     InvalidMtu,
     InvalidLength,
     Timeout,
@@ -42,6 +48,12 @@ impl From<DatagramError> for UdpError {
 impl From<FragmentError> for UdpError {
     fn from(error: FragmentError) -> Self {
         Self::Fragment(error)
+    }
+}
+
+impl From<ReliableError> for UdpError {
+    fn from(error: ReliableError) -> Self {
+        Self::Reliable(error)
     }
 }
 
@@ -125,20 +137,27 @@ fn prepare(socket: &UdpSocket, mtu: usize) -> Result<(), UdpError> {
     Ok(())
 }
 
+#[derive(Clone, Copy)]
+enum Mode {
+    Raw,
+    Fragmented,
+    Reliable,
+}
+
 fn initiate_session(
     socket: &UdpSocket,
     local: &IdentityKey,
     expected: PeerId,
     mtu: usize,
     timeout: Duration,
-    fragmented: bool,
+    mode: Mode,
 ) -> Result<Session, UdpError> {
     let until = deadline(timeout)?;
     prepare(socket, mtu)?;
-    let (initiator, first) = if fragmented {
-        Initiator::start_fragmented(local, expected, entropy)
-    } else {
-        Initiator::start(local, expected, entropy)
+    let (initiator, first) = match mode {
+        Mode::Raw => Initiator::start(local, expected, entropy),
+        Mode::Fragmented => Initiator::start_fragmented(local, expected, entropy),
+        Mode::Reliable => Initiator::start_reliable(local, expected, entropy),
     }?;
     send(socket, &first, until)?;
     let mut second = [0; SECOND_LEN + 1];
@@ -158,16 +177,18 @@ fn accept_session(
     expected: PeerId,
     mtu: usize,
     timeout: Duration,
-    fragmented: bool,
+    mode: Mode,
 ) -> Result<Session, UdpError> {
     let until = deadline(timeout)?;
     prepare(socket, mtu)?;
     let mut first = [0; FIRST_LEN + 1];
     receive_handshake(socket, &mut first, FIRST_LEN, until)?;
-    let (responder, second) = if fragmented {
-        Responder::accept_fragmented(local, expected, entropy, &first[..FIRST_LEN])
-    } else {
-        Responder::accept(local, expected, entropy, &first[..FIRST_LEN])
+    let (responder, second) = match mode {
+        Mode::Raw => Responder::accept(local, expected, entropy, &first[..FIRST_LEN]),
+        Mode::Fragmented => {
+            Responder::accept_fragmented(local, expected, entropy, &first[..FIRST_LEN])
+        }
+        Mode::Reliable => Responder::accept_reliable(local, expected, entropy, &first[..FIRST_LEN]),
     }?;
     send(socket, &second, until)?;
     let mut third = [0; THIRD_LEN + 1];
@@ -194,7 +215,7 @@ impl UdpLink {
         mtu: usize,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
-        let session = initiate_session(&socket, local, expected, mtu, timeout, false)?;
+        let session = initiate_session(&socket, local, expected, mtu, timeout, Mode::Raw)?;
         Ok(Self {
             socket,
             session,
@@ -209,7 +230,7 @@ impl UdpLink {
         mtu: usize,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
-        let session = accept_session(&socket, local, expected, mtu, timeout, false)?;
+        let session = accept_session(&socket, local, expected, mtu, timeout, Mode::Raw)?;
         Ok(Self {
             socket,
             session,
@@ -257,7 +278,7 @@ impl<'a> UdpMessageLink<'a> {
         buffer: &'a mut [u8],
         reassembly_timeout_ms: u64,
     ) -> Result<Self, UdpError> {
-        let session = initiate_session(&socket, local, expected, mtu, timeout, true)?;
+        let session = initiate_session(&socket, local, expected, mtu, timeout, Mode::Fragmented)?;
         Ok(Self {
             socket,
             session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
@@ -275,7 +296,7 @@ impl<'a> UdpMessageLink<'a> {
         buffer: &'a mut [u8],
         reassembly_timeout_ms: u64,
     ) -> Result<Self, UdpError> {
-        let session = accept_session(&socket, local, expected, mtu, timeout, true)?;
+        let session = accept_session(&socket, local, expected, mtu, timeout, Mode::Fragmented)?;
         Ok(Self {
             socket,
             session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
@@ -324,6 +345,115 @@ impl<'a> UdpMessageLink<'a> {
     pub fn expire(&mut self) -> Result<bool, UdpError> {
         let now = self.clock.elapsed().as_millis().min(u64::MAX as u128) as u64;
         Ok(self.session.expire(now)?)
+    }
+}
+
+/// Poll-driven reliable messages over one exclusively owned UDP socket.
+pub struct UdpReliableLink<'a> {
+    socket: UdpSocket,
+    session: ReliableSession<'a>,
+    mtu: usize,
+    clock: Instant,
+}
+
+impl<'a> UdpReliableLink<'a> {
+    pub fn initiate(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: PeerId,
+        config: ReliableConfig,
+        timeout: Duration,
+        send_buffer: &'a mut [u8],
+        receive_buffer: &'a mut [u8],
+    ) -> Result<Self, UdpError> {
+        let session = initiate_session(
+            &socket,
+            local,
+            expected,
+            config.mtu,
+            timeout,
+            Mode::Reliable,
+        )?;
+        Ok(Self {
+            socket,
+            session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
+            mtu: config.mtu,
+            clock: Instant::now(),
+        })
+    }
+
+    pub fn accept(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: PeerId,
+        config: ReliableConfig,
+        timeout: Duration,
+        send_buffer: &'a mut [u8],
+        receive_buffer: &'a mut [u8],
+    ) -> Result<Self, UdpError> {
+        let session = accept_session(
+            &socket,
+            local,
+            expected,
+            config.mtu,
+            timeout,
+            Mode::Reliable,
+        )?;
+        Ok(Self {
+            socket,
+            session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
+            mtu: config.mtu,
+            clock: Instant::now(),
+        })
+    }
+
+    fn now(&self) -> u64 {
+        self.clock.elapsed().as_millis().min(u64::MAX as u128) as u64
+    }
+
+    pub fn peer(&self) -> PeerId {
+        self.session.peer()
+    }
+
+    pub fn status(&self) -> SendStatus {
+        self.session.status()
+    }
+
+    pub fn start(&mut self, message: &[u8]) -> Result<u64, UdpError> {
+        Ok(self.session.start(message, self.now())?)
+    }
+
+    pub fn poll(&mut self, timeout: Duration) -> Result<bool, UdpError> {
+        let until = deadline(timeout)?;
+        let mut scratch = [0; MAX_RECORD];
+        let mut packet = [0; MAX_RECORD];
+        let now = self.now();
+        if let Some(n) = self.session.poll(now, &mut scratch, &mut packet)? {
+            send(&self.socket, &packet[..n], until)?;
+            Ok(true)
+        } else {
+            Ok(false)
+        }
+    }
+
+    pub fn receive(&mut self, timeout: Duration) -> Result<Event<'_>, UdpError> {
+        let until = deadline(timeout)?;
+        self.session.tick(self.now())?;
+        let mut packet = [0; MAX_RECORD + 1];
+        let mut scratch = [0; MAX_RECORD];
+        let n = recv(&self.socket, &mut packet[..self.mtu + 1], until);
+        let now = self.now();
+        match n {
+            Ok(n) if n <= self.mtu => Ok(self.session.receive(&packet[..n], &mut scratch, now)?),
+            Ok(_) => {
+                self.session.tick(now)?;
+                Err(UdpError::InvalidLength)
+            }
+            Err(error) => {
+                self.session.tick(now)?;
+                Err(error)
+            }
+        }
     }
 }
 
