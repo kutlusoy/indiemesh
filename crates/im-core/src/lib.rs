@@ -1,6 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod identity;
 pub mod path;
 pub mod replay;
 
