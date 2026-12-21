@@ -212,7 +212,9 @@ impl Supervisor {
     pub fn tcp_connected(&self) -> Result<bool, Error> {
         let mut inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
         if inner.state != State::Running
-            || !inner.environment_at(Instant::now()).allows_direct_transfer()
+            || !inner
+                .environment_at(Instant::now())
+                .allows_direct_transfer()
             || inner.tcp.as_ref().is_some_and(|session| !session.is_open())
         {
             inner.revoke_tcp();
@@ -243,7 +245,9 @@ impl Supervisor {
             .map_err(TcpError::Supervisor)?
             .ok_or(TcpError::Missing)?;
         let result = session.send(data).map_err(TcpError::Transport);
-        operation.retain_tcp(session).map_err(TcpError::Supervisor)?;
+        operation
+            .retain_tcp(session)
+            .map_err(TcpError::Supervisor)?;
         result
     }
 
@@ -259,7 +263,9 @@ impl Supervisor {
                 .map_err(TcpError::Supervisor)?
                 .ok_or(TcpError::Missing)?;
             let result = session.receive(output).map_err(TcpError::Transport);
-            operation.retain_tcp(session).map_err(TcpError::Supervisor)?;
+            operation
+                .retain_tcp(session)
+                .map_err(TcpError::Supervisor)?;
             result
         })();
         if result.is_err() {

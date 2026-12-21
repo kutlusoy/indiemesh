@@ -63,6 +63,10 @@ final class DevicePolicy {
         return reason == 0 || reason == 13;
     }
 
+    static boolean allowsSession(int reason) {
+        return allowsTransfer(reason) || reason == 15;
+    }
+
     static String label(int reason) {
         switch (reason) {
             case 0: return "Available";

@@ -73,6 +73,9 @@ public final class DeviceSmoke extends Instrumentation {
         require(!NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 0, (byte) 255}), local, 24),
                 "broadcast discovery address");
         require(NativeBridge.serviceState() == 0, "initial stopped");
+        require(DevicePolicy.allowsSession(15), "pacing retains session");
+        require(!DevicePolicy.allowsSession(14) && !DevicePolicy.allowsSession(8),
+                "budget and metering deny session");
         byte[] address = {127, 0, 0, 1};
         byte[] output = new byte[4096];
         try {

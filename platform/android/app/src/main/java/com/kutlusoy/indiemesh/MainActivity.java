@@ -15,18 +15,20 @@ import android.widget.TextView;
 import android.widget.Toast;
 
 import java.nio.charset.StandardCharsets;
+import java.net.InetAddress;
+import java.net.UnknownHostException;
 import java.util.Arrays;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private TextView ownId, status, received, stats, nodeStatus, policyStatus, nearbyStatus;
+    private TextView ownId, status, received, stats, nodeStatus, policyStatus, nearbyStatus, tcpStatus;
     private EditText localAddress, localPort, remoteAddress, remotePort, peerId, message;
-    private Button send, receive, start, stop, pause, nearbyButton;
+    private Button send, receive, start, stop, pause, nearbyButton, connectTcp, manualTcp, listenTcp, disconnectTcp, sendTcp, receiveTcp;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private boolean identityReady;
-    private long sentMessages, receivedMessages, sentBytes, receivedBytes;
+    private long sentMessages, receivedMessages, sentBytes, receivedBytes, tcpSent, tcpSentBytes;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -103,12 +105,12 @@ public final class MainActivity extends Activity {
         stats = label(form, "");
         updateStats();
         section(form, "Mesh");
-        label(form, "Nearby discovery can show unverified TCP hints for the expected peer. Persistent connections and relay forwarding are not available.");
+        label(form, "Nearby hints are unverified until the pinned peer authenticates. Relay forwarding is not available.");
         section(form, "Manual transfer");
         localAddress = field(form, "Local IPv4 address", "", InputType.TYPE_CLASS_TEXT);
-        localPort = field(form, "Local UDP port", "37641", InputType.TYPE_CLASS_NUMBER);
+        localPort = field(form, "Local port (UDP / TCP listener)", "37641", InputType.TYPE_CLASS_NUMBER);
         remoteAddress = field(form, "Peer IPv4 address", "", InputType.TYPE_CLASS_TEXT);
-        remotePort = field(form, "Peer UDP port", "37641", InputType.TYPE_CLASS_NUMBER);
+        remotePort = field(form, "Peer port (UDP / TCP connect)", "37641", InputType.TYPE_CLASS_NUMBER);
         peerId = field(form, "Expected peer ID (76 hex characters)", "", InputType.TYPE_CLASS_TEXT);
         nearbyButton = new Button(this);
         nearbyButton.setText("Find pinned peer");
@@ -131,13 +133,52 @@ public final class MainActivity extends Activity {
             }
             refreshControls();
         });
-        message = field(form, "Message (UTF-8, max 4096 bytes)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+        connectTcp = new Button(this);
+        connectTcp.setText("Connect first Nearby hint");
+        form.addView(connectTcp);
+        connectTcp.setOnClickListener(v -> {
+            try {
+                byte[] expected = hex(peerId.getText().toString().trim());
+                if (toHex(expected).contentEquals(ownId.getText())
+                        || !NodeService.connectNearby(expected)) {
+                    status.setText("No eligible pinned Nearby hint.");
+                }
+            } catch (IllegalArgumentException failure) {
+                status.setText("Enter the expected peer ID first.");
+            }
+            refreshControls();
+        });
+        listenTcp = new Button(this);
+        listenTcp.setText("Listen for pinned TCP peer");
+        form.addView(listenTcp);
+        listenTcp.setOnClickListener(v -> manualTcp(true));
+        manualTcp = new Button(this);
+        manualTcp.setText("Connect pinned TCP peer");
+        form.addView(manualTcp);
+        manualTcp.setOnClickListener(v -> manualTcp(false));
+        tcpStatus = label(form, "Disconnected");
+        disconnectTcp = new Button(this);
+        disconnectTcp.setText("Disconnect TCP");
+        form.addView(disconnectTcp);
+        disconnectTcp.setOnClickListener(v -> {
+            NodeService.disconnectTcp();
+            refreshControls();
+        });
+        message = field(form, "Message (UTF-8, UDP max 4096 / TCP max 4080 bytes)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         send = new Button(this);
-        send.setText("Send");
+        send.setText("Send UDP");
         form.addView(send);
         receive = new Button(this);
-        receive.setText("Receive");
+        receive.setText("Receive UDP");
         form.addView(receive);
+        sendTcp = new Button(this);
+        sendTcp.setText("Send TCP");
+        form.addView(sendTcp);
+        sendTcp.setOnClickListener(v -> tcpExchange(false));
+        receiveTcp = new Button(this);
+        receiveTcp.setText("Receive TCP");
+        form.addView(receiveTcp);
+        receiveTcp.setOnClickListener(v -> tcpExchange(true));
         received = label(form, "");
         received.setTextIsSelectable(true);
         send.setOnClickListener(v -> exchange(false));
@@ -185,7 +226,8 @@ public final class MainActivity extends Activity {
     }
 
     private void updateStats() {
-        stats.setText("Confirmed sends: " + sentMessages + " (" + sentBytes + " B)\n"
+        stats.setText("Confirmed UDP sends: " + sentMessages + " (" + sentBytes + " B)\n"
+                + "TCP records sent (not acknowledged): " + tcpSent + " (" + tcpSentBytes + " B)\n"
                 + "Authenticated receives: " + receivedMessages + " (" + receivedBytes + " B)\n"
                 + "Since opening this screen");
     }
@@ -231,7 +273,24 @@ public final class MainActivity extends Activity {
         nearbyButton.setText(searching ? "Stop discovery" : "Find pinned peer");
         nearbyButton.setEnabled(searching || (Build.VERSION.SDK_INT >= 34 && identityReady
                 && state == NodeService.RUNNING && !busy && allowed));
-        peerId.setEnabled(!searching);
+        tcpStatus.setText(NodeService.tcpSummary());
+        boolean connected = NodeService.tcpConnected();
+        boolean tcpReady = Build.VERSION.SDK_INT >= 34 && identityReady
+                && state == NodeService.RUNNING && !busy && allowed;
+        boolean hint = false;
+        if (searching) {
+            try {
+                hint = NodeService.hasNearbyCandidate(hex(peerId.getText().toString().trim()));
+            } catch (IllegalArgumentException ignored) {
+            }
+        }
+        connectTcp.setEnabled(tcpReady && hint && !connected);
+        listenTcp.setEnabled(tcpReady && !connected);
+        manualTcp.setEnabled(tcpReady && !connected);
+        disconnectTcp.setEnabled(state == NodeService.RUNNING && (connected || busy));
+        sendTcp.setEnabled(tcpReady && connected);
+        receiveTcp.setEnabled(tcpReady && connected);
+        peerId.setEnabled(!searching && !connected && !busy);
     }
 
     private final Runnable refresh = new Runnable() {
@@ -322,6 +381,68 @@ public final class MainActivity extends Activity {
         if (!accepted) {
             Arrays.fill(data, (byte) 0);
             status.setText("Transfer blocked: " + DevicePolicy.label(NodeService.policyReason()));
+        }
+        refreshControls();
+    }
+
+    private void manualTcp(boolean responder) {
+        try {
+            byte[] expected = hex(peerId.getText().toString().trim());
+            if (toHex(expected).contentEquals(ownId.getText())
+                    || !NodeService.manualTcp(InetAddress.getByAddress(ipv4(localAddress.getText().toString())),
+                    InetAddress.getByAddress(ipv4(remoteAddress.getText().toString())),
+                    port((responder ? localPort : remotePort).getText().toString()), expected, responder)) {
+                status.setText("TCP connection unavailable.");
+            }
+        } catch (IllegalArgumentException | UnknownHostException failure) {
+            status.setText("Check the local address, peer address, port and peer ID.");
+        }
+        refreshControls();
+    }
+
+    private void tcpExchange(boolean receiving) {
+        byte[] data = receiving ? new byte[0] : message.getText().toString().getBytes(StandardCharsets.UTF_8);
+        if (!receiving && (data.length == 0 || data.length > 4080)) {
+            Arrays.fill(data, (byte) 0);
+            status.setText("Enter up to 4080 UTF-8 bytes.");
+            return;
+        }
+        int size = data.length;
+        boolean accepted = NodeService.submitTcp(() -> {
+            byte[] out = new byte[4096];
+            try {
+                int result = receiving ? NativeBridge.tcpReceive(out) : NativeBridge.tcpSend(data);
+                String body = receiving && result > 0 && result <= 4080
+                        ? new String(out, 0, result, StandardCharsets.UTF_8) : "";
+                runOnUiThread(() -> {
+                    if (isDestroyed()) return;
+                    if (receiving && result >= 0 && result <= 4080) {
+                        status.setText("Authenticated TCP record received.");
+                        received.setText(body);
+                        receivedMessages++;
+                        receivedBytes += result;
+                    } else if (!receiving && result == 0) {
+                        status.setText("TCP record sent. Remote application receipt is unknown.");
+                        tcpSent++;
+                        tcpSentBytes += size;
+                    } else {
+                        status.setText("TCP transfer unsuccessful (code " + result + ").");
+                    }
+                    updateStats();
+                    refreshControls();
+                });
+            } catch (LinkageError failure) {
+                runOnUiThread(() -> {
+                    if (!isDestroyed()) status.setText("TCP transfer unavailable.");
+                });
+            } finally {
+                Arrays.fill(out, (byte) 0);
+                Arrays.fill(data, (byte) 0);
+            }
+        });
+        if (!accepted) {
+            Arrays.fill(data, (byte) 0);
+            status.setText("TCP transfer blocked.");
         }
         refreshControls();
     }

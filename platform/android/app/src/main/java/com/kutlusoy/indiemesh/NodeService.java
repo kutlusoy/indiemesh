@@ -13,6 +13,12 @@ import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
 import android.os.SystemClock;
+import android.net.ConnectivityManager;
+import android.net.Network;
+
+import java.net.InetAddress;
+import java.io.IOException;
+import java.util.Arrays;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -28,14 +34,17 @@ public final class NodeService extends Service {
     static final int CMD_START = 0, CMD_PAUSE = 1, CMD_RESUME = 2, CMD_STOP = 3;
 
     // All service commands and submit calls originate on the Android main thread.
-    private static NodeService active;
-    private static boolean visible;
+    private static volatile NodeService active;
+    private static volatile boolean visible;
     private static final AtomicBoolean pending = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String shown = "";
     private long observedAt;
     private NearbyDiscovery nearby;
+    private volatile ScopedTcp tcp;
+    private volatile long tcpGeneration;
+    private volatile String tcpStatus = "Disconnected";
 
     static void start(Context context) {
         context.startForegroundService(new Intent(context, NodeService.class).setAction(START));
@@ -57,7 +66,10 @@ public final class NodeService extends Service {
         visible = value;
         if (active != null) {
             active.observePolicy();
-            if (!value) active.stopNearby();
+            if (!value) {
+                active.stopNearby();
+                active.revokeTcp();
+            }
         }
     }
 
@@ -123,9 +135,133 @@ public final class NodeService extends Service {
         return active.nearby.summary();
     }
 
+    static String tcpSummary() {
+        return active == null ? "Disconnected" : active.tcpStatus;
+    }
+
+    static boolean tcpConnected() {
+        NodeService owner = active;
+        try {
+            return owner != null && owner.tcp != null && !busy()
+                    && NativeBridge.tcpConnected() == 1;
+        } catch (LinkageError failure) {
+            return false;
+        }
+    }
+
+    static boolean hasNearbyCandidate(byte[] peer) {
+        NodeService owner = active;
+        return owner != null && owner.nearby != null
+                && owner.nearby.firstCandidate(peer) != null;
+    }
+
+    static boolean connectNearby(byte[] peer) {
+        NodeService owner = active;
+        if (owner == null || owner.nearby == null) return false;
+        NearbyDiscovery.Candidate candidate = owner.nearby.firstCandidate(peer);
+        return candidate != null && owner.openTcp(candidate.network, candidate.local,
+                candidate.remote, candidate.port, candidate.peer, false);
+    }
+
+    static boolean manualTcp(InetAddress local, InetAddress remote, int port, byte[] peer,
+                             boolean responder) {
+        NodeService owner = active;
+        if (owner == null || Build.VERSION.SDK_INT < 34) return false;
+        ConnectivityManager manager = owner.getSystemService(ConnectivityManager.class);
+        Network network = manager == null ? null : manager.getActiveNetwork();
+        return network != null && owner.openTcp(network, local, remote, port, peer, responder);
+    }
+
+    private boolean canKeepTcp(long generation) {
+        return active == this && tcpGeneration == generation && visible
+                && state() == RUNNING && DevicePolicy.allowsSession(policyReason());
+    }
+
+    private synchronized void revokeTcp() {
+        tcpGeneration++;
+        ScopedTcp previous = tcp;
+        tcp = null;
+        tcpStatus = "Disconnected";
+        try {
+            NativeBridge.tcpClose();
+        } catch (LinkageError ignored) {
+        }
+        if (previous != null) {
+            try {
+                previous.close();
+            } catch (IOException | LinkageError ignored) {
+            }
+        }
+    }
+
+    static void disconnectTcp() {
+        if (active != null) active.revokeTcp();
+    }
+
+    private synchronized boolean installTcp(ScopedTcp opened, long generation) {
+        if (!canKeepTcp(generation)) return false;
+        tcp = opened;
+        tcpStatus = "Authenticated TCP connected";
+        return true;
+    }
+
+    private boolean openTcp(Network network, InetAddress local, InetAddress remote,
+                            int port, byte[] peer, boolean responder) {
+        if (Build.VERSION.SDK_INT < 34 || !NearbyDiscovery.validPinned(peer) || busy()
+                || !visible || state() != RUNNING || !DevicePolicy.allowsTransfer(observePolicy())) {
+            return false;
+        }
+        revokeTcp();
+        long generation = tcpGeneration;
+        tcpStatus = responder ? "Waiting for pinned TCP peer" : "Authenticating TCP peer";
+        boolean accepted = submit(() -> {
+            byte[] seed = null;
+            ScopedTcp opened = null;
+            try {
+                seed = IdentityStore.load(this);
+                opened = ScopedTcp.open(this, network, local, remote, port, seed, peer,
+                        responder, () -> canKeepTcp(generation));
+                if (installTcp(opened, generation)) opened = null;
+            } catch (Exception | LinkageError failure) {
+                synchronized (this) {
+                    if (tcpGeneration == generation) tcpStatus = "TCP connection unsuccessful";
+                }
+            } finally {
+                if (opened != null) {
+                    try {
+                        opened.close();
+                    } catch (IOException | LinkageError ignored) {
+                    }
+                }
+                if (seed != null) Arrays.fill(seed, (byte) 0);
+            }
+        });
+        if (!accepted) tcpStatus = "TCP connection blocked";
+        return accepted;
+    }
+
+    static boolean submitTcp(Runnable operation) {
+        NodeService owner = active;
+        if (owner == null || !tcpConnected()) return false;
+        ScopedTcp session = owner.tcp;
+        long generation = owner.tcpGeneration;
+        return submit(() -> {
+            if (session != null && session.usable(owner, () -> owner.canKeepTcp(generation))) {
+                operation.run();
+            } else {
+                owner.revokeTcp();
+                // Let the caller handle the native denial and clear its buffers.
+                operation.run();
+            }
+        });
+    }
+
     static boolean command(int command) {
         if (active == null || command == CMD_START || (command == CMD_RESUME && pending.get())) return false;
-        if (command == CMD_PAUSE || command == CMD_STOP) active.stopNearby();
+        if (command == CMD_PAUSE || command == CMD_STOP) {
+            active.stopNearby();
+            active.revokeTcp();
+        }
         try {
             return NativeBridge.serviceCommand(command) >= 0;
         } catch (LinkageError failure) {
@@ -210,6 +346,12 @@ public final class NodeService extends Service {
             int reason = SystemClock.elapsedRealtime() - observedAt >= 2000
                     ? observePolicy() : policyReason();
             if (nearby != null) nearby.summary();
+            ScopedTcp session = tcp;
+            if (!visible || nativeState != RUNNING || !DevicePolicy.allowsSession(reason)
+                    || (session != null && (!session.usable(NodeService.this, () -> true)
+                        || (!busy() && !tcpConnected())))) {
+                if (session != null || busy()) revokeTcp();
+            }
             int current = state();
             String headline = current == RUNNING && !DevicePolicy.allowsTransfer(reason)
                     ? DevicePolicy.label(reason) : label(current);
@@ -253,6 +395,7 @@ public final class NodeService extends Service {
     @Override public void onDestroy() {
         handler.removeCallbacks(tick);
         stopNearby();
+        revokeTcp();
         if (active == this) {
             command(CMD_STOP);
             active = null;

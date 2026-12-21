@@ -87,10 +87,35 @@ final class NearbyDiscovery implements NsdManager.DiscoveryListener {
         return !closed;
     }
 
+    static final class Candidate {
+        final Network network;
+        final InetAddress local, remote;
+        final int port;
+        final byte[] peer;
+
+        Candidate(Network network, InetAddress local, InetAddress remote, int port, byte[] peer) {
+            this.network = network;
+            this.local = local;
+            this.remote = remote;
+            this.port = port;
+            this.peer = peer.clone();
+        }
+
+        String endpoint() { return remote.getHostAddress() + ":" + port; }
+    }
+
+    Candidate firstCandidate(byte[] expected) {
+        if (!check() || !Arrays.equals(peer, expected)) return null;
+        for (Watch watch : watches.values()) {
+            if (!watch.candidates.isEmpty()) return watch.candidates.values().iterator().next();
+        }
+        return null;
+    }
+
     String summary() {
         if (!check()) return status;
         LinkedHashSet<String> addresses = new LinkedHashSet<>();
-        for (Watch watch : watches.values()) addresses.addAll(watch.addresses);
+        for (Watch watch : watches.values()) addresses.addAll(watch.candidates.keySet());
         if (addresses.isEmpty()) return status;
         return "Unverified TCP hints (" + addresses.size() + "):\n"
                 + String.join("\n", addresses);
@@ -193,7 +218,7 @@ final class NearbyDiscovery implements NsdManager.DiscoveryListener {
 
     private final class Watch implements NsdManager.ServiceInfoCallback {
         private final String name;
-        private final LinkedHashSet<String> addresses = new LinkedHashSet<>();
+        private final Map<String, Candidate> candidates = new LinkedHashMap<>();
         private boolean stopped;
 
         Watch(String name) {
@@ -203,7 +228,7 @@ final class NearbyDiscovery implements NsdManager.DiscoveryListener {
         void stop() {
             if (stopped) return;
             stopped = true;
-            addresses.clear();
+            candidates.clear();
             try {
                 nsd.unregisterServiceInfoCallback(this);
             } catch (RuntimeException ignored) {
@@ -214,21 +239,21 @@ final class NearbyDiscovery implements NsdManager.DiscoveryListener {
         @Override public void onServiceInfoCallbackRegistrationFailed(int errorCode) {
             if (watches.get(name) == this) watches.remove(name);
             stopped = true;
-            addresses.clear();
+            candidates.clear();
         }
 
         @Override public void onServiceInfoCallbackUnregistered() {
             stopped = true;
-            addresses.clear();
+            candidates.clear();
             if (watches.get(name) == this) watches.remove(name);
         }
 
         @Override public void onServiceLost() {
-            addresses.clear();
+            candidates.clear();
         }
 
         @Override public void onServiceUpdated(NsdServiceInfo info) {
-            addresses.clear();
+            candidates.clear();
             if (stopped || watches.get(name) != this || !check() || !scoped(info)
                     || !matchesPinned(info.getAttributes(), peer)
                     || info.getPort() < 1 || info.getPort() > 65535) return;
@@ -237,16 +262,18 @@ final class NearbyDiscovery implements NsdManager.DiscoveryListener {
                 if (links == null) return;
                 int inspected = 0;
                 for (InetAddress address : info.getHostAddresses()) {
-                    if (++inspected > 16 || addresses.size() >= MAX_ADDRESSES) break;
+                    if (++inspected > 16 || candidates.size() >= MAX_ADDRESSES) break;
                     for (LinkAddress local : links.getLinkAddresses()) {
                         if (onSubnet(address, local.getAddress(), local.getPrefixLength())) {
-                            addresses.add(address.getHostAddress() + ":" + info.getPort());
+                            Candidate candidate = new Candidate(network, local.getAddress(), address,
+                                                    info.getPort(), peer);
+                            candidates.put(candidate.endpoint(), candidate);
                             break;
                         }
                     }
                 }
             } catch (RuntimeException failure) {
-                addresses.clear();
+                candidates.clear();
             }
         }
     }

@@ -20,10 +20,24 @@ import java.util.function.BooleanSupplier;
 final class ScopedTcp implements AutoCloseable {
     private static final int TIMEOUT_MS = 3000;
     private final Socket socket;
+    private final Network network;
+    private final InetAddress local, remote;
     private boolean closed;
 
-    private ScopedTcp(Socket socket) {
+    private ScopedTcp(Socket socket, Network network, InetAddress local, InetAddress remote) {
         this.socket = socket;
+        this.network = network;
+        this.local = local;
+        this.remote = remote;
+    }
+
+    boolean usable(Context context, BooleanSupplier permitted) {
+        try {
+            requireScope(context, network, local, remote, permitted);
+            return true;
+        } catch (IOException | RuntimeException failure) {
+            return false;
+        }
     }
 
     private static void requireScope(Context context, Network network, InetAddress local,
@@ -88,7 +102,7 @@ final class ScopedTcp implements AutoCloseable {
                 nativeOpened = true;
             }
             requireScope(context, network, local, remote, permitted);
-            ScopedTcp session = new ScopedTcp(socket);
+            ScopedTcp session = new ScopedTcp(socket, network, local, remote);
             handedOff = true;
             return session;
         } finally {
@@ -102,7 +116,7 @@ final class ScopedTcp implements AutoCloseable {
         }
     }
 
-    @Override public void close() throws IOException {
+    @Override public synchronized void close() throws IOException {
         if (closed) return;
         closed = true;
         try {
