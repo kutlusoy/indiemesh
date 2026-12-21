@@ -4,7 +4,7 @@ use im_core::identity::{IdentityKey, PeerId};
 #[cfg(feature = "tcp")]
 use im_discovery::{mdns::Endpoint, Discovery};
 use im_session::{
-    EntropyError, Initiator, Responder, Session, SessionError, CONFIRM_LEN, FIRST_LEN,
+    open, EntropyError, Initiator, Responder, Session, SessionError, CONFIRM_LEN, FIRST_LEN,
     MAX_PLAINTEXT, SECOND_LEN, TAG_LEN, THIRD_LEN,
 };
 use std::{
@@ -34,6 +34,7 @@ pub enum LinkError {
     Capacity,
     IdExhausted,
     NoLink,
+    Rejected,
 }
 
 impl From<io::Error> for LinkError {
@@ -214,6 +215,86 @@ impl TcpLink {
             stream,
             session: Some(session),
             peer: expected,
+            local: local.peer_id().map_err(|_| LinkError::PeerMismatch)?,
+            stats: Stats::new(),
+        })
+    }
+
+    /// Open profile (IM-0036): the responder identity is learned, or checked
+    /// against `expected` when given. The caller applies its own policy to
+    /// `peer()` before using the link.
+    pub fn initiate_open(
+        mut stream: TcpStream,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        timeout: Duration,
+    ) -> Result<Self, LinkError> {
+        let until = deadline(timeout)?;
+        stream.set_nonblocking(false)?;
+        stream.set_nodelay(true)?;
+        let (initiator, first) = open::Initiator::start(local, expected, entropy)?;
+        write_all(&mut stream, &first, until)?;
+        let mut second = [0; open::SECOND_LEN];
+        read_exact(&mut stream, &mut second, until)?;
+        let (waiting, third, proof) = initiator.receive(local, &second)?;
+        let mut flight = [0; open::THIRD_LEN + open::PROOF_RECORD_LEN];
+        flight[..open::THIRD_LEN].copy_from_slice(&third);
+        flight[open::THIRD_LEN..].copy_from_slice(&proof);
+        write_all(&mut stream, &flight, until)?;
+        let mut record = [0; open::PROOF_RECORD_LEN];
+        read_exact(&mut stream, &mut record, until)?;
+        let session = waiting.finish(&record)?;
+        remaining(until)?;
+        Ok(Self {
+            stream,
+            peer: session.peer(),
+            session: Some(session),
+            local: local.peer_id().map_err(|_| LinkError::PeerMismatch)?,
+            stats: Stats::new(),
+        })
+    }
+
+    /// Open profile (IM-0036): any initiator may connect. `policy` decides on
+    /// the authenticated initiator identity before this node signs its own
+    /// proof; a refusal closes the connection without a reply.
+    pub fn accept_open<F>(
+        admission: &Admission,
+        mut stream: TcpStream,
+        local: &IdentityKey,
+        policy: F,
+        timeout: Duration,
+    ) -> Result<Self, LinkError>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        let permit = admission
+            .acquire(stream.peer_addr()?.ip(), timeout)
+            .map_err(LinkError::Admission)?;
+        let until = deadline(permit.timeout())?;
+        stream.set_nonblocking(false)?;
+        stream.set_nodelay(true)?;
+        let mut first = [0; open::FIRST_LEN];
+        read_exact(&mut stream, &mut first, until)?;
+        let (responder, second) = open::Responder::accept(local, entropy, &first)?;
+        write_all(&mut stream, &second, until)?;
+        let mut flight = [0; open::THIRD_LEN + open::PROOF_RECORD_LEN];
+        read_exact(&mut stream, &mut flight, until)?;
+        let pending = responder.receive(
+            local,
+            &flight[..open::THIRD_LEN],
+            &flight[open::THIRD_LEN..],
+        )?;
+        if !policy(pending.peer()) {
+            let _ = stream.shutdown(Shutdown::Both);
+            return Err(LinkError::Rejected);
+        }
+        let (session, proof) = pending.admit(local)?;
+        write_all(&mut stream, &proof, until)?;
+        remaining(until)?;
+        Ok(Self {
+            stream,
+            peer: session.peer(),
+            session: Some(session),
             local: local.peer_id().map_err(|_| LinkError::PeerMismatch)?,
             stats: Stats::new(),
         })

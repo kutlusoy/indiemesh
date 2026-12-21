@@ -708,3 +708,99 @@ fn revoked_trust_retires_discovered_routes() {
         Err(DiscoveryError::UntrustedIdentity)
     );
 }
+
+fn open_links(
+    a: &IdentityKey,
+    b: &IdentityKey,
+    expected: Option<PeerId>,
+    policy: impl FnOnce(PeerId) -> bool + Send,
+) -> (Result<TcpLink, LinkError>, Result<TcpLink, LinkError>) {
+    let (left, right, _) = sockets();
+    thread::scope(|scope| {
+        let server =
+            scope.spawn(|| TcpLink::accept_open(&Admission::default(), right, b, policy, WAIT));
+        let client = TcpLink::initiate_open(left, a, expected, WAIT);
+        (client, server.join().unwrap())
+    })
+}
+
+#[test]
+fn open_link_connects_strangers_and_exchanges_records() {
+    let (a, b) = keys();
+    let (client, server) = open_links(&a, &b, None, |_| true);
+    let (mut client, mut server) = (client.unwrap(), server.unwrap());
+    assert_eq!(client.peer(), b.peer_id().unwrap());
+    assert_eq!(server.peer(), a.peer_id().unwrap());
+    let mut out = [0; 16];
+    client.send(b"hi", WAIT).unwrap();
+    assert_eq!(server.receive(&mut out, WAIT).unwrap(), 2);
+    server.send(b"yo", WAIT).unwrap();
+    assert_eq!(client.receive(&mut out, WAIT).unwrap(), 2);
+    assert_eq!(&out[..2], b"yo");
+}
+
+#[test]
+fn open_policy_sees_the_authenticated_initiator() {
+    let (a, b) = keys();
+    let seen = std::sync::Mutex::new(None);
+    let (client, server) = open_links(&a, &b, None, |peer| {
+        *seen.lock().unwrap() = Some(peer);
+        true
+    });
+    assert!(client.is_ok() && server.is_ok());
+    assert_eq!(*seen.lock().unwrap(), Some(a.peer_id().unwrap()));
+}
+
+#[test]
+fn open_policy_refusal_ends_without_a_responder_proof() {
+    let (a, b) = keys();
+    let (client, server) = open_links(&a, &b, None, |_| false);
+    assert!(matches!(server, Err(LinkError::Rejected)));
+    assert!(client.is_err());
+}
+
+#[test]
+fn open_initiator_can_pin_the_responder() {
+    let (a, b) = keys();
+    let c = IdentityKey::from_seed(&[3; 32]).unwrap();
+    let (client, _) = open_links(&a, &b, Some(c.peer_id().unwrap()), |_| true);
+    assert!(client.is_err());
+    let (client, server) = open_links(&a, &b, Some(b.peer_id().unwrap()), |_| true);
+    assert!(client.is_ok() && server.is_ok());
+}
+
+#[test]
+fn open_link_attaches_to_peer_links() {
+    let (a, b) = keys();
+    let (client, _server) = open_links(&a, &b, None, |_| true);
+    let mut links = PeerLinks::<2>::new(b.peer_id().unwrap());
+    links.attach(client.unwrap()).unwrap();
+    assert_eq!(links.count(), 1);
+}
+
+#[test]
+fn open_accept_times_out_on_a_silent_peer() {
+    let (_, b) = keys();
+    let (_silent, right, _) = sockets();
+    let result = TcpLink::accept_open(
+        &Admission::default(),
+        right,
+        &b,
+        |_| true,
+        Duration::from_millis(200),
+    );
+    assert!(matches!(result, Err(LinkError::Timeout)));
+}
+
+#[test]
+fn open_accept_rejects_a_closed_profile_initiator() {
+    let (a, b) = keys();
+    let (left, right, _) = sockets();
+    let result = thread::scope(|scope| {
+        let server =
+            scope.spawn(|| TcpLink::accept_open(&Admission::default(), right, &b, |_| true, WAIT));
+        let _ = TcpLink::initiate(left, &a, b.peer_id().unwrap(), Duration::from_millis(500));
+        server.join().unwrap()
+    });
+    assert!(result.is_err());
+}
