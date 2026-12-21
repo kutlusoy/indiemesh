@@ -3,6 +3,8 @@
 
 extern crate alloc;
 
+pub mod datagram;
+
 use alloc::boxed::Box;
 use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN, SIGNATURE_LEN};
 use snow::{
@@ -18,6 +20,28 @@ const SUITE: &str = "Noise_XX_25519_ChaChaPoly_SHA256";
 const PROLOGUE: &[u8] = b"IndieMesh/IM-0005/v1";
 const STATIC_LABEL: &[u8] = b"IndieMesh/IM-0005/v1/static-key:";
 const KEY_LEN: usize = 32;
+
+#[derive(Clone, Copy)]
+enum Profile {
+    Ordered,
+    Datagram,
+}
+
+impl Profile {
+    fn prologue(self) -> &'static [u8; PROLOGUE.len()] {
+        match self {
+            Self::Ordered => b"IndieMesh/IM-0005/v1",
+            Self::Datagram => b"IndieMesh/IM-0009/v1",
+        }
+    }
+
+    fn static_label(self) -> &'static [u8; STATIC_LABEL.len()] {
+        match self {
+            Self::Ordered => b"IndieMesh/IM-0005/v1/static-key:",
+            Self::Datagram => b"IndieMesh/IM-0009/v1/static-key:",
+        }
+    }
+}
 pub const FIRST_LEN: usize = 32;
 pub const SECOND_LEN: usize = 160;
 pub const THIRD_LEN: usize = 128;
@@ -108,12 +132,15 @@ impl CryptoResolver for Resolver {
     }
 }
 
-fn proof_input(key: &[u8]) -> Result<[u8; STATIC_LABEL.len() + KEY_LEN], SessionError> {
+fn proof_input(
+    profile: Profile,
+    key: &[u8],
+) -> Result<[u8; STATIC_LABEL.len() + KEY_LEN], SessionError> {
     if key.len() != KEY_LEN {
         return Err(SessionError::InvalidLength);
     }
     let mut input = [0; STATIC_LABEL.len() + KEY_LEN];
-    input[..STATIC_LABEL.len()].copy_from_slice(STATIC_LABEL);
+    input[..STATIC_LABEL.len()].copy_from_slice(profile.static_label());
     input[STATIC_LABEL.len()..].copy_from_slice(key);
     Ok(input)
 }
@@ -123,6 +150,7 @@ fn create_handshake(
     expected: PeerId,
     entropy: EntropySource,
     initiator: bool,
+    profile: Profile,
 ) -> Result<(HandshakeState, [u8; SIGNATURE_LEN]), SessionError> {
     let identity = local.peer_id().map_err(|_| SessionError::Authentication)?;
     if identity == expected {
@@ -134,14 +162,14 @@ fn create_handshake(
         (expected, identity)
     };
     let mut prologue = [0; PROLOGUE.len() + 2 * PEER_ID_LEN];
-    prologue[..PROLOGUE.len()].copy_from_slice(PROLOGUE);
+    prologue[..PROLOGUE.len()].copy_from_slice(profile.prologue());
     prologue[PROLOGUE.len()..PROLOGUE.len() + PEER_ID_LEN].copy_from_slice(first.as_bytes());
     prologue[PROLOGUE.len() + PEER_ID_LEN..].copy_from_slice(second.as_bytes());
     let params = SUITE.parse()?;
     let builder = Builder::with_resolver(params, Box::new(Resolver(entropy)));
     let keys = builder.generate_keypair()?;
     let private = Zeroizing::new(keys.private);
-    let proof = local.sign(&proof_input(&keys.public)?);
+    let proof = local.sign(&proof_input(profile, &keys.public)?);
     let builder = builder.local_private_key(&private)?.prologue(&prologue)?;
     let handshake = if initiator {
         builder.build_initiator()?
@@ -155,12 +183,13 @@ fn verify_peer(
     handshake: &HandshakeState,
     expected: PeerId,
     proof: &[u8; SIGNATURE_LEN],
+    profile: Profile,
 ) -> Result<(), SessionError> {
     let key = handshake
         .get_remote_static()
         .ok_or(SessionError::Authentication)?;
     expected
-        .verify(&proof_input(key)?, proof)
+        .verify(&proof_input(profile, key)?, proof)
         .map_err(|_| SessionError::Authentication)
 }
 
@@ -184,7 +213,8 @@ impl Initiator {
         expected: PeerId,
         entropy: EntropySource,
     ) -> Result<(Self, [u8; FIRST_LEN]), SessionError> {
-        let (mut noise, proof) = create_handshake(local, expected, entropy, true)?;
+        let (mut noise, proof) =
+            create_handshake(local, expected, entropy, true, Profile::Ordered)?;
         let mut message = [0; FIRST_LEN];
         exact(noise.write_message(&[], &mut message)?, FIRST_LEN)?;
         Ok((
@@ -204,7 +234,7 @@ impl Initiator {
         exact(message.len(), SECOND_LEN)?;
         let mut proof = [0; SIGNATURE_LEN];
         exact(self.noise.read_message(message, &mut proof)?, SIGNATURE_LEN)?;
-        verify_peer(&self.noise, self.expected, &proof)?;
+        verify_peer(&self.noise, self.expected, &proof, Profile::Ordered)?;
         let mut response = [0; THIRD_LEN];
         exact(
             self.noise.write_message(&self.proof, &mut response)?,
@@ -234,7 +264,8 @@ impl Responder {
         message: &[u8],
     ) -> Result<(Self, [u8; SECOND_LEN]), SessionError> {
         exact(message.len(), FIRST_LEN)?;
-        let (mut noise, proof) = create_handshake(local, expected, entropy, false)?;
+        let (mut noise, proof) =
+            create_handshake(local, expected, entropy, false, Profile::Ordered)?;
         exact(noise.read_message(message, &mut [])?, 0)?;
         let mut response = [0; SECOND_LEN];
         exact(noise.write_message(&proof, &mut response)?, SECOND_LEN)?;
@@ -245,7 +276,7 @@ impl Responder {
         exact(message.len(), THIRD_LEN)?;
         let mut proof = [0; SIGNATURE_LEN];
         exact(self.noise.read_message(message, &mut proof)?, SIGNATURE_LEN)?;
-        verify_peer(&self.noise, self.expected, &proof)?;
+        verify_peer(&self.noise, self.expected, &proof, Profile::Ordered)?;
         let mut noise = self.noise.into_transport_mode()?;
         let mut confirmation = [0; CONFIRM_LEN];
         exact(noise.write_message(&[], &mut confirmation)?, CONFIRM_LEN)?;

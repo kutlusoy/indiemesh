@@ -1,0 +1,134 @@
+use super::*;
+use im_core::replay::ReplayError;
+use im_session::datagram::OVERHEAD;
+use std::{net::Ipv4Addr, thread};
+
+const WAIT: Duration = Duration::from_secs(2);
+const MTU: usize = 200;
+
+fn sockets() -> (UdpSocket, UdpSocket) {
+    let a = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let b = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    a.connect(b.local_addr().unwrap()).unwrap();
+    b.connect(a.local_addr().unwrap()).unwrap();
+    (a, b)
+}
+
+fn keys() -> (IdentityKey, IdentityKey) {
+    (
+        IdentityKey::from_seed(&[1; 32]).unwrap(),
+        IdentityKey::from_seed(&[2; 32]).unwrap(),
+    )
+}
+
+fn links() -> (UdpLink, UdpLink) {
+    let (a, b) = keys();
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let server =
+            scope.spawn(|| UdpLink::accept(right, &b, a.peer_id().unwrap(), MTU, WAIT).unwrap());
+        let client = UdpLink::initiate(left, &a, b.peer_id().unwrap(), MTU, WAIT).unwrap();
+        (client, server.join().unwrap())
+    })
+}
+
+#[test]
+fn encrypted_udp_and_loss_reordering_replay() {
+    let (mut a, mut b) = links();
+    let mut packets = [[0; MTU]; 4];
+    for (i, packet) in packets.iter_mut().enumerate() {
+        a.session.seal(&[i as u8], MTU, packet).unwrap();
+    }
+    for i in [2, 0, 2, 3] {
+        a.socket.send(&packets[i][..OVERHEAD + 1]).unwrap();
+    }
+    let mut out = [0; 1];
+    assert_eq!(b.receive(&mut out, WAIT).unwrap(), 1);
+    assert_eq!(out, [2]);
+    assert_eq!(b.receive(&mut out, WAIT).unwrap(), 1);
+    assert_eq!(out, [0]);
+    assert!(matches!(
+        b.receive(&mut out, WAIT),
+        Err(UdpError::Datagram(DatagramError::Replay(
+            ReplayError::Duplicate
+        )))
+    ));
+    assert_eq!(b.receive(&mut out, WAIT).unwrap(), 1);
+    assert_eq!(out, [3]);
+    b.send(b"x", WAIT).unwrap();
+    assert_eq!(a.receive(&mut out, WAIT).unwrap(), 1);
+    assert_eq!(out, *b"x");
+}
+
+#[test]
+fn oversized_datagram_and_timeout_do_not_break_session() {
+    let (mut a, mut b) = links();
+    a.socket.send(&[0; MTU + 100]).unwrap();
+    let mut output = [0; MTU];
+    assert!(b.receive(&mut output, WAIT).is_err());
+    assert!(matches!(
+        b.receive(&mut output, Duration::from_millis(100)),
+        Err(UdpError::Timeout)
+    ));
+    a.send(b"valid", WAIT).unwrap();
+    assert_eq!(b.receive(&mut output, WAIT).unwrap(), 5);
+    assert_eq!(&output[..5], b"valid");
+}
+
+#[test]
+fn invalid_mtu_and_oversized_handshake_are_rejected() {
+    let (a, b) = keys();
+    let (left, _right) = sockets();
+    assert!(matches!(
+        UdpLink::initiate(left, &a, b.peer_id().unwrap(), SECOND_LEN - 1, WAIT),
+        Err(UdpError::InvalidMtu)
+    ));
+    let (left, right) = sockets();
+    left.send(&[0; FIRST_LEN + 100]).unwrap();
+    assert!(matches!(
+        UdpLink::accept(right, &b, a.peer_id().unwrap(), MTU, WAIT),
+        Err(UdpError::InvalidLength)
+    ));
+}
+
+fn relay(input: &UdpSocket, output: &UdpSocket, count: usize) {
+    input.set_read_timeout(Some(WAIT)).unwrap();
+    output.set_write_timeout(Some(WAIT)).unwrap();
+    let mut packet = [0; MTU + 1];
+    for _ in 0..count {
+        let n = input.recv(&mut packet).unwrap();
+        assert!(n <= MTU);
+        assert_eq!(output.send(&packet[..n]).unwrap(), n);
+    }
+}
+
+#[test]
+fn end_to_end_datagrams_over_two_controlled_relays() {
+    let (a, b) = keys();
+    let (left, relay1_front) = sockets();
+    let (relay1_back, relay2_front) = sockets();
+    let (relay2_back, right) = sockets();
+    thread::scope(|scope| {
+        let f1 = scope.spawn(|| relay(&relay1_front, &relay1_back, 3));
+        let r1 = scope.spawn(|| relay(&relay1_back, &relay1_front, 3));
+        let f2 = scope.spawn(|| relay(&relay2_front, &relay2_back, 3));
+        let r2 = scope.spawn(|| relay(&relay2_back, &relay2_front, 3));
+        let server = scope.spawn(|| {
+            let mut link = UdpLink::accept(right, &b, a.peer_id().unwrap(), MTU, WAIT).unwrap();
+            let mut data = [0; 32];
+            assert_eq!(link.receive(&mut data, WAIT).unwrap(), 4);
+            assert_eq!(&data[..4], b"data");
+            link.send(b"reply", WAIT).unwrap();
+        });
+        let mut link = UdpLink::initiate(left, &a, b.peer_id().unwrap(), MTU, WAIT).unwrap();
+        link.send(b"data", WAIT).unwrap();
+        let mut data = [0; 32];
+        assert_eq!(link.receive(&mut data, WAIT).unwrap(), 5);
+        assert_eq!(&data[..5], b"reply");
+        server.join().unwrap();
+        f1.join().unwrap();
+        r1.join().unwrap();
+        f2.join().unwrap();
+        r2.join().unwrap();
+    });
+}

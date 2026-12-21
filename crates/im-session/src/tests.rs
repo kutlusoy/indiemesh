@@ -56,7 +56,7 @@ fn rejects_bad_signature_even_when_noise_valid() {
     let (a, b) = keys();
     let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
     let (mut noise, mut proof) =
-        create_handshake(&b, a.peer_id().unwrap(), entropy, false).unwrap();
+        create_handshake(&b, a.peer_id().unwrap(), entropy, false, Profile::Ordered).unwrap();
     noise.read_message(&first, &mut []).unwrap();
     proof[0] ^= 1;
     let mut second = [0; SECOND_LEN];
