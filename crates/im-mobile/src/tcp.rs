@@ -328,10 +328,12 @@ impl Paths {
     pub(crate) fn quality(&self) -> [Option<PathQuality>; MAX_TCP_PATHS] {
         let now = Instant::now();
         core::array::from_fn(|index| {
-            self.entries[index].as_ref().map(|(id, session)| PathQuality {
-                id: *id,
-                quality: session.quality(now),
-            })
+            self.entries[index]
+                .as_ref()
+                .map(|(id, session)| PathQuality {
+                    id: *id,
+                    quality: session.quality(now),
+                })
         })
     }
 

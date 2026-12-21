@@ -215,6 +215,18 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpPaths(
     return result;
 }
 
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpQuality(
+        JNIEnv *env, jclass type, jlongArray output) {
+    (void)type;
+    if (output == NULL || (*env)->GetArrayLength(env, output) != IM_TCP_QUALITY_LEN) return -1;
+    int64_t values[IM_TCP_QUALITY_LEN];
+    jlong java_values[IM_TCP_QUALITY_LEN];
+    jint result = im_mobile_tcp_quality(values, IM_TCP_QUALITY_LEN);
+    for (size_t i = 0; i < IM_TCP_QUALITY_LEN; i++) java_values[i] = (jlong)values[i];
+    (*env)->SetLongArrayRegion(env, output, 0, IM_TCP_QUALITY_LEN, java_values);
+    return result;
+}
+
 JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpClosePath(
         JNIEnv *env, jclass type, jlong id) {
     (void)env;
@@ -222,16 +234,17 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpClosePath(
     return im_mobile_tcp_close_path((int64_t)id);
 }
 
-static jlong tcp_send_path(JNIEnv *env, jlong id, jbyteArray data, int next) {
-    if (data == NULL || (!next && id < 0)) return -1;
+static jlong tcp_send_path(JNIEnv *env, jlong id, jbyteArray data, int mode) {
+    if (data == NULL || (mode == 0 && id < 0)) return -1;
     jsize len = (*env)->GetArrayLength(env, data);
     if (len <= 0 || len > IM_TCP_MESSAGE_MAX) return -1;
     uint8_t buffer[IM_TCP_MESSAGE_MAX] = {0};
     (*env)->GetByteArrayRegion(env, data, 0, len, (jbyte *)buffer);
     jlong result = -7;
     if (!(*env)->ExceptionCheck(env)) {
-        result = next ? im_mobile_tcp_send_next(buffer, (size_t)len)
-                : im_mobile_tcp_send_on((int64_t)id, buffer, (size_t)len);
+        if (mode == 2) result = im_mobile_tcp_send_preferred(buffer, (size_t)len);
+        else if (mode == 1) result = im_mobile_tcp_send_next(buffer, (size_t)len);
+        else result = im_mobile_tcp_send_on((int64_t)id, buffer, (size_t)len);
     }
     clear_bytes(buffer, sizeof(buffer));
     return result;
@@ -247,6 +260,12 @@ JNIEXPORT jlong JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpSendNext(
         JNIEnv *env, jclass type, jbyteArray data) {
     (void)type;
     return tcp_send_path(env, 0, data, 1);
+}
+
+JNIEXPORT jlong JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpSendPreferred(
+        JNIEnv *env, jclass type, jbyteArray data) {
+    (void)type;
+    return tcp_send_path(env, 0, data, 2);
 }
 
 JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpReceiveOn(

@@ -142,11 +142,26 @@ public final class DeviceSmoke extends Instrumentation {
         require(NativeBridge.tcpPaths(paths) == 0, "no live paths");
         for (long path : paths) require(path == -1, "empty path sentinel");
         require(NativeBridge.tcpPaths(new long[3]) == -1, "invalid path snapshot size");
+        long[] quality = new long[PathQualitySnapshot.LENGTH];
+        require(NativeBridge.tcpQuality(quality) == 0, "empty quality snapshot");
+        for (long value : quality) require(value == -1, "empty quality sentinel");
+        require(NativeBridge.tcpQuality(new long[39]) == -1, "invalid quality size");
+        require(PathQualitySnapshot.valid(quality, 0, new long[0]), "valid empty quality");
+        long[] sample = quality.clone();
+        System.arraycopy(new long[]{9, 100, 2, 3, 500, 600, 0, 0, 1, -1}, 0, sample, 0, 10);
+        require(PathQualitySnapshot.valid(sample, 1, new long[]{9}), "valid quality row");
+        require(PathQualitySnapshot.describe(sample, 9).contains("Local write: not measured"),
+                "unknown estimate displayed");
+        require(!PathQualitySnapshot.valid(sample, 1, new long[]{8}), "unowned quality rejected");
+        sample[2] = -1;
+        require(!PathQualitySnapshot.valid(sample, 1, new long[]{9}), "invalid counter rejected");
         require(NativeBridge.tcpClosePath(-1) == -1, "invalid path ID");
         require(NativeBridge.tcpClosePath(0) == -10, "missing path");
         require(NativeBridge.tcpSendOn(-1, new byte[]{42}) == -1, "invalid send path");
         require(NativeBridge.tcpSendOn(0, new byte[]{42}) == -8, "selected send denied");
         require(NativeBridge.tcpSendNext(new byte[]{42}) == -8, "round-robin send denied");
+        require(NativeBridge.tcpSendPreferred(new byte[]{42}) == -8, "preferred send denied");
+        require(NativeBridge.tcpSendPreferred(new byte[0]) == -1, "invalid preferred send");
         Arrays.fill(output, (byte) 0xff);
         require(NativeBridge.tcpReceiveOn(-1, output) == -1, "invalid receive path");
         for (byte value : output) require(value == 0, "invalid path output cleared");

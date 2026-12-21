@@ -151,7 +151,10 @@ mod tests {
         observations.sent(1024, Duration::from_micros(200), now);
         observations.received(42);
         observations.receive_error(true);
-        assert_eq!(observations.snapshot(now).recent_write_us_per_kib, Some(125));
+        assert_eq!(
+            observations.snapshot(now).recent_write_us_per_kib,
+            Some(125)
+        );
         let snapshot = observations.snapshot(now);
         assert_eq!(snapshot.sent_bytes, 2080);
         assert_eq!(snapshot.received_bytes, 42);

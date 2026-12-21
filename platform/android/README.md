@@ -52,6 +52,8 @@ After a successful manual TCP connection, Renew TCP closes the old association a
 
 The native C/JNI bridge exposes bounded multipath attach, snapshot, selected close, send and receive, and round-robin send functions. The Android service owns each connected socket separately and keeps its native path ID. After the first authenticated TCP connection, edit the local/remote endpoint fields and use Listen for additional TCP path on the receiver and Connect additional TCP path on the initiator. Use a distinct listener port for each path. The expected peer ID remains locked; up to four paths can be retained. Select a path to send, receive or close it, or use Send TCP round-robin to select outgoing paths successively. These operations remain serialized and do not establish physical path diversity or cross-path message ordering. Adding a second authenticated path disables the previous single-path renewal plan. Disconnect TCP clears all paths. The current scope permits only the authorized default network. IDs are local to each device. The native functions return nonnegative local path IDs or negative errors. See [IM-0028](../../doc/im-0028.md).
 
+The path summary additionally displays local handshake time, record and byte counters, send/receive errors, idle timeouts and a recent local write estimate when available. Send TCP preferred path uses the bounded native adaptive selector. It does not measure remote receipt, RTT or end-to-end throughput, or send on multiple paths simultaneously. See [IM-0031](../../doc/im-0031.md).
+
 Native status codes:
 
 | Code | Meaning |

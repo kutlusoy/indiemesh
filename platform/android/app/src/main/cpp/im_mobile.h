@@ -9,6 +9,8 @@
 #define IM_MESSAGE_MAX 4096
 #define IM_TCP_MESSAGE_MAX 4080
 #define IM_TCP_PATH_MAX 4
+#define IM_TCP_QUALITY_FIELDS 10
+#define IM_TCP_QUALITY_LEN (IM_TCP_PATH_MAX * IM_TCP_QUALITY_FIELDS)
 
 int32_t im_mobile_peer_id(const uint8_t *seed, size_t seed_len,
                           uint8_t *output, size_t output_len);
@@ -42,9 +44,14 @@ int32_t im_mobile_tcp_receive(uint8_t *output, size_t len);
 int64_t im_mobile_tcp_attach_owned(int32_t fd, const uint8_t *seed, size_t seed_len,
                                  const uint8_t *peer, size_t peer_len, uint32_t responder);
 int32_t im_mobile_tcp_paths(int64_t *paths, size_t len);
+/* Four rows: id, handshake us, sent/received records, sent/received bytes,
+ * send/receive errors, idle timeouts, local write us/KiB. -1 marks absence.
+ * Pass IM_TCP_QUALITY_LEN values, not bytes. Counters saturate at INT64_MAX. */
+int32_t im_mobile_tcp_quality(int64_t *output, size_t len);
 int32_t im_mobile_tcp_close_path(int64_t id);
 int32_t im_mobile_tcp_send_on(int64_t id, const uint8_t *data, size_t len);
 int64_t im_mobile_tcp_send_next(const uint8_t *data, size_t len);
+int64_t im_mobile_tcp_send_preferred(const uint8_t *data, size_t len);
 int32_t im_mobile_tcp_receive_on(int64_t id, uint8_t *output, size_t len);
 
 #endif

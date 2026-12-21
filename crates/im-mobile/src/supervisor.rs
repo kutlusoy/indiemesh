@@ -874,12 +874,16 @@ mod tests {
         };
         let len = outbound.encode(1, &mut fragment).unwrap();
         a.send_group_tcp_on(other, ga, &fragment[..len]).unwrap();
-        let len = b.receive_group_tcp_on(second_remote, gb, &mut output).unwrap();
+        let len = b
+            .receive_group_tcp_on(second_remote, gb, &mut output)
+            .unwrap();
         assert!(matches!(
             receiver.accept_authenticated(&output[..len], 0),
             Ok(Progress::Pending { .. })
         ));
-        let len = b.receive_group_tcp_on(first_remote, gb, &mut output).unwrap();
+        let len = b
+            .receive_group_tcp_on(first_remote, gb, &mut output)
+            .unwrap();
         assert_eq!(
             receiver.accept_authenticated(&output[..len], 1),
             Ok(Progress::Complete {

@@ -11,6 +11,7 @@ use zeroize::Zeroizing;
 
 const INVALID: i32 = -1;
 const INTERNAL: i32 = -7;
+const QUALITY_FIELDS: usize = 10;
 
 fn code(error: Error) -> i32 {
     match error {
@@ -399,6 +400,58 @@ pub unsafe extern "C" fn im_mobile_tcp_paths(paths: *mut i64, len: usize) -> i32
     count
 }
 
+fn signed_counter(value: u64) -> i64 {
+    i64::try_from(value).unwrap_or(i64::MAX)
+}
+
+fn quality_row(path: crate::tcp::PathQuality) -> [i64; QUALITY_FIELDS] {
+    let q = path.quality;
+    [
+        signed_counter(path.id.0),
+        signed_counter(q.handshake_us),
+        signed_counter(q.sent_records),
+        signed_counter(q.received_records),
+        signed_counter(q.sent_bytes),
+        signed_counter(q.received_bytes),
+        signed_counter(q.send_errors),
+        signed_counter(q.receive_errors),
+        signed_counter(q.idle_timeouts),
+        q.recent_write_us_per_kib.map(signed_counter).unwrap_or(-1),
+    ]
+}
+
+/// # Safety
+/// output must reference MAX_TCP_PATHS * QUALITY_FIELDS exclusive writable i64 values.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_quality(output: *mut i64, len: usize) -> i32 {
+    if output.is_null() || len != MAX_TCP_PATHS * QUALITY_FIELDS {
+        return INVALID;
+    }
+    let output = unsafe { slice::from_raw_parts_mut(output, len) };
+    output.fill(-1);
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let Ok(paths) = SERVICE.tcp_quality() else {
+            return INTERNAL;
+        };
+        let mut count = 0;
+        for (row, path) in output.chunks_exact_mut(QUALITY_FIELDS).zip(paths) {
+            if let Some(path) = path {
+                if i64::try_from(path.id.0).is_err() {
+                    return INTERNAL;
+                }
+                row.copy_from_slice(&quality_row(path));
+                count += 1;
+            }
+        }
+        count
+    }))
+    .unwrap_or(INTERNAL);
+    if result < 0 {
+        output.fill(-1);
+    }
+    result
+}
+
 #[no_mangle]
 pub extern "C" fn im_mobile_tcp_close_path(id: i64) -> i32 {
     let Ok(id) = u64::try_from(id) else {
@@ -449,6 +502,23 @@ pub unsafe extern "C" fn im_mobile_tcp_send_next(data: *const u8, len: usize) ->
 }
 
 /// # Safety
+/// data must reference a readable buffer of len bytes.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_send_preferred(data: *const u8, len: usize) -> i64 {
+    if data.is_null() || len == 0 || len > crate::tcp::MAX_TCP_MESSAGE {
+        return i64::from(INVALID);
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let data = unsafe { slice::from_raw_parts(data, len) };
+        SERVICE
+            .send_tcp_preferred(data)
+            .map(|id| i64::try_from(id.0).unwrap_or(i64::from(INTERNAL)))
+            .unwrap_or_else(|error| i64::from(tcp_code(error)))
+    }))
+    .unwrap_or(i64::from(INTERNAL))
+}
+
+/// # Safety
 /// output must reference an exclusive writable buffer of len bytes.
 #[no_mangle]
 pub unsafe extern "C" fn im_mobile_tcp_receive_on(id: i64, output: *mut u8, len: usize) -> i32 {
@@ -471,4 +541,33 @@ pub unsafe extern "C" fn im_mobile_tcp_receive_on(id: i64, output: *mut u8, len:
         output.fill(0);
     }
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::{quality::Quality, tcp::PathQuality};
+
+    #[test]
+    fn quality_row_preserves_fields_and_saturates_signed_counters() {
+        let path = PathQuality {
+            id: PathId(7),
+            quality: Quality {
+                handshake_us: 1,
+                sent_records: 2,
+                received_records: 3,
+                sent_bytes: u64::MAX,
+                received_bytes: 5,
+                send_errors: 6,
+                receive_errors: 7,
+                idle_timeouts: 8,
+                recent_write_us_per_kib: None,
+            },
+        };
+        let expected = [7, 1, 2, 3, i64::MAX, 5, 6, 7, 8, -1];
+        assert_eq!(quality_row(path), expected);
+        let mut path = path;
+        path.quality.recent_write_us_per_kib = Some(42);
+        assert_eq!(quality_row(path)[9], 42);
+    }
 }

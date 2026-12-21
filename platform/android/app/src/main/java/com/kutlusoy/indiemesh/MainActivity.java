@@ -28,7 +28,7 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private TextView ownId, status, received, stats, nodeStatus, policyStatus, nearbyStatus, tcpStatus, pathStatus;
     private EditText localAddress, localPort, remoteAddress, remotePort, peerId, message;
-    private Button send, receive, start, stop, pause, nearbyButton, connectTcp, manualTcp, listenTcp, advertiseTcp, renewTcp, disconnectTcp, sendTcp, receiveTcp, sendNextTcp, closePath;
+    private Button send, receive, start, stop, pause, nearbyButton, connectTcp, manualTcp, listenTcp, advertiseTcp, renewTcp, disconnectTcp, sendTcp, receiveTcp, sendNextTcp, sendPreferredTcp, closePath;
     private CheckBox autoReconnect;
     private Spinner pathSelector;
     private long[] displayedPaths = new long[0];
@@ -209,15 +209,19 @@ public final class MainActivity extends Activity {
         sendTcp = new Button(this);
         sendTcp.setText("Send TCP on selected path");
         form.addView(sendTcp);
-        sendTcp.setOnClickListener(v -> tcpExchange(false, false));
+        sendTcp.setOnClickListener(v -> tcpExchange(false, 0));
         sendNextTcp = new Button(this);
         sendNextTcp.setText("Send TCP round-robin");
         form.addView(sendNextTcp);
-        sendNextTcp.setOnClickListener(v -> tcpExchange(false, true));
+        sendNextTcp.setOnClickListener(v -> tcpExchange(false, 1));
+        sendPreferredTcp = new Button(this);
+        sendPreferredTcp.setText("Send TCP preferred path");
+        form.addView(sendPreferredTcp);
+        sendPreferredTcp.setOnClickListener(v -> tcpExchange(false, 2));
         receiveTcp = new Button(this);
         receiveTcp.setText("Receive TCP on selected path");
         form.addView(receiveTcp);
-        receiveTcp.setOnClickListener(v -> tcpExchange(true, false));
+        receiveTcp.setOnClickListener(v -> tcpExchange(true, 0));
         received = label(form, "");
         received.setTextIsSelectable(true);
         send.setOnClickListener(v -> exchange(false));
@@ -338,6 +342,7 @@ public final class MainActivity extends Activity {
         disconnectTcp.setEnabled(state == NodeService.RUNNING && (connected || busy || remembered));
         sendTcp.setEnabled(tcpReady && connected && selectedPath() >= 0);
         sendNextTcp.setEnabled(tcpReady && connected);
+        sendPreferredTcp.setEnabled(tcpReady && connected);
         closePath.setEnabled(!busy && connected && selectedPath() >= 0);
         pathSelector.setEnabled(!busy && connected);
         receiveTcp.setEnabled(tcpReady && connected && selectedPath() >= 0);
@@ -479,9 +484,9 @@ public final class MainActivity extends Activity {
         if (ids.length > 0) pathSelector.setSelection(index);
     }
 
-    private void tcpExchange(boolean receiving, boolean roundRobin) {
+    private void tcpExchange(boolean receiving, int mode) {
         long path = selectedPath();
-        if (!roundRobin && path < 0) return;
+        if (mode == 0 && path < 0) return;
         byte[] data = receiving ? new byte[0] : message.getText().toString().getBytes(StandardCharsets.UTF_8);
         if (!receiving && (data.length == 0 || data.length > 4080)) {
             Arrays.fill(data, (byte) 0);
@@ -493,7 +498,8 @@ public final class MainActivity extends Activity {
             byte[] out = new byte[4096];
             try {
                 long result = receiving ? NativeBridge.tcpReceiveOn(path, out)
-                        : roundRobin ? NativeBridge.tcpSendNext(data) : NativeBridge.tcpSendOn(path, data);
+                        : mode == 2 ? NativeBridge.tcpSendPreferred(data)
+                        : mode == 1 ? NativeBridge.tcpSendNext(data) : NativeBridge.tcpSendOn(path, data);
                 String body = receiving && result > 0 && result <= 4080
                         ? new String(out, 0, (int) result, StandardCharsets.UTF_8) : "";
                 runOnUiThread(() -> {
@@ -504,7 +510,7 @@ public final class MainActivity extends Activity {
                         receivedMessages++;
                         receivedBytes += result;
                     } else if (!receiving && result >= 0) {
-                        status.setText("TCP record sent on path " + (roundRobin ? result : path)
+                        status.setText("TCP record sent on path " + (mode != 0 ? result : path)
                                 + ". Remote application receipt is unknown.");
                         tcpSent++;
                         tcpSentBytes += size;

@@ -205,9 +205,23 @@ public final class NodeService extends Service {
         if (owner == null) return "";
         synchronized (owner) {
             StringBuilder description = new StringBuilder();
-            for (ScopedTcp path : owner.tcpPaths.values()) {
+            long[] quality = new long[PathQualitySnapshot.LENGTH];
+            boolean valid = false;
+            if (!owner.busy() && !owner.tcpPaths.isEmpty()) {
+                try {
+                    int count = NativeBridge.tcpQuality(quality);
+                    valid = PathQualitySnapshot.valid(quality, count, pathIds());
+                } catch (LinkageError failure) {
+                    valid = false;
+                }
+            }
+            for (Map.Entry<Long, ScopedTcp> entry : owner.tcpPaths.entrySet()) {
                 if (description.length() > 0) description.append('\n');
-                description.append(path.description());
+                description.append(entry.getValue().description());
+                if (valid) {
+                    String metrics = PathQualitySnapshot.describe(quality, entry.getKey());
+                    if (!metrics.isEmpty()) description.append('\n').append(metrics);
+                }
             }
             return description.toString();
         }
