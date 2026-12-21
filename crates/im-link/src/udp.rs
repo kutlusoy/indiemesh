@@ -128,6 +128,62 @@ fn recv(socket: &UdpSocket, output: &mut [u8], until: Instant) -> Result<usize, 
 }
 
 const MAX_REJECTED_FLIGHTS: usize = 32;
+const INITIAL_RTO: Duration = Duration::from_millis(250);
+const MAX_RTO: Duration = Duration::from_secs(2);
+const MAX_TRANSMISSIONS: usize = 8;
+const MAX_PROOF_REPEATS: usize = 4;
+
+/// Retransmission schedule of one handshake flight: a small fixed number of
+/// transmissions with capped exponential delay (IM-0036 section 5).
+struct Backoff {
+    rto: Duration,
+    sent: usize,
+}
+
+impl Backoff {
+    fn new() -> Self {
+        Self {
+            rto: INITIAL_RTO,
+            sent: 1,
+        }
+    }
+}
+
+/// Receives one datagram and repeats `flight` whenever the schedule expires.
+fn recv_resending(
+    socket: &UdpSocket,
+    output: &mut [u8],
+    until: Instant,
+    backoff: &mut Backoff,
+    flight: &[&[u8]],
+) -> Result<usize, UdpError> {
+    loop {
+        socket.set_read_timeout(Some(remaining(until)?.min(backoff.rto)))?;
+        match socket.recv(output) {
+            Ok(n) => return Ok(n),
+            Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            #[cfg(windows)]
+            Err(error) if error.raw_os_error() == Some(10040) => return Ok(output.len()),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock | io::ErrorKind::TimedOut
+                ) =>
+            {
+                remaining(until)?;
+                if backoff.sent >= MAX_TRANSMISSIONS {
+                    return Err(UdpError::Timeout);
+                }
+                for packet in flight {
+                    send(socket, packet, until)?;
+                }
+                backoff.sent += 1;
+                backoff.rto = (backoff.rto * 2).min(MAX_RTO);
+            }
+            Err(error) => return Err(error.into()),
+        }
+    }
+}
 const MAX_INITIAL_ATTEMPTS: usize = 4;
 
 fn receive_handshake(
@@ -309,16 +365,24 @@ fn initiate_open_session(
     let (initiator, first) = open_datagram::Initiator::start(local, expected, mode, entropy)?;
     send(socket, &first, until)?;
     let mut packet = [0; OPEN_SECOND_LEN + 1];
-    let mut retried = false;
+    let mut cookie = None;
+    let mut backoff = Backoff::new();
     let mut initiator = Some(initiator);
     let mut flight = None;
     for _ in 0..MAX_REJECTED_FLIGHTS {
-        let n = recv(socket, &mut packet, until)?;
         let state = initiator.take().ok_or(UdpError::HandshakeBudget)?;
+        let current = cookie
+            .as_ref()
+            .map_or(&first[..], |packet: &[u8; PREFIX_LEN + FIRST_LEN]| {
+                &packet[..]
+            });
+        let n = recv_resending(socket, &mut packet, until, &mut backoff, &[current])?;
         if let Some(prefix) = parse_retry(&packet[..n]) {
-            if !retried {
-                retried = true;
-                send(socket, &state.with_cookie(&prefix), until)?;
+            if cookie.is_none() {
+                let retried = state.with_cookie(&prefix);
+                send(socket, &retried, until)?;
+                cookie = Some(retried);
+                backoff = Backoff::new();
             }
             initiator = Some(state);
             continue;
@@ -339,17 +403,26 @@ fn initiate_open_session(
     let (waiting, third, proof) = flight.ok_or(UdpError::HandshakeBudget)?;
     send(socket, &third, until)?;
     send(socket, &proof, until)?;
+    let mut backoff = Backoff::new();
     let mut record = [0; PROOF_RECORD_LEN + 1];
-    let session = receive_flight(
-        socket,
-        &mut record,
-        PROOF_RECORD_LEN,
-        until,
-        waiting,
-        open_datagram::AwaitProof::finish_flight,
-    )?;
-    remaining(until)?;
-    Ok(session)
+    let mut waiting = Some(waiting);
+    for _ in 0..MAX_REJECTED_FLIGHTS {
+        let state = waiting.take().ok_or(UdpError::HandshakeBudget)?;
+        let n = recv_resending(socket, &mut record, until, &mut backoff, &[&third, &proof])?;
+        if n != PROOF_RECORD_LEN {
+            waiting = Some(state);
+            continue;
+        }
+        match state.finish_flight(&record[..n]) {
+            Flight::Accepted(session) => {
+                remaining(until)?;
+                return Ok(session);
+            }
+            Flight::Discard(previous, _) => waiting = Some(previous),
+            Flight::Fatal(error) => return Err(error.into()),
+        }
+    }
+    Err(UdpError::HandshakeBudget)
 }
 
 /// Open profile (IM-0036). The first message is answered with a stateless
@@ -366,7 +439,7 @@ fn accept_open_session<F>(
     mtu: usize,
     timeout: Duration,
     mode: open_datagram::Mode,
-) -> Result<Session, UdpError>
+) -> Result<(Session, [u8; PROOF_RECORD_LEN]), UdpError>
 where
     F: FnOnce(PeerId) -> bool,
 {
@@ -401,14 +474,31 @@ where
     let (responder, second) = accepted.ok_or(UdpError::HandshakeBudget)?;
     send(socket, &second, until)?;
     let mut third = [0; OPEN_THIRD_LEN + 1];
-    let waiting = receive_flight(
-        socket,
-        &mut third,
-        OPEN_THIRD_LEN,
-        until,
-        responder,
-        open_datagram::Responder::receive_flight,
-    )?;
+    let mut responder = Some(responder);
+    let mut waiting = None;
+    for _ in 0..MAX_REJECTED_FLIGHTS {
+        let state = responder.take().ok_or(UdpError::HandshakeBudget)?;
+        let n = recv(socket, &mut third, until)?;
+        if n == PREFIX_LEN + FIRST_LEN && gate.verify(address, unix_ms(), &third[..PREFIX_LEN]) {
+            // The initiator repeated its first message: the second was lost.
+            send(socket, &second, until)?;
+            responder = Some(state);
+            continue;
+        }
+        if n != OPEN_THIRD_LEN {
+            responder = Some(state);
+            continue;
+        }
+        match state.receive_flight(&third[..n]) {
+            Flight::Accepted(value) => {
+                waiting = Some(value);
+                break;
+            }
+            Flight::Discard(previous, _) => responder = Some(previous),
+            Flight::Fatal(error) => return Err(error.into()),
+        }
+    }
+    let waiting = waiting.ok_or(UdpError::HandshakeBudget)?;
     let mut record = [0; PROOF_RECORD_LEN + 1];
     let pending = receive_flight(
         socket,
@@ -424,7 +514,7 @@ where
     let (session, proof) = pending.admit(local)?;
     send(socket, &proof, until)?;
     remaining(until)?;
-    Ok(session)
+    Ok((session, proof))
 }
 
 /// One independently keyed association on an exclusively owned connected socket.
@@ -433,6 +523,10 @@ pub struct UdpLink {
     socket: UdpSocket,
     session: Session,
     mtu: usize,
+    /// The responder proof of an open handshake, repeated while the
+    /// initiator has not yet sent a record (it retransmits when the proof
+    /// was lost).
+    unconfirmed: Option<([u8; PROOF_RECORD_LEN], usize)>,
 }
 
 impl UdpLink {
@@ -448,6 +542,7 @@ impl UdpLink {
             socket,
             session,
             mtu,
+            unconfirmed: None,
         })
     }
 
@@ -464,6 +559,7 @@ impl UdpLink {
             socket,
             session,
             mtu,
+            unconfirmed: None,
         })
     }
 
@@ -488,6 +584,7 @@ impl UdpLink {
             socket,
             session,
             mtu,
+            unconfirmed: None,
         })
     }
 
@@ -505,7 +602,7 @@ impl UdpLink {
     where
         F: FnOnce(PeerId) -> bool,
     {
-        let session = accept_open_session(
+        let (session, proof) = accept_open_session(
             admission,
             gate,
             &socket,
@@ -519,6 +616,7 @@ impl UdpLink {
             socket,
             session,
             mtu,
+            unconfirmed: Some((proof, 0)),
         })
     }
 
@@ -540,7 +638,23 @@ impl UdpLink {
         if n > self.mtu {
             return Err(UdpError::InvalidLength);
         }
-        Ok(self.session.open(&packet[..n], output)?)
+        match self.session.open(&packet[..n], output) {
+            Ok(n) => {
+                self.unconfirmed = None;
+                Ok(n)
+            }
+            Err(error) => {
+                if let Some((proof, repeats)) = &mut self.unconfirmed {
+                    if matches!(n, OPEN_THIRD_LEN | PROOF_RECORD_LEN)
+                        && *repeats < MAX_PROOF_REPEATS
+                    {
+                        *repeats += 1;
+                        let _ = self.socket.send(proof);
+                    }
+                }
+                Err(error.into())
+            }
+        }
     }
 }
 
@@ -758,5 +872,7 @@ impl<'a> UdpReliableLink<'a> {
     }
 }
 
+#[cfg(test)]
+mod lossy_tests;
 #[cfg(test)]
 mod tests;

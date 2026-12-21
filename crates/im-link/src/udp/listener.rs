@@ -13,7 +13,7 @@ use im_session::{
     open::{
         cookie::{CookieGate, PREFIX_LEN},
         datagram::{AwaitInitiatorProof, Mode, Responder},
-        PROOF_RECORD_LEN, THIRD_LEN,
+        PROOF_RECORD_LEN, SECOND_LEN, THIRD_LEN,
     },
     FIRST_LEN,
 };
@@ -68,6 +68,7 @@ enum Stage {
 
 struct Pending {
     stage: Stage,
+    second: [u8; SECOND_LEN],
     started: Instant,
 }
 
@@ -75,7 +76,19 @@ struct Active {
     session: Session,
     peer: PeerId,
     last: Instant,
+    /// The responder proof, kept until the peer sends its first record, so a
+    /// lost proof can be repeated when the initiator retransmits.
+    proof: Option<Unconfirmed>,
 }
+
+struct Unconfirmed {
+    record: [u8; PROOF_RECORD_LEN],
+    since: Instant,
+    repeats: usize,
+}
+
+/// A repeated proof answers a datagram of at most 118 octets with 118 octets.
+const MAX_PROOF_REPEATS: usize = 4;
 
 enum Entry {
     Pending(Box<Pending>),
@@ -243,6 +256,7 @@ impl UdpListener {
                 match active.session.open(packet, &mut out) {
                     Ok(n) => {
                         active.last = now;
+                        active.proof = None;
                         out.truncate(n);
                         events.push(Event::Datagram {
                             peer: active.peer,
@@ -256,8 +270,25 @@ impl UdpListener {
                         return;
                     }
                     Err(_) => {
-                        // Not a record of this session: it may be a new
-                        // handshake from the same address.
+                        // Not a record of this session. While the peer has
+                        // not confirmed, it may be a retransmission.
+                        let unconfirmed = active.proof.as_mut().filter(|proof| {
+                            now.duration_since(proof.since) < self.config.handshake_timeout
+                        });
+                        if let Some(proof) = unconfirmed {
+                            if matches!(packet.len(), THIRD_LEN | PROOF_RECORD_LEN)
+                                && proof.repeats < MAX_PROOF_REPEATS
+                            {
+                                proof.repeats += 1;
+                                let record = proof.record;
+                                self.reply(from, &record);
+                            }
+                            // A late copy of an earlier flight must not
+                            // restart a handshake that just completed.
+                            self.entries.insert(from, Entry::Active(active));
+                            return;
+                        }
+                        // It may be a new handshake from the same address.
                         self.entries.insert(from, Entry::Active(active));
                     }
                 }
@@ -302,6 +333,7 @@ impl UdpListener {
             from,
             Entry::Pending(Box::new(Pending {
                 stage: Stage::Third(Box::new(responder)),
+                second,
                 started: now,
             })),
         );
@@ -328,12 +360,26 @@ impl UdpListener {
     ) where
         F: FnMut(PeerId, SocketAddr) -> bool,
     {
-        let started = pending.started;
-        let keep = |stage| Entry::Pending(Box::new(Pending { stage, started }));
+        let (started, second) = (pending.started, pending.second);
+        let keep = |stage| {
+            Entry::Pending(Box::new(Pending {
+                stage,
+                second,
+                started,
+            }))
+        };
         match pending.stage {
             Stage::Third(responder) => {
                 if packet.len() != THIRD_LEN {
-                    // Possibly a repeated first message or noise.
+                    // A repeated first message means the second was lost.
+                    let (address, length) = address_bytes(from);
+                    if packet.len() == PREFIX_LEN + FIRST_LEN
+                        && self
+                            .gate
+                            .verify(&address[..length], unix_ms(), &packet[..PREFIX_LEN])
+                    {
+                        self.reply(from, &second);
+                    }
                     self.entries.insert(from, keep(Stage::Third(responder)));
                     return;
                 }
@@ -397,6 +443,11 @@ impl UdpListener {
                 session,
                 peer,
                 last: now,
+                proof: Some(Unconfirmed {
+                    record: proof,
+                    since: now,
+                    repeats: 0,
+                }),
             })),
         );
         events.push(Event::Accepted {
