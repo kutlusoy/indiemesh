@@ -1,6 +1,6 @@
 use crate::host::{self, Endpoint, Error, MAX_MESSAGE};
 use crate::policy::{Observation, Transport};
-use crate::supervisor::{Command, Error as SupervisorError, Supervisor};
+use crate::supervisor::{Command, Error as SupervisorError, Supervisor, TcpError};
 use im_core::identity::PEER_ID_LEN;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
@@ -240,4 +240,99 @@ pub unsafe extern "C" fn im_mobile_service_exchange(
             output_len,
         )
     }
+}
+
+fn tcp_code(error: TcpError) -> i32 {
+    match error {
+        TcpError::Supervisor(SupervisorError::PolicyBlocked(_)) => -9,
+        TcpError::Supervisor(_) => UNAVAILABLE,
+        TcpError::Transport(error) => code(error),
+        TcpError::Missing => -10,
+    }
+}
+
+/// # Safety
+/// fd must be an owned, connected TCP socket descriptor. Ownership transfers
+/// even on rejection. Buffer inputs must be valid and disjoint.
+#[cfg(unix)]
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_open_owned(
+    fd: i32,
+    seed: *const u8,
+    seed_len: usize,
+    peer: *const u8,
+    peer_len: usize,
+    responder: u32,
+) -> i32 {
+    use std::{net::TcpStream, os::fd::FromRawFd};
+
+    if fd < 0 {
+        return INVALID;
+    }
+    let stream = unsafe { TcpStream::from_raw_fd(fd) };
+    if seed.is_null()
+        || peer.is_null()
+        || seed_len != 32
+        || peer_len != PEER_ID_LEN
+        || responder > 1
+    {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let seed = Zeroizing::new(
+            <[u8; 32]>::try_from(unsafe { slice::from_raw_parts(seed, seed_len) }).unwrap(),
+        );
+        let peer = <&[u8; PEER_ID_LEN]>::try_from(unsafe { slice::from_raw_parts(peer, peer_len) })
+            .unwrap();
+        SERVICE
+            .open_tcp(stream, &seed, peer, responder == 1)
+            .map(|()| 0)
+            .unwrap_or_else(tcp_code)
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+#[no_mangle]
+pub extern "C" fn im_mobile_tcp_connected() -> i32 {
+    SERVICE.tcp_connected().map(i32::from).unwrap_or(INTERNAL)
+}
+
+#[no_mangle]
+pub extern "C" fn im_mobile_tcp_close() -> i32 {
+    SERVICE.close_tcp().map(|()| 0).unwrap_or(INTERNAL)
+}
+
+/// # Safety
+/// data must reference a readable buffer of len bytes.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_send(data: *const u8, len: usize) -> i32 {
+    if data.is_null() || len == 0 || len > crate::tcp::MAX_TCP_MESSAGE {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let data = unsafe { slice::from_raw_parts(data, len) };
+        SERVICE.send_tcp(data).map(|()| 0).unwrap_or_else(tcp_code)
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// # Safety
+/// output must reference an exclusive writable buffer of len bytes.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_receive(output: *mut u8, len: usize) -> i32 {
+    if output.is_null() || len != MAX_MESSAGE {
+        return INVALID;
+    }
+    let output = unsafe { slice::from_raw_parts_mut(output, len) };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        SERVICE
+            .receive_tcp(output)
+            .map(|n| n as i32)
+            .unwrap_or_else(tcp_code)
+    }))
+    .unwrap_or(INTERNAL);
+    if result < 0 {
+        output.fill(0);
+    }
+    result
 }

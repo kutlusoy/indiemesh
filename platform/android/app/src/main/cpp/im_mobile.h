@@ -7,6 +7,7 @@
 #define IM_SEED_LEN 32
 #define IM_PEER_LEN 38
 #define IM_MESSAGE_MAX 4096
+#define IM_TCP_MESSAGE_MAX 4080
 
 int32_t im_mobile_peer_id(const uint8_t *seed, size_t seed_len,
                           uint8_t *output, size_t output_len);
@@ -27,5 +28,13 @@ int32_t im_mobile_service_exchange(const uint8_t *seed, size_t seed_len,
                            uint16_t local_port, uint16_t remote_port, uint32_t role,
                            const uint8_t *message, size_t message_len,
                            uint8_t *output, size_t output_len);
+
+/* The caller transfers ownership of a valid connected TCP descriptor. */
+int32_t im_mobile_tcp_open_owned(int32_t fd, const uint8_t *seed, size_t seed_len,
+                                 const uint8_t *peer, size_t peer_len, uint32_t responder);
+int32_t im_mobile_tcp_connected(void);
+int32_t im_mobile_tcp_close(void);
+int32_t im_mobile_tcp_send(const uint8_t *data, size_t len);
+int32_t im_mobile_tcp_receive(uint8_t *output, size_t len);
 
 #endif

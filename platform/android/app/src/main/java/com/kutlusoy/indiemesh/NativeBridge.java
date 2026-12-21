@@ -17,5 +17,11 @@ final class NativeBridge {
             byte[] remoteAddress, int remotePort, boolean receive,
             byte[] message, byte[] output);
 
+    static native int tcpOpen(int fd, byte[] seed, byte[] peer, boolean responder);
+    static native int tcpConnected();
+    static native int tcpClose();
+    static native int tcpSend(byte[] data);
+    static native int tcpReceive(byte[] output);
+
     private NativeBridge() {}
 }

@@ -1,6 +1,7 @@
 use crate::admission::{Admission, Error as AdmissionError};
 use crate::lifecycle::{Association, Stats};
 use im_core::identity::{IdentityKey, PeerId};
+#[cfg(feature = "tcp")]
 use im_discovery::{mdns::Endpoint, Discovery};
 use im_session::{
     EntropyError, Initiator, Responder, Session, SessionError, CONFIRM_LEN, FIRST_LEN,
@@ -8,10 +9,14 @@ use im_session::{
 };
 use std::{
     io::{self, Read, Write},
-    net::{IpAddr, Shutdown, SocketAddr, TcpStream},
+    net::{Shutdown, TcpStream},
     time::{Duration, Instant},
 };
 
+#[cfg(feature = "tcp")]
+use std::net::{IpAddr, SocketAddr};
+
+#[cfg(feature = "tcp")]
 pub mod discovered;
 
 const MAX_RECORD: usize = MAX_PLAINTEXT + TAG_LEN;
@@ -160,6 +165,7 @@ impl TcpLink {
 
     /// Check the exact connected address tuple against a current discovery hint, then authenticate.
     /// The platform must already have enforced interface and routing policy.
+    #[cfg(feature = "tcp")]
     pub fn initiate_discovered<const N: usize>(
         stream: TcpStream,
         local: &IdentityKey,
@@ -422,5 +428,5 @@ impl<const N: usize> PeerLinks<N> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "tcp"))]
 mod tests;

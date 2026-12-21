@@ -16,3 +16,5 @@ pub mod host;
 pub mod policy;
 #[cfg(feature = "host")]
 pub mod supervisor;
+#[cfg(feature = "host")]
+pub mod tcp;

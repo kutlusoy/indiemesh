@@ -9,7 +9,9 @@ import java.net.InetAddress;
 import java.util.Arrays;
 import java.util.HashMap;
 import java.util.Map;
-import android.net.LinkAddress;
+import android.os.ParcelFileDescriptor;
+import java.net.ServerSocket;
+import java.net.Socket;
 
 public final class DeviceSmoke extends Instrumentation {
     private String stage;
@@ -63,12 +65,12 @@ public final class DeviceSmoke extends Instrumentation {
         require(!NearbyDiscovery.matchesPinned(attributes, expected), "wrong discovery version");
         attributes.put("v", new byte[]{'1'});
         require(!NearbyDiscovery.matchesPinned(attributes, new byte[38]), "wrong discovery peer");
-        LinkAddress local = new LinkAddress(InetAddress.getByAddress(new byte[]{10, 0, 0, 1}), 24);
-        require(NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 0, 2}), local),
+        InetAddress local = InetAddress.getByAddress(new byte[]{10, 0, 0, 1});
+        require(NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 0, 2}), local, 24),
                 "on-link discovery address");
-        require(!NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 1, 2}), local),
+        require(!NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 1, 2}), local, 24),
                 "off-link discovery address");
-        require(!NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 0, (byte) 255}), local),
+        require(!NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 0, (byte) 255}), local, 24),
                 "broadcast discovery address");
         require(NativeBridge.serviceState() == 0, "initial stopped");
         byte[] address = {127, 0, 0, 1};
@@ -89,6 +91,21 @@ public final class DeviceSmoke extends Instrumentation {
             require(NativeBridge.serviceCommand(3) == 0, "stop");
         }
         require(NativeBridge.serviceState() == 0, "final stopped");
+        InetAddress loopback = InetAddress.getByAddress(new byte[]{127, 0, 0, 1});
+        try (ServerSocket listener = new ServerSocket(0, 1, loopback);
+             Socket client = new Socket(loopback, listener.getLocalPort());
+             Socket server = listener.accept();
+             ParcelFileDescriptor pfd = ParcelFileDescriptor.fromSocket(client)) {
+            require(NativeBridge.tcpOpen(pfd.getFd(), vector, expected, false) == -8,
+                    "TCP socket denied while stopped");
+            server.setSoTimeout(2000);
+            client.getOutputStream().write(42);
+            require(server.getInputStream().read() == 42, "original socket ownership preserved");
+        }
+        require(NativeBridge.tcpConnected() == 0, "TCP remains closed");
+        Arrays.fill(output, (byte) 0xff);
+        require(NativeBridge.tcpReceive(output) == -8, "TCP receive denied");
+        for (byte value : output) require(value == 0, "TCP output cleared");
 
         byte[] seed = IdentityStore.load(target);
         byte[] reloaded = null;

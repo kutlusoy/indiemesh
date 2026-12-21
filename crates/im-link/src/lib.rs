@@ -3,7 +3,7 @@
 
 #[cfg(any(feature = "admission", feature = "lifecycle"))]
 extern crate std;
-#[cfg(feature = "tcp")]
+#[cfg(feature = "tcp-transport")]
 pub mod tcp;
 
 #[cfg(feature = "udp")]

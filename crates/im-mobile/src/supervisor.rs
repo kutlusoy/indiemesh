@@ -1,5 +1,8 @@
 use crate::host::MAX_MESSAGE;
 use crate::policy::{Observation, PolicyEngine, Reason};
+use crate::tcp::{Session, MAX_TCP_MESSAGE};
+use im_core::identity::PEER_ID_LEN;
+use std::net::TcpStream;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
 
@@ -15,14 +18,18 @@ struct DevicePolicy {
 }
 
 impl DevicePolicy {
-    fn reason_at(&self, now: Instant) -> Reason {
-        let reason = match self.last {
+    fn environment_at(&self, now: Instant) -> Reason {
+        match self.last {
             None => Reason::AwaitingObservation,
             Some((time, _)) if now.saturating_duration_since(time) >= OBSERVATION_TTL => {
                 Reason::StaleObservation
             }
             Some((_, reason)) => reason,
-        };
+        }
+    }
+
+    fn reason_at(&self, now: Instant) -> Reason {
+        let reason = self.environment_at(now);
         if !reason.allows_direct_transfer() {
             return reason;
         }
@@ -65,10 +72,43 @@ pub enum Error {
     PolicyBlocked(Reason),
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum TcpError {
+    Supervisor(Error),
+    Transport(crate::host::Error),
+    Missing,
+}
+
 struct Inner {
     state: State,
     active: bool,
     policy: Option<DevicePolicy>,
+    tcp: Option<Session>,
+    tcp_revoked: bool,
+}
+
+impl Inner {
+    fn environment_at(&self, now: Instant) -> Reason {
+        self.policy
+            .as_ref()
+            .map_or(Reason::Ready, |policy| policy.environment_at(now))
+    }
+
+    fn revoke_tcp(&mut self) {
+        self.tcp = None;
+        self.tcp_revoked = true;
+    }
+
+    fn check_tcp(&self) -> Result<(), Error> {
+        if self.state != State::Running || self.tcp_revoked {
+            return Err(Error::InvalidTransition);
+        }
+        let reason = self.environment_at(Instant::now());
+        if !reason.allows_direct_transfer() {
+            return Err(Error::PolicyBlocked(reason));
+        }
+        Ok(())
+    }
 }
 
 /// A local supervisor for bounded direct endpoint operations.
@@ -102,6 +142,8 @@ impl Supervisor {
                 state: State::Stopped,
                 active: false,
                 policy,
+                tcp: None,
+                tcp_revoked: false,
             }),
         }
     }
@@ -112,15 +154,23 @@ impl Supervisor {
         let reason = policy.engine.evaluate(observation);
         let now = Instant::now();
         policy.last = Some((now, reason));
-        Ok(policy.reason_at(now))
+        let reason_at = policy.reason_at(now);
+        if !reason.allows_direct_transfer() {
+            inner.revoke_tcp();
+        }
+        Ok(reason_at)
     }
 
     pub fn policy_reason(&self) -> Result<Reason, Error> {
-        let inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
+        let mut inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
+        let now = Instant::now();
+        if !inner.environment_at(now).allows_direct_transfer() {
+            inner.revoke_tcp();
+        }
         Ok(inner
             .policy
             .as_ref()
-            .map_or(Reason::Ready, |policy| policy.reason_at(Instant::now())))
+            .map_or(Reason::Ready, |policy| policy.reason_at(now)))
     }
 
     pub fn state(&self) -> Result<State, Error> {
@@ -147,7 +197,75 @@ impl Supervisor {
             (Command::Stop, _) => State::Stopped,
             _ => return Err(Error::InvalidTransition),
         };
+        if matches!(command, Command::Pause | Command::Stop) {
+            inner.revoke_tcp();
+        }
         Ok(inner.state)
+    }
+
+    pub fn close_tcp(&self) -> Result<(), Error> {
+        let mut inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
+        inner.revoke_tcp();
+        Ok(())
+    }
+
+    pub fn tcp_connected(&self) -> Result<bool, Error> {
+        let mut inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
+        if inner.state != State::Running
+            || !inner.environment_at(Instant::now()).allows_direct_transfer()
+            || inner.tcp.as_ref().is_some_and(|session| !session.is_open())
+        {
+            inner.revoke_tcp();
+        }
+        Ok(inner.tcp.is_some())
+    }
+
+    pub fn open_tcp(
+        &self,
+        stream: TcpStream,
+        seed: &[u8; 32],
+        peer: &[u8; PEER_ID_LEN],
+        responder: bool,
+    ) -> Result<(), TcpError> {
+        let operation = self.begin().map_err(TcpError::Supervisor)?;
+        drop(operation.take_tcp().map_err(TcpError::Supervisor)?);
+        let session = Session::open(stream, seed, peer, responder).map_err(TcpError::Transport)?;
+        operation.retain_tcp(session).map_err(TcpError::Supervisor)
+    }
+
+    pub fn send_tcp(&self, data: &[u8]) -> Result<(), TcpError> {
+        if data.is_empty() || data.len() > MAX_TCP_MESSAGE {
+            return Err(TcpError::Transport(crate::host::Error::InvalidInput));
+        }
+        let operation = self.begin().map_err(TcpError::Supervisor)?;
+        let mut session = operation
+            .take_tcp()
+            .map_err(TcpError::Supervisor)?
+            .ok_or(TcpError::Missing)?;
+        let result = session.send(data).map_err(TcpError::Transport);
+        operation.retain_tcp(session).map_err(TcpError::Supervisor)?;
+        result
+    }
+
+    pub fn receive_tcp(&self, output: &mut [u8]) -> Result<usize, TcpError> {
+        output.fill(0);
+        let result = (|| {
+            if output.len() < MAX_TCP_MESSAGE {
+                return Err(TcpError::Transport(crate::host::Error::InvalidInput));
+            }
+            let operation = self.begin().map_err(TcpError::Supervisor)?;
+            let mut session = operation
+                .take_tcp()
+                .map_err(TcpError::Supervisor)?
+                .ok_or(TcpError::Missing)?;
+            let result = session.receive(output).map_err(TcpError::Transport);
+            operation.retain_tcp(session).map_err(TcpError::Supervisor)?;
+            result
+        })();
+        if result.is_err() {
+            output.fill(0);
+        }
+        result
     }
 
     pub fn begin(&self) -> Result<Operation<'_>, Error> {
@@ -157,6 +275,11 @@ impl Supervisor {
         }
         if inner.active {
             return Err(Error::Busy);
+        }
+        let environment = inner.environment_at(Instant::now());
+        if !environment.allows_direct_transfer() {
+            inner.revoke_tcp();
+            return Err(Error::PolicyBlocked(environment));
         }
         if let Some(policy) = &mut inner.policy {
             let now = Instant::now();
@@ -168,6 +291,7 @@ impl Supervisor {
             policy.last_admitted = Some(now);
         }
         inner.active = true;
+        inner.tcp_revoked = false;
         Ok(Operation(self))
     }
 }
@@ -175,6 +299,23 @@ impl Supervisor {
 /// Dropping the operation releases admission even after an I/O failure.
 #[must_use]
 pub struct Operation<'a>(&'a Supervisor);
+
+impl Operation<'_> {
+    fn take_tcp(&self) -> Result<Option<Session>, Error> {
+        let mut inner = self.0.inner.lock().map_err(|_| Error::Poisoned)?;
+        inner.check_tcp()?;
+        Ok(inner.tcp.take())
+    }
+
+    fn retain_tcp(&self, session: Session) -> Result<(), Error> {
+        let mut inner = self.0.inner.lock().map_err(|_| Error::Poisoned)?;
+        inner.check_tcp()?;
+        if session.is_open() {
+            inner.tcp = Some(session);
+        }
+        Ok(())
+    }
+}
 
 impl Drop for Operation<'_> {
     fn drop(&mut self) {
@@ -320,5 +461,51 @@ mod tests {
         assert_eq!(supervisor.command(Command::Pause), Ok(State::Paused));
         assert_eq!(supervisor.command(Command::Stop), Ok(State::Stopped));
         assert!(supervisor.command(Command::Resume).is_err());
+    }
+
+    #[test]
+    fn persistent_tcp_records_and_manual_pause() {
+        use std::net::{Ipv4Addr, TcpListener, TcpStream};
+
+        let a = Supervisor::new();
+        let b = Supervisor::new();
+        a.command(Command::Start).unwrap();
+        b.command(Command::Start).unwrap();
+        let alice = [1; 32];
+        let bob = [2; 32];
+        let alice_id = crate::peer_id(&alice).unwrap();
+        let bob_id = crate::peer_id(&bob).unwrap();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        thread::scope(|scope| {
+            let server = scope.spawn(|| {
+                let (stream, _) = listener.accept().unwrap();
+                b.open_tcp(stream, &bob, &alice_id, true).unwrap();
+            });
+            let stream = TcpStream::connect(address).unwrap();
+            a.open_tcp(stream, &alice, &bob_id, false).unwrap();
+            server.join().unwrap();
+        });
+        assert_eq!(a.tcp_connected(), Ok(true));
+        assert_eq!(b.tcp_connected(), Ok(true));
+        let mut output = [0; MAX_MESSAGE];
+        for data in [b"one".as_slice(), b"two".as_slice()] {
+            a.send_tcp(data).unwrap();
+            let n = b.receive_tcp(&mut output).unwrap();
+            assert_eq!(&output[..n], data);
+        }
+        b.send_tcp(b"reply").unwrap();
+        assert_eq!(a.receive_tcp(&mut output), Ok(5));
+        assert_eq!(&output[..5], b"reply");
+        let operation = a.begin().unwrap();
+        let session = operation.take_tcp().unwrap().unwrap();
+        assert_eq!(a.command(Command::Pause), Ok(State::Pausing));
+        assert_eq!(operation.retain_tcp(session), Err(Error::InvalidTransition));
+        drop(operation);
+        assert_eq!(a.state(), Ok(State::Paused));
+        assert_eq!(a.tcp_connected(), Ok(false));
+        assert!(b.receive_tcp(&mut output).is_err());
+        assert_eq!(output, [0; MAX_MESSAGE]);
+        assert_eq!(b.tcp_connected(), Ok(false));
     }
 }

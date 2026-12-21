@@ -6,7 +6,7 @@ publish = false
 
 [features]
 default = []
-host = ["dep:im-link", "dep:im-session", "dep:zeroize", "im-link/udp"]
+host = ["dep:im-link", "dep:im-session", "dep:zeroize", "im-link/udp", "im-link/tcp-transport"]
 ffi = ["host"]
 
 [dependencies]

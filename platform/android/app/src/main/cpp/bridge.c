@@ -1,4 +1,9 @@
+#define _GNU_SOURCE
 #include <jni.h>
+#include <fcntl.h>
+#include <netinet/in.h>
+#include <sys/socket.h>
+#include <unistd.h>
 #include "im_mobile.h"
 
 static void clear_bytes(void *memory, size_t length) {
@@ -105,4 +110,82 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_servicePolicyRea
     (void)env;
     (void)type;
     return im_mobile_service_policy_reason();
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpOpen(
+        JNIEnv *env, jclass type, jint fd, jbyteArray seed_array, jbyteArray peer_array,
+        jboolean responder) {
+    (void)type;
+    if (fd < 0 || !exact(env, seed_array, IM_SEED_LEN) || !exact(env, peer_array, IM_PEER_LEN)) {
+        return -1;
+    }
+    uint8_t seed[IM_SEED_LEN] = {0};
+    uint8_t peer[IM_PEER_LEN] = {0};
+    jint result = -7;
+    (*env)->GetByteArrayRegion(env, seed_array, 0, IM_SEED_LEN, (jbyte *)seed);
+    if ((*env)->ExceptionCheck(env)) goto cleanup_tcp_open;
+    (*env)->GetByteArrayRegion(env, peer_array, 0, IM_PEER_LEN, (jbyte *)peer);
+    if ((*env)->ExceptionCheck(env)) goto cleanup_tcp_open;
+    int owned = fcntl(fd, F_DUPFD_CLOEXEC, 0);
+    if (owned < 0) {
+        result = -3;
+        goto cleanup_tcp_open;
+    }
+    int protocol = 0;
+    socklen_t protocol_len = sizeof(protocol);
+    struct sockaddr_storage remote;
+    socklen_t remote_len = sizeof(remote);
+    if (getsockopt(owned, SOL_SOCKET, SO_PROTOCOL, &protocol, &protocol_len) != 0
+            || protocol != IPPROTO_TCP
+            || getpeername(owned, (struct sockaddr *)&remote, &remote_len) != 0
+            || (remote.ss_family != AF_INET && remote.ss_family != AF_INET6)) {
+        close(owned);
+        result = -1;
+        goto cleanup_tcp_open;
+    }
+    result = im_mobile_tcp_open_owned(owned, seed, sizeof(seed), peer, sizeof(peer),
+                                       responder ? 1u : 0u);
+cleanup_tcp_open:
+    clear_bytes(seed, sizeof(seed));
+    clear_bytes(peer, sizeof(peer));
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpConnected(
+        JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return im_mobile_tcp_connected();
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpClose(
+        JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return im_mobile_tcp_close();
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpSend(
+        JNIEnv *env, jclass type, jbyteArray data) {
+    (void)type;
+    if (data == NULL) return -1;
+    jsize len = (*env)->GetArrayLength(env, data);
+    if (len <= 0 || len > IM_TCP_MESSAGE_MAX) return -1;
+    uint8_t buffer[IM_TCP_MESSAGE_MAX] = {0};
+    (*env)->GetByteArrayRegion(env, data, 0, len, (jbyte *)buffer);
+    jint result = -7;
+    if (!(*env)->ExceptionCheck(env)) result = im_mobile_tcp_send(buffer, (size_t)len);
+    clear_bytes(buffer, sizeof(buffer));
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpReceive(
+        JNIEnv *env, jclass type, jbyteArray data) {
+    (void)type;
+    if (!exact(env, data, IM_MESSAGE_MAX)) return -1;
+    uint8_t buffer[IM_MESSAGE_MAX] = {0};
+    jint result = im_mobile_tcp_receive(buffer, sizeof(buffer));
+    (*env)->SetByteArrayRegion(env, data, 0, IM_MESSAGE_MAX, (jbyte *)buffer);
+    clear_bytes(buffer, sizeof(buffer));
+    return result;
 }

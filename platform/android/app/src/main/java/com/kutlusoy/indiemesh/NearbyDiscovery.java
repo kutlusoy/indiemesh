@@ -176,18 +176,17 @@ final class NearbyDiscovery implements NsdManager.DiscoveryListener {
         return value;
     }
 
-    static boolean onSubnet(InetAddress remote, LinkAddress local) {
-        if (!(remote instanceof Inet4Address) || !(local.getAddress() instanceof Inet4Address)
+    static boolean onSubnet(InetAddress remote, InetAddress local, int prefix) {
+        if (!(remote instanceof Inet4Address) || !(local instanceof Inet4Address)
                 || remote.isAnyLocalAddress() || remote.isLoopbackAddress()
-                || remote.isMulticastAddress() || local.getAddress().isLoopbackAddress()
-                || remote.equals(local.getAddress())) return false;
-        int prefix = local.getPrefixLength();
+                || remote.isMulticastAddress() || local.isLoopbackAddress()
+                || remote.equals(local)) return false;
         if (prefix < 1 || prefix > 31) return false;
         long value = ipv4(remote);
         long first = value >>> 24;
         if (first == 0 || first >= 224) return false;
         long mask = (0xffffffffL << (32 - prefix)) & 0xffffffffL;
-        long base = ipv4(local.getAddress()) & mask;
+        long base = ipv4(local) & mask;
         return (value & mask) == base
                 && (prefix == 31 || (value != base && value != (base | (0xffffffffL ^ mask))));
     }
@@ -240,7 +239,7 @@ final class NearbyDiscovery implements NsdManager.DiscoveryListener {
                 for (InetAddress address : info.getHostAddresses()) {
                     if (++inspected > 16 || addresses.size() >= MAX_ADDRESSES) break;
                     for (LinkAddress local : links.getLinkAddresses()) {
-                        if (onSubnet(address, local)) {
+                        if (onSubnet(address, local.getAddress(), local.getPrefixLength())) {
                             addresses.add(address.getHostAddress() + ":" + info.getPort());
                             break;
                         }
