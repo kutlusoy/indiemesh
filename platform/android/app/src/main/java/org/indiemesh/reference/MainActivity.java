@@ -9,6 +9,7 @@ import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
+import android.widget.Toast;
 
 import java.nio.charset.StandardCharsets;
 import java.util.Arrays;
@@ -17,10 +18,11 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private TextView ownId, status, received;
+    private TextView ownId, status, received, stats;
     private EditText localAddress, localPort, remoteAddress, remotePort, peerId, message;
     private Button send, receive;
     private boolean identityReady;
+    private long sentMessages, receivedMessages, sentBytes, receivedBytes;
 
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
@@ -35,9 +37,35 @@ public final class MainActivity extends Activity {
 
         TextView heading = label(form, "IndieMesh");
         heading.setTextSize(24);
+        status = label(form, "Preparing local identity");
+        section(form, "Node");
+        EditText nodeName = field(form, "Local node / relay name (optional)",
+                getPreferences(MODE_PRIVATE).getString("node_name", ""),
+                InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        Button saveName = new Button(this);
+        saveName.setText("Save name");
+        form.addView(saveName);
+        saveName.setOnClickListener(v -> {
+            String name = nodeName.getText().toString().trim();
+            if (!validNodeName(name)) {
+                nodeName.setError("Use up to 32 printable characters.");
+                return;
+            }
+            getPreferences(MODE_PRIVATE).edit().putString("node_name", name).apply();
+            nodeName.setText(name);
+            nodeName.setError(null);
+            Toast.makeText(this, "Name saved", Toast.LENGTH_SHORT).show();
+        });
+        label(form, "The name stays on this device.");
         label(form, "Local peer ID (hex)");
         ownId = label(form, "Loading");
         ownId.setTextIsSelectable(true);
+        section(form, "Stats");
+        stats = label(form, "");
+        updateStats();
+        section(form, "Mesh");
+        label(form, "Direct endpoint only. Persistent connections, relay and nearby discovery are not available in this build.");
+        section(form, "Manual transfer");
         localAddress = field(form, "Local IPv4 address", "", InputType.TYPE_CLASS_TEXT);
         localPort = field(form, "Local UDP port", "37641", InputType.TYPE_CLASS_NUMBER);
         remoteAddress = field(form, "Peer IPv4 address", "", InputType.TYPE_CLASS_TEXT);
@@ -50,7 +78,6 @@ public final class MainActivity extends Activity {
         receive = new Button(this);
         receive.setText("Receive");
         form.addView(receive);
-        status = label(form, "Preparing local identity");
         received = label(form, "");
         received.setTextIsSelectable(true);
         send.setOnClickListener(v -> exchange(false));
@@ -87,6 +114,33 @@ public final class MainActivity extends Activity {
         view.setText(text);
         form.addView(view);
         return view;
+    }
+
+    private void section(LinearLayout form, String title) {
+        TextView view = label(form, title);
+        view.setTextSize(18);
+        view.setTypeface(null, android.graphics.Typeface.BOLD);
+        int space = (int) (16 * getResources().getDisplayMetrics().density);
+        view.setPadding(0, space, 0, 0);
+    }
+
+    private void updateStats() {
+        stats.setText("Confirmed sends: " + sentMessages + " (" + sentBytes + " B)\n"
+                + "Authenticated receives: " + receivedMessages + " (" + receivedBytes + " B)\n"
+                + "Since opening this screen");
+    }
+
+    private static boolean validNodeName(String name) {
+        if (name.codePointCount(0, name.length()) > 32) return false;
+        for (int i = 0; i < name.length();) {
+            int cp = name.codePointAt(i);
+            int type = Character.getType(cp);
+            if (Character.isISOControl(cp) || type == Character.FORMAT
+                    || type == Character.SURROGATE || type == Character.LINE_SEPARATOR
+                    || type == Character.PARAGRAPH_SEPARATOR || type == Character.UNASSIGNED) return false;
+            i += Character.charCount(cp);
+        }
+        return true;
     }
 
     private EditText field(LinearLayout form, String name, String value, int type) {
@@ -148,6 +202,14 @@ public final class MainActivity extends Activity {
                     if (isDestroyed()) return;
                     status.setText(info);
                     received.setText(finalBody);
+                    if (receiving && result > 0 && result <= out.length) {
+                        receivedMessages++;
+                        receivedBytes += result;
+                    } else if (!receiving && result == 0) {
+                        sentMessages++;
+                        sentBytes += data.length;
+                    }
+                    updateStats();
                     setBusy(false);
                 });
             } catch (Exception | LinkageError failure) {
