@@ -647,3 +647,64 @@ fn discovery_routes_authenticate_then_retire_expired_hint() {
     ));
     assert_eq!(out, [0; 32]);
 }
+
+#[test]
+fn revoked_trust_retires_discovered_routes() {
+    use crate::lifecycle::{routes::RouteError, Policy, Status};
+    use crate::tcp::discovered::{DiscoveredRoutes, Error};
+    use im_core::trust::{Caps, TrustStore};
+    use im_discovery::DiscoveryError;
+
+    let (a, b) = keys();
+    let local = a.peer_id().unwrap();
+    let expected = b.peer_id().unwrap();
+    let (left, right, address) = sockets();
+    let endpoint = Endpoint {
+        interface_index: 1,
+        local_address: Ipv4Addr::LOCALHOST,
+        remote: address,
+    };
+    let mut store = TrustStore::<4>::new(local);
+    let mut routes = DiscoveredRoutes::<2>::new(local, &[], 2, 20_000, Policy::default()).unwrap();
+    assert_eq!(
+        routes.observe_trusted(&store, expected.as_bytes(), endpoint, 0, 20_000),
+        Err(DiscoveryError::UntrustedIdentity)
+    );
+    assert_eq!(
+        routes.observe(expected.as_bytes(), endpoint, 0, 20_000),
+        Err(DiscoveryError::UntrustedIdentity)
+    );
+    store.trust_verified(expected, Caps::MESSAGE).unwrap();
+    routes
+        .observe_trusted(&store, expected.as_bytes(), endpoint, 0, 20_000)
+        .unwrap();
+    routes.resume();
+    let _server = thread::scope(|scope| {
+        let server =
+            scope.spawn(|| TcpLink::accept(&Admission::default(), right, &b, local, WAIT).unwrap());
+        let result = routes
+            .maintain(&a, 1, |_| true, |_| false, |_, _| Ok(left))
+            .unwrap()
+            .unwrap();
+        assert_eq!(result.result.unwrap(), Status::Connected);
+        server.join().unwrap()
+    });
+    let route = routes.snapshots().next().unwrap();
+    assert!(route.connected);
+    assert_eq!(routes.refresh_trust(&store), 0);
+    routes
+        .send_on(route.id, b"trusted", WAIT, 2, |_| true)
+        .unwrap();
+
+    store.block(expected).unwrap();
+    assert_eq!(routes.refresh_trust(&store), 1);
+    assert!(matches!(
+        routes.send_on(route.id, b"revoked", WAIT, 3, |_| true),
+        Err(Error::Route(RouteError::UnknownRoute))
+    ));
+    assert!(routes.snapshots().next().is_none());
+    assert_eq!(
+        routes.observe_trusted(&store, expected.as_bytes(), endpoint, 4, 20_000),
+        Err(DiscoveryError::UntrustedIdentity)
+    );
+}

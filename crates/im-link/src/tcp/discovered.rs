@@ -3,7 +3,10 @@ use crate::lifecycle::{
     routes::{Maintenance, ProvisionError, RouteError, RouteId, RoutePool, Snapshot},
     ConfigError, Policy,
 };
-use im_core::identity::{IdentityKey, PeerId};
+use im_core::{
+    identity::{IdentityKey, PeerId},
+    trust::TrustStore,
+};
 use im_discovery::{
     mdns::{Mdns, MdnsError},
     Discovery, DiscoveryError,
@@ -51,6 +54,41 @@ impl<'a, const N: usize> DiscoveredRoutes<'a, N> {
         lifetime_ms: u64,
     ) -> Result<(), DiscoveryError> {
         self.cache.observe(advertised, locator, now_ms, lifetime_ms)
+    }
+
+    /// Like `observe`, but admits only identities the trust store authorizes for sessions.
+    /// Construct the bridge with an empty static list when the store is the only authority.
+    pub fn observe_trusted<const M: usize>(
+        &mut self,
+        store: &TrustStore<M>,
+        advertised: &[u8],
+        locator: Endpoint,
+        now_ms: u64,
+        lifetime_ms: u64,
+    ) -> Result<(), DiscoveryError> {
+        self.cache
+            .observe_trusted(store, advertised, locator, now_ms, lifetime_ms)
+    }
+
+    pub fn poll_mdns_trusted<const M: usize>(
+        &mut self,
+        mdns: &Mdns,
+        store: &TrustStore<M>,
+        now_ms: u64,
+    ) -> Result<usize, Error> {
+        if let Err(error) = self.cache.expire(now_ms) {
+            self.pool.suspend();
+            return Err(Error::Discovery(error));
+        }
+        mdns.poll_trusted(&mut self.cache, store, now_ms)
+            .map_err(Error::Mdns)
+    }
+
+    /// Drops hints for identities the store no longer authorizes and returns how many were
+    /// removed. Routes built from them are retired at the next reconciliation, which closes
+    /// their links. Call after every trust change and after advancing the store clock.
+    pub fn refresh_trust<const M: usize>(&mut self, store: &TrustStore<M>) -> usize {
+        self.cache.prune_untrusted(store)
     }
 
     pub fn poll_mdns(&mut self, mdns: &Mdns, now_ms: u64) -> Result<usize, Error> {

@@ -1,5 +1,6 @@
 use crate::Discovery;
 use im_core::identity::{PeerId, PEER_ID_LEN};
+use im_core::trust::TrustStore;
 use mdns_sd::{
     IfKind, IfPredicate, Receiver, ScopedIp, ServiceDaemon, ServiceEvent, ServiceInfo,
     TryRecvError, TxtProperty,
@@ -173,6 +174,20 @@ impl Mdns {
         cache: &mut Discovery<'_, Endpoint, N>,
         now_ms: u64,
     ) -> Result<usize, MdnsError> {
+        self.poll_into(cache, now_ms)
+    }
+
+    /// Like `poll`, but admits only identities the trust store currently authorizes.
+    pub fn poll_trusted<const N: usize, const M: usize>(
+        &self,
+        cache: &mut Discovery<'_, Endpoint, N>,
+        store: &TrustStore<M>,
+        now_ms: u64,
+    ) -> Result<usize, MdnsError> {
+        self.poll_into(&mut Trusted { cache, store }, now_ms)
+    }
+
+    fn poll_into<O: Observe>(&self, cache: &mut O, now_ms: u64) -> Result<usize, MdnsError> {
         if cache.local() != self.local {
             return Err(MdnsError::IdentityMismatch);
         }
@@ -260,8 +275,40 @@ fn decode_identity_hex(input: &[u8], output: &mut [u8; PEER_ID_LEN]) -> bool {
     true
 }
 
-fn admit<'a, const N: usize>(
-    cache: &mut Discovery<'_, Endpoint, N>,
+trait Observe {
+    fn local(&self) -> PeerId;
+    fn observe(&mut self, advertised: &[u8], endpoint: Endpoint, now_ms: u64) -> bool;
+}
+
+impl<const N: usize> Observe for Discovery<'_, Endpoint, N> {
+    fn local(&self) -> PeerId {
+        Discovery::local(self)
+    }
+
+    fn observe(&mut self, advertised: &[u8], endpoint: Endpoint, now_ms: u64) -> bool {
+        Discovery::observe(self, advertised, endpoint, now_ms, HINT_LIFETIME_MS).is_ok()
+    }
+}
+
+struct Trusted<'c, 'a, 's, const N: usize, const M: usize> {
+    cache: &'c mut Discovery<'a, Endpoint, N>,
+    store: &'s TrustStore<M>,
+}
+
+impl<const N: usize, const M: usize> Observe for Trusted<'_, '_, '_, N, M> {
+    fn local(&self) -> PeerId {
+        self.cache.local()
+    }
+
+    fn observe(&mut self, advertised: &[u8], endpoint: Endpoint, now_ms: u64) -> bool {
+        self.cache
+            .observe_trusted(self.store, advertised, endpoint, now_ms, HINT_LIFETIME_MS)
+            .is_ok()
+    }
+}
+
+fn admit<'a, O: Observe>(
+    cache: &mut O,
     scope: Scope,
     version: Option<&[u8]>,
     advertised: Option<&[u8]>,
@@ -286,11 +333,7 @@ fn admit<'a, const N: usize>(
     addresses
         .take(MAX_ADDRESSES)
         .filter_map(|addr| scope.endpoint(addr, port))
-        .filter(|endpoint| {
-            cache
-                .observe(advertised, *endpoint, now_ms, HINT_LIFETIME_MS)
-                .is_ok()
-        })
+        .filter(|endpoint| cache.observe(advertised, *endpoint, now_ms))
         .count()
 }
 
@@ -347,6 +390,55 @@ mod tests {
         );
         assert_eq!(book.candidates(remote, 0).count(), 2);
         assert_eq!(book.candidates(remote, 60000).count(), 0);
+    }
+
+    #[test]
+    fn trust_store_gates_advertised_identities() {
+        use im_core::trust::Caps;
+
+        let scope = Scope::new(4, Ipv4Addr::new(192, 168, 10, 5), 24).unwrap();
+        let (remote, other) = (peer(2), peer(3));
+        let mut store = TrustStore::<4>::new(peer(1));
+        store.trust_verified(remote, Caps::MESSAGE).unwrap();
+        let mut book = Discovery::<Endpoint, 8>::new(peer(1), &[], 4, 60000);
+        let addresses = [addr([192, 168, 10, 6], 4)];
+        for (advertised, expected) in [(remote, 1), (other, 0)] {
+            let mut gated = Trusted {
+                cache: &mut book,
+                store: &store,
+            };
+            assert_eq!(
+                admit(
+                    &mut gated,
+                    scope,
+                    Some(b"1"),
+                    Some(advertised.as_bytes()),
+                    1234,
+                    addresses.iter(),
+                    0
+                ),
+                expected
+            );
+        }
+        assert_eq!(book.candidates(remote, 0).count(), 1);
+        assert_eq!(book.candidates(other, 0).count(), 0);
+        store.block(remote).unwrap();
+        let mut gated = Trusted {
+            cache: &mut book,
+            store: &store,
+        };
+        assert_eq!(
+            admit(
+                &mut gated,
+                scope,
+                Some(b"1"),
+                Some(remote.as_bytes()),
+                1234,
+                addresses.iter(),
+                1
+            ),
+            0
+        );
     }
 
     #[test]

@@ -290,3 +290,38 @@ fn capability_set_algebra() {
     assert!(Caps::MESSAGE.contains(Caps::NONE));
     assert_eq!(Caps::MESSAGE.intersect(Caps::RELAY), Caps::NONE);
 }
+
+#[test]
+fn store_clock_enforces_introduction_expiry_for_admission() {
+    let mut store = TrustStore::<4>::new(id(9));
+    store
+        .trust_verified(id(1), Caps::MESSAGE.union(Caps::INTRODUCE))
+        .unwrap();
+    store.trust_verified(id(5), Caps::RELAY).unwrap();
+    store
+        .accept_introduction(
+            &Introduction::create(&key(1), id(2), Caps::MESSAGE, 100).unwrap(),
+            0,
+        )
+        .unwrap();
+    assert!(store.admits(&id(1)));
+    assert!(store.admits(&id(2)));
+    assert!(!store.admits(&id(5)));
+    assert!(!store.admits(&id(3)));
+    assert_eq!(store.advance(100), Ok(0));
+    assert!(store.admits(&id(2)));
+    assert_eq!(store.advance(50), Err(TrustError::ClockRegression));
+    assert_eq!(store.advance(101), Ok(1));
+    assert!(!store.admits(&id(2)));
+}
+
+#[test]
+fn admitted_matches_raw_bytes_without_decoding() {
+    let mut store = TrustStore::<2>::new(id(9));
+    store.trust_verified(id(1), Caps::MESSAGE).unwrap();
+    assert_eq!(store.admitted(id(1).as_bytes()), Some(id(1)));
+    assert_eq!(store.admitted(&[0; PEER_ID_LEN]), None);
+    assert_eq!(store.admitted(&id(1).as_bytes()[1..]), None);
+    store.block(id(1)).unwrap();
+    assert_eq!(store.admitted(id(1).as_bytes()), None);
+}

@@ -1,7 +1,10 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-use im_core::identity::{PeerId, PEER_ID_LEN};
+use im_core::{
+    identity::{PeerId, PEER_ID_LEN},
+    trust::TrustStore,
+};
 
 #[cfg(feature = "mdns")]
 extern crate std;
@@ -91,6 +94,61 @@ impl<'a, A: Copy + Eq, const N: usize> Discovery<'a, A, N> {
             .copied()
             .find(|p| advertised == p.as_bytes())
             .ok_or(DiscoveryError::UntrustedIdentity)?;
+        self.record(peer, locator, now_ms, lifetime_ms)
+    }
+
+    /// Like `observe`, but admits an identity only while the local trust store authorizes
+    /// sessions with it. Advertised bytes are matched before any key decoding.
+    pub fn observe_trusted<const M: usize>(
+        &mut self,
+        store: &TrustStore<M>,
+        advertised: &[u8],
+        locator: A,
+        now_ms: u64,
+        lifetime_ms: u64,
+    ) -> Result<(), DiscoveryError> {
+        if advertised.len() != PEER_ID_LEN {
+            return Err(DiscoveryError::InvalidIdentity);
+        }
+        if advertised == self.local.as_bytes() {
+            return Err(DiscoveryError::SelfIdentity);
+        }
+        let peer = store
+            .admitted(advertised)
+            .ok_or(DiscoveryError::UntrustedIdentity)?;
+        self.record(peer, locator, now_ms, lifetime_ms)
+    }
+
+    /// Drops hints for identities the store no longer authorizes and returns how many were
+    /// removed. Call after any trust change; routes built from hints follow at their next
+    /// reconciliation.
+    pub fn prune_untrusted<const M: usize>(&mut self, store: &TrustStore<M>) -> usize {
+        let mut removed = 0;
+        for entry in &mut self.entries {
+            if entry.as_ref().is_some_and(|e| !store.admits(&e.peer)) {
+                *entry = None;
+                removed += 1;
+            }
+        }
+        removed
+    }
+
+    /// Active hints restricted to identities the store currently authorizes.
+    pub fn trusted_candidates<'s, const M: usize>(
+        &'s self,
+        store: &'s TrustStore<M>,
+        now_ms: u64,
+    ) -> impl Iterator<Item = &'s Candidate<A>> {
+        self.active(now_ms).filter(move |e| store.admits(&e.peer))
+    }
+
+    fn record(
+        &mut self,
+        peer: PeerId,
+        locator: A,
+        now_ms: u64,
+        lifetime_ms: u64,
+    ) -> Result<(), DiscoveryError> {
         if lifetime_ms == 0 || self.max_lifetime == 0 {
             return Err(DiscoveryError::InvalidLifetime);
         }
@@ -250,5 +308,62 @@ mod tests {
         assert_eq!(book.active(9).count(), 0);
         assert_eq!(book.expire(19), Ok(0));
         assert_eq!(book.expire(20), Ok(1));
+    }
+
+    #[test]
+    fn trust_store_admission_follows_local_decisions() {
+        use im_core::trust::{Caps, Introduction};
+
+        let local = peer(1);
+        let (remote, other, third) = (peer(2), peer(3), peer(4));
+        let mut store = TrustStore::<4>::new(local);
+        let mut book = Discovery::<u32, 4>::new(local, &[], 2, 100);
+        assert_eq!(
+            book.observe_trusted(&store, remote.as_bytes(), 1, 0, 50),
+            Err(DiscoveryError::UntrustedIdentity)
+        );
+        assert_eq!(
+            book.observe_trusted(&store, local.as_bytes(), 1, 0, 50),
+            Err(DiscoveryError::SelfIdentity)
+        );
+        assert_eq!(
+            book.observe_trusted(&store, &[0; 5], 1, 0, 50),
+            Err(DiscoveryError::InvalidIdentity)
+        );
+        store.trust_verified(remote, Caps::MESSAGE).unwrap();
+        book.observe_trusted(&store, remote.as_bytes(), 1, 0, 50)
+            .unwrap();
+        store.trust_verified(other, Caps::RELAY).unwrap();
+        assert_eq!(
+            book.observe_trusted(&store, other.as_bytes(), 1, 0, 50),
+            Err(DiscoveryError::UntrustedIdentity)
+        );
+        assert_eq!(book.trusted_candidates(&store, 10).count(), 1);
+
+        store.block(remote).unwrap();
+        assert_eq!(book.trusted_candidates(&store, 10).count(), 0);
+        assert_eq!(book.active(10).count(), 1);
+        assert_eq!(book.prune_untrusted(&store), 1);
+        assert_eq!(book.active(10).count(), 0);
+        assert_eq!(
+            book.observe_trusted(&store, remote.as_bytes(), 1, 11, 50),
+            Err(DiscoveryError::UntrustedIdentity)
+        );
+
+        let introducer = IdentityKey::from_seed(&[5; 32]).unwrap();
+        store
+            .trust_verified(
+                introducer.peer_id().unwrap(),
+                Caps::MESSAGE.union(Caps::INTRODUCE),
+            )
+            .unwrap();
+        let statement = Introduction::create(&introducer, third, Caps::MESSAGE, 100).unwrap();
+        store.accept_introduction(&statement, 0).unwrap();
+        book.observe_trusted(&store, third.as_bytes(), 7, 12, 50)
+            .unwrap();
+        assert_eq!(book.trusted_candidates(&store, 20).count(), 1);
+        store.advance(101).unwrap();
+        assert_eq!(book.trusted_candidates(&store, 20).count(), 0);
+        assert_eq!(book.prune_untrusted(&store), 1);
     }
 }

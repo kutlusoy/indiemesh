@@ -20,6 +20,7 @@ pub enum TrustError {
     Blocked,
     Capacity,
     NotAuthorized,
+    ClockRegression,
 }
 
 /// Capabilities are granted per identity by local policy. They never widen by themselves.
@@ -382,6 +383,7 @@ pub enum Outcome {
 pub struct TrustStore<const N: usize> {
     local: PeerId,
     entries: [Option<Entry>; N],
+    now: u64,
 }
 
 impl<const N: usize> TrustStore<N> {
@@ -389,7 +391,34 @@ impl<const N: usize> TrustStore<N> {
         Self {
             local,
             entries: [None; N],
+            now: 0,
         }
+    }
+
+    /// Moves the store clock forward and drops expired introductions. A platform that accepts
+    /// introductions MUST call this regularly; `admitted` and `admits` use this clock.
+    pub fn advance(&mut self, now: u64) -> Result<usize, TrustError> {
+        if now < self.now {
+            return Err(TrustError::ClockRegression);
+        }
+        self.now = now;
+        Ok(self.expire(now))
+    }
+
+    /// Whether the peer may open sessions, judged at the store clock.
+    pub fn admits(&self, peer: &PeerId) -> bool {
+        self.authorized(peer, Caps::MESSAGE, self.now)
+    }
+
+    /// Looks up raw advertised identity bytes without decoding them, so that unknown
+    /// identities are rejected before any public-key operation.
+    pub fn admitted(&self, advertised: &[u8]) -> Option<PeerId> {
+        self.entries
+            .iter()
+            .flatten()
+            .find(|entry| entry.peer.as_bytes().as_slice() == advertised)
+            .filter(|entry| self.admits(&entry.peer))
+            .map(|entry| entry.peer)
     }
 
     pub fn len(&self) -> usize {
