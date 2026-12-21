@@ -2,6 +2,7 @@ use crate::datagram::{self, DatagramError, Session};
 use im_core::identity::PeerId;
 use zeroize::Zeroize;
 
+pub mod multipath;
 pub mod reliable;
 
 pub const HEADER_LEN: usize = 16;

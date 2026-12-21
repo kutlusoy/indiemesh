@@ -671,6 +671,33 @@ mod tests {
         assert_eq!(b.receive_tcp_on(b1, &mut output), Ok(4));
         assert_eq!(&output[..4], b"left");
 
+        // Explicit application group reconstruction using both authenticated paths.
+        use im_session::fragment::{
+            multipath::{GroupId, Receiver, Sender},
+            Progress,
+        };
+        let group = GroupId::new([0x73; 16]).unwrap();
+        let mut sender = Sender::new(group);
+        let mut buffer = [0; 32];
+        let mut receiver = Receiver::new(group, &mut buffer, 1000).unwrap();
+        let message = b"arbitrary payload";
+        let outbound = sender.start(message, 9).unwrap();
+        let mut fragment = [0; MAX_TCP_MESSAGE];
+        let len = outbound.encode(0, &mut fragment).unwrap();
+        a.send_tcp_on(a1, &fragment[..len]).unwrap();
+        let len = outbound.encode(1, &mut fragment).unwrap();
+        a.send_tcp_on(a2, &fragment[..len]).unwrap();
+        let len = b.receive_tcp_on(b2, &mut output).unwrap();
+        assert!(matches!(
+            receiver.accept_authenticated(&output[..len], 0),
+            Ok(Progress::Pending { .. })
+        ));
+        let len = b.receive_tcp_on(b1, &mut output).unwrap();
+        assert_eq!(
+            receiver.accept_authenticated(&output[..len], 1),
+            Ok(Progress::Complete { id: 1, message })
+        );
+
         // A different local identity must not discard the authenticated paths.
         let stream = TcpStream::connect(address).unwrap();
         let (_unused, _) = listener.accept().unwrap();
