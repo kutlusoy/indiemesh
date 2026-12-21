@@ -8,20 +8,37 @@ adb="$sdk/platform-tools/adb"
 emulator="$sdk/emulator/emulator"
 avd=indiemesh-ci
 image='system-images;android-36;google_apis;x86_64'
-printf 'no\n' | avdmanager create avd --force --name "$avd" --package "$image"
+export ANDROID_USER_HOME="$HOME/.android"
+export ANDROID_AVD_HOME="$ANDROID_USER_HOME/avd"
+mkdir -p "$ANDROID_AVD_HOME"
+printf 'no\n' | avdmanager create avd --force --name "$avd" --package "$image" \
+  --path "$ANDROID_AVD_HOME/$avd.avd"
+test -f "$ANDROID_AVD_HOME/$avd.ini"
+"$emulator" -list-avds | grep -Fx "$avd"
 "$emulator" -avd "$avd" -port 5554 -no-window -no-audio -no-snapshot -wipe-data \
   -gpu swiftshader_indirect -accel on > emulator.log 2>&1 &
 pid=$!
 export ANDROID_SERIAL=emulator-5554
-trap '"$adb" emu kill >/dev/null 2>&1 || true; kill "$pid" 2>/dev/null || true' EXIT
-timeout 240 "$adb" wait-for-device
-for ((i = 0; i < 120; i++)); do
-    if [[ $("$adb" shell getprop sys.boot_completed | tr -d '\r') == 1 ]]; then
+cleanup() {
+    status=$?
+    if (( status != 0 )); then
+        cat emulator.log >&2
+    fi
+    "$adb" emu kill >/dev/null 2>&1 || true
+    kill "$pid" 2>/dev/null || true
+}
+trap cleanup EXIT
+booted=false
+for ((i = 0; i < 180; i++)); do
+    kill -0 "$pid" || exit 1
+    state=$(timeout 5 "$adb" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r' || true)
+    if [[ "$state" == 1 ]]; then
+        booted=true
         break
     fi
     sleep 2
 done
-[[ $("$adb" shell getprop sys.boot_completed | tr -d '\r') == 1 ]]
+"$booted"
 "$adb" install app/build/outputs/apk/debug/app-debug.apk
 "$adb" install app/build/outputs/apk/androidTest/debug/app-debug-androidTest.apk
 for stage in first second; do
