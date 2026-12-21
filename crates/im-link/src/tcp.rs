@@ -12,6 +12,8 @@ use std::{
     time::{Duration, Instant},
 };
 
+pub mod discovered;
+
 const MAX_RECORD: usize = MAX_PLAINTEXT + TAG_LEN;
 
 #[derive(Debug)]

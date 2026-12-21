@@ -439,12 +439,20 @@ fn provisioned_routes_connect_independently_and_suspend() {
     pool.send_on(first, b"left", WAIT).unwrap();
     pool.send_on(second, b"right", WAIT).unwrap();
     assert_eq!(
-        servers[0].as_mut().unwrap().receive(&mut out, WAIT).unwrap(),
+        servers[0]
+            .as_mut()
+            .unwrap()
+            .receive(&mut out, WAIT)
+            .unwrap(),
         4
     );
     assert_eq!(&out[..4], b"left");
     assert_eq!(
-        servers[1].as_mut().unwrap().receive(&mut out, WAIT).unwrap(),
+        servers[1]
+            .as_mut()
+            .unwrap()
+            .receive(&mut out, WAIT)
+            .unwrap(),
         5
     );
     assert_eq!(&out[..5], b"right");
@@ -458,8 +466,16 @@ fn provisioned_routes_connect_independently_and_suspend() {
         Err(RouteError::Suspended)
     ));
     assert_eq!(out, [0; 32]);
-    assert!(servers[0].as_mut().unwrap().receive(&mut out, WAIT).is_err());
-    assert!(servers[1].as_mut().unwrap().receive(&mut out, WAIT).is_err());
+    assert!(servers[0]
+        .as_mut()
+        .unwrap()
+        .receive(&mut out, WAIT)
+        .is_err());
+    assert!(servers[1]
+        .as_mut()
+        .unwrap()
+        .receive(&mut out, WAIT)
+        .is_err());
     assert!(pool.remove(first));
     assert!(!pool.remove(first));
     assert_ne!(pool.provision(binding, 1).unwrap(), first);
@@ -559,4 +575,76 @@ fn disconnected_route_reauthenticates_without_payload_replay() {
     pool.send_on(id, b"new", WAIT).unwrap();
     assert_eq!(peer.receive(&mut out, WAIT).unwrap(), 3);
     assert_eq!(&out[..3], b"new");
+}
+
+#[test]
+fn discovery_routes_authenticate_then_retire_expired_hint() {
+    use crate::lifecycle::{routes::RouteError, Policy, Status};
+    use crate::tcp::discovered::{DiscoveredRoutes, Error};
+    use im_discovery::DiscoveryError;
+
+    let (a, b) = keys();
+    let local = a.peer_id().unwrap();
+    let expected = b.peer_id().unwrap();
+    let trusted = [expected];
+    let (left, right, address) = sockets();
+    let endpoint = Endpoint {
+        interface_index: 1,
+        local_address: Ipv4Addr::LOCALHOST,
+        remote: address,
+    };
+    let policy = Policy::default();
+    let mut routes = DiscoveredRoutes::<2>::new(local, &trusted, 2, 20_000, policy).unwrap();
+    assert_eq!(
+        routes.observe(local.as_bytes(), endpoint, 0, 20_000),
+        Err(DiscoveryError::SelfIdentity)
+    );
+    routes
+        .observe(expected.as_bytes(), endpoint, 0, 20_000)
+        .unwrap();
+    routes.resume();
+    assert!(routes
+        .maintain(&a, 0, |_| false, |_| false, |_, _| panic!("denied"))
+        .unwrap()
+        .is_none());
+    let mut server = thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            TcpLink::accept(&Admission::default(), right, &b, local, WAIT).unwrap()
+        });
+        let result = routes
+            .maintain(
+                &a,
+                1,
+                |_| true,
+                |_| false,
+                |locator, _| {
+                    assert_eq!(locator, endpoint);
+                    Ok(left)
+                },
+            )
+            .unwrap()
+            .unwrap();
+        assert_eq!(result.result.unwrap(), Status::Connected);
+        server.join().unwrap()
+    });
+    let route = routes.snapshots().next().unwrap();
+    assert!(route.connected);
+    routes
+        .send_on(route.id, b"authenticated", WAIT, 2, |_| true)
+        .unwrap();
+    let mut out = [0; 32];
+    assert_eq!(server.receive(&mut out, WAIT).unwrap(), 13);
+    assert_eq!(&out[..13], b"authenticated");
+    assert!(matches!(
+        routes.send_on(route.id, b"expired", WAIT, 20_000, |_| true),
+        Err(Error::Route(RouteError::UnknownRoute))
+    ));
+    assert!(routes.snapshots().next().is_none());
+    assert!(server.receive(&mut out, WAIT).is_err());
+    out.fill(0xff);
+    assert!(matches!(
+        routes.receive_on(route.id, &mut out, WAIT, 19_999, |_| true),
+        Err(Error::Discovery(DiscoveryError::ClockRegression))
+    ));
+    assert_eq!(out, [0; 32]);
 }

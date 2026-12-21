@@ -145,6 +145,14 @@ impl<'a, A: Copy + Eq, const N: usize> Discovery<'a, A, N> {
         Ok(removed)
     }
 
+    /// Unauthenticated hints that are still valid at the supplied monotonic time.
+    pub fn active(&self, now_ms: u64) -> impl Iterator<Item = &Candidate<A>> {
+        self.entries
+            .iter()
+            .flatten()
+            .filter(move |e| now_ms >= self.last_now && now_ms < e.expires_at)
+    }
+
     pub fn candidates(&self, peer: PeerId, now_ms: u64) -> impl Iterator<Item = &Candidate<A>> {
         self.entries
             .iter()
@@ -175,8 +183,10 @@ mod tests {
         book.observe(remote.as_bytes(), 20, 1, 100).unwrap();
         book.observe(remote.as_bytes(), 10, 50, 100).unwrap();
         assert_eq!(book.candidates(remote, 50).count(), 2);
+        assert_eq!(book.active(50).count(), 2);
         assert_eq!(book.candidates(remote, 101).count(), 1);
         assert_eq!(book.candidates(remote, 150).count(), 0);
+        assert_eq!(book.active(150).count(), 0);
     }
 
     #[test]
@@ -237,6 +247,7 @@ mod tests {
         book.observe(remote.as_bytes(), 1, 10, 100).unwrap();
         assert_eq!(book.expire(9), Err(DiscoveryError::ClockRegression));
         assert_eq!(book.candidates(remote, 9).count(), 0);
+        assert_eq!(book.active(9).count(), 0);
         assert_eq!(book.expire(19), Ok(0));
         assert_eq!(book.expire(20), Ok(1));
     }
