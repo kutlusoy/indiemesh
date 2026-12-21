@@ -4,6 +4,11 @@
 pub mod agreement;
 pub mod identity;
 
+#[cfg(feature = "host-tls")]
+extern crate std;
+#[cfg(feature = "host-tls")]
+pub mod tls;
+
 pub use rand_core::TryCryptoRng;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
