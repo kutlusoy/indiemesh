@@ -53,10 +53,10 @@ jobs:
           cache-disabled: true
       - name: Build JNI libraries
         run: sh platform/android/build-native.sh
-      - name: Assemble debug and unsigned release APKs
+      - name: Assemble debug, unsigned release and instrumentation APKs
         working-directory: platform/android
-        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease
-      - name: Verify APK registration identities
+        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+      - name: Verify APK identities, signatures and native alignment
         working-directory: platform/android
         shell: bash
         run: |
@@ -69,6 +69,10 @@ jobs:
           grep -Fx "application-label:'IndieMesh (Debug)'" debug-badging.txt
           grep -F "package: name='com.kutlusoy.indiemesh'" release-badging.txt
           grep -Fx "application-label:'IndieMesh'" release-badging.txt
+          (cd tests && python3 -m unittest -v test_verify_apk)
+          python3 tests/verify_apk.py "$debug" "$release"
+          "$tools/zipalign" -c -P 16 -v 4 "$debug"
+          "$tools/zipalign" -c -P 16 -v 4 "$release"
           "$tools/apksigner" verify --print-certs "$debug"
           if "$tools/apksigner" verify "$release"; then
             echo "CI release APK must be unsigned" >&2
@@ -79,4 +83,22 @@ jobs:
           name: indiemesh-android-debug
           path: platform/android/app/build/outputs/apk/debug/app-debug.apk
           if-no-files-found: error
+          retention-days: 7
+      - name: Install emulator and enable acceleration
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          sdkmanager "emulator" "system-images;android-36;google_apis;x86_64"
+      - name: Run Android device smoke test
+        run: bash platform/android/tests/emulator-smoke.sh
+      - name: Upload emulator diagnostics
+        if: failure()
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9
+        with:
+          name: indiemesh-android-smoke-diagnostics
+          path: |
+            platform/android/emulator.log
+            platform/android/*-smoke.txt
+          if-no-files-found: ignore
           retention-days: 7

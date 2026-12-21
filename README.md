@@ -40,7 +40,7 @@ With default features, `cargo test --workspace --locked` does not exercise all o
 
 ## Continuous integration
 
-The [build workflow](.github/workflows/build.yml) runs host builds and tests on Linux, macOS and Windows, enforces hybrid TLS support, checks formatting and Clippy, and builds the bare-metal RISC-V target. The [Android workflow](.github/workflows/android.yml) builds JNI libraries, a debug APK and an unsigned release APK for arm64-v8a and x86_64 and verifies their application IDs. Only the debug APK is uploaded as a CI artifact. It is not a release or evidence of on-device validation.
+The [build workflow](.github/workflows/build.yml) runs host builds and tests on Linux, macOS and Windows, enforces hybrid TLS support, checks formatting and Clippy, and builds the bare-metal RISC-V target. The [Android workflow](.github/workflows/android.yml) builds JNI libraries, a debug APK and an unsigned release APK for arm64-v8a and x86_64 and verifies their application IDs, packaged native libraries and 16 KiB alignment. It runs a debug instrumentation smoke test on an Android emulator. Only the debug APK is uploaded as a CI artifact. It is not a release or evidence of on-device validation.
 
 Android application IDs are `com.kutlusoy.indiemesh` (release) and `com.kutlusoy.indiemesh.debug` (debug). See the [Android README](platform/android/README.md) and [distribution and signing guideline](platform/android/guideline-distribution-and-signing.md) for developer verification, local signing and distribution.
 

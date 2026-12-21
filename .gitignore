@@ -10,3 +10,8 @@
 *.keystore
 *.p12
 *.pfx
+
+/platform/android/emulator.log
+/platform/android/*-smoke.txt
+/platform/android/*-badging.txt
+/platform/android/tests/__pycache__/

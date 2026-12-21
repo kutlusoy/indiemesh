@@ -58,6 +58,20 @@ Native status codes:
 | -8 | Service stopped, paused, stopping or busy |
 | -9 | Device policy denied the operation |
 
+## Automated Android validation
+
+CI checks APK identity, signatures, the absence of registration challenges, both ELF architectures, 16 KiB ELF segment alignment and APK ZIP alignment. It builds a separate debug instrumentation APK and runs it twice on a fresh API 36 x86_64 emulator. The second invocation verifies peer identity stability across a process restart. The test exercises the native identity vector, rejected input, guarded exchange denial, and supervisor commands through JNI. It does not start the real Android foreground service, exchange peer traffic or validate 16 KiB runtime behavior.
+
+To reproduce on a disposable Linux KVM runner with the required SDK image installed:
+
+```sh
+cd platform/android
+gradle :app:assembleDebug :app:assembleDebugAndroidTest
+bash tests/emulator-smoke.sh
+```
+
+The script wipes its dedicated CI AVD on start. Do not run it against a real device or an AVD containing valuable data.
+
 ## Host validation
 
 ```sh

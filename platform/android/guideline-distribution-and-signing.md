@@ -18,7 +18,7 @@ IndieMesh Lite is not a separate Android application at present.
 
 ## 2. Build
 
-Follow the [Android README](README.md) to build the native libraries and both APKs. CI builds both and checks the package names and labels in the compiled manifest. It verifies the debug signature and requires the release APK to be unsigned. Public CI artifacts are debug builds only. CI debug keys may change between runs, so updates may require uninstalling the previous debug build, which deletes its private data. Never use a public or CI-generated debug key to register the release ID.
+Follow the [Android README](README.md) to build the native libraries and both APKs. CI builds both and checks the package names and labels in the compiled manifest. It also runs a debug instrumentation test in a disposable emulator. It verifies the debug signature and requires the release APK to be unsigned. Public CI artifacts are debug builds only. CI debug keys may change between runs, so updates may require uninstalling the previous debug build, which deletes its private data. Never use a public or CI-generated debug key to register the release ID.
 
 The release output is unsigned by design. Signing happens on a trusted maintainer machine. No release key, password or verification challenge belongs in Git or routine CI.
 
@@ -60,7 +60,7 @@ OUT="$HOME/indiemesh-signing"
 "$BT/aapt" dump badging "$OUT/IndieMesh-release.apk"
 ```
 
-Check the exact application ID, label and expected certificate fingerprint. Never modify a signed APK. Verify the SHA-256 checksum with `sha256sum` (Linux) or `shasum -a 256` (macOS). APK ZIP alignment alone does not establish native library compatibility with 16 KB memory pages.
+Check the exact application ID, label and expected certificate fingerprint. Never modify a signed APK. Verify the SHA-256 checksum with `sha256sum` (Linux) or `shasum -a 256` (macOS). CI checks both packaged native ELF LOAD segments and APK ZIP alignment and rejects ordinary builds containing a registration challenge. A 16 KiB runtime test is still required.
 
 ## 5. Android developer verification
 
