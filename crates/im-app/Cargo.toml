@@ -9,3 +9,11 @@ im-core = { path = "../im-core" }
 im-link = { path = "../im-link", features = ["tcp-transport"] }
 im-session = { path = "../im-session" }
 sha2 = { version = "=0.10.9", default-features = false }
+
+[dev-dependencies]
+im-backup = { path = "../im-backup" }
+getrandom = "0.4"
+
+[[example]]
+name = "chat"
+test = true

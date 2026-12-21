@@ -379,6 +379,8 @@ dependencies = [
 name = "im-app"
 version = "0.1.0"
 dependencies = [
+ "getrandom",
+ "im-backup",
  "im-core",
  "im-link",
  "im-session",
