@@ -226,11 +226,11 @@ fn accept_session(
     timeout: Duration,
     mode: Mode,
 ) -> Result<Session, UdpError> {
+    prepare(socket, mtu)?;
     let permit = admission
         .acquire(socket.peer_addr()?.ip(), timeout)
         .map_err(UdpError::Admission)?;
     let until = deadline(permit.timeout())?;
-    prepare(socket, mtu)?;
     let mut first = [0; FIRST_LEN + 1];
     let mut accepted = None;
     for _ in 0..MAX_INITIAL_ATTEMPTS {
@@ -349,6 +349,7 @@ impl<'a> UdpMessageLink<'a> {
         buffer: &'a mut [u8],
         reassembly_timeout_ms: u64,
     ) -> Result<Self, UdpError> {
+        MessageSession::validate(buffer.len(), reassembly_timeout_ms)?;
         let session = initiate_session(&socket, local, expected, mtu, timeout, Mode::Fragmented)?;
         Ok(Self {
             socket,
@@ -369,6 +370,7 @@ impl<'a> UdpMessageLink<'a> {
         buffer: &'a mut [u8],
         reassembly_timeout_ms: u64,
     ) -> Result<Self, UdpError> {
+        MessageSession::validate(buffer.len(), reassembly_timeout_ms)?;
         let session = accept_session(
             admission,
             &socket,
@@ -447,6 +449,7 @@ impl<'a> UdpReliableLink<'a> {
         send_buffer: &'a mut [u8],
         receive_buffer: &'a mut [u8],
     ) -> Result<Self, UdpError> {
+        ReliableSession::validate(config, send_buffer.len(), receive_buffer.len())?;
         let session = initiate_session(
             &socket,
             local,
@@ -474,6 +477,7 @@ impl<'a> UdpReliableLink<'a> {
         send_buffer: &'a mut [u8],
         receive_buffer: &'a mut [u8],
     ) -> Result<Self, UdpError> {
+        ReliableSession::validate(config, send_buffer.len(), receive_buffer.len())?;
         let session = accept_session(
             admission,
             &socket,

@@ -107,6 +107,83 @@ fn invalid_mtu_and_oversized_handshake_are_rejected() {
     ));
 }
 
+#[test]
+fn invalid_local_settings_do_not_send_or_consume_admission() {
+    let (a, b) = keys();
+    let expected = b.peer_id().unwrap();
+    let (left, right) = sockets();
+    let mut buffer = [0; 16];
+    assert!(matches!(
+        UdpMessageLink::initiate(left, &a, expected, MTU, WAIT, &mut buffer, 0),
+        Err(UdpError::Fragment(FragmentError::InvalidTime))
+    ));
+    right.set_nonblocking(true).unwrap();
+    assert_eq!(
+        right.recv(&mut buffer).unwrap_err().kind(),
+        io::ErrorKind::WouldBlock
+    );
+
+    let admission = Admission::new(crate::admission::Config {
+        attempts_per_source: 1,
+        ..crate::admission::Config::default()
+    })
+    .unwrap();
+    let config = ReliableConfig {
+        mtu: MTU,
+        window: 0,
+        min_interval_ms: 1,
+        retry_ms: 10,
+        send_timeout_ms: 100,
+        receive_timeout_ms: 100,
+        max_attempts: 3,
+    };
+    let (_left, right) = sockets();
+    let source = right.peer_addr().unwrap().ip();
+    let mut tx = [0; 16];
+    let mut rx = [0; 16];
+    assert!(matches!(
+        UdpReliableLink::accept(
+            &admission,
+            right,
+            &a,
+            expected,
+            config,
+            WAIT,
+            &mut tx,
+            &mut rx,
+        ),
+        Err(UdpError::Reliable(ReliableError::InvalidConfig))
+    ));
+
+    let (_left, right) = sockets();
+    assert!(matches!(
+        UdpLink::accept(&admission, right, &a, expected, SECOND_LEN - 1, WAIT),
+        Err(UdpError::InvalidMtu)
+    ));
+
+    let (_left, right) = sockets();
+    let config = ReliableConfig {
+        window: 1,
+        ..config
+    };
+    assert!(matches!(
+        UdpReliableLink::accept(
+            &admission,
+            right,
+            &a,
+            expected,
+            config,
+            WAIT,
+            &mut tx,
+            &mut [],
+        ),
+        Err(UdpError::Reliable(ReliableError::Fragment(
+            FragmentError::InvalidLength
+        )))
+    ));
+    assert!(admission.acquire(source, WAIT).is_ok());
+}
+
 fn relay(input: &UdpSocket, output: &UdpSocket, count: usize) {
     input.set_read_timeout(Some(WAIT)).unwrap();
     output.set_write_timeout(Some(WAIT)).unwrap();

@@ -138,13 +138,18 @@ struct Reassembler<'a> {
 }
 
 impl<'a> Reassembler<'a> {
-    fn new(buffer: &'a mut [u8], timeout_ms: u64) -> Result<Self, FragmentError> {
+    fn validate(buffer_len: usize, timeout_ms: u64) -> Result<(), FragmentError> {
         if timeout_ms == 0 {
             return Err(FragmentError::InvalidTime);
         }
-        if buffer.is_empty() || buffer.len() > MAX_MESSAGE {
+        if !(1..=MAX_MESSAGE).contains(&buffer_len) {
             return Err(FragmentError::InvalidLength);
         }
+        Ok(())
+    }
+
+    fn new(buffer: &'a mut [u8], timeout_ms: u64) -> Result<Self, FragmentError> {
+        Self::validate(buffer.len(), timeout_ms)?;
         Ok(Self {
             buffer,
             active: None,
@@ -251,6 +256,11 @@ pub struct MessageSession<'a> {
 }
 
 impl<'a> MessageSession<'a> {
+    /// Validate local reassembly settings before establishing an association.
+    pub fn validate(buffer_len: usize, timeout_ms: u64) -> Result<(), FragmentError> {
+        Reassembler::validate(buffer_len, timeout_ms)
+    }
+
     pub fn new(
         session: Session,
         buffer: &'a mut [u8],

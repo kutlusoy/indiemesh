@@ -198,6 +198,20 @@ pub struct ReliableSession<'a> {
 }
 
 impl<'a> ReliableSession<'a> {
+    /// Validate local settings and buffer lengths before establishing an association.
+    pub fn validate(
+        config: Config,
+        send_buffer_len: usize,
+        receive_buffer_len: usize,
+    ) -> Result<(), Error> {
+        config.validate()?;
+        if !(1..=MAX_MESSAGE).contains(&send_buffer_len) {
+            return Err(FragmentError::InvalidLength.into());
+        }
+        Reassembler::validate(receive_buffer_len, config.receive_timeout_ms)?;
+        Ok(())
+    }
+
     pub fn new(
         session: Session,
         send_buffer: &'a mut [u8],
@@ -207,10 +221,7 @@ impl<'a> ReliableSession<'a> {
         if !session.is_reliable() {
             return Err(DatagramError::WrongProfile.into());
         }
-        config.validate()?;
-        if send_buffer.is_empty() || send_buffer.len() > MAX_MESSAGE {
-            return Err(FragmentError::InvalidLength.into());
-        }
+        Self::validate(config, send_buffer.len(), receive_buffer.len())?;
         Ok(Self {
             session,
             receiver: Reassembler::new(receive_buffer, config.receive_timeout_ms)?,
