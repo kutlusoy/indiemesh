@@ -333,6 +333,19 @@ fn accept_session(
     Ok(session)
 }
 
+type Unconfirmed = Option<([u8; PROOF_RECORD_LEN], usize)>;
+
+/// Repeats the responder proof when a datagram of the size of a handshake
+/// flight arrives before the peer has sent any record.
+fn repeat_proof(unconfirmed: &mut Unconfirmed, socket: &UdpSocket, length: usize) {
+    if let Some((proof, repeats)) = unconfirmed {
+        if matches!(length, OPEN_THIRD_LEN | PROOF_RECORD_LEN) && *repeats < MAX_PROOF_REPEATS {
+            *repeats += 1;
+            let _ = socket.send(proof);
+        }
+    }
+}
+
 fn address_bytes(address: std::net::SocketAddr) -> ([u8; 18], usize) {
     let mut bytes = [0; 18];
     let ip = match address.ip() {
@@ -526,7 +539,7 @@ pub struct UdpLink {
     /// The responder proof of an open handshake, repeated while the
     /// initiator has not yet sent a record (it retransmits when the proof
     /// was lost).
-    unconfirmed: Option<([u8; PROOF_RECORD_LEN], usize)>,
+    unconfirmed: Unconfirmed,
 }
 
 impl UdpLink {
@@ -644,14 +657,7 @@ impl UdpLink {
                 Ok(n)
             }
             Err(error) => {
-                if let Some((proof, repeats)) = &mut self.unconfirmed {
-                    if matches!(n, OPEN_THIRD_LEN | PROOF_RECORD_LEN)
-                        && *repeats < MAX_PROOF_REPEATS
-                    {
-                        *repeats += 1;
-                        let _ = self.socket.send(proof);
-                    }
-                }
+                repeat_proof(&mut self.unconfirmed, &self.socket, n);
                 Err(error.into())
             }
         }
@@ -664,6 +670,7 @@ pub struct UdpMessageLink<'a> {
     session: MessageSession<'a>,
     mtu: usize,
     clock: Instant,
+    unconfirmed: Unconfirmed,
 }
 
 impl<'a> UdpMessageLink<'a> {
@@ -683,6 +690,72 @@ impl<'a> UdpMessageLink<'a> {
             session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
             mtu,
             clock: Instant::now(),
+            unconfirmed: None,
+        })
+    }
+
+    /// Open profile (IM-0036): learns the responder identity, or checks it
+    /// against `expected`.
+    pub fn initiate_open(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        mtu: usize,
+        timeout: Duration,
+        buffer: &'a mut [u8],
+        reassembly_timeout_ms: u64,
+    ) -> Result<Self, UdpError> {
+        MessageSession::validate(buffer.len(), reassembly_timeout_ms)?;
+        let session = initiate_open_session(
+            &socket,
+            local,
+            expected,
+            mtu,
+            timeout,
+            open_datagram::Mode::Fragmented,
+        )?;
+        Ok(Self {
+            socket,
+            session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
+            mtu,
+            clock: Instant::now(),
+            unconfirmed: None,
+        })
+    }
+
+    /// Open profile (IM-0036) with stateless Retry address validation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn accept_open<F>(
+        admission: &Admission,
+        gate: &CookieGate,
+        socket: UdpSocket,
+        local: &IdentityKey,
+        policy: F,
+        mtu: usize,
+        timeout: Duration,
+        buffer: &'a mut [u8],
+        reassembly_timeout_ms: u64,
+    ) -> Result<Self, UdpError>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        MessageSession::validate(buffer.len(), reassembly_timeout_ms)?;
+        let (session, proof) = accept_open_session(
+            admission,
+            gate,
+            &socket,
+            local,
+            policy,
+            mtu,
+            timeout,
+            open_datagram::Mode::Fragmented,
+        )?;
+        Ok(Self {
+            socket,
+            session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
+            mtu,
+            clock: Instant::now(),
+            unconfirmed: Some((proof, 0)),
         })
     }
 
@@ -712,6 +785,7 @@ impl<'a> UdpMessageLink<'a> {
             session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
             mtu,
             clock: Instant::now(),
+            unconfirmed: None,
         })
     }
 
@@ -740,7 +814,16 @@ impl<'a> UdpMessageLink<'a> {
         let n = recv(&self.socket, &mut packet[..self.mtu + 1], until);
         let now = self.clock.elapsed().as_millis().min(u64::MAX as u128) as u64;
         match n {
-            Ok(n) if n <= self.mtu => Ok(self.session.receive(&packet[..n], &mut scratch, now)?),
+            Ok(n) if n <= self.mtu => match self.session.receive(&packet[..n], &mut scratch, now) {
+                Ok(progress) => {
+                    self.unconfirmed = None;
+                    Ok(progress)
+                }
+                Err(error) => {
+                    repeat_proof(&mut self.unconfirmed, &self.socket, n);
+                    Err(error.into())
+                }
+            },
             Ok(_) => {
                 self.session.expire(now)?;
                 Err(UdpError::InvalidLength)
@@ -764,6 +847,7 @@ pub struct UdpReliableLink<'a> {
     session: ReliableSession<'a>,
     mtu: usize,
     clock: Instant,
+    unconfirmed: Unconfirmed,
 }
 
 impl<'a> UdpReliableLink<'a> {
@@ -790,6 +874,72 @@ impl<'a> UdpReliableLink<'a> {
             session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
             mtu: config.mtu,
             clock: Instant::now(),
+            unconfirmed: None,
+        })
+    }
+
+    /// Open profile (IM-0036): learns the responder identity, or checks it
+    /// against `expected`.
+    pub fn initiate_open(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        config: ReliableConfig,
+        timeout: Duration,
+        send_buffer: &'a mut [u8],
+        receive_buffer: &'a mut [u8],
+    ) -> Result<Self, UdpError> {
+        ReliableSession::validate(config, send_buffer.len(), receive_buffer.len())?;
+        let session = initiate_open_session(
+            &socket,
+            local,
+            expected,
+            config.mtu,
+            timeout,
+            open_datagram::Mode::Reliable,
+        )?;
+        Ok(Self {
+            socket,
+            session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
+            mtu: config.mtu,
+            clock: Instant::now(),
+            unconfirmed: None,
+        })
+    }
+
+    /// Open profile (IM-0036) with stateless Retry address validation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn accept_open<F>(
+        admission: &Admission,
+        gate: &CookieGate,
+        socket: UdpSocket,
+        local: &IdentityKey,
+        policy: F,
+        config: ReliableConfig,
+        timeout: Duration,
+        send_buffer: &'a mut [u8],
+        receive_buffer: &'a mut [u8],
+    ) -> Result<Self, UdpError>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        ReliableSession::validate(config, send_buffer.len(), receive_buffer.len())?;
+        let (session, proof) = accept_open_session(
+            admission,
+            gate,
+            &socket,
+            local,
+            policy,
+            config.mtu,
+            timeout,
+            open_datagram::Mode::Reliable,
+        )?;
+        Ok(Self {
+            socket,
+            session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
+            mtu: config.mtu,
+            clock: Instant::now(),
+            unconfirmed: Some((proof, 0)),
         })
     }
 
@@ -819,6 +969,7 @@ impl<'a> UdpReliableLink<'a> {
             session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
             mtu: config.mtu,
             clock: Instant::now(),
+            unconfirmed: None,
         })
     }
 
@@ -859,7 +1010,16 @@ impl<'a> UdpReliableLink<'a> {
         let n = recv(&self.socket, &mut packet[..self.mtu + 1], until);
         let now = self.now();
         match n {
-            Ok(n) if n <= self.mtu => Ok(self.session.receive(&packet[..n], &mut scratch, now)?),
+            Ok(n) if n <= self.mtu => match self.session.receive(&packet[..n], &mut scratch, now) {
+                Ok(event) => {
+                    self.unconfirmed = None;
+                    Ok(event)
+                }
+                Err(error) => {
+                    repeat_proof(&mut self.unconfirmed, &self.socket, n);
+                    Err(error.into())
+                }
+            },
             Ok(_) => {
                 self.session.tick(now)?;
                 Err(UdpError::InvalidLength)

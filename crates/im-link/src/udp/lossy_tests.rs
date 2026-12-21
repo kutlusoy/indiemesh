@@ -229,3 +229,116 @@ fn retransmissions_are_bounded() {
     });
     assert_eq!(count.load(Ordering::Relaxed), MAX_TRANSMISSIONS);
 }
+
+fn pair() -> (UdpSocket, UdpSocket) {
+    let a = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let b = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    a.connect(b.local_addr().unwrap()).unwrap();
+    b.connect(a.local_addr().unwrap()).unwrap();
+    (a, b)
+}
+
+#[test]
+fn open_message_link_carries_a_fragmented_message() {
+    use im_session::fragment::Progress;
+    let (left, right) = pair();
+    let gate = CookieGate::from_entropy(entropy).unwrap();
+    let message = core::array::from_fn::<_, 600, _>(|i| (i % 251) as u8);
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            let mut storage = [0; 1024];
+            let mut link = UdpMessageLink::accept_open(
+                &Admission::default(),
+                &gate,
+                right,
+                &key(9),
+                |_| true,
+                MTU,
+                WAIT,
+                &mut storage,
+                2000,
+            )
+            .unwrap();
+            loop {
+                match link.receive(WAIT) {
+                    Ok(Progress::Complete { message, .. }) => return message.to_vec(),
+                    Ok(_) | Err(UdpError::Datagram(_)) => continue,
+                    Err(error) => panic!("{error:?}"),
+                }
+            }
+        });
+        let mut storage = [0; 1024];
+        let mut link =
+            UdpMessageLink::initiate_open(left, &key(1), None, MTU, WAIT, &mut storage, 2000)
+                .unwrap();
+        assert_eq!(link.peer(), key(9).peer_id().unwrap());
+        link.send_message(&message, WAIT).unwrap();
+        assert_eq!(server.join().unwrap(), message);
+    });
+}
+
+#[test]
+fn open_reliable_link_delivers_and_acknowledges() {
+    use im_session::fragment::{
+        reliable::{Config as ReliableConfig, Event, SendStatus},
+        Progress,
+    };
+    let (left, right) = pair();
+    let gate = CookieGate::from_entropy(entropy).unwrap();
+    let config = ReliableConfig {
+        mtu: MTU,
+        window: 4,
+        min_interval_ms: 1,
+        retry_ms: 60,
+        send_timeout_ms: 3000,
+        receive_timeout_ms: 3000,
+        max_attempts: 8,
+    };
+    let message = core::array::from_fn::<_, 500, _>(|i| (i % 251) as u8);
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            let (mut tx, mut rx) = ([0; 1024], [0; 1024]);
+            let mut link = UdpReliableLink::accept_open(
+                &Admission::default(),
+                &gate,
+                right,
+                &key(9),
+                |_| true,
+                config,
+                WAIT,
+                &mut tx,
+                &mut rx,
+            )
+            .unwrap();
+            let end = Instant::now() + WAIT;
+            let mut received = None;
+            let mut done = None;
+            while Instant::now() < end
+                && done.is_none_or(|at: Instant| at.elapsed() < Duration::from_millis(500))
+            {
+                match link.receive(Duration::from_millis(20)) {
+                    Ok(Event::Data(Progress::Complete { message, .. })) => {
+                        received = Some(message.to_vec());
+                        done = Some(Instant::now());
+                    }
+                    Ok(_) | Err(UdpError::Timeout | UdpError::Datagram(_)) => {}
+                    Err(error) => panic!("{error:?}"),
+                }
+                while link.poll(Duration::from_millis(5)).unwrap() {}
+            }
+            received.expect("no message")
+        });
+        let (mut tx, mut rx) = ([0; 1024], [0; 1024]);
+        let mut link =
+            UdpReliableLink::initiate_open(left, &key(1), None, config, WAIT, &mut tx, &mut rx)
+                .unwrap();
+        let id = link.start(&message).unwrap();
+        let end = Instant::now() + WAIT;
+        while Instant::now() < end && link.status() != SendStatus::Delivered(id) {
+            link.poll(Duration::from_millis(20)).unwrap();
+            let _ = link.receive(Duration::from_millis(20));
+        }
+        assert_eq!(link.status(), SendStatus::Delivered(id));
+        assert_eq!(server.join().unwrap(), message);
+    });
+}
