@@ -21,7 +21,7 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private TextView ownId, status, received, stats, nodeStatus;
+    private TextView ownId, status, received, stats, nodeStatus, policyStatus;
     private EditText localAddress, localPort, remoteAddress, remotePort, peerId, message;
     private Button send, receive, start, stop, pause;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
@@ -44,6 +44,7 @@ public final class MainActivity extends Activity {
         status = label(form, "Preparing local identity");
         section(form, "Node");
         nodeStatus = label(form, "Stopped");
+        policyStatus = label(form, "");
         LinearLayout controls = new LinearLayout(this);
         form.addView(controls);
         start = new Button(this);
@@ -194,13 +195,16 @@ public final class MainActivity extends Activity {
         int state = NodeService.state();
         boolean busy = NodeService.busy();
         nodeStatus.setText(NodeService.label(state));
+        int reason = NodeService.policyReason();
+        policyStatus.setText(state == NodeService.RUNNING ? DevicePolicy.label(reason) : "");
+        boolean allowed = DevicePolicy.allowsTransfer(reason);
         start.setEnabled(identityReady && state == NodeService.STOPPED && !busy);
         pause.setText(state == NodeService.PAUSED ? "Resume" : "Pause");
         pause.setEnabled(state == NodeService.RUNNING || state == NodeService.PAUSED);
         stop.setEnabled(state == NodeService.RUNNING || state == NodeService.PAUSING
                 || state == NodeService.PAUSED);
-        send.setEnabled(identityReady && state == NodeService.RUNNING && !busy);
-        receive.setEnabled(identityReady && state == NodeService.RUNNING && !busy);
+        send.setEnabled(identityReady && state == NodeService.RUNNING && !busy && allowed);
+        receive.setEnabled(identityReady && state == NodeService.RUNNING && !busy && allowed);
     }
 
     private final Runnable refresh = new Runnable() {
@@ -212,10 +216,12 @@ public final class MainActivity extends Activity {
 
     @Override protected void onResume() {
         super.onResume();
+        NodeService.setVisible(true);
         uiHandler.post(refresh);
     }
 
     @Override protected void onPause() {
+        NodeService.setVisible(false);
         uiHandler.removeCallbacks(refresh);
         super.onPause();
     }
@@ -288,7 +294,7 @@ public final class MainActivity extends Activity {
         });
         if (!accepted) {
             Arrays.fill(data, (byte) 0);
-            status.setText("Node is not available for a new transfer.");
+            status.setText("Transfer blocked: " + DevicePolicy.label(NodeService.policyReason()));
         }
         refreshControls();
     }

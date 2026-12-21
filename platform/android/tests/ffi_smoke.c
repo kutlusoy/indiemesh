@@ -33,6 +33,10 @@ int main(void) {
                                       32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -8);
     for (size_t i = 0; i < sizeof(out); i++) assert(out[i] == 0);
     assert(im_mobile_service_command(0) == 1);
+    assert(im_mobile_service_policy_reason() == 1);
+    assert(im_mobile_service_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
+                                      32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -9);
+    assert(im_mobile_service_observe(80, 0, 1, 2) == 0);
     assert(im_mobile_service_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
                                       32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -1);
     assert(im_mobile_service_command(1) == 3);

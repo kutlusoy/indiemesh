@@ -29,6 +29,8 @@ Set `ANDROID_HOME` or the normal Android SDK configuration for Gradle. The build
 
 Start opens the local foreground service for manually configured transfers. Pause and Stop deny new transfers and wait for an admitted bounded native operation to finish before reporting completion. Resume re-enables manual transfers. The persistent notification offers Stop. The service is not automatically restarted after process death.
 
+The device policy admits only foreground transfers on an observed unmetered WLAN or Ethernet connection, subject to battery, thermal, saver, pacing and payload reservation limits. See [IM-0021](../../doc/im-0021.md). Policy changes block new transfers but do not interrupt an admitted operation. The default-route observation is not a network binding.
+
 The app does not discover peers, create a hotspot, enable forwarding, alter system routes or operate as a VPN. The receiver remains active briefly to recover from a lost completion acknowledgment. A delivery error may be ambiguous; do not treat it as proof that the peer did not receive data. No application-level delivery guarantee is provided across sessions.
 
 Native status codes:
@@ -43,6 +45,7 @@ Native status codes:
 | -6 | Operation timeout |
 | -7 | Native internal error |
 | -8 | Service stopped, paused, stopping or busy |
+| -9 | Device policy denied the operation |
 
 ## Host validation
 

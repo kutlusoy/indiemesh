@@ -1,5 +1,6 @@
 use crate::host::{self, Endpoint, Error, MAX_MESSAGE};
-use crate::supervisor::{Command, Supervisor};
+use crate::policy::{Observation, Transport};
+use crate::supervisor::{Command, Error as SupervisorError, Supervisor};
 use im_core::identity::PEER_ID_LEN;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
@@ -123,7 +124,7 @@ pub unsafe extern "C" fn im_mobile_exchange(
     result
 }
 
-static SERVICE: Supervisor = Supervisor::new();
+static SERVICE: Supervisor = Supervisor::with_device_policy();
 const UNAVAILABLE: i32 = -8;
 
 #[no_mangle]
@@ -149,6 +150,49 @@ pub extern "C" fn im_mobile_service_command(command: u32) -> i32 {
         .unwrap_or(UNAVAILABLE)
 }
 
+#[no_mangle]
+pub extern "C" fn im_mobile_service_observe(
+    battery: i32,
+    thermal: i32,
+    transport: u32,
+    flags: u32,
+) -> i32 {
+    let transport = match transport {
+        1 => Transport::Wifi,
+        2 => Transport::Ethernet,
+        3 => Transport::Cellular,
+        4 => Transport::Other,
+        _ => Transport::Unknown,
+    };
+    let observation = Observation {
+        battery_percent: u8::try_from(battery).ok().filter(|value| *value <= 100),
+        thermal: u8::try_from(thermal).ok().filter(|value| *value <= 6),
+        transport: if flags & !63 == 0 {
+            transport
+        } else {
+            Transport::Unknown
+        },
+        charging: flags & 1 != 0,
+        foreground: flags & 2 != 0,
+        metered: flags & 4 != 0,
+        roaming: flags & 8 != 0,
+        power_save: flags & 16 != 0,
+        data_saver: flags & 32 != 0,
+    };
+    SERVICE
+        .observe(observation)
+        .map(|reason| reason as i32)
+        .unwrap_or(INTERNAL)
+}
+
+#[no_mangle]
+pub extern "C" fn im_mobile_service_policy_reason() -> i32 {
+    SERVICE
+        .policy_reason()
+        .map(|reason| reason as i32)
+        .unwrap_or(INTERNAL)
+}
+
 /// # Safety
 /// The same buffer requirements as im_mobile_exchange apply.
 #[no_mangle]
@@ -167,11 +211,17 @@ pub unsafe extern "C" fn im_mobile_service_exchange(
     output: *mut u8,
     output_len: usize,
 ) -> i32 {
-    let Ok(_operation) = SERVICE.begin() else {
-        if !output.is_null() && output_len == MAX_MESSAGE {
-            unsafe { slice::from_raw_parts_mut(output, output_len) }.fill(0);
+    let _operation = match SERVICE.begin() {
+        Ok(operation) => operation,
+        Err(error) => {
+            if !output.is_null() && output_len == MAX_MESSAGE {
+                unsafe { slice::from_raw_parts_mut(output, output_len) }.fill(0);
+            }
+            return match error {
+                SupervisorError::PolicyBlocked(_) => -9,
+                _ => UNAVAILABLE,
+            };
         }
-        return UNAVAILABLE;
     };
     unsafe {
         im_mobile_exchange(

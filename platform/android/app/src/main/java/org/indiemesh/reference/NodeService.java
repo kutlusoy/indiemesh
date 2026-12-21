@@ -12,6 +12,7 @@ import android.os.Build;
 import android.os.Handler;
 import android.os.IBinder;
 import android.os.Looper;
+import android.os.SystemClock;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -28,10 +29,12 @@ public final class NodeService extends Service {
 
     // All service commands and submit calls originate on the Android main thread.
     private static NodeService active;
+    private static boolean visible;
     private static final AtomicBoolean pending = new AtomicBoolean();
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private final Handler handler = new Handler(Looper.getMainLooper());
-    private int shown = Integer.MIN_VALUE;
+    private String shown = "";
+    private long observedAt;
 
     static void start(Context context) {
         context.startForegroundService(new Intent(context, NodeService.class).setAction(START));
@@ -44,6 +47,28 @@ public final class NodeService extends Service {
             if (state == STOPPED && (active != null || pending.get())) return STOPPING;
             if (pending.get() && state == PAUSED) return PAUSING;
             return state;
+        } catch (LinkageError failure) {
+            return -7;
+        }
+    }
+
+    static void setVisible(boolean value) {
+        visible = value;
+        if (active != null) active.observePolicy();
+    }
+
+    private int observePolicy() {
+        observedAt = SystemClock.elapsedRealtime();
+        try {
+            return DevicePolicy.observe(this, visible);
+        } catch (LinkageError failure) {
+            return -7;
+        }
+    }
+
+    static int policyReason() {
+        try {
+            return NativeBridge.servicePolicyReason();
         } catch (LinkageError failure) {
             return -7;
         }
@@ -64,7 +89,8 @@ public final class NodeService extends Service {
 
     static boolean submit(Runnable operation) {
         NodeService owner = active;
-        if (owner == null || state() != RUNNING || !pending.compareAndSet(false, true)) return false;
+        if (owner == null || state() != RUNNING || busy()) return false;
+        if (!DevicePolicy.allowsTransfer(owner.observePolicy()) || !pending.compareAndSet(false, true)) return false;
         try {
             owner.worker.execute(() -> {
                 try {
@@ -112,6 +138,7 @@ public final class NodeService extends Service {
                 return START_NOT_STICKY;
             }
             active = this;
+            observePolicy();
             handler.post(tick);
         } catch (RuntimeException | LinkageError failure) {
             stopSelf(startId);
@@ -133,10 +160,14 @@ public final class NodeService extends Service {
                 stopSelf();
                 return;
             }
+            int reason = SystemClock.elapsedRealtime() - observedAt >= 2000
+                    ? observePolicy() : policyReason();
             int current = state();
-            if (current != shown) {
-                shown = current;
-                getSystemService(NotificationManager.class).notify(NOTIFICATION, notification(label(current)));
+            String headline = current == RUNNING && !DevicePolicy.allowsTransfer(reason)
+                    ? DevicePolicy.label(reason) : label(current);
+            if (!headline.equals(shown)) {
+                shown = headline;
+                getSystemService(NotificationManager.class).notify(NOTIFICATION, notification(headline));
             }
             handler.postDelayed(this, 500);
         }

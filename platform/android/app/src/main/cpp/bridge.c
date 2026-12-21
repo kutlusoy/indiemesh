@@ -92,3 +92,17 @@ JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_serviceCommand(
     if (command < 0 || command > 3) return -1;
     return im_mobile_service_command((uint32_t)command);
 }
+
+JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_serviceObserve(
+        JNIEnv *env, jclass type, jint battery, jint thermal, jint transport, jint flags) {
+    (void)env;
+    (void)type;
+    return im_mobile_service_observe(battery, thermal, (uint32_t)transport, (uint32_t)flags);
+}
+
+JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_servicePolicyReason(
+        JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return im_mobile_service_policy_reason();
+}

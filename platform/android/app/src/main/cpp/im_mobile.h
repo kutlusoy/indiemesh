@@ -19,6 +19,8 @@ int32_t im_mobile_exchange(const uint8_t *seed, size_t seed_len,
 
 int32_t im_mobile_service_state(void);
 int32_t im_mobile_service_command(uint32_t command);
+int32_t im_mobile_service_observe(int32_t battery, int32_t thermal, uint32_t transport, uint32_t flags);
+int32_t im_mobile_service_policy_reason(void);
 int32_t im_mobile_service_exchange(const uint8_t *seed, size_t seed_len,
                            const uint8_t *peer, size_t peer_len,
                            const uint8_t *local_address, const uint8_t *remote_address,

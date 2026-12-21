@@ -7,6 +7,8 @@ final class NativeBridge {
 
     static native int serviceState();
     static native int serviceCommand(int command);
+    static native int serviceObserve(int battery, int thermal, int transport, int flags);
+    static native int servicePolicyReason();
 
     static native int peerId(byte[] seed, byte[] output);
 

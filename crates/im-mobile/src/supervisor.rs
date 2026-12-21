@@ -1,4 +1,43 @@
+use crate::host::MAX_MESSAGE;
+use crate::policy::{Observation, PolicyEngine, Reason};
 use std::sync::Mutex;
+use std::time::{Duration, Instant};
+
+const OBSERVATION_TTL: Duration = Duration::from_secs(5);
+const MIN_ADMISSION_INTERVAL: Duration = Duration::from_secs(1);
+const PAYLOAD_RESERVATION_BUDGET: usize = 4 * 1024 * 1024;
+
+struct DevicePolicy {
+    engine: PolicyEngine,
+    last: Option<(Instant, Reason)>,
+    reserved: usize,
+    last_admitted: Option<Instant>,
+}
+
+impl DevicePolicy {
+    fn reason_at(&self, now: Instant) -> Reason {
+        let reason = match self.last {
+            None => Reason::AwaitingObservation,
+            Some((time, _)) if now.saturating_duration_since(time) >= OBSERVATION_TTL => {
+                Reason::StaleObservation
+            }
+            Some((_, reason)) => reason,
+        };
+        if !reason.allows_direct_transfer() {
+            return reason;
+        }
+        if self.reserved > PAYLOAD_RESERVATION_BUDGET - MAX_MESSAGE {
+            return Reason::PayloadBudget;
+        }
+        if self
+            .last_admitted
+            .is_some_and(|last| now.saturating_duration_since(last) < MIN_ADMISSION_INTERVAL)
+        {
+            return Reason::Pacing;
+        }
+        reason
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[repr(i32)]
@@ -23,11 +62,13 @@ pub enum Error {
     Busy,
     InvalidTransition,
     Poisoned,
+    PolicyBlocked(Reason),
 }
 
 struct Inner {
     state: State,
     active: bool,
+    policy: Option<DevicePolicy>,
 }
 
 /// A local supervisor for bounded direct endpoint operations.
@@ -43,12 +84,43 @@ impl Default for Supervisor {
 
 impl Supervisor {
     pub const fn new() -> Self {
+        Self::with_policy(None)
+    }
+
+    pub const fn with_device_policy() -> Self {
+        Self::with_policy(Some(DevicePolicy {
+            engine: PolicyEngine::new(),
+            last: None,
+            reserved: 0,
+            last_admitted: None,
+        }))
+    }
+
+    const fn with_policy(policy: Option<DevicePolicy>) -> Self {
         Self {
             inner: Mutex::new(Inner {
                 state: State::Stopped,
                 active: false,
+                policy,
             }),
         }
+    }
+
+    pub fn observe(&self, observation: Observation) -> Result<Reason, Error> {
+        let mut inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
+        let policy = inner.policy.as_mut().ok_or(Error::InvalidTransition)?;
+        let reason = policy.engine.evaluate(observation);
+        let now = Instant::now();
+        policy.last = Some((now, reason));
+        Ok(policy.reason_at(now))
+    }
+
+    pub fn policy_reason(&self) -> Result<Reason, Error> {
+        let inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
+        Ok(inner
+            .policy
+            .as_ref()
+            .map_or(Reason::Ready, |policy| policy.reason_at(Instant::now())))
     }
 
     pub fn state(&self) -> Result<State, Error> {
@@ -57,6 +129,13 @@ impl Supervisor {
 
     pub fn command(&self, command: Command) -> Result<State, Error> {
         let mut inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
+        if command == Command::Start && inner.state == State::Stopped {
+            if let Some(policy) = &mut inner.policy {
+                policy.last = None;
+                policy.reserved = 0;
+                policy.last_admitted = None;
+            }
+        }
         inner.state = match (command, inner.state) {
             (Command::Start, State::Stopped)
             | (Command::Resume, State::Paused)
@@ -78,6 +157,15 @@ impl Supervisor {
         }
         if inner.active {
             return Err(Error::Busy);
+        }
+        if let Some(policy) = &mut inner.policy {
+            let now = Instant::now();
+            let reason = policy.reason_at(now);
+            if !reason.allows_direct_transfer() {
+                return Err(Error::PolicyBlocked(reason));
+            }
+            policy.reserved += MAX_MESSAGE;
+            policy.last_admitted = Some(now);
         }
         inner.active = true;
         Ok(Operation(self))
@@ -105,6 +193,74 @@ impl Drop for Operation<'_> {
 mod tests {
     use super::*;
     use std::thread;
+
+    #[test]
+    fn policy_gate_requires_fresh_observation_and_never_resumes_user_pause() {
+        use crate::policy::Transport;
+
+        let supervisor = Supervisor::with_device_policy();
+        supervisor.command(Command::Start).unwrap();
+        assert!(matches!(
+            supervisor.begin(),
+            Err(Error::PolicyBlocked(Reason::AwaitingObservation))
+        ));
+        let good = Observation {
+            battery_percent: Some(80),
+            charging: false,
+            thermal: Some(0),
+            transport: Transport::Wifi,
+            metered: false,
+            roaming: false,
+            foreground: true,
+            power_save: false,
+            data_saver: false,
+        };
+        assert_eq!(supervisor.observe(good), Ok(Reason::Ready));
+        let active = supervisor.begin().unwrap();
+        let blocked = Observation {
+            metered: true,
+            ..good
+        };
+        assert_eq!(supervisor.observe(blocked), Ok(Reason::Metered));
+        drop(active);
+        assert!(matches!(
+            supervisor.begin(),
+            Err(Error::PolicyBlocked(Reason::Metered))
+        ));
+        supervisor.command(Command::Pause).unwrap();
+        supervisor.observe(good).unwrap();
+        assert_eq!(supervisor.state(), Ok(State::Paused));
+        assert!(supervisor.begin().is_err());
+        supervisor.command(Command::Resume).unwrap();
+        {
+            let mut inner = supervisor.inner.lock().unwrap();
+            let policy = inner.policy.as_mut().unwrap();
+            policy.last = Some((Instant::now() - OBSERVATION_TTL, Reason::Ready));
+        }
+        assert!(matches!(
+            supervisor.begin(),
+            Err(Error::PolicyBlocked(Reason::StaleObservation))
+        ));
+        supervisor.command(Command::Stop).unwrap();
+        supervisor.command(Command::Start).unwrap();
+        assert_eq!(supervisor.policy_reason(), Ok(Reason::AwaitingObservation));
+        supervisor.observe(good).unwrap();
+        drop(supervisor.begin().unwrap());
+        assert!(matches!(
+            supervisor.begin(),
+            Err(Error::PolicyBlocked(Reason::Pacing))
+        ));
+        {
+            let mut inner = supervisor.inner.lock().unwrap();
+            let policy = inner.policy.as_mut().unwrap();
+            policy.last_admitted = None;
+            policy.reserved = PAYLOAD_RESERVATION_BUDGET;
+        }
+        assert!(matches!(
+            supervisor.begin(),
+            Err(Error::PolicyBlocked(Reason::PayloadBudget))
+        ));
+    }
 
     #[test]
     fn stop_waits_for_operation_and_blocks_new_work() {

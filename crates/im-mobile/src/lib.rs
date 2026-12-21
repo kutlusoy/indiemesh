@@ -13,4 +13,6 @@ mod ffi;
 #[cfg(feature = "host")]
 pub mod host;
 #[cfg(feature = "host")]
+pub mod policy;
+#[cfg(feature = "host")]
 pub mod supervisor;
