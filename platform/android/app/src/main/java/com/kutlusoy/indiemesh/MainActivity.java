@@ -8,6 +8,8 @@ import android.os.Looper;
 import android.text.InputType;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.ArrayAdapter;
+import android.widget.Spinner;
 import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
@@ -24,10 +26,12 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private TextView ownId, status, received, stats, nodeStatus, policyStatus, nearbyStatus, tcpStatus;
+    private TextView ownId, status, received, stats, nodeStatus, policyStatus, nearbyStatus, tcpStatus, pathStatus;
     private EditText localAddress, localPort, remoteAddress, remotePort, peerId, message;
-    private Button send, receive, start, stop, pause, nearbyButton, connectTcp, manualTcp, listenTcp, advertiseTcp, renewTcp, disconnectTcp, sendTcp, receiveTcp;
+    private Button send, receive, start, stop, pause, nearbyButton, connectTcp, manualTcp, listenTcp, advertiseTcp, renewTcp, disconnectTcp, sendTcp, receiveTcp, sendNextTcp, closePath;
     private CheckBox autoReconnect;
+    private Spinner pathSelector;
+    private long[] displayedPaths = new long[0];
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private boolean identityReady;
     private long sentMessages, receivedMessages, sentBytes, receivedBytes, tcpSent, tcpSentBytes;
@@ -171,6 +175,16 @@ public final class MainActivity extends Activity {
         form.addView(manualTcp);
         manualTcp.setOnClickListener(v -> manualTcp(false, false));
         tcpStatus = label(form, "Disconnected");
+        pathStatus = label(form, "");
+        pathSelector = new Spinner(this);
+        form.addView(pathSelector);
+        closePath = new Button(this);
+        closePath.setText("Close selected TCP path");
+        form.addView(closePath);
+        closePath.setOnClickListener(v -> {
+            if (!NodeService.closePath(selectedPath())) status.setText("Path close unavailable.");
+            refreshControls();
+        });
         renewTcp = new Button(this);
         renewTcp.setText("Renew TCP (replace previous session)");
         form.addView(renewTcp);
@@ -193,13 +207,17 @@ public final class MainActivity extends Activity {
         receive.setText("Receive UDP");
         form.addView(receive);
         sendTcp = new Button(this);
-        sendTcp.setText("Send TCP");
+        sendTcp.setText("Send TCP on selected path");
         form.addView(sendTcp);
-        sendTcp.setOnClickListener(v -> tcpExchange(false));
+        sendTcp.setOnClickListener(v -> tcpExchange(false, false));
+        sendNextTcp = new Button(this);
+        sendNextTcp.setText("Send TCP round-robin");
+        form.addView(sendNextTcp);
+        sendNextTcp.setOnClickListener(v -> tcpExchange(false, true));
         receiveTcp = new Button(this);
-        receiveTcp.setText("Receive TCP");
+        receiveTcp.setText("Receive TCP on selected path");
         form.addView(receiveTcp);
-        receiveTcp.setOnClickListener(v -> tcpExchange(true));
+        receiveTcp.setOnClickListener(v -> tcpExchange(true, false));
         received = label(form, "");
         received.setTextIsSelectable(true);
         send.setOnClickListener(v -> exchange(false));
@@ -293,7 +311,8 @@ public final class MainActivity extends Activity {
         boolean searching = NodeService.nearbyRunning();
         nearbyButton.setText(searching ? "Stop discovery" : "Find pinned peer");
         nearbyButton.setEnabled(searching || (Build.VERSION.SDK_INT >= 34 && identityReady
-                && state == NodeService.RUNNING && !busy && allowed));
+                && state == NodeService.RUNNING && !busy && allowed
+                && !NodeService.tcpConnected() && !NodeService.hasTcpPlan()));
         tcpStatus.setText(NodeService.tcpSummary());
         boolean connected = NodeService.tcpConnected();
         boolean tcpReady = Build.VERSION.SDK_INT >= 34 && identityReady
@@ -305,21 +324,28 @@ public final class MainActivity extends Activity {
             } catch (IllegalArgumentException ignored) {
             }
         }
+        updatePaths();
         boolean remembered = NodeService.hasTcpPlan();
+        boolean addPath = connected && displayedPaths.length < PathSnapshot.CAPACITY;
+        listenTcp.setText(connected ? "Listen for additional TCP path" : "Listen for pinned TCP peer");
+        manualTcp.setText(connected ? "Connect additional TCP path" : "Connect pinned TCP peer");
         connectTcp.setEnabled(tcpReady && hint && !connected && !remembered);
-        listenTcp.setEnabled(tcpReady && !connected && !remembered);
+        listenTcp.setEnabled(tcpReady && (addPath || (!connected && !remembered)));
         advertiseTcp.setEnabled(tcpReady && !connected && !remembered);
-        manualTcp.setEnabled(tcpReady && !connected && !remembered);
+        manualTcp.setEnabled(tcpReady && (addPath || (!connected && !remembered)));
         autoReconnect.setEnabled(!remembered && !connected && !busy);
         renewTcp.setEnabled(NodeService.canRenewTcp());
         disconnectTcp.setEnabled(state == NodeService.RUNNING && (connected || busy || remembered));
-        sendTcp.setEnabled(tcpReady && connected);
-        receiveTcp.setEnabled(tcpReady && connected);
+        sendTcp.setEnabled(tcpReady && connected && selectedPath() >= 0);
+        sendNextTcp.setEnabled(tcpReady && connected);
+        closePath.setEnabled(!busy && connected && selectedPath() >= 0);
+        pathSelector.setEnabled(!busy && connected);
+        receiveTcp.setEnabled(tcpReady && connected && selectedPath() >= 0);
         peerId.setEnabled(!searching && !connected && !busy && !remembered);
-        localAddress.setEnabled(!remembered && !busy);
-        remoteAddress.setEnabled(!remembered && !busy);
-        localPort.setEnabled(!remembered && !busy);
-        remotePort.setEnabled(!remembered && !busy);
+        localAddress.setEnabled(!busy && (connected || !remembered));
+        remoteAddress.setEnabled(!busy && (connected || !remembered));
+        localPort.setEnabled(!busy && (connected || !remembered));
+        remotePort.setEnabled(!busy && (connected || !remembered));
     }
 
     private final Runnable refresh = new Runnable() {
@@ -420,7 +446,7 @@ public final class MainActivity extends Activity {
             if (toHex(expected).contentEquals(ownId.getText())
                     || !NodeService.manualTcp(InetAddress.getByAddress(ipv4(localAddress.getText().toString())),
                     InetAddress.getByAddress(ipv4(remoteAddress.getText().toString())),
-                    port((responder ? localPort : remotePort).getText().toString()), expected, responder, advertise, autoReconnect.isChecked())) {
+                    port((responder ? localPort : remotePort).getText().toString()), expected, responder, advertise, autoReconnect.isChecked(), NodeService.tcpConnected())) {
                 status.setText("TCP connection unavailable.");
             }
         } catch (IllegalArgumentException | UnknownHostException failure) {
@@ -429,7 +455,33 @@ public final class MainActivity extends Activity {
         refreshControls();
     }
 
-    private void tcpExchange(boolean receiving) {
+    private long selectedPath() {
+        int index = pathSelector.getSelectedItemPosition();
+        return index >= 0 && index < displayedPaths.length ? displayedPaths[index] : -1;
+    }
+
+    private void updatePaths() {
+        pathStatus.setText(NodeService.pathSummary());
+        long[] ids = NodeService.pathIds();
+        if (Arrays.equals(ids, displayedPaths)) return;
+        long selected = selectedPath();
+        displayedPaths = ids;
+        String[] labels = new String[ids.length];
+        int index = 0;
+        for (int i = 0; i < ids.length; i++) {
+            labels[i] = "Path " + ids[i];
+            if (ids[i] == selected) index = i;
+        }
+        ArrayAdapter<String> adapter = new ArrayAdapter<>(this,
+                android.R.layout.simple_spinner_item, labels);
+        adapter.setDropDownViewResource(android.R.layout.simple_spinner_dropdown_item);
+        pathSelector.setAdapter(adapter);
+        if (ids.length > 0) pathSelector.setSelection(index);
+    }
+
+    private void tcpExchange(boolean receiving, boolean roundRobin) {
+        long path = selectedPath();
+        if (!roundRobin && path < 0) return;
         byte[] data = receiving ? new byte[0] : message.getText().toString().getBytes(StandardCharsets.UTF_8);
         if (!receiving && (data.length == 0 || data.length > 4080)) {
             Arrays.fill(data, (byte) 0);
@@ -440,9 +492,10 @@ public final class MainActivity extends Activity {
         boolean accepted = NodeService.submitTcp(() -> {
             byte[] out = new byte[4096];
             try {
-                int result = receiving ? NativeBridge.tcpReceive(out) : NativeBridge.tcpSend(data);
+                long result = receiving ? NativeBridge.tcpReceiveOn(path, out)
+                        : roundRobin ? NativeBridge.tcpSendNext(data) : NativeBridge.tcpSendOn(path, data);
                 String body = receiving && result > 0 && result <= 4080
-                        ? new String(out, 0, result, StandardCharsets.UTF_8) : "";
+                        ? new String(out, 0, (int) result, StandardCharsets.UTF_8) : "";
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     if (receiving && result >= 0 && result <= 4080) {
@@ -450,8 +503,9 @@ public final class MainActivity extends Activity {
                         received.setText(body);
                         receivedMessages++;
                         receivedBytes += result;
-                    } else if (!receiving && result == 0) {
-                        status.setText("TCP record sent. Remote application receipt is unknown.");
+                    } else if (!receiving && result >= 0) {
+                        status.setText("TCP record sent on path " + (roundRobin ? result : path)
+                                + ". Remote application receipt is unknown.");
                         tcpSent++;
                         tcpSentBytes += size;
                     } else {

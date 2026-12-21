@@ -48,6 +48,13 @@ public final class DeviceSmoke extends Instrumentation {
     }
 
     private void verify() throws Exception {
+        long[] owned = {0, 7};
+        require(PathSnapshot.valid(new long[]{0, -1, 7, -1}, 2, owned), "two owned paths");
+        require(PathSnapshot.valid(new long[]{-1, -1, 7, -1}, 1, owned), "one retired path");
+        require(!PathSnapshot.valid(new long[]{0, 0, -1, -1}, 2, owned), "duplicate path rejected");
+        require(!PathSnapshot.valid(new long[]{9, -1, -1, -1}, 1, owned), "unknown path rejected");
+        require(!PathSnapshot.valid(new long[]{0, -1, -1, -1}, 2, owned), "invalid count rejected");
+
         TcpRetry retry = new TcpRetry();
         retry.disconnected(100);
         require(!retry.take(1099) && retry.take(1100), "first reconnect backoff");

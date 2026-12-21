@@ -24,15 +24,22 @@ final class ScopedTcp implements AutoCloseable {
     private static final int ADVERTISE_MS = 30000;
     private static final int ACCEPT_POLL_MS = 250;
     private final Socket socket;
+    final long id;
     private final Network network;
     private final InetAddress local, remote;
     private boolean closed;
 
-    private ScopedTcp(Socket socket, Network network, InetAddress local, InetAddress remote) {
+    private ScopedTcp(Socket socket, Network network, InetAddress local, InetAddress remote, long id) {
         this.socket = socket;
+        this.id = id;
         this.network = network;
         this.local = local;
         this.remote = remote;
+    }
+
+    String description() {
+        return "Path " + id + ": " + local.getHostAddress() + ":" + socket.getLocalPort()
+                + " / " + remote.getHostAddress() + ":" + socket.getPort();
     }
 
     boolean usable(Context context, BooleanSupplier permitted) {
@@ -71,7 +78,7 @@ final class ScopedTcp implements AutoCloseable {
     }
 
     // Invoke on a supervised worker, never on the main thread.
-    // The owner must close its previous session before opening another.
+    // The owner must reconcile each returned path with the native pool.
     static ScopedTcp open(Context context, Network network, InetAddress local, InetAddress remote,
                           int port, byte[] seed, byte[] peer, boolean responder, boolean advertise,
                           BooleanSupplier permitted) throws IOException {
@@ -83,7 +90,7 @@ final class ScopedTcp implements AutoCloseable {
         requireScope(context, network, local, remote, permitted);
         Socket socket = null;
         boolean handedOff = false;
-        boolean nativeOpened = false;
+        long pathId = -1;
         try {
             if (responder) {
                 try (ServerSocket listener = new ServerSocket()) {
@@ -115,18 +122,17 @@ final class ScopedTcp implements AutoCloseable {
                 throw new IOException("Connected endpoint mismatch");
             }
             try (ParcelFileDescriptor descriptor = ParcelFileDescriptor.fromSocket(socket)) {
-                int result = NativeBridge.tcpOpen(descriptor.getFd(), seed, peer, responder);
-                if (result != 0) throw new IOException("TCP authentication failed: " + result);
-                nativeOpened = true;
+                pathId = NativeBridge.tcpAttach(descriptor.getFd(), seed, peer, responder);
+                if (pathId < 0) throw new IOException("TCP authentication failed: " + pathId);
             }
             requireScope(context, network, local, remote, permitted);
-            ScopedTcp session = new ScopedTcp(socket, network, local, remote);
+            ScopedTcp session = new ScopedTcp(socket, network, local, remote, pathId);
             handedOff = true;
             return session;
         } finally {
             if (!handedOff) {
                 try {
-                    if (nativeOpened) NativeBridge.tcpClose();
+                    if (pathId >= 0) discardNative(pathId);
                 } finally {
                     if (socket != null) socket.close();
                 }
@@ -161,13 +167,15 @@ final class ScopedTcp implements AutoCloseable {
         throw new SocketTimeoutException("Advertisement window expired");
     }
 
+    static void discardNative(long pathId) {
+        int result = NativeBridge.tcpClosePath(pathId);
+        if (result != 0 && result != -10) NativeBridge.tcpClose();
+    }
+
+    // Java owns this socket, Rust owns a duplicate. The owner retires the native path first.
     @Override public synchronized void close() throws IOException {
         if (closed) return;
         closed = true;
-        try {
-            NativeBridge.tcpClose();
-        } finally {
-            socket.close();
-        }
+        socket.close();
     }
 }

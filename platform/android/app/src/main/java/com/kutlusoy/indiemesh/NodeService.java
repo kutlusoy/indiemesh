@@ -19,6 +19,9 @@ import android.net.Network;
 import java.net.InetAddress;
 import java.io.IOException;
 import java.util.Arrays;
+import java.util.LinkedHashMap;
+import java.util.Iterator;
+import java.util.Map;
 
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
@@ -42,7 +45,9 @@ public final class NodeService extends Service {
     private String shown = "";
     private long observedAt;
     private NearbyDiscovery nearby;
-    private volatile ScopedTcp tcp;
+    private static final int MAX_PATHS = PathSnapshot.CAPACITY;
+    private final Map<Long, ScopedTcp> tcpPaths = new LinkedHashMap<>();
+    private byte[] boundPeer;
     private volatile long tcpGeneration;
     private volatile String tcpStatus = "Disconnected";
     private TcpPlan renewal;
@@ -173,11 +178,63 @@ public final class NodeService extends Service {
     static boolean tcpConnected() {
         NodeService owner = active;
         try {
-            return owner != null && owner.tcp != null && !busy()
+            return owner != null && !busy() && owner.pathCount() > 0
                     && NativeBridge.tcpConnected() == 1;
         } catch (LinkageError failure) {
             return false;
         }
+    }
+
+    private synchronized int pathCount() {
+        return tcpPaths.size();
+    }
+
+    static long[] pathIds() {
+        NodeService owner = active;
+        if (owner == null) return new long[0];
+        synchronized (owner) {
+            long[] ids = new long[owner.tcpPaths.size()];
+            int index = 0;
+            for (long id : owner.tcpPaths.keySet()) ids[index++] = id;
+            return ids;
+        }
+    }
+
+    static String pathSummary() {
+        NodeService owner = active;
+        if (owner == null) return "";
+        synchronized (owner) {
+            StringBuilder description = new StringBuilder();
+            for (ScopedTcp path : owner.tcpPaths.values()) {
+                if (description.length() > 0) description.append('\n');
+                description.append(path.description());
+            }
+            return description.toString();
+        }
+    }
+
+    static boolean closePath(long id) {
+        NodeService owner = active;
+        return owner != null && owner.retirePath(id);
+    }
+
+    private synchronized boolean retirePath(long id) {
+        if (busy() || !tcpPaths.containsKey(id)) return false;
+        int result;
+        try {
+            result = NativeBridge.tcpClosePath(id);
+        } catch (LinkageError failure) {
+            revokeTcp();
+            return false;
+        }
+        if (result != 0 && result != -10) return false;
+        closeSocket(tcpPaths.remove(id));
+        if (tcpPaths.isEmpty()) {
+            renewal = null;
+            boundPeer = null;
+            tcpStatus = "Disconnected";
+        }
+        return true;
     }
 
     static boolean hasNearbyCandidate(byte[] peer) {
@@ -195,12 +252,14 @@ public final class NodeService extends Service {
     }
 
     static boolean manualTcp(InetAddress local, InetAddress remote, int port, byte[] peer,
-                             boolean responder, boolean advertise, boolean automatic) {
+                             boolean responder, boolean advertise, boolean automatic, boolean additional) {
         NodeService owner = active;
         if (owner == null || Build.VERSION.SDK_INT < 34) return false;
         ConnectivityManager manager = owner.getSystemService(ConnectivityManager.class);
         Network network = manager == null ? null : manager.getActiveNetwork();
-        return network != null && owner.openTcp(network, local, remote, port, peer, responder, advertise,
+        if (network == null) return false;
+        if (additional) return !advertise && owner.addTcp(network, local, remote, port, peer, responder);
+        return owner.openTcp(network, local, remote, port, peer, responder, advertise,
                 !advertise, !advertise && automatic);
     }
 
@@ -216,18 +275,21 @@ public final class NodeService extends Service {
 
     private void detachTcp() {
         tcpGeneration++;
-        ScopedTcp previous = tcp;
-        tcp = null;
+        boundPeer = null;
         tcpStatus = "Disconnected";
         try {
             NativeBridge.tcpClose();
         } catch (LinkageError ignored) {
         }
-        if (previous != null) {
-            try {
-                previous.close();
-            } catch (IOException | LinkageError ignored) {
-            }
+        for (ScopedTcp path : tcpPaths.values()) closeSocket(path);
+        tcpPaths.clear();
+    }
+
+    private static void closeSocket(ScopedTcp path) {
+        if (path == null) return;
+        try {
+            path.close();
+        } catch (IOException ignored) {
         }
     }
 
@@ -235,14 +297,21 @@ public final class NodeService extends Service {
         if (active != null) active.revokeTcp();
     }
 
-    private synchronized boolean installTcp(ScopedTcp opened, long generation, TcpPlan plan) {
-        if (!canKeepTcp(generation)) return false;
-        tcp = opened;
-        if (plan.remember) {
+    private synchronized boolean installTcp(ScopedTcp opened, long generation, TcpPlan plan,
+                                            boolean additional) {
+        if (!canKeepTcp(generation) || tcpPaths.size() >= MAX_PATHS
+                || (additional && (tcpPaths.isEmpty() || !Arrays.equals(boundPeer, plan.peer)))) {
+            return false;
+        }
+        tcpPaths.put(opened.id, opened);
+        boundPeer = plan.peer.clone();
+        if (additional) {
+            renewal = null;
+        } else if (plan.remember) {
             renewal = plan;
             plan.retry.connected();
         }
-        tcpStatus = "Authenticated TCP connected";
+        tcpStatus = "Authenticated TCP connected (" + tcpPaths.size() + " paths)";
         return true;
     }
 
@@ -256,10 +325,19 @@ public final class NodeService extends Service {
         TcpPlan plan = new TcpPlan(network, local, remote, port, peer, responder, remember, automatic);
         if (!plan.scoped(this)) return false;
         revokeTcp();
-        return attemptTcp(plan, advertise);
+        return attemptTcp(plan, advertise, false);
     }
 
-    private boolean attemptTcp(TcpPlan plan, boolean advertise) {
+    private synchronized boolean addTcp(Network network, InetAddress local, InetAddress remote,
+                                        int port, byte[] peer, boolean responder) {
+        if (!tcpConnected() || tcpPaths.size() >= MAX_PATHS || !Arrays.equals(boundPeer, peer)
+                || !DevicePolicy.allowsTransfer(observePolicy())) return false;
+        TcpPlan plan = new TcpPlan(network, local, remote, port, peer, responder, false, false);
+        if (!plan.scoped(this)) return false;
+        return attemptTcp(plan, false, true);
+    }
+
+    private boolean attemptTcp(TcpPlan plan, boolean advertise, boolean additional) {
         long generation = tcpGeneration;
         tcpStatus = advertise ? "Advertising listener (up to 30 seconds)"
                 : plan.responder ? "Waiting for pinned TCP peer" : "Authenticating TCP peer";
@@ -270,7 +348,7 @@ public final class NodeService extends Service {
                 seed = IdentityStore.load(this);
                 opened = ScopedTcp.open(this, plan.network, plan.local, plan.remote, plan.port, seed, plan.peer,
                         plan.responder, advertise, () -> canKeepTcp(generation));
-                if (installTcp(opened, generation, plan)) opened = null;
+                if (installTcp(opened, generation, plan, additional)) opened = null;
             } catch (Exception | LinkageError failure) {
                 synchronized (this) {
                     if (tcpGeneration == generation) tcpStatus = "TCP connection unsuccessful";
@@ -278,8 +356,10 @@ public final class NodeService extends Service {
             } finally {
                 if (opened != null) {
                     try {
-                        opened.close();
-                    } catch (IOException | LinkageError ignored) {
+                        ScopedTcp.discardNative(opened.id);
+                    } catch (LinkageError ignored) {
+                    } finally {
+                        closeSocket(opened);
                     }
                 }
                 if (seed != null) Arrays.fill(seed, (byte) 0);
@@ -320,23 +400,60 @@ public final class NodeService extends Service {
         }
         detachTcp();
         plan.retry.reset();
-        return attemptTcp(plan, false);
+        return attemptTcp(plan, false, false);
+    }
+
+    private synchronized boolean allScoped(long generation) {
+        if (!canKeepTcp(generation)) return false;
+        for (ScopedTcp path : tcpPaths.values()) {
+            if (!path.usable(this, () -> true)) return false;
+        }
+        return !tcpPaths.isEmpty();
+    }
+
+    // Only reconcile while the Java worker is idle: native snapshots can be empty in flight.
+    private void reconcilePaths() {
+        long[] live = new long[MAX_PATHS];
+        Arrays.fill(live, -1);
+        int count;
+        try {
+            count = NativeBridge.tcpPaths(live);
+        } catch (LinkageError failure) {
+            revokeTcp();
+            return;
+        }
+        if (!PathSnapshot.valid(live, count, pathIds())) {
+            revokeTcp();
+            return;
+        }
+        Iterator<Map.Entry<Long, ScopedTcp>> iterator = tcpPaths.entrySet().iterator();
+        while (iterator.hasNext()) {
+            Map.Entry<Long, ScopedTcp> entry = iterator.next();
+            if (!PathSnapshot.contains(live, entry.getKey())) {
+                closeSocket(entry.getValue());
+                iterator.remove();
+            }
+        }
+        if (tcpPaths.isEmpty()) boundPeer = null;
     }
 
     private synchronized void maintainTcp(int nativeState, int reason) {
-        ScopedTcp session = tcp;
         TcpPlan plan = renewal;
         if (!visible || nativeState != RUNNING || !DevicePolicy.allowsSession(reason)
-                || (session != null && !session.usable(this, () -> true))
+                || (!tcpPaths.isEmpty() && !allScoped(tcpGeneration))
                 || (plan != null && !plan.scoped(this))) {
-            if (session != null || plan != null || busy()) revokeTcp();
+            if (!tcpPaths.isEmpty() || plan != null || busy()) revokeTcp();
             return;
         }
         if (busy()) return;
-        if (session != null) {
-            if (tcpConnected()) return;
-            detachTcp();
+        boolean hadPaths = !tcpPaths.isEmpty();
+        reconcilePaths();
+        if (!tcpPaths.isEmpty()) {
+            tcpStatus = "Authenticated TCP connected (" + tcpPaths.size() + " paths)";
+            return;
         }
+        if (hadPaths) tcpStatus = "Disconnected";
+        plan = renewal;
         if (plan == null) return;
         if (!plan.automatic || plan.retry.exhausted()) {
             tcpStatus = plan.retry.exhausted() ? "Reconnect limit reached; use Renew TCP"
@@ -347,7 +464,7 @@ public final class NodeService extends Service {
         long now = SystemClock.elapsedRealtime();
         plan.retry.disconnected(now);
         if (plan.retry.take(now)) {
-            attemptTcp(plan, false);
+            attemptTcp(plan, false, false);
         } else {
             tcpStatus = "Waiting to reconnect (" + plan.retry.attempts() + "/"
                     + TcpRetry.MAX_ATTEMPTS + " attempts)";
@@ -357,16 +474,11 @@ public final class NodeService extends Service {
     static boolean submitTcp(Runnable operation) {
         NodeService owner = active;
         if (owner == null || !tcpConnected()) return false;
-        ScopedTcp session = owner.tcp;
         long generation = owner.tcpGeneration;
         return submit(() -> {
-            if (session != null && session.usable(owner, () -> owner.canKeepTcp(generation))) {
-                operation.run();
-            } else {
-                owner.revokeTcp();
-                // Let the caller handle the native denial and clear its buffers.
-                operation.run();
-            }
+            if (!owner.allScoped(generation)) owner.revokeTcp();
+            // The native guard denies revoked operations; the caller clears its buffers.
+            operation.run();
         });
     }
 
