@@ -1,6 +1,7 @@
 use crate::host::{self, Endpoint, Error, MAX_MESSAGE};
 use crate::policy::{Observation, Transport};
 use crate::supervisor::{Command, Error as SupervisorError, Supervisor, TcpError};
+use crate::tcp::{PathId, MAX_TCP_PATHS};
 use im_core::identity::PEER_ID_LEN;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
@@ -248,7 +249,9 @@ fn tcp_code(error: TcpError) -> i32 {
         TcpError::Supervisor(_) => UNAVAILABLE,
         TcpError::Transport(error) => code(error),
         TcpError::Missing => -10,
-        TcpError::Capacity | TcpError::Binding | TcpError::IdExhausted => INVALID,
+        TcpError::Capacity => -11,
+        TcpError::Binding => -12,
+        TcpError::IdExhausted => -13,
     }
 }
 
@@ -265,10 +268,39 @@ pub unsafe extern "C" fn im_mobile_tcp_open_owned(
     peer_len: usize,
     responder: u32,
 ) -> i32 {
+    let result = unsafe { tcp_open_owned(fd, seed, seed_len, peer, peer_len, responder, false) };
+    i32::try_from(result).unwrap_or(INTERNAL)
+}
+
+/// # Safety
+/// The same ownership and buffer requirements as im_mobile_tcp_open_owned apply.
+#[cfg(unix)]
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_attach_owned(
+    fd: i32,
+    seed: *const u8,
+    seed_len: usize,
+    peer: *const u8,
+    peer_len: usize,
+    responder: u32,
+) -> i64 {
+    unsafe { tcp_open_owned(fd, seed, seed_len, peer, peer_len, responder, true) }
+}
+
+#[cfg(unix)]
+unsafe fn tcp_open_owned(
+    fd: i32,
+    seed: *const u8,
+    seed_len: usize,
+    peer: *const u8,
+    peer_len: usize,
+    responder: u32,
+    attach: bool,
+) -> i64 {
     use std::{net::TcpStream, os::fd::FromRawFd};
 
     if fd < 0 {
-        return INVALID;
+        return i64::from(INVALID);
     }
     let stream = unsafe { TcpStream::from_raw_fd(fd) };
     if seed.is_null()
@@ -277,7 +309,7 @@ pub unsafe extern "C" fn im_mobile_tcp_open_owned(
         || peer_len != PEER_ID_LEN
         || responder > 1
     {
-        return INVALID;
+        return i64::from(INVALID);
     }
     catch_unwind(AssertUnwindSafe(|| {
         let seed = Zeroizing::new(
@@ -285,12 +317,19 @@ pub unsafe extern "C" fn im_mobile_tcp_open_owned(
         );
         let peer = <&[u8; PEER_ID_LEN]>::try_from(unsafe { slice::from_raw_parts(peer, peer_len) })
             .unwrap();
-        SERVICE
-            .open_tcp(stream, &seed, peer, responder == 1)
-            .map(|()| 0)
-            .unwrap_or_else(tcp_code)
+        if attach {
+            SERVICE
+                .attach_tcp(stream, &seed, peer, responder == 1)
+                .map(|id| i64::try_from(id.0).unwrap_or(i64::from(INTERNAL)))
+                .unwrap_or_else(|error| i64::from(tcp_code(error)))
+        } else {
+            SERVICE
+                .open_tcp(stream, &seed, peer, responder == 1)
+                .map(|()| 0)
+                .unwrap_or_else(|error| i64::from(tcp_code(error)))
+        }
     }))
-    .unwrap_or(INTERNAL)
+    .unwrap_or(i64::from(INTERNAL))
 }
 
 #[no_mangle]
@@ -328,6 +367,102 @@ pub unsafe extern "C" fn im_mobile_tcp_receive(output: *mut u8, len: usize) -> i
     let result = catch_unwind(AssertUnwindSafe(|| {
         SERVICE
             .receive_tcp(output)
+            .map(|n| n as i32)
+            .unwrap_or_else(tcp_code)
+    }))
+    .unwrap_or(INTERNAL);
+    if result < 0 {
+        output.fill(0);
+    }
+    result
+}
+
+/// # Safety
+/// paths must reference an exclusive writable array of MAX_TCP_PATHS i64 values.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_paths(paths: *mut i64, len: usize) -> i32 {
+    if paths.is_null() || len != MAX_TCP_PATHS {
+        return INVALID;
+    }
+    let paths = unsafe { slice::from_raw_parts_mut(paths, len) };
+    paths.fill(-1);
+    let Ok(ids) = SERVICE.tcp_paths() else {
+        return INTERNAL;
+    };
+    let mut count = 0;
+    for (slot, id) in paths.iter_mut().zip(ids) {
+        if let Some(id) = id {
+            *slot = i64::try_from(id.0).unwrap_or(-1);
+            count += 1;
+        }
+    }
+    count
+}
+
+#[no_mangle]
+pub extern "C" fn im_mobile_tcp_close_path(id: i64) -> i32 {
+    let Ok(id) = u64::try_from(id) else {
+        return INVALID;
+    };
+    match SERVICE.close_tcp_path(PathId(id)) {
+        Ok(true) => 0,
+        Ok(false) => -10,
+        Err(error) => tcp_code(TcpError::Supervisor(error)),
+    }
+}
+
+/// # Safety
+/// data must reference a readable buffer of len bytes.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_send_on(id: i64, data: *const u8, len: usize) -> i32 {
+    let Ok(id) = u64::try_from(id) else {
+        return INVALID;
+    };
+    if data.is_null() || len == 0 || len > crate::tcp::MAX_TCP_MESSAGE {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let data = unsafe { slice::from_raw_parts(data, len) };
+        SERVICE
+            .send_tcp_on(PathId(id), data)
+            .map(|()| 0)
+            .unwrap_or_else(tcp_code)
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// # Safety
+/// data must reference a readable buffer of len bytes.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_send_next(data: *const u8, len: usize) -> i64 {
+    if data.is_null() || len == 0 || len > crate::tcp::MAX_TCP_MESSAGE {
+        return i64::from(INVALID);
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let data = unsafe { slice::from_raw_parts(data, len) };
+        SERVICE
+            .send_tcp_next(data)
+            .map(|id| i64::try_from(id.0).unwrap_or(i64::from(INTERNAL)))
+            .unwrap_or_else(|error| i64::from(tcp_code(error)))
+    }))
+    .unwrap_or(i64::from(INTERNAL))
+}
+
+/// # Safety
+/// output must reference an exclusive writable buffer of len bytes.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_tcp_receive_on(id: i64, output: *mut u8, len: usize) -> i32 {
+    if output.is_null() || len != MAX_MESSAGE {
+        return INVALID;
+    }
+    let output = unsafe { slice::from_raw_parts_mut(output, len) };
+    output.fill(0);
+    let Ok(id) = u64::try_from(id) else {
+        return INVALID;
+    };
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        SERVICE
+            .receive_tcp_on(PathId(id), output)
             .map(|n| n as i32)
             .unwrap_or_else(tcp_code)
     }))

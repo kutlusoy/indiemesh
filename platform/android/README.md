@@ -50,6 +50,8 @@ To test persistent TCP on two Android 14+ devices, exchange peer IDs and enter b
 
 After a successful manual TCP connection, Renew TCP closes the old association and establishes a fresh pinned handshake on the same network and endpoint. The optional reconnect checkbox, selected before manual connect or listen, permits up to three automatic attempts after detected disconnection or native expiry, with 1, 2 and 4 second backoffs. It does not apply to Nearby or advertised listeners. Disconnect TCP, Pause, Stop, leaving the foreground, scope changes and device policy denial discard the remembered endpoint. An explicit Renew TCP resets the automatic attempt budget. No application data is replayed. A remote listener must be available; idle TCP liveness is not actively probed. See [IM-0027](../../doc/im-0027.md).
 
+The native C/JNI bridge exposes bounded multipath attach, snapshot, selected close, send and receive, and round-robin send functions. The current Android service still uses the legacy single-session API. The new functions require a platform owner to manage each connected socket, and return nonnegative local path IDs or negative errors. See [IM-0028](../../doc/im-0028.md).
+
 Native status codes:
 
 | Code | Meaning |
@@ -63,7 +65,10 @@ Native status codes:
 | -7 | Native internal error |
 | -8 | Service stopped, paused, stopping or busy |
 | -9 | Device policy denied the operation |
-| -10 | No live TCP association |
+| -10 | No live TCP association or path |
+| -11 | TCP path capacity reached |
+| -12 | TCP path identity binding mismatch |
+| -13 | TCP path identifier space exhausted |
 
 ## Automated Android validation
 

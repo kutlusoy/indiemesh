@@ -45,5 +45,21 @@ int main(void) {
     assert(im_mobile_service_command(2) == 1);
     assert(im_mobile_service_command(3) == 0);
     assert(im_mobile_service_state() == 0);
+    int64_t paths[IM_TCP_PATH_MAX] = {0};
+    assert(im_mobile_tcp_paths(paths, IM_TCP_PATH_MAX) == 0);
+    for (size_t i = 0; i < IM_TCP_PATH_MAX; i++) assert(paths[i] == -1);
+    assert(im_mobile_tcp_paths(paths, IM_TCP_PATH_MAX - 1) == -1);
+    assert(im_mobile_tcp_attach_owned(-1, seed, sizeof(seed), expected, sizeof(expected), 0) == -1);
+    assert(im_mobile_tcp_close_path(-1) == -1);
+    assert(im_mobile_tcp_close_path(0) == -10);
+    assert(im_mobile_tcp_send_on(-1, message, sizeof(message)) == -1);
+    assert(im_mobile_tcp_send_on(0, message, sizeof(message)) == -8);
+    assert(im_mobile_tcp_send_next(message, sizeof(message)) == -8);
+    memset(out, 0xff, sizeof(out));
+    assert(im_mobile_tcp_receive_on(-1, out, sizeof(out)) == -1);
+    for (size_t i = 0; i < sizeof(out); i++) assert(out[i] == 0);
+    memset(out, 0xff, sizeof(out));
+    assert(im_mobile_tcp_receive_on(0, out, sizeof(out)) == -8);
+    for (size_t i = 0; i < sizeof(out); i++) assert(out[i] == 0);
     return 0;
 }

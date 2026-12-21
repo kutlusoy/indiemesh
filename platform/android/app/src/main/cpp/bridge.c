@@ -112,16 +112,14 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_servicePolicyRea
     return im_mobile_service_policy_reason();
 }
 
-JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpOpen(
-        JNIEnv *env, jclass type, jint fd, jbyteArray seed_array, jbyteArray peer_array,
-        jboolean responder) {
-    (void)type;
+static jlong tcp_open(JNIEnv *env, jint fd, jbyteArray seed_array, jbyteArray peer_array,
+                      jboolean responder, int attach) {
     if (fd < 0 || !exact(env, seed_array, IM_SEED_LEN) || !exact(env, peer_array, IM_PEER_LEN)) {
         return -1;
     }
     uint8_t seed[IM_SEED_LEN] = {0};
     uint8_t peer[IM_PEER_LEN] = {0};
-    jint result = -7;
+    jlong result = -7;
     (*env)->GetByteArrayRegion(env, seed_array, 0, IM_SEED_LEN, (jbyte *)seed);
     if ((*env)->ExceptionCheck(env)) goto cleanup_tcp_open;
     (*env)->GetByteArrayRegion(env, peer_array, 0, IM_PEER_LEN, (jbyte *)peer);
@@ -143,12 +141,27 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpOpen(
         result = -1;
         goto cleanup_tcp_open;
     }
-    result = im_mobile_tcp_open_owned(owned, seed, sizeof(seed), peer, sizeof(peer),
-                                       responder ? 1u : 0u);
+    result = attach
+            ? im_mobile_tcp_attach_owned(owned, seed, sizeof(seed), peer, sizeof(peer), responder ? 1u : 0u)
+            : im_mobile_tcp_open_owned(owned, seed, sizeof(seed), peer, sizeof(peer), responder ? 1u : 0u);
 cleanup_tcp_open:
     clear_bytes(seed, sizeof(seed));
     clear_bytes(peer, sizeof(peer));
     return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpOpen(
+        JNIEnv *env, jclass type, jint fd, jbyteArray seed_array, jbyteArray peer_array,
+        jboolean responder) {
+    (void)type;
+    return (jint)tcp_open(env, fd, seed_array, peer_array, responder, 0);
+}
+
+JNIEXPORT jlong JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpAttach(
+        JNIEnv *env, jclass type, jint fd, jbyteArray seed_array, jbyteArray peer_array,
+        jboolean responder) {
+    (void)type;
+    return tcp_open(env, fd, seed_array, peer_array, responder, 1);
 }
 
 JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpConnected(
@@ -185,6 +198,63 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpReceive(
     if (!exact(env, data, IM_MESSAGE_MAX)) return -1;
     uint8_t buffer[IM_MESSAGE_MAX] = {0};
     jint result = im_mobile_tcp_receive(buffer, sizeof(buffer));
+    (*env)->SetByteArrayRegion(env, data, 0, IM_MESSAGE_MAX, (jbyte *)buffer);
+    clear_bytes(buffer, sizeof(buffer));
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpPaths(
+        JNIEnv *env, jclass type, jlongArray paths) {
+    (void)type;
+    if (paths == NULL || (*env)->GetArrayLength(env, paths) != IM_TCP_PATH_MAX) return -1;
+    int64_t ids[IM_TCP_PATH_MAX] = {-1, -1, -1, -1};
+    jlong java_ids[IM_TCP_PATH_MAX];
+    jint result = im_mobile_tcp_paths(ids, IM_TCP_PATH_MAX);
+    for (size_t i = 0; i < IM_TCP_PATH_MAX; i++) java_ids[i] = (jlong)ids[i];
+    (*env)->SetLongArrayRegion(env, paths, 0, IM_TCP_PATH_MAX, java_ids);
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpClosePath(
+        JNIEnv *env, jclass type, jlong id) {
+    (void)env;
+    (void)type;
+    return im_mobile_tcp_close_path((int64_t)id);
+}
+
+static jlong tcp_send_path(JNIEnv *env, jlong id, jbyteArray data, int next) {
+    if (data == NULL || (!next && id < 0)) return -1;
+    jsize len = (*env)->GetArrayLength(env, data);
+    if (len <= 0 || len > IM_TCP_MESSAGE_MAX) return -1;
+    uint8_t buffer[IM_TCP_MESSAGE_MAX] = {0};
+    (*env)->GetByteArrayRegion(env, data, 0, len, (jbyte *)buffer);
+    jlong result = -7;
+    if (!(*env)->ExceptionCheck(env)) {
+        result = next ? im_mobile_tcp_send_next(buffer, (size_t)len)
+                : im_mobile_tcp_send_on((int64_t)id, buffer, (size_t)len);
+    }
+    clear_bytes(buffer, sizeof(buffer));
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpSendOn(
+        JNIEnv *env, jclass type, jlong id, jbyteArray data) {
+    (void)type;
+    return (jint)tcp_send_path(env, id, data, 0);
+}
+
+JNIEXPORT jlong JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpSendNext(
+        JNIEnv *env, jclass type, jbyteArray data) {
+    (void)type;
+    return tcp_send_path(env, 0, data, 1);
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpReceiveOn(
+        JNIEnv *env, jclass type, jlong id, jbyteArray data) {
+    (void)type;
+    if (!exact(env, data, IM_MESSAGE_MAX)) return -1;
+    uint8_t buffer[IM_MESSAGE_MAX] = {0};
+    jint result = im_mobile_tcp_receive_on((int64_t)id, buffer, sizeof(buffer));
     (*env)->SetByteArrayRegion(env, data, 0, IM_MESSAGE_MAX, (jbyte *)buffer);
     clear_bytes(buffer, sizeof(buffer));
     return result;

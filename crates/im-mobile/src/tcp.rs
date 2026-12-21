@@ -107,7 +107,10 @@ impl Paths {
 
     pub(crate) fn prune(&mut self) {
         for entry in &mut self.entries {
-            if entry.as_ref().is_some_and(|(_, session)| !session.is_open()) {
+            if entry
+                .as_ref()
+                .is_some_and(|(_, session)| !session.is_open())
+            {
                 *entry = None;
             }
         }

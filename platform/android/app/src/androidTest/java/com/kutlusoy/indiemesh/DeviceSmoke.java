@@ -124,11 +124,28 @@ public final class DeviceSmoke extends Instrumentation {
              ParcelFileDescriptor pfd = ParcelFileDescriptor.fromSocket(client)) {
             require(NativeBridge.tcpOpen(pfd.getFd(), vector, expected, false) == -8,
                     "TCP socket denied while stopped");
+            require(NativeBridge.tcpAttach(pfd.getFd(), vector, expected, false) == -8,
+                    "TCP attach denied while stopped");
             server.setSoTimeout(2000);
             client.getOutputStream().write(42);
             require(server.getInputStream().read() == 42, "original socket ownership preserved");
         }
         require(NativeBridge.tcpConnected() == 0, "TCP remains closed");
+        long[] paths = {0, 0, 0, 0};
+        require(NativeBridge.tcpPaths(paths) == 0, "no live paths");
+        for (long path : paths) require(path == -1, "empty path sentinel");
+        require(NativeBridge.tcpPaths(new long[3]) == -1, "invalid path snapshot size");
+        require(NativeBridge.tcpClosePath(-1) == -1, "invalid path ID");
+        require(NativeBridge.tcpClosePath(0) == -10, "missing path");
+        require(NativeBridge.tcpSendOn(-1, new byte[]{42}) == -1, "invalid send path");
+        require(NativeBridge.tcpSendOn(0, new byte[]{42}) == -8, "selected send denied");
+        require(NativeBridge.tcpSendNext(new byte[]{42}) == -8, "round-robin send denied");
+        Arrays.fill(output, (byte) 0xff);
+        require(NativeBridge.tcpReceiveOn(-1, output) == -1, "invalid receive path");
+        for (byte value : output) require(value == 0, "invalid path output cleared");
+        Arrays.fill(output, (byte) 0xff);
+        require(NativeBridge.tcpReceiveOn(0, output) == -8, "selected receive denied");
+        for (byte value : output) require(value == 0, "selected receive output cleared");
         Arrays.fill(output, (byte) 0xff);
         require(NativeBridge.tcpReceive(output) == -8, "TCP receive denied");
         for (byte value : output) require(value == 0, "TCP output cleared");

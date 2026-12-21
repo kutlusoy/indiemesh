@@ -23,5 +23,12 @@ final class NativeBridge {
     static native int tcpSend(byte[] data);
     static native int tcpReceive(byte[] output);
 
+    static native long tcpAttach(int fd, byte[] seed, byte[] peer, boolean responder);
+    static native int tcpPaths(long[] paths);
+    static native int tcpClosePath(long id);
+    static native int tcpSendOn(long id, byte[] data);
+    static native long tcpSendNext(byte[] data);
+    static native int tcpReceiveOn(long id, byte[] output);
+
     private NativeBridge() {}
 }

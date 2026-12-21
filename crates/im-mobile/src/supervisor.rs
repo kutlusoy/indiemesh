@@ -292,9 +292,7 @@ impl Supervisor {
             }
             Ok(id)
         })();
-        operation
-            .retain_tcp(paths)
-            .map_err(TcpError::Supervisor)?;
+        operation.retain_tcp(paths).map_err(TcpError::Supervisor)?;
         result
     }
 
@@ -333,7 +331,13 @@ impl Supervisor {
         let mut paths = operation.take_tcp().map_err(TcpError::Supervisor)?;
         let result = (|| {
             let id = id
-                .or_else(|| if round_robin { paths.next() } else { paths.first() })
+                .or_else(|| {
+                    if round_robin {
+                        paths.next()
+                    } else {
+                        paths.first()
+                    }
+                })
                 .ok_or(TcpError::Missing)?;
             paths
                 .get_mut(id)
@@ -342,9 +346,7 @@ impl Supervisor {
                 .map_err(TcpError::Transport)?;
             Ok(id)
         })();
-        operation
-            .retain_tcp(paths)
-            .map_err(TcpError::Supervisor)?;
+        operation.retain_tcp(paths).map_err(TcpError::Supervisor)?;
         result
     }
 
@@ -369,9 +371,7 @@ impl Supervisor {
                 .and_then(|id| paths.get_mut(id))
                 .ok_or(TcpError::Missing)
                 .and_then(|session| session.receive(output).map_err(TcpError::Transport));
-            operation
-                .retain_tcp(paths)
-                .map_err(TcpError::Supervisor)?;
+            operation.retain_tcp(paths).map_err(TcpError::Supervisor)?;
             result
         })();
         if result.is_err() {
@@ -428,6 +428,7 @@ impl Operation<'_> {
             .map_err(|_| TcpError::Supervisor(Error::Poisoned))?;
         inner.check_tcp().map_err(TcpError::Supervisor)?;
         let id = inner.next_tcp_id;
+        i64::try_from(id).map_err(|_| TcpError::IdExhausted)?;
         inner.next_tcp_id = id.checked_add(1).ok_or(TcpError::IdExhausted)?;
         Ok(PathId(id))
     }
