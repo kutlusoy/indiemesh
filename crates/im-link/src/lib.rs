@@ -1,7 +1,7 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
-#[cfg(feature = "admission")]
+#[cfg(any(feature = "admission", feature = "lifecycle"))]
 extern crate std;
 #[cfg(feature = "tcp")]
 pub mod tcp;
@@ -11,3 +11,6 @@ pub mod udp;
 
 #[cfg(feature = "admission")]
 pub mod admission;
+
+#[cfg(feature = "lifecycle")]
+pub mod lifecycle;

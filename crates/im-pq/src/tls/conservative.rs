@@ -82,6 +82,10 @@ impl ConservativeTlsSession {
         Ok(Self {
             stream: Some(stream),
             peer: expected,
+            local,
+            certificate: certificate_binding(pinned_certificate)?,
+            initiator: true,
+            stats: Stats::new(),
         })
     }
 
@@ -114,6 +118,10 @@ impl ConservativeTlsSession {
         Ok(Self {
             stream: Some(stream),
             peer: expected,
+            local,
+            certificate: certificate_binding(certificate)?,
+            initiator: false,
+            stats: Stats::new(),
         })
     }
 }

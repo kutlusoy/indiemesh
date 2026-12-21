@@ -290,3 +290,49 @@ fn shared_admission_rejects_tcp_before_handshake() {
     ));
     assert!(admission.acquire(Ipv4Addr::LOCALHOST.into(), WAIT).is_ok());
 }
+
+#[test]
+fn managed_tcp_replaces_with_new_authenticated_association() {
+    use crate::lifecycle::{Managed, Policy, Status};
+    let (client, mut old_server) = links();
+    let mut managed = Managed::new(
+        client,
+        Policy {
+            renew_records: 1,
+            expire_records: 3,
+            ..Policy::default()
+        },
+    )
+    .unwrap();
+    let mut out = [0; 32];
+    managed.send(b"before", WAIT).unwrap();
+    assert_eq!(old_server.receive(&mut out, WAIT).unwrap(), 6);
+    assert_eq!(
+        managed
+            .maintain(false, |_| panic!("pending drain"))
+            .unwrap(),
+        Status::DrainRequired
+    );
+    let mut replacement_server = None;
+    assert_eq!(
+        managed
+            .maintain(true, |_| {
+                let (client, server) = links();
+                replacement_server = Some(server);
+                Ok(client)
+            })
+            .unwrap(),
+        Status::Replaced
+    );
+    assert!(old_server.receive(&mut out, WAIT).is_err());
+    managed.send(b"after", WAIT).unwrap();
+    assert_eq!(
+        replacement_server
+            .as_mut()
+            .unwrap()
+            .receive(&mut out, WAIT)
+            .unwrap(),
+        5
+    );
+    assert_eq!(&out[..5], b"after");
+}

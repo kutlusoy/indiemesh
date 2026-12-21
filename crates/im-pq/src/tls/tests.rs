@@ -62,15 +62,24 @@ fn sockets() -> (TcpStream, TcpStream) {
 fn sessions() -> (TlsSession, TlsSession) {
     let (a, b) = identities();
     let (cert, key) = certificate();
+    sessions_with_pin(&a, &b, &cert, &key)
+}
+
+fn sessions_with_pin(
+    a: &HybridIdentity,
+    b: &HybridIdentity,
+    cert: &X509Ref,
+    key: &PKeyRef<Private>,
+) -> (TlsSession, TlsSession) {
     let (left, right) = sockets();
     thread::scope(|scope| {
         let s = scope.spawn(|| {
             TlsSession::accept(
                 &Admission::default(),
                 right,
-                &cert,
-                &key,
-                &b,
+                cert,
+                key,
+                b,
                 a.public_key().peer_id(),
                 &mut SysRng,
                 WAIT,
@@ -79,9 +88,9 @@ fn sessions() -> (TlsSession, TlsSession) {
         });
         let c = TlsSession::initiate(
             left,
-            &cert,
+            cert,
             NAME,
-            &a,
+            a,
             b.public_key().peer_id(),
             &mut SysRng,
             WAIT,
@@ -472,4 +481,122 @@ fn conservative_tls_rejects_old_alpn() {
         assert!(connect_tls(left, &cert, NAME, WAIT, ALPN).is_err());
         assert!(server.join().unwrap().is_err());
     });
+}
+
+#[test]
+fn managed_hybrid_tls_renews_and_preserves_certificate_pin() {
+    use im_link::lifecycle::{Managed, Policy, ReconnectError, Status};
+    let (a, b) = identities();
+    let (cert, key) = certificate();
+    let (client, mut old_server) = sessions_with_pin(&a, &b, &cert, &key);
+    let mut managed = Managed::new(
+        client,
+        Policy {
+            renew_records: 1,
+            expire_records: 4,
+            ..Policy::default()
+        },
+    )
+    .unwrap();
+    let mut out = [0; 32];
+    managed.send(b"before", WAIT).unwrap();
+    assert_eq!(old_server.receive(&mut out, WAIT), Ok(6));
+    let mut new_server = None;
+    assert_eq!(
+        managed
+            .maintain(true, |_| {
+                let (client, server) = sessions_with_pin(&a, &b, &cert, &key);
+                new_server = Some(server);
+                Ok(client)
+            })
+            .unwrap(),
+        Status::Replaced
+    );
+    assert!(old_server.receive(&mut out, WAIT).is_err());
+    managed.send(b"after", WAIT).unwrap();
+    assert_eq!(new_server.as_mut().unwrap().receive(&mut out, WAIT), Ok(5));
+    let (other_cert, other_key) = certificate();
+    assert_eq!(
+        managed.maintain(true, |_| {
+            let (client, _server) = sessions_with_pin(&a, &b, &other_cert, &other_key);
+            Ok(client)
+        }),
+        Err(ReconnectError::Binding)
+    );
+    assert!(managed.is_open());
+    managed.send(b"still valid", WAIT).unwrap();
+    assert_eq!(new_server.as_mut().unwrap().receive(&mut out, WAIT), Ok(11));
+}
+
+#[cfg(feature = "conservative")]
+#[test]
+fn managed_conservative_tls_replaces_with_same_profile() {
+    use im_link::lifecycle::{Managed, Policy, Status};
+    let a = conservative_id(1);
+    let b = conservative_id(2);
+    let (cert, key) = certificate();
+    let timeout = Duration::from_secs(120);
+    let admission = Admission::new(im_link::admission::Config {
+        max_handshake: timeout,
+        ..im_link::admission::Config::default()
+    })
+    .unwrap();
+    let connect = || {
+        let (left, right) = sockets();
+        thread::scope(|scope| {
+            let server = scope.spawn(|| {
+                ConservativeTlsSession::accept_conservative(
+                    &admission,
+                    right,
+                    &cert,
+                    &key,
+                    &b,
+                    a.public_key().peer_id(),
+                    &mut SysRng,
+                    timeout,
+                )
+                .unwrap()
+            });
+            let client = ConservativeTlsSession::initiate_conservative(
+                left,
+                &cert,
+                NAME,
+                &a,
+                b.public_key().peer_id(),
+                &mut SysRng,
+                timeout,
+            )
+            .unwrap();
+            (client, server.join().unwrap())
+        })
+    };
+    let (client, mut old_server) = connect();
+    let mut managed = Managed::new(
+        client,
+        Policy {
+            renew_records: 1,
+            expire_records: 3,
+            connect_timeout: timeout,
+            ..Policy::default()
+        },
+    )
+    .unwrap();
+    let mut out = [0; 32];
+    managed.send(b"before", WAIT).unwrap();
+    assert_eq!(old_server.receive(&mut out, WAIT), Ok(6));
+    let mut new_server = None;
+    assert_eq!(
+        managed
+            .maintain(true, |_| {
+                let (client, server) = connect();
+                new_server = Some(server);
+                Ok(client)
+            })
+            .unwrap(),
+        Status::Replaced
+    );
+    assert!(old_server.receive(&mut out, WAIT).is_err());
+    managed.send(b"after", WAIT).unwrap();
+    assert_eq!(new_server.as_mut().unwrap().receive(&mut out, WAIT), Ok(5));
+    assert_eq!(&out[..5], b"after");
 }

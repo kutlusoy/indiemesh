@@ -6,7 +6,10 @@ use crate::{
     },
     Error as PqError, TryCryptoRng,
 };
-use im_link::admission::{Admission, Error as AdmissionError};
+use im_link::{
+    admission::{Admission, Error as AdmissionError},
+    lifecycle::{Association, Stats},
+};
 use openssl::{
     pkey::{PKeyRef, Private},
     ssl::{
@@ -270,10 +273,18 @@ fn accept_tls(
     Ok(stream)
 }
 
+fn certificate_binding(certificate: &X509Ref) -> Result<[u8; 48], Error> {
+    Ok(Sha384::digest(certificate.to_der().map_err(|_| Error::Config)?).into())
+}
+
 /// An authenticated ordered link. No application API is exposed during the handshake.
 pub struct TlsSession<P = HybridPeerId> {
     stream: Option<Stream>,
     peer: P,
+    local: P,
+    certificate: [u8; 48],
+    initiator: bool,
+    stats: Stats,
 }
 impl TlsSession {
     pub fn initiate<R: TryCryptoRng + ?Sized>(
@@ -302,6 +313,10 @@ impl TlsSession {
         Ok(Self {
             stream: Some(stream),
             peer: expected,
+            local,
+            certificate: certificate_binding(pinned_certificate)?,
+            initiator: true,
+            stats: Stats::new(),
         })
     }
 
@@ -336,6 +351,10 @@ impl TlsSession {
         Ok(Self {
             stream: Some(stream),
             peer: expected,
+            local,
+            certificate: certificate_binding(certificate)?,
+            initiator: false,
+            stats: Stats::new(),
         })
     }
 }
@@ -361,6 +380,7 @@ impl<P: Copy> TlsSession<P> {
         stream.flush()?;
         stream.get_ref().remaining()?;
         self.stream = Some(stream);
+        self.stats.record_sent();
         Ok(())
     }
 
@@ -382,7 +402,33 @@ impl<P: Copy> TlsSession<P> {
             return Err(error.into());
         }
         self.stream = Some(stream);
+        self.stats.record_received();
         Ok(n)
+    }
+}
+
+impl<P: Copy + Eq> Association for TlsSession<P> {
+    type Binding = (P, P, [u8; 48], bool);
+    type Error = Error;
+
+    fn binding(&self) -> Self::Binding {
+        (self.local, self.peer, self.certificate, self.initiator)
+    }
+
+    fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    fn is_open(&self) -> bool {
+        TlsSession::is_open(self)
+    }
+
+    fn send(&mut self, data: &[u8], timeout: Duration) -> Result<(), Self::Error> {
+        TlsSession::send(self, data, timeout)
+    }
+
+    fn receive(&mut self, output: &mut [u8], timeout: Duration) -> Result<usize, Self::Error> {
+        TlsSession::receive(self, output, timeout)
     }
 }
 

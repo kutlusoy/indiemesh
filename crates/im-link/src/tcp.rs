@@ -1,4 +1,5 @@
 use crate::admission::{Admission, Error as AdmissionError};
+use crate::lifecycle::{Association, Stats};
 use im_core::identity::{IdentityKey, PeerId};
 use im_discovery::{mdns::Endpoint, Discovery};
 use im_session::{
@@ -113,6 +114,8 @@ pub struct TcpLink {
     stream: TcpStream,
     session: Option<Session>,
     peer: PeerId,
+    local: PeerId,
+    stats: Stats,
 }
 
 impl TcpLink {
@@ -139,6 +142,8 @@ impl TcpLink {
             stream,
             session: Some(session),
             peer: expected,
+            local: local.peer_id().map_err(|_| LinkError::PeerMismatch)?,
+            stats: Stats::new(),
         })
     }
 
@@ -191,6 +196,8 @@ impl TcpLink {
             stream,
             session: Some(session),
             peer: expected,
+            local: local.peer_id().map_err(|_| LinkError::PeerMismatch)?,
+            stats: Stats::new(),
         })
     }
 
@@ -211,6 +218,8 @@ impl TcpLink {
         let result = self.send_record(plaintext, timeout);
         if result.is_err() {
             self.close();
+        } else {
+            self.stats.record_sent();
         }
         result
     }
@@ -229,6 +238,8 @@ impl TcpLink {
         let result = self.receive_record(output, timeout);
         if result.is_err() {
             self.close();
+        } else {
+            self.stats.record_received();
         }
         result
     }
@@ -245,6 +256,31 @@ impl TcpLink {
         let mut ciphertext = [0; MAX_RECORD];
         read_exact(&mut self.stream, &mut ciphertext[..n], until)?;
         Ok(session.open(&ciphertext[..n], output)?)
+    }
+}
+
+impl Association for TcpLink {
+    type Binding = (PeerId, PeerId);
+    type Error = LinkError;
+
+    fn binding(&self) -> Self::Binding {
+        (self.local, self.peer)
+    }
+
+    fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    fn is_open(&self) -> bool {
+        TcpLink::is_open(self)
+    }
+
+    fn send(&mut self, data: &[u8], timeout: Duration) -> Result<(), Self::Error> {
+        TcpLink::send(self, data, timeout)
+    }
+
+    fn receive(&mut self, output: &mut [u8], timeout: Duration) -> Result<usize, Self::Error> {
+        TcpLink::receive(self, output, timeout)
     }
 }
 
