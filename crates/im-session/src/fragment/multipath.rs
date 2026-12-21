@@ -1,6 +1,7 @@
 //! Bounded application messages over explicitly associated authenticated paths.
 
-use super::{Fragment, FragmentError, Layout, Progress, Reassembler, HEADER_LEN};
+use super::{group::Group, Fragment, FragmentError, Layout, Progress, Reassembler, HEADER_LEN};
+use im_core::identity::PeerId;
 
 const MARKER: [u8; 4] = *b"IMP1";
 pub const GROUP_LEN: usize = 16;
@@ -138,6 +139,21 @@ impl<'a> Receiver<'a> {
         self.inner.accept(&record[GROUP_HEADER_LEN..], now_ms)
     }
 
+    /// Like `accept_authenticated`, but also requires that the carrying path is the one
+    /// bound to this receiver's inbound group.
+    pub fn accept_on_path(
+        &mut self,
+        group: &Group,
+        path: (PeerId, PeerId),
+        record: &[u8],
+        now_ms: u64,
+    ) -> Result<Progress<'_>, FragmentError> {
+        if group.inbound() != self.group || group.binding() != path {
+            return Err(FragmentError::WrongPath);
+        }
+        self.accept_authenticated(record, now_ms)
+    }
+
     pub fn expire(&mut self, now_ms: u64) -> Result<bool, FragmentError> {
         self.inner.expire(now_ms)
     }
@@ -145,6 +161,7 @@ impl<'a> Receiver<'a> {
 
 #[cfg(test)]
 mod tests {
+    extern crate std;
     use super::*;
 
     #[test]
@@ -184,6 +201,87 @@ mod tests {
         assert_eq!(
             receiver.accept_authenticated(&record[..n], 4),
             Err(FragmentError::Stale)
+        );
+    }
+
+    #[test]
+    fn records_are_accepted_only_on_the_group_path() {
+        use crate::fragment::group::{negotiate, ControlPath};
+        use im_core::identity::IdentityKey;
+        use std::{sync::mpsc::channel, thread, time::Duration, vec::Vec};
+
+        struct Pipe {
+            binding: (PeerId, PeerId),
+            tx: std::sync::mpsc::Sender<Vec<u8>>,
+            rx: std::sync::mpsc::Receiver<Vec<u8>>,
+        }
+        impl ControlPath for Pipe {
+            type Error = ();
+            fn binding(&self) -> (PeerId, PeerId) {
+                self.binding
+            }
+            fn send_control(&mut self, data: &[u8]) -> Result<(), ()> {
+                self.tx.send(data.to_vec()).map_err(|_| ())
+            }
+            fn receive_control(&mut self, output: &mut [u8]) -> Result<usize, ()> {
+                let data = self
+                    .rx
+                    .recv_timeout(Duration::from_secs(2))
+                    .map_err(|_| ())?;
+                output[..data.len()].copy_from_slice(&data);
+                Ok(data.len())
+            }
+        }
+        fn entropy(output: &mut [u8]) -> Result<(), crate::EntropyError> {
+            static NEXT: std::sync::atomic::AtomicU8 = std::sync::atomic::AtomicU8::new(1);
+            output.fill(NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed));
+            Ok(())
+        }
+
+        let id = |seed| {
+            IdentityKey::from_seed(&[seed; 32])
+                .unwrap()
+                .peer_id()
+                .unwrap()
+        };
+        let (a, b, c) = (id(1), id(2), id(3));
+        let (to_b, from_a) = channel();
+        let (to_a, from_b) = channel();
+        let mut left = Pipe {
+            binding: (a, b),
+            tx: to_b,
+            rx: from_b,
+        };
+        let mut right = Pipe {
+            binding: (b, a),
+            tx: to_a,
+            rx: from_a,
+        };
+        let responder = thread::spawn(move || negotiate(&mut right, true, None, entropy));
+        let sender_group = negotiate(&mut left, false, None, entropy).unwrap();
+        let receiver_group = responder.join().unwrap().unwrap();
+
+        let mut sender = Sender::new(sender_group.outbound());
+        let outbound = sender.start(b"abcd", 4).unwrap();
+        let mut record = [0; crate::MAX_PLAINTEXT];
+        let n = outbound.encode(0, &mut record).unwrap();
+
+        let mut storage = [0; 8];
+        let mut receiver = Receiver::new(receiver_group.inbound(), &mut storage, 100).unwrap();
+        assert_eq!(
+            receiver.accept_on_path(&receiver_group, (b, c), &record[..n], 0),
+            Err(FragmentError::WrongPath)
+        );
+        assert_eq!(
+            receiver.accept_on_path(&sender_group, (a, b), &record[..n], 0),
+            Err(FragmentError::WrongPath)
+        );
+        assert_eq!(
+            receiver.accept_on_path(&receiver_group, (b, a), &record[..n], 0),
+            Ok(Progress::Complete {
+                id: 1,
+                message: b"abcd"
+            })
         );
     }
 

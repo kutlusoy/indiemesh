@@ -255,6 +255,137 @@ mod tests {
         );
     }
 
+    extern crate std;
+    use std::{
+        sync::{
+            atomic::{AtomicU64, Ordering},
+            mpsc::{channel, Receiver as Rx, Sender as Tx},
+        },
+        thread,
+        time::Duration,
+        vec::Vec,
+    };
+
+    struct Duplex {
+        binding: (PeerId, PeerId),
+        tx: Tx<Vec<u8>>,
+        rx: Rx<Vec<u8>>,
+    }
+
+    impl ControlPath for Duplex {
+        type Error = ();
+
+        fn binding(&self) -> (PeerId, PeerId) {
+            self.binding
+        }
+
+        fn send_control(&mut self, data: &[u8]) -> Result<(), ()> {
+            self.tx.send(data.to_vec()).map_err(|_| ())
+        }
+
+        fn receive_control(&mut self, output: &mut [u8]) -> Result<usize, ()> {
+            let data = self
+                .rx
+                .recv_timeout(Duration::from_secs(2))
+                .map_err(|_| ())?;
+            output[..data.len()].copy_from_slice(&data);
+            Ok(data.len())
+        }
+    }
+
+    fn peer(seed: u8) -> PeerId {
+        im_core::identity::IdentityKey::from_seed(&[seed; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    }
+
+    fn unique_entropy(output: &mut [u8]) -> Result<(), crate::EntropyError> {
+        static NEXT: AtomicU64 = AtomicU64::new(1);
+        output.fill(0xa5);
+        output[..8].copy_from_slice(&NEXT.fetch_add(1, Ordering::Relaxed).to_be_bytes());
+        Ok(())
+    }
+
+    fn duplex(a: PeerId, b: PeerId) -> (Duplex, Duplex) {
+        let (to_b, from_a) = channel();
+        let (to_a, from_b) = channel();
+        (
+            Duplex {
+                binding: (a, b),
+                tx: to_b,
+                rx: from_b,
+            },
+            Duplex {
+                binding: (b, a),
+                tx: to_a,
+                rx: from_a,
+            },
+        )
+    }
+
+    type Outcome = (Result<Group, Error<()>>, Result<Group, Error<()>>);
+
+    fn run(
+        a: PeerId,
+        b: PeerId,
+        initiator_group: Option<Group>,
+        responder_group: Option<Group>,
+    ) -> Outcome {
+        let (mut left, mut right) = duplex(a, b);
+        let responder =
+            thread::spawn(move || negotiate(&mut right, true, responder_group, unique_entropy));
+        let initiator = negotiate(&mut left, false, initiator_group, unique_entropy);
+        (initiator, responder.join().unwrap())
+    }
+
+    #[test]
+    fn create_then_join_yields_mirrored_groups() {
+        let (a, b) = (peer(1), peer(2));
+        let (initiator, responder) = run(a, b, None, None);
+        let (ga, gb) = (initiator.unwrap(), responder.unwrap());
+        assert_eq!(ga.outbound(), gb.inbound());
+        assert_eq!(ga.inbound(), gb.outbound());
+        assert_ne!(ga.outbound(), ga.inbound());
+        assert_eq!(ga.binding(), (a, b));
+        assert_eq!(gb.binding(), (b, a));
+
+        let (initiator, responder) = run(a, b, Some(ga), Some(gb));
+        assert_eq!(initiator, Ok(ga));
+        assert_eq!(responder, Ok(gb));
+    }
+
+    #[test]
+    fn join_with_a_different_group_is_rejected() {
+        let (a, b) = (peer(1), peer(2));
+        let (initiator, _) = run(a, b, None, None);
+        let (_, other) = run(a, b, None, None);
+        let (initiator, responder) = run(a, b, initiator.ok(), other.ok());
+        assert!(initiator.is_err());
+        assert_eq!(responder, Err(Error::GroupMismatch));
+    }
+
+    #[test]
+    fn mismatched_modes_fail_on_both_sides() {
+        let (a, b) = (peer(1), peer(2));
+        let (_, responder) = run(a, b, None, None);
+        let (initiator, responder) = run(a, b, None, responder.ok());
+        assert!(initiator.is_err());
+        assert_eq!(responder, Err(Error::InvalidRecord));
+    }
+
+    #[test]
+    fn existing_group_must_match_the_path_binding() {
+        let (a, b, c) = (peer(1), peer(2), peer(3));
+        let (initiator, _) = run(a, b, None, None);
+        let group = initiator.unwrap();
+        let (mut left, _right) = duplex(a, c);
+        assert_eq!(
+            negotiate(&mut left, false, Some(group), unique_entropy),
+            Err(Error::Binding)
+        );
+    }
+
     #[test]
     fn corrupted_final_confirmation_is_rejected() {
         use im_core::identity::IdentityKey;

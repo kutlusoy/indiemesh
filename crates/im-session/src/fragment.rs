@@ -23,6 +23,7 @@ pub enum FragmentError {
     Busy,
     Conflict,
     InvalidTime,
+    WrongPath,
     Datagram(DatagramError),
 }
 
