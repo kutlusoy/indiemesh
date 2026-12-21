@@ -45,6 +45,10 @@ pub trait Association: Sized {
     fn is_open(&self) -> bool;
     fn send(&mut self, data: &[u8], timeout: Duration) -> Result<(), Self::Error>;
     fn receive(&mut self, output: &mut [u8], timeout: Duration) -> Result<usize, Self::Error>;
+    /// Only errors that leave framing and cryptographic state intact may be retried.
+    fn receive_error_is_retryable(&self, _error: &Self::Error) -> bool {
+        false
+    }
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -304,8 +308,15 @@ impl<L: Association> Managed<L> {
         let n = match link.receive(output, timeout) {
             Ok(n) => n,
             Err(error) => {
-                self.active = None;
+                let retryable = link.is_open() && link.receive_error_is_retryable(&error);
                 output.fill(0);
+                if retryable {
+                    if self.retire_expired(Instant::now()) {
+                        return Err(IoError::Expired);
+                    }
+                } else {
+                    self.active = None;
+                }
                 return Err(IoError::Transport(error));
             }
         };

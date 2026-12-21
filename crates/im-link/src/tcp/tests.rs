@@ -336,3 +336,52 @@ fn managed_tcp_replaces_with_new_authenticated_association() {
     );
     assert_eq!(&out[..5], b"after");
 }
+
+#[test]
+fn idle_receive_timeout_preserves_connection_and_pool_slot() {
+    let (client, mut server) = links();
+    assert!(client.stream.nodelay().unwrap());
+    assert!(server.stream.nodelay().unwrap());
+    let mut pool = PeerLinks::<1>::new(client.peer());
+    let id = pool.attach(client).unwrap();
+    let mut output = [0; 32];
+    assert!(matches!(
+        pool.receive_on(id, &mut output, Duration::from_millis(30)),
+        Err(LinkError::Timeout)
+    ));
+    assert_eq!(pool.count(), 1);
+    server.send(b"after", WAIT).unwrap();
+    assert_eq!(pool.receive_on(id, &mut output, WAIT).unwrap(), 5);
+    assert_eq!(&output[..5], b"after");
+}
+
+#[test]
+fn partial_header_and_partial_ciphertext_timeout_close_connection() {
+    for partial in [&[0][..], &[0, 17, 0][..], &[0, 17][..]] {
+        let (mut client, mut server) = links();
+        client.stream.write_all(partial).unwrap();
+        let mut output = [0; 32];
+        assert!(matches!(
+            server.receive(&mut output, Duration::from_millis(30)),
+            Err(LinkError::Timeout)
+        ));
+        assert!(!server.is_open());
+    }
+}
+
+#[test]
+fn managed_idle_timeout_preserves_connection() {
+    use crate::lifecycle::{IoError, Managed, Policy};
+    let (client, mut server) = links();
+    let mut managed = Managed::new(client, Policy::default()).unwrap();
+    let mut out = [0; 32];
+    assert!(matches!(
+        managed.receive(&mut out, Duration::from_millis(30)),
+        Err(IoError::Transport(LinkError::Timeout))
+    ));
+    assert!(managed.is_open());
+    assert_eq!(managed.stats().unwrap().received, 0);
+    server.send(b"after", WAIT).unwrap();
+    assert_eq!(managed.receive(&mut out, WAIT).unwrap(), 5);
+    assert_eq!(&out[..5], b"after");
+}

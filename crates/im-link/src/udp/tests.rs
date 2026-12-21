@@ -101,9 +101,9 @@ fn invalid_mtu_and_oversized_handshake_are_rejected() {
             &b,
             a.peer_id().unwrap(),
             MTU,
-            WAIT
+            Duration::from_millis(40)
         ),
-        Err(UdpError::InvalidLength)
+        Err(UdpError::Timeout)
     ));
 }
 
@@ -331,4 +331,134 @@ fn shared_admission_rejects_udp_without_response() {
         UdpLink::accept(&admission, right, &b, a.peer_id().unwrap(), MTU, WAIT),
         Err(UdpError::Admission(AdmissionError::SourceRate))
     ));
+}
+
+#[test]
+fn handshake_discards_malformed_and_unauthenticated_flights() {
+    let (a, b) = keys();
+    let (left, relay_front) = sockets();
+    let (relay_back, right) = sockets();
+    thread::scope(|scope| {
+        let proxy = scope.spawn(|| {
+            relay_front.set_read_timeout(Some(WAIT)).unwrap();
+            relay_back.set_read_timeout(Some(WAIT)).unwrap();
+            let mut buffer = [0; MTU + 1];
+            for (input, output, size) in [
+                (&relay_front, &relay_back, FIRST_LEN),
+                (&relay_back, &relay_front, SECOND_LEN),
+                (&relay_front, &relay_back, THIRD_LEN),
+                (&relay_back, &relay_front, CONFIRM_LEN),
+            ] {
+                let n = input.recv(&mut buffer).unwrap();
+                assert_eq!(n, size);
+                output.send(&[0; 1]).unwrap();
+                output.send(&[0; MTU + 50]).unwrap();
+                let mut bad = buffer;
+                if size == FIRST_LEN {
+                    bad[..size].fill(0);
+                } else {
+                    bad[size - 1] ^= 1;
+                }
+                output.send(&bad[..size]).unwrap();
+                output.send(&buffer[..size]).unwrap();
+            }
+            relay(&relay_front, &relay_back, 1);
+            relay(&relay_back, &relay_front, 1);
+        });
+        let server = scope.spawn(|| {
+            let mut link = UdpLink::accept(
+                &Admission::default(),
+                right,
+                &b,
+                a.peer_id().unwrap(),
+                MTU,
+                WAIT,
+            )
+            .unwrap();
+            let mut data = [0; 32];
+            assert_eq!(link.receive(&mut data, WAIT).unwrap(), 4);
+            assert_eq!(&data[..4], b"data");
+            link.send(b"reply", WAIT).unwrap();
+        });
+        let mut client = UdpLink::initiate(left, &a, b.peer_id().unwrap(), MTU, WAIT).unwrap();
+        client.send(b"data", WAIT).unwrap();
+        let mut output = [0; 32];
+        assert_eq!(client.receive(&mut output, WAIT).unwrap(), 5);
+        assert_eq!(&output[..5], b"reply");
+        server.join().unwrap();
+        proxy.join().unwrap();
+    });
+}
+
+#[test]
+fn initial_low_order_attempts_are_bounded() {
+    let (a, b) = keys();
+    let (left, right) = sockets();
+    for _ in 0..MAX_INITIAL_ATTEMPTS {
+        left.send(&[0; FIRST_LEN]).unwrap();
+    }
+    assert!(matches!(
+        UdpLink::accept(
+            &Admission::default(),
+            right,
+            &b,
+            a.peer_id().unwrap(),
+            MTU,
+            WAIT
+        ),
+        Err(UdpError::HandshakeBudget)
+    ));
+}
+
+#[test]
+fn handshake_ignores_packets_from_another_socket() {
+    let (a, b) = keys();
+    let (left, right) = sockets();
+    let foreign = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    foreign
+        .send_to(&[9; FIRST_LEN], right.local_addr().unwrap())
+        .unwrap();
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            UdpLink::accept(
+                &Admission::default(),
+                right,
+                &b,
+                a.peer_id().unwrap(),
+                MTU,
+                WAIT,
+            )
+            .unwrap()
+        });
+        let mut client = UdpLink::initiate(left, &a, b.peer_id().unwrap(), MTU, WAIT).unwrap();
+        let mut server = server.join().unwrap();
+        client.send(b"valid", WAIT).unwrap();
+        let mut output = [0; 8];
+        assert_eq!(server.receive(&mut output, WAIT).unwrap(), 5);
+        assert_eq!(&output[..5], b"valid");
+    });
+}
+
+#[test]
+fn unauthenticated_response_attempts_are_bounded() {
+    let (a, b) = keys();
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let peer = scope.spawn(|| {
+            right.set_read_timeout(Some(WAIT)).unwrap();
+            let mut first = [0; FIRST_LEN];
+            assert_eq!(right.recv(&mut first).unwrap(), FIRST_LEN);
+            let (_, mut response) =
+                Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
+            response[SECOND_LEN - 1] ^= 1;
+            for _ in 0..MAX_REJECTED_FLIGHTS {
+                right.send(&response).unwrap();
+            }
+        });
+        assert!(matches!(
+            UdpLink::initiate(left, &a, b.peer_id().unwrap(), MTU, WAIT),
+            Err(UdpError::HandshakeBudget)
+        ));
+        peer.join().unwrap();
+    });
 }

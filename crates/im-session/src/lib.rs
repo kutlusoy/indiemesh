@@ -72,6 +72,7 @@ pub enum SessionError {
     Closed,
     SameIdentity,
     SequenceExhausted,
+    InvalidPeerPacket,
 }
 
 impl From<snow::Error> for SessionError {

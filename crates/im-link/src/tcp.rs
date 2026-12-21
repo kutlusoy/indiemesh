@@ -63,16 +63,24 @@ fn remaining(until: Instant) -> Result<Duration, LinkError> {
     }
 }
 
-fn read_exact(
+fn read_exact(stream: &mut TcpStream, buffer: &mut [u8], until: Instant) -> Result<(), LinkError> {
+    read_exact_counted(stream, buffer, until, &mut 0)
+}
+
+fn read_exact_counted(
     stream: &mut TcpStream,
     mut buffer: &mut [u8],
     until: Instant,
+    consumed: &mut usize,
 ) -> Result<(), LinkError> {
     while !buffer.is_empty() {
         stream.set_read_timeout(Some(remaining(until)?))?;
         match stream.read(buffer) {
             Ok(0) => return Err(io::Error::from(io::ErrorKind::UnexpectedEof).into()),
-            Ok(n) => buffer = &mut buffer[n..],
+            Ok(n) => {
+                *consumed += n;
+                buffer = &mut buffer[n..];
+            }
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
             Err(error)
                 if matches!(
@@ -128,6 +136,7 @@ impl TcpLink {
     ) -> Result<Self, LinkError> {
         let until = deadline(timeout)?;
         stream.set_nonblocking(false)?;
+        stream.set_nodelay(true)?;
         let (initiator, first) = Initiator::start(local, expected, entropy)?;
         write_all(&mut stream, &first, until)?;
         let mut second = [0; SECOND_LEN];
@@ -183,6 +192,7 @@ impl TcpLink {
             .map_err(LinkError::Admission)?;
         let until = deadline(permit.timeout())?;
         stream.set_nonblocking(false)?;
+        stream.set_nodelay(true)?;
         let mut first = [0; FIRST_LEN];
         read_exact(&mut stream, &mut first, until)?;
         let (responder, second) = Responder::accept(local, expected, entropy, &first)?;
@@ -235,26 +245,32 @@ impl TcpLink {
     }
 
     pub fn receive(&mut self, output: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
-        let result = self.receive_record(output, timeout);
-        if result.is_err() {
-            self.close();
-        } else {
-            self.stats.record_received();
+        let mut consumed = 0;
+        let result = self.receive_record(output, timeout, &mut consumed);
+        match &result {
+            Ok(_) => self.stats.record_received(),
+            Err(LinkError::Timeout) if consumed == 0 => {}
+            Err(_) => self.close(),
         }
         result
     }
 
-    fn receive_record(&mut self, output: &mut [u8], timeout: Duration) -> Result<usize, LinkError> {
+    fn receive_record(
+        &mut self,
+        output: &mut [u8],
+        timeout: Duration,
+        consumed: &mut usize,
+    ) -> Result<usize, LinkError> {
         let until = deadline(timeout)?;
         let session = self.session.as_mut().ok_or(LinkError::Closed)?;
         let mut header = [0; 2];
-        read_exact(&mut self.stream, &mut header, until)?;
+        read_exact_counted(&mut self.stream, &mut header, until, consumed)?;
         let n = usize::from(u16::from_be_bytes(header));
         if !(TAG_LEN..=MAX_RECORD).contains(&n) || output.len() < n - TAG_LEN {
             return Err(LinkError::InvalidLength);
         }
         let mut ciphertext = [0; MAX_RECORD];
-        read_exact(&mut self.stream, &mut ciphertext[..n], until)?;
+        read_exact_counted(&mut self.stream, &mut ciphertext[..n], until, consumed)?;
         Ok(session.open(&ciphertext[..n], output)?)
     }
 }
@@ -281,6 +297,10 @@ impl Association for TcpLink {
 
     fn receive(&mut self, output: &mut [u8], timeout: Duration) -> Result<usize, Self::Error> {
         TcpLink::receive(self, output, timeout)
+    }
+
+    fn receive_error_is_retryable(&self, error: &Self::Error) -> bool {
+        matches!(error, LinkError::Timeout) && self.is_open()
     }
 }
 
@@ -391,7 +411,9 @@ impl<const N: usize> PeerLinks<N> {
         match link.receive(output, timeout) {
             Ok(n) => Ok(n),
             Err(error) => {
-                *entry = None;
+                if !link.is_open() {
+                    *entry = None;
+                }
                 Err(error)
             }
         }

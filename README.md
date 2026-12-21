@@ -19,9 +19,23 @@ Initial development. The reference implementation currently contains an experime
 ## Build and test
 
 ```sh
-cargo build --workspace
-cargo test --workspace
-cargo test --workspace --all-features
+cargo test --workspace --all-features --locked
+cargo build --workspace --all-features --locked
 ```
 
-See [IM-0001](doc/im-0001.md) for the initial framing draft, [IM-0002](doc/im-0002.md) for the transport and security architecture, [IM-0003](doc/im-0003.md) for peer discovery and multipath transport, [IM-0004](doc/im-0004.md) for the peer identity profile, [IM-0005](doc/im-0005.md) for authenticated ordered sessions, [IM-0006](doc/im-0006.md) for peer discovery, [IM-0007](doc/im-0007.md) for ordered IP links, [IM-0008](doc/im-0008.md) for transport and relay candidates, [IM-0009](doc/im-0009.md) for authenticated datagram sessions, [IM-0010](doc/im-0010.md) for bounded authenticated fragmentation, [IM-0011](doc/im-0011.md) for bounded reliable message delivery, [IM-0012](doc/im-0012.md) for platform nodes and access gateways, [IM-0013](doc/im-0013.md) for post-quantum identity and key agreement foundations, [IM-0014](doc/im-0014.md) for experimental hybrid host sessions and the cryptographic review, [IM-0015](doc/im-0015.md) for host admission and ordered record limits, [IM-0016](doc/im-0016.md) for experimental three-signature authentication, and [IM-0017](doc/im-0017.md) for managed association renewal.
+The all-features test suite requires OpenSSL 3.5 or later, including its development headers and a provider supporting the TLS 1.3 group `X25519MLKEM768`. The library linked by the Rust OpenSSL bindings must meet this requirement; the command-line executable alone does not establish that. Check the local installation with:
+
+```sh
+openssl version
+openssl list -tls1_3 -tls-groups
+```
+
+The optional host TLS profiles reject unavailable hybrid groups without falling back to classical key agreement. Run the separate OpenSSL CLI interoperability tests explicitly:
+
+```sh
+cargo test -p im-pq --all-features --release --locked --test openssl_interop -- --ignored
+```
+
+With default features, `cargo test --workspace --locked` does not exercise all optional host, Android or post-quantum code paths. It is not a substitute for the all-features suite.
+
+See [IM-0001](doc/im-0001.md) for the initial framing draft, [IM-0002](doc/im-0002.md) for the transport and security architecture, [IM-0003](doc/im-0003.md) for peer discovery and multipath transport, [IM-0004](doc/im-0004.md) for the peer identity profile, [IM-0005](doc/im-0005.md) for authenticated ordered sessions, [IM-0006](doc/im-0006.md) for peer discovery, [IM-0007](doc/im-0007.md) for ordered IP links, [IM-0008](doc/im-0008.md) for transport and relay candidates, [IM-0009](doc/im-0009.md) for authenticated datagram sessions, [IM-0010](doc/im-0010.md) for bounded authenticated fragmentation, [IM-0011](doc/im-0011.md) for bounded reliable message delivery, [IM-0012](doc/im-0012.md) for platform nodes and access gateways, [IM-0013](doc/im-0013.md) for post-quantum identity and key agreement foundations, [IM-0014](doc/im-0014.md) for experimental hybrid host sessions and the cryptographic review, [IM-0015](doc/im-0015.md) for host admission and ordered record limits, [IM-0016](doc/im-0016.md) for experimental three-signature authentication, [IM-0017](doc/im-0017.md) for managed association renewal, and [IM-0018](doc/im-0018.md) for handshake input handling, idle TCP links and TLS validation.

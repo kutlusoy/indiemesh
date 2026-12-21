@@ -1,7 +1,7 @@
 use crate::admission::{Admission, Error as AdmissionError};
 use im_core::identity::{IdentityKey, PeerId};
 use im_session::{
-    datagram::{DatagramError, Initiator, Responder, Session, MAX_RECORD},
+    datagram::{DatagramError, Flight, Initiator, Responder, Session, MAX_RECORD},
     fragment::{
         reliable::{
             Config as ReliableConfig, Error as ReliableError, Event, ReliableSession, SendStatus,
@@ -27,6 +27,7 @@ pub enum UdpError {
     InvalidMtu,
     InvalidLength,
     Timeout,
+    HandshakeBudget,
 }
 
 impl From<io::Error> for UdpError {
@@ -118,16 +119,47 @@ fn recv(socket: &UdpSocket, output: &mut [u8], until: Instant) -> Result<usize, 
     }
 }
 
+const MAX_REJECTED_FLIGHTS: usize = 32;
+const MAX_INITIAL_ATTEMPTS: usize = 4;
+
 fn receive_handshake(
     socket: &UdpSocket,
     output: &mut [u8],
     expected: usize,
     until: Instant,
 ) -> Result<(), UdpError> {
-    if output.len() != expected + 1 || recv(socket, output, until)? != expected {
+    if output.len() != expected + 1 {
         return Err(UdpError::InvalidLength);
     }
-    Ok(())
+    loop {
+        match recv(socket, output, until) {
+            Ok(n) if n == expected => return Ok(()),
+            Ok(_) => continue,
+            // Winsock reports truncated datagrams as WSAEMSGSIZE.
+            #[cfg(windows)]
+            Err(UdpError::Io(error)) if error.raw_os_error() == Some(10040) => continue,
+            Err(error) => return Err(error),
+        }
+    }
+}
+
+fn receive_flight<S, T>(
+    socket: &UdpSocket,
+    output: &mut [u8],
+    expected: usize,
+    until: Instant,
+    mut state: S,
+    attempt: impl Fn(S, &[u8]) -> Flight<T, S>,
+) -> Result<T, UdpError> {
+    for _ in 0..MAX_REJECTED_FLIGHTS {
+        receive_handshake(socket, output, expected, until)?;
+        match attempt(state, &output[..expected]) {
+            Flight::Accepted(value) => return Ok(value),
+            Flight::Discard(previous, _) => state = previous,
+            Flight::Fatal(error) => return Err(error.into()),
+        }
+    }
+    Err(UdpError::HandshakeBudget)
 }
 
 fn prepare(socket: &UdpSocket, mtu: usize) -> Result<(), UdpError> {
@@ -163,12 +195,24 @@ fn initiate_session(
     }?;
     send(socket, &first, until)?;
     let mut second = [0; SECOND_LEN + 1];
-    receive_handshake(socket, &mut second, SECOND_LEN, until)?;
-    let (waiting, third) = initiator.receive(&second[..SECOND_LEN])?;
+    let (waiting, third) = receive_flight(
+        socket,
+        &mut second,
+        SECOND_LEN,
+        until,
+        initiator,
+        Initiator::receive_flight,
+    )?;
     send(socket, &third, until)?;
     let mut confirmation = [0; CONFIRM_LEN + 1];
-    receive_handshake(socket, &mut confirmation, CONFIRM_LEN, until)?;
-    let session = waiting.finish(&confirmation[..CONFIRM_LEN])?;
+    let session = receive_flight(
+        socket,
+        &mut confirmation,
+        CONFIRM_LEN,
+        until,
+        waiting,
+        im_session::datagram::AwaitConfirmation::finish_flight,
+    )?;
     remaining(until)?;
     Ok(session)
 }
@@ -188,18 +232,38 @@ fn accept_session(
     let until = deadline(permit.timeout())?;
     prepare(socket, mtu)?;
     let mut first = [0; FIRST_LEN + 1];
-    receive_handshake(socket, &mut first, FIRST_LEN, until)?;
-    let (responder, second) = match mode {
-        Mode::Raw => Responder::accept(local, expected, entropy, &first[..FIRST_LEN]),
-        Mode::Fragmented => {
-            Responder::accept_fragmented(local, expected, entropy, &first[..FIRST_LEN])
+    let mut accepted = None;
+    for _ in 0..MAX_INITIAL_ATTEMPTS {
+        receive_handshake(socket, &mut first, FIRST_LEN, until)?;
+        let result = match mode {
+            Mode::Raw => Responder::accept(local, expected, entropy, &first[..FIRST_LEN]),
+            Mode::Fragmented => {
+                Responder::accept_fragmented(local, expected, entropy, &first[..FIRST_LEN])
+            }
+            Mode::Reliable => {
+                Responder::accept_reliable(local, expected, entropy, &first[..FIRST_LEN])
+            }
+        };
+        match result {
+            Ok(value) => {
+                accepted = Some(value);
+                break;
+            }
+            Err(SessionError::InvalidPeerPacket) => continue,
+            Err(error) => return Err(error.into()),
         }
-        Mode::Reliable => Responder::accept_reliable(local, expected, entropy, &first[..FIRST_LEN]),
-    }?;
+    }
+    let (responder, second) = accepted.ok_or(UdpError::HandshakeBudget)?;
     send(socket, &second, until)?;
     let mut third = [0; THIRD_LEN + 1];
-    receive_handshake(socket, &mut third, THIRD_LEN, until)?;
-    let (session, confirmation) = responder.finish(&third[..THIRD_LEN])?;
+    let (session, confirmation) = receive_flight(
+        socket,
+        &mut third,
+        THIRD_LEN,
+        until,
+        responder,
+        Responder::finish_flight,
+    )?;
     send(socket, &confirmation, until)?;
     remaining(until)?;
     Ok(session)

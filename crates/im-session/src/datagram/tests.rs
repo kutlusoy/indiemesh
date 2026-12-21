@@ -192,3 +192,47 @@ fn sequence_exhaustion_and_reserved_values() {
         Err(DatagramError::SequenceExhausted)
     );
 }
+
+#[test]
+fn corrupted_flights_are_recoverable_but_valid_noise_with_wrong_proof_is_fatal() {
+    let (a, b) = keys();
+    let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
+    let (responder, second) = Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
+    let mut invalid = second;
+    invalid[SECOND_LEN - 1] ^= 1;
+    let initiator = match initiator.receive_flight(&invalid) {
+        Flight::Discard(state, _) => state,
+        _ => panic!("expected discard"),
+    };
+    let (waiting, third) = initiator.receive(&second).unwrap();
+    let mut invalid = third;
+    invalid[THIRD_LEN - 1] ^= 1;
+    let responder = match responder.finish_flight(&invalid) {
+        Flight::Discard(state, _) => state,
+        _ => panic!("expected discard"),
+    };
+    let (mut server, confirmation) = responder.finish(&third).unwrap();
+    let mut invalid = confirmation;
+    invalid[0] ^= 1;
+    let waiting = match waiting.finish_flight(&invalid) {
+        Flight::Discard(state, _) => state,
+        _ => panic!("expected discard"),
+    };
+    let mut client = waiting.finish(&confirmation).unwrap();
+    let mut packet = [0; 64];
+    let mut output = [0; 8];
+    let n = client.seal(b"ok", 64, &mut packet).unwrap();
+    assert_eq!(server.open(&packet[..n], &mut output), Ok(2));
+
+    let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
+    let (mut noise, mut proof) =
+        create_handshake(&b, a.peer_id().unwrap(), entropy, false, Profile::Datagram).unwrap();
+    noise.read_message(&first, &mut []).unwrap();
+    proof[0] ^= 1;
+    let mut invalid = [0; SECOND_LEN];
+    noise.write_message(&proof, &mut invalid).unwrap();
+    assert!(matches!(
+        initiator.receive_flight(&invalid),
+        Flight::Fatal(SessionError::Authentication)
+    ));
+}

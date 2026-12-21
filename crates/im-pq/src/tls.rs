@@ -38,6 +38,7 @@ const CONFIRM_R: &[u8; 5] = b"IM14\x02";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     Config,
+    UnsupportedTls,
     Admission(AdmissionError),
     Tls,
     Authentication,
@@ -68,6 +69,7 @@ struct DeadlineStream {
 impl DeadlineStream {
     fn new(stream: TcpStream, timeout: Duration) -> Result<Self, Error> {
         stream.set_nonblocking(false)?;
+        stream.set_nodelay(true)?;
         Ok(Self {
             stream,
             until: deadline(timeout)?,
@@ -112,6 +114,9 @@ fn context(server: bool) -> Result<SslContextBuilder, Error> {
 }
 
 fn context_for(server: bool, alpn: &'static [u8]) -> Result<SslContextBuilder, Error> {
+    if openssl::version::number() < 0x3050_0000 {
+        return Err(Error::UnsupportedTls);
+    }
     let mut ctx = SslContext::builder(if server {
         SslMethod::tls_server()
     } else {
@@ -122,7 +127,8 @@ fn context_for(server: bool, alpn: &'static [u8]) -> Result<SslContextBuilder, E
         .map_err(|_| Error::Config)?;
     ctx.set_max_proto_version(Some(SslVersion::TLS1_3))
         .map_err(|_| Error::Config)?;
-    ctx.set_groups_list(GROUP).map_err(|_| Error::Config)?;
+    ctx.set_groups_list(GROUP)
+        .map_err(|_| Error::UnsupportedTls)?;
     ctx.set_ciphersuites("TLS_AES_256_GCM_SHA384:TLS_CHACHA20_POLY1305_SHA256")
         .map_err(|_| Error::Config)?;
     ctx.set_session_cache_mode(SslSessionCacheMode::OFF);

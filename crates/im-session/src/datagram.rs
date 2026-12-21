@@ -32,6 +32,29 @@ pub enum DatagramError {
     WrongProfile,
 }
 
+/// A malformed unauthenticated flight can be discarded only when Snow restored its state.
+pub enum Flight<T, S> {
+    Accepted(T),
+    Discard(S, SessionError),
+    Fatal(SessionError),
+}
+
+impl<T, S> Flight<T, S> {
+    fn into_result(self) -> Result<T, SessionError> {
+        match self {
+            Self::Accepted(value) => Ok(value),
+            Self::Discard(_, error) | Self::Fatal(error) => Err(error),
+        }
+    }
+}
+
+fn discardable(error: &snow::Error) -> bool {
+    matches!(
+        error,
+        snow::Error::Decrypt | snow::Error::Dh | snow::Error::Input
+    )
+}
+
 pub struct Initiator {
     noise: HandshakeState,
     expected: PeerId,
@@ -85,27 +108,49 @@ impl Initiator {
     }
 
     pub fn receive(
-        mut self,
+        self,
         message: &[u8],
     ) -> Result<(AwaitConfirmation, [u8; THIRD_LEN]), SessionError> {
-        exact(message.len(), SECOND_LEN)?;
+        self.receive_flight(message).into_result()
+    }
+
+    pub fn receive_flight(
+        mut self,
+        message: &[u8],
+    ) -> Flight<(AwaitConfirmation, [u8; THIRD_LEN]), Self> {
+        if message.len() != SECOND_LEN {
+            return Flight::Discard(self, SessionError::InvalidLength);
+        }
         let mut proof = [0; SIGNATURE_LEN];
-        exact(self.noise.read_message(message, &mut proof)?, SIGNATURE_LEN)?;
-        verify_peer(&self.noise, self.expected, &proof, self.profile)?;
+        match self.noise.read_message(message, &mut proof) {
+            Ok(SIGNATURE_LEN) => {}
+            Ok(_) => return Flight::Fatal(SessionError::InvalidLength),
+            Err(error) if discardable(&error) => return Flight::Discard(self, error.into()),
+            Err(error) => return Flight::Fatal(error.into()),
+        }
+        if let Err(error) = verify_peer(&self.noise, self.expected, &proof, self.profile) {
+            return Flight::Fatal(error);
+        }
         let mut response = [0; THIRD_LEN];
-        exact(
-            self.noise.write_message(&self.proof, &mut response)?,
-            THIRD_LEN,
-        )?;
-        let noise = self.noise.into_stateless_transport_mode()?;
-        Ok((
-            AwaitConfirmation {
-                noise,
-                peer: self.expected,
-                profile: self.profile,
-            },
-            response,
-        ))
+        let result = self
+            .noise
+            .write_message(&self.proof, &mut response)
+            .map_err(SessionError::from)
+            .and_then(|n| exact(n, THIRD_LEN));
+        if let Err(error) = result {
+            return Flight::Fatal(error);
+        }
+        match self.noise.into_stateless_transport_mode() {
+            Ok(noise) => Flight::Accepted((
+                AwaitConfirmation {
+                    noise,
+                    peer: self.expected,
+                    profile: self.profile,
+                },
+                response,
+            )),
+            Err(error) => Flight::Fatal(error.into()),
+        }
     }
 }
 
@@ -154,7 +199,16 @@ impl Responder {
         let (mut noise, proof) = create_handshake(local, expected, entropy, false, profile)?;
         exact(noise.read_message(message, &mut [])?, 0)?;
         let mut response = [0; SECOND_LEN];
-        exact(noise.write_message(&proof, &mut response)?, SECOND_LEN)?;
+        let written = noise
+            .write_message(&proof, &mut response)
+            .map_err(|error| {
+                if matches!(error, snow::Error::Dh) {
+                    SessionError::InvalidPeerPacket
+                } else {
+                    error.into()
+                }
+            })?;
+        exact(written, SECOND_LEN)?;
         Ok((
             Self {
                 noise,
@@ -165,18 +219,37 @@ impl Responder {
         ))
     }
 
-    pub fn finish(mut self, message: &[u8]) -> Result<(Session, [u8; CONFIRM_LEN]), SessionError> {
-        exact(message.len(), THIRD_LEN)?;
+    pub fn finish(self, message: &[u8]) -> Result<(Session, [u8; CONFIRM_LEN]), SessionError> {
+        self.finish_flight(message).into_result()
+    }
+
+    pub fn finish_flight(mut self, message: &[u8]) -> Flight<(Session, [u8; CONFIRM_LEN]), Self> {
+        if message.len() != THIRD_LEN {
+            return Flight::Discard(self, SessionError::InvalidLength);
+        }
         let mut proof = [0; SIGNATURE_LEN];
-        exact(self.noise.read_message(message, &mut proof)?, SIGNATURE_LEN)?;
-        verify_peer(&self.noise, self.expected, &proof, self.profile)?;
-        let noise = self.noise.into_stateless_transport_mode()?;
+        match self.noise.read_message(message, &mut proof) {
+            Ok(SIGNATURE_LEN) => {}
+            Ok(_) => return Flight::Fatal(SessionError::InvalidLength),
+            Err(error) if discardable(&error) => return Flight::Discard(self, error.into()),
+            Err(error) => return Flight::Fatal(error.into()),
+        }
+        if let Err(error) = verify_peer(&self.noise, self.expected, &proof, self.profile) {
+            return Flight::Fatal(error);
+        }
+        let noise = match self.noise.into_stateless_transport_mode() {
+            Ok(noise) => noise,
+            Err(error) => return Flight::Fatal(error.into()),
+        };
         let mut confirmation = [0; CONFIRM_LEN];
-        exact(noise.write_message(0, &[], &mut confirmation)?, CONFIRM_LEN)?;
-        Ok((
-            Session::new(noise, self.expected, self.profile),
-            confirmation,
-        ))
+        match noise.write_message(0, &[], &mut confirmation) {
+            Ok(CONFIRM_LEN) => Flight::Accepted((
+                Session::new(noise, self.expected, self.profile),
+                confirmation,
+            )),
+            Ok(_) => Flight::Fatal(SessionError::InvalidLength),
+            Err(error) => Flight::Fatal(error.into()),
+        }
     }
 }
 
@@ -188,9 +261,19 @@ pub struct AwaitConfirmation {
 
 impl AwaitConfirmation {
     pub fn finish(self, message: &[u8]) -> Result<Session, SessionError> {
-        exact(message.len(), CONFIRM_LEN)?;
-        exact(self.noise.read_message(0, message, &mut [])?, 0)?;
-        Ok(Session::new(self.noise, self.peer, self.profile))
+        self.finish_flight(message).into_result()
+    }
+
+    pub fn finish_flight(self, message: &[u8]) -> Flight<Session, Self> {
+        if message.len() != CONFIRM_LEN {
+            return Flight::Discard(self, SessionError::InvalidLength);
+        }
+        match self.noise.read_message(0, message, &mut []) {
+            Ok(0) => Flight::Accepted(Session::new(self.noise, self.peer, self.profile)),
+            Ok(_) => Flight::Fatal(SessionError::InvalidLength),
+            Err(error) if discardable(&error) => Flight::Discard(self, error.into()),
+            Err(error) => Flight::Fatal(error.into()),
+        }
     }
 }
 

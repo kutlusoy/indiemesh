@@ -459,6 +459,78 @@ fn conservative_tls_mutual_authentication() {
 
 #[cfg(feature = "conservative")]
 #[test]
+fn conservative_tls_rejects_corrupt_slh_and_replayed_proofs() {
+    let a = conservative_id(1);
+    let b = conservative_id(2);
+    let ap = a.public_key().peer_id();
+    let bp = b.public_key().peer_id();
+    let (cert, key) = certificate();
+    let timeout = Duration::from_secs(120);
+    let admission = Admission::new(im_link::admission::Config {
+        max_handshake: timeout,
+        ..im_link::admission::Config::default()
+    })
+    .unwrap();
+    let (left, right) = sockets();
+    let previous = thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            ConservativeTlsSession::accept_conservative(
+                &admission,
+                right,
+                &cert,
+                &key,
+                &b,
+                ap,
+                &mut SysRng,
+                timeout,
+            )
+        });
+        let mut stream = connect_tls(left, &cert, NAME, timeout, b"\x07im-pq/2").unwrap();
+        let hash = binding_for(
+            &stream,
+            ap.as_bytes(),
+            bp.as_bytes(),
+            b"\x07im-pq/2",
+            "EXPORTER-IndieMesh-IM-0016-v1",
+            b"IndieMesh/IM-0016/v1/tls-binding:",
+        )
+        .unwrap();
+        let context =
+            crate::conservative::ProofContext::new(Role::Initiator, ap, bp, hash).unwrap();
+        let signature = a.sign(&context, &mut SysRng).unwrap();
+        a.public_key().verify(&context, &signature).unwrap();
+        let mut corrupt = signature;
+        corrupt[signature.len() - 1] ^= 1;
+        stream.write_all(a.public_key().as_bytes()).unwrap();
+        stream.write_all(&corrupt).unwrap();
+        stream.flush().unwrap();
+        assert!(matches!(server.join().unwrap(), Err(Error::Authentication)));
+        signature
+    });
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            ConservativeTlsSession::accept_conservative(
+                &admission,
+                right,
+                &cert,
+                &key,
+                &b,
+                ap,
+                &mut SysRng,
+                timeout,
+            )
+        });
+        let mut stream = connect_tls(left, &cert, NAME, timeout, b"\x07im-pq/2").unwrap();
+        stream.write_all(a.public_key().as_bytes()).unwrap();
+        stream.write_all(&previous).unwrap();
+        stream.flush().unwrap();
+        assert!(matches!(server.join().unwrap(), Err(Error::Authentication)));
+    });
+}
+
+#[cfg(feature = "conservative")]
+#[test]
 fn conservative_tls_rejects_old_alpn() {
     let a = conservative_id(1);
     let b = conservative_id(2);
@@ -599,4 +671,13 @@ fn managed_conservative_tls_replaces_with_same_profile() {
     managed.send(b"after", WAIT).unwrap();
     assert_eq!(new_server.as_mut().unwrap().receive(&mut out, WAIT), Ok(5));
     assert_eq!(&out[..5], b"after");
+}
+
+#[test]
+fn required_openssl_hybrid_group_is_available() {
+    assert!(
+        context(false).is_ok() && context(true).is_ok(),
+        "OpenSSL 3.5+ with X25519MLKEM768 support required; linked library: {}",
+        openssl::version::version()
+    );
 }
