@@ -128,7 +128,10 @@ const UNAVAILABLE: i32 = -8;
 
 #[no_mangle]
 pub extern "C" fn im_mobile_service_state() -> i32 {
-    SERVICE.state().map(|state| state as i32).unwrap_or(INTERNAL)
+    SERVICE
+        .state()
+        .map(|state| state as i32)
+        .unwrap_or(INTERNAL)
 }
 
 #[no_mangle]
