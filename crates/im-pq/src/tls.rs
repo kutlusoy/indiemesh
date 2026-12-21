@@ -391,6 +391,7 @@ impl<P: Copy> TlsSession<P> {
     }
 
     pub fn receive(&mut self, output: &mut [u8], timeout: Duration) -> Result<usize, Error> {
+        output.zeroize();
         let until = deadline(timeout)?;
         let mut stream = self.stream.take().ok_or(Error::Closed)?;
         stream.get_mut().until = until;

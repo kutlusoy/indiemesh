@@ -434,7 +434,8 @@ pub unsafe extern "C" fn im_mobile_tcp_quality(output: *mut i64, len: usize) -> 
             return INTERNAL;
         };
         let mut count = 0;
-        for (row, path) in output.chunks_exact_mut(QUALITY_FIELDS).zip(paths) {
+        let (rows, _) = output.as_chunks_mut::<QUALITY_FIELDS>();
+        for (row, path) in rows.iter_mut().zip(paths) {
             if let Some(path) = path {
                 if i64::try_from(path.id.0).is_err() {
                     return INTERNAL;

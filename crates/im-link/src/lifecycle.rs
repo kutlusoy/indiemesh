@@ -322,6 +322,7 @@ impl<L: Association> Managed<L> {
         output: &mut [u8],
         timeout: Duration,
     ) -> Result<usize, IoError<L::Error>> {
+        output.fill(0);
         let timeout = self.io_timeout(timeout)?;
         let link = self.active.as_mut().ok_or(IoError::Disconnected)?;
         let n = match link.receive(output, timeout) {
@@ -551,6 +552,26 @@ mod tests {
             Err(ConfigError::InvalidInitial)
         ));
     }
+    #[test]
+    fn receive_preflight_failures_clear_previous_output() {
+        let mut managed = Managed::new(Fake::new((1, 2)), policy()).unwrap();
+        let mut output = [0xff; 4];
+        assert_eq!(
+            managed.receive(&mut output, Duration::ZERO),
+            Err(IoError::InvalidTimeout)
+        );
+        assert_eq!(output, [0; 4]);
+        assert!(managed.is_open());
+        assert_eq!(managed.receive(&mut output, WAIT), Ok(1));
+        assert_eq!(output, [7, 0, 0, 0]);
+        managed.disconnect();
+        assert_eq!(
+            managed.receive(&mut output, WAIT),
+            Err(IoError::Disconnected)
+        );
+        assert_eq!(output, [0; 4]);
+    }
+
     #[test]
     fn receive_budget_also_retires_both_directions() {
         let mut managed = Managed::new(Fake::new((1, 2)), policy()).unwrap();

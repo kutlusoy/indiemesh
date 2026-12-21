@@ -198,19 +198,25 @@ fn corrupted_flights_are_recoverable_but_valid_noise_with_wrong_proof_is_fatal()
     let (a, b) = keys();
     let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
     let (responder, second) = Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    let mut invalid = second;
-    invalid[SECOND_LEN - 1] ^= 1;
-    let initiator = match initiator.receive_flight(&invalid) {
-        Flight::Discard(state, _) => state,
-        _ => panic!("expected discard"),
-    };
+    let mut initiator = initiator;
+    for offset in [32, 79, SECOND_LEN - 1] {
+        let mut invalid = second;
+        invalid[offset] ^= 1;
+        initiator = match initiator.receive_flight(&invalid) {
+            Flight::Discard(state, _) => state,
+            _ => panic!("expected discard"),
+        };
+    }
     let (waiting, third) = initiator.receive(&second).unwrap();
-    let mut invalid = third;
-    invalid[THIRD_LEN - 1] ^= 1;
-    let responder = match responder.finish_flight(&invalid) {
-        Flight::Discard(state, _) => state,
-        _ => panic!("expected discard"),
-    };
+    let mut responder = responder;
+    for offset in [0, 47, THIRD_LEN - 1] {
+        let mut invalid = third;
+        invalid[offset] ^= 1;
+        responder = match responder.finish_flight(&invalid) {
+            Flight::Discard(state, _) => state,
+            _ => panic!("expected discard"),
+        };
+    }
     let (mut server, confirmation) = responder.finish(&third).unwrap();
     let mut invalid = confirmation;
     invalid[0] ^= 1;

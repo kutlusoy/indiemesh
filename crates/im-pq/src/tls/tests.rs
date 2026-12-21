@@ -217,12 +217,16 @@ fn classical_only_peer_cannot_negotiate_session() {
 #[test]
 fn receive_timeout_closes_session() {
     let (mut client, _server) = sessions();
-    let mut out = [0; 64];
+    let mut out = [0xff; 64];
     assert_eq!(
         client.receive(&mut out, Duration::from_millis(50)),
         Err(Error::Timeout)
     );
+    assert_eq!(out, [0; 64]);
     assert!(!client.is_open());
+    out.fill(0xff);
+    assert_eq!(client.receive(&mut out, WAIT), Err(Error::Closed));
+    assert_eq!(out, [0; 64]);
     assert_eq!(client.send(b"late", WAIT), Err(Error::Closed));
 }
 
@@ -232,7 +236,9 @@ fn invalid_local_length_and_peer_frame_bound() {
     assert_eq!(client.send(b"", WAIT), Err(Error::InvalidLength));
     assert!(client.is_open());
     client.send(b"long", WAIT).unwrap();
-    assert_eq!(server.receive(&mut [0; 2], WAIT), Err(Error::InvalidLength));
+    let mut output = [0xff; 2];
+    assert_eq!(server.receive(&mut output, WAIT), Err(Error::InvalidLength));
+    assert_eq!(output, [0; 2]);
     assert!(!server.is_open());
 }
 
