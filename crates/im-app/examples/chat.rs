@@ -87,7 +87,9 @@ fn chat_loop(
                             Ok(n) => {
                                 writeln!(out, "[{name}] {}", String::from_utf8_lossy(&buffer[..n]))?
                             }
-                            Err(Error::WouldBlock) => break,
+                            // Events are hints: an earlier one may already have drained
+                            // the channel or ended it.
+                            Err(Error::WouldBlock | Error::NoChannel | Error::WrongState) => break,
                             Err(error) => return Err(to_io(error)),
                         }
                     }
@@ -115,11 +117,11 @@ fn chat_loop(
                 }
             }
         }
-        while ready {
+        let current = channel.filter(|_| ready);
+        while let Some(current) = current {
             let Some(line) = queued.pop_front() else {
                 break;
             };
-            let Some(current) = channel else { break };
             match line.trim() {
                 "" => {}
                 "/quit" => {
@@ -335,6 +337,39 @@ mod tests {
         assert!(text_b.contains("second line"), "{text_b}");
         assert!(text_a.contains("hi from b"), "{text_a}");
         assert!(text_a.contains(" left") || text_b.contains(" left"));
+    }
+
+    #[test]
+    fn lines_typed_before_the_channel_is_ready_are_not_lost() {
+        let (mut a, mut b) = connected();
+        let (a_id, b_id) = (a.peer_id(), b.peer_id());
+        let (out_b, mut sink_a, mut sink_b) =
+            (Capture::default(), Capture::default(), Capture::default());
+        sink_b.0 = out_b.0.clone();
+        // The lines are queued before the first poll, so before the channel opens.
+        let (early, input_a) = mpsc::channel();
+        early.send("first".to_string()).unwrap();
+        early.send("second".to_string()).unwrap();
+        let (quit, input_b) = mpsc::channel::<String>();
+        let late = thread::spawn(move || {
+            thread::sleep(Duration::from_millis(800));
+            let _ = early.send("/quit".into());
+            let _ = quit.send("/quit".into());
+        });
+        let (node_a, node_b) = (&mut a, &mut b);
+        thread::scope(|scope| {
+            let left =
+                scope.spawn(move || chat_loop(node_a, b_id, Role::Opener, &input_a, &mut sink_a));
+            let right =
+                scope.spawn(move || chat_loop(node_b, a_id, Role::Acceptor, &input_b, &mut sink_b));
+            left.join().unwrap().unwrap();
+            right.join().unwrap().unwrap();
+        });
+        late.join().unwrap();
+        let text = out_b.text();
+        let first = text.find("first").expect("first line delivered");
+        let second = text.find("second").expect("second line delivered");
+        assert!(first < second, "{text}");
     }
 
     #[test]

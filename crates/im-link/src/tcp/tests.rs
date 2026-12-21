@@ -804,3 +804,27 @@ fn open_accept_rejects_a_closed_profile_initiator() {
     });
     assert!(result.is_err());
 }
+
+#[test]
+fn wait_readable_reports_data_without_consuming_it() {
+    let (mut client, mut server) = links();
+    assert!(!server.wait_readable(Duration::from_millis(30)).unwrap());
+    client.send(b"hi", WAIT).unwrap();
+    assert!(server.wait_readable(WAIT).unwrap());
+    // Waiting twice does not consume the record.
+    assert!(server.wait_readable(Duration::from_millis(1)).unwrap());
+    let mut out = [0; 8];
+    assert_eq!(server.receive(&mut out, WAIT).unwrap(), 2);
+    assert!(!server.wait_readable(Duration::from_millis(30)).unwrap());
+}
+
+#[test]
+fn wait_readable_reports_the_end_of_the_stream_as_readable() {
+    let (mut client, mut server) = links();
+    client.close();
+    assert!(server.wait_readable(WAIT).unwrap());
+    let mut out = [0; 8];
+    assert!(server.receive(&mut out, WAIT).is_err());
+    assert!(!server.is_open());
+    assert!(matches!(server.wait_readable(WAIT), Err(LinkError::Closed)));
+}

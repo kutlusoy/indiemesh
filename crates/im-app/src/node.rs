@@ -90,6 +90,8 @@ pub enum Event {
     },
     Accepted(ChannelId),
     Rejected(ChannelId, Reason),
+    /// Data may be readable. Events are hints and can be stale: a later
+    /// `receive` may report `WouldBlock` or, after the channel ended, `NoChannel`.
     Readable(ChannelId),
     Writable(ChannelId),
     /// The remote finished sending; remaining data can still be read.
@@ -594,7 +596,20 @@ impl Node {
         let mut buffer = [0; im_session::MAX_PLAINTEXT];
         let mut wait = first;
         for _ in 0..64 {
-            match self.peers[index].link.receive(&mut buffer, wait) {
+            // Only start reading when bytes are there: a record that is cut
+            // off by a short timeout would close the link.
+            match self.peers[index].link.wait_readable(wait) {
+                Ok(true) => {}
+                Ok(false) => return,
+                Err(_) => {
+                    self.drop_peer(index);
+                    return;
+                }
+            }
+            match self.peers[index]
+                .link
+                .receive(&mut buffer, self.config.io_timeout)
+            {
                 Ok(n) => {
                     wait = Duration::from_millis(1);
                     let outcome = match frame::decode(&buffer[..n]) {
@@ -611,7 +626,6 @@ impl Node {
                         Err(Violation::Gone) => return,
                     }
                 }
-                Err(LinkError::Timeout) => return,
                 Err(_) => {
                     self.drop_peer(index);
                     return;

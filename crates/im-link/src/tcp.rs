@@ -313,6 +313,31 @@ impl TcpLink {
         let _ = self.stream.shutdown(Shutdown::Both);
     }
 
+    /// Waits until data or the end of the stream is available, without
+    /// consuming anything. A later `receive` then reads a whole record with a
+    /// full timeout instead of risking a partial read.
+    pub fn wait_readable(&self, timeout: Duration) -> Result<bool, LinkError> {
+        if self.session.is_none() {
+            return Err(LinkError::Closed);
+        }
+        self.stream
+            .set_read_timeout(Some(timeout.max(Duration::from_millis(1))))?;
+        match self.stream.peek(&mut [0; 1]) {
+            Ok(_) => Ok(true),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) =>
+            {
+                Ok(false)
+            }
+            Err(error) => Err(error.into()),
+        }
+    }
+
     pub fn send(&mut self, plaintext: &[u8], timeout: Duration) -> Result<(), LinkError> {
         let result = self.send_record(plaintext, timeout);
         if result.is_err() {
