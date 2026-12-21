@@ -39,7 +39,7 @@ public final class MainActivity extends Activity {
         scroll.addView(form);
         setContentView(scroll);
 
-        TextView heading = label(form, "IndieMesh");
+        TextView heading = label(form, getString(R.string.app_name));
         heading.setTextSize(24);
         status = label(form, "Preparing local identity");
         section(form, "Node");

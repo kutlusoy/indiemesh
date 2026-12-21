@@ -4,3 +4,9 @@
 /platform/android/build/
 /platform/android/app/build/
 /platform/android/app/src/main/jniLibs/
+/platform/android/app/src/*/assets/adi-registration.properties
+/platform/android/signing/
+*.jks
+*.keystore
+*.p12
+*.pfx

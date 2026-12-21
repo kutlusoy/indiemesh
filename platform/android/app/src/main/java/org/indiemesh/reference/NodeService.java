@@ -110,7 +110,7 @@ public final class NodeService extends Service {
         super.onCreate();
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(
-                CHANNEL, "IndieMesh node", NotificationManager.IMPORTANCE_LOW));
+                CHANNEL, getString(R.string.app_name) + " node", NotificationManager.IMPORTANCE_LOW));
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
@@ -193,7 +193,7 @@ public final class NodeService extends Service {
                 PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
         return new Notification.Builder(this, CHANNEL)
                 .setSmallIcon(android.R.drawable.stat_notify_sync)
-                .setContentTitle("IndieMesh")
+                .setContentTitle(getString(R.string.app_name))
                 .setContentText(state)
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true)

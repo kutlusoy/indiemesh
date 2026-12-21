@@ -1,10 +1,21 @@
-# IndieMesh Android Reference
+# IndieMesh for Android
 
 Experimental manual peer endpoint. The app shares the Rust identity, authentication, fragmentation and reliable UDP implementation with the rest of the repository. It is not a general-purpose mesh router or production messenger.
 
+## Application identity
+
+| Build | Launcher name | Application ID |
+| --- | --- | --- |
+| Release | IndieMesh | `org.kutlusoy.indiemesh` |
+| Debug | IndieMesh (Debug) | `org.kutlusoy.indiemesh.debug` |
+
+Both variants have separate private app data and Android Keystore identities. The internal Java namespace is independent of the application ID. The old experimental ID `org.indiemesh.reference` is not an update target.
+
+See the [distribution and signing guideline](guideline-distribution-and-signing.md) for registration, offline key generation, signing, verification and distribution.
+
 ## Build
 
-Required: Android SDK platform 36, Android NDK r28 or newer, JDK 17, Gradle 8.13, Rust and the Android Rust targets. The native build script supports Linux x86_64 and macOS NDK hosts. No Gradle wrapper or APK is checked in.
+Required: Android SDK platform 36, Build Tools 36.0.0, Android NDK r28 or newer, JDK 17, Gradle 8.13, Rust and the Android Rust targets. The native build script supports Linux x86_64 and macOS NDK hosts. No Gradle wrapper or APK is checked in.
 
 From the repository root:
 
@@ -13,10 +24,10 @@ rustup target add aarch64-linux-android x86_64-linux-android
 export ANDROID_NDK_HOME=/path/to/installed/ndk
 sh platform/android/build-native.sh
 cd platform/android
-gradle :app:assembleDebug
+gradle :app:assembleDebug :app:assembleRelease
 ```
 
-Set `ANDROID_HOME` or the normal Android SDK configuration for Gradle. The build script links a Rust static library into a JNI shared library for each ABI. The Gradle build requires both generated shared libraries. Output: `app/build/outputs/apk/debug/app-debug.apk`.
+Set `ANDROID_HOME` or the normal Android SDK configuration for Gradle. The build script links a Rust static library into a JNI shared library for each ABI. The Gradle build requires both generated shared libraries. Outputs: `app/build/outputs/apk/debug/app-debug.apk` (debug-signed) and `app/build/outputs/apk/release/app-release-unsigned.apk` (not installable until signed). CI publishes only the debug artifact. The release key must never be supplied to routine CI.
 
 ## Test on two devices
 
