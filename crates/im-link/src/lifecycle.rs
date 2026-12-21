@@ -1,5 +1,7 @@
 use std::time::{Duration, Instant};
 
+pub mod routes;
+
 pub const MAX_RECORDS: u64 = 1 << 20;
 const MAX_DURATION: Duration = Duration::from_secs(24 * 60 * 60);
 
@@ -163,6 +165,23 @@ impl<L: Association> Managed<L> {
             retry: None,
             next_delay: policy.retry_initial,
         })
+    }
+
+    /// Provision a pinned binding before the first authenticated connection.
+    pub fn disconnected(binding: L::Binding, policy: Policy) -> Result<Self, ConfigError> {
+        let policy = policy.validate()?;
+        Ok(Self {
+            binding,
+            policy,
+            active: None,
+            retry: None,
+            next_delay: policy.retry_initial,
+        })
+    }
+
+    /// Retire the current association without discarding its binding or retry history.
+    pub fn disconnect(&mut self) {
+        self.active = None;
     }
 
     pub fn binding(&self) -> L::Binding {

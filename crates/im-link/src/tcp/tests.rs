@@ -393,3 +393,170 @@ fn managed_idle_timeout_preserves_connection() {
     assert_eq!(managed.receive(&mut out, WAIT).unwrap(), 5);
     assert_eq!(&out[..5], b"after");
 }
+
+#[test]
+fn provisioned_routes_connect_independently_and_suspend() {
+    use crate::lifecycle::{
+        routes::{ProvisionError, RouteError, RoutePool},
+        Policy, Status,
+    };
+
+    let (a, b) = keys();
+    let binding = (a.peer_id().unwrap(), b.peer_id().unwrap());
+    let mut pool = RoutePool::<TcpLink, u16, 2>::new(Policy::default()).unwrap();
+    let first = pool.provision(binding, 1).unwrap();
+    let second = pool.provision(binding, 2).unwrap();
+    assert_eq!(pool.provision(binding, 1), Err(ProvisionError::Duplicate));
+    assert_eq!(pool.provision(binding, 3), Err(ProvisionError::Capacity));
+    assert!(pool
+        .maintain_next(|_| false, |_, _, _| panic!("suspended"))
+        .is_none());
+    assert!(matches!(
+        pool.send_on(first, b"blocked", WAIT),
+        Err(RouteError::Suspended)
+    ));
+    pool.resume();
+    let mut servers = [None, None];
+    for (id, locator) in [(first, 1), (second, 2)] {
+        let result = pool
+            .maintain_next(
+                |_| false,
+                |expected, route, _| {
+                    assert_eq!(expected, binding);
+                    assert_eq!(route, locator);
+                    let (client, server) = links();
+                    servers[usize::from(route - 1)] = Some(server);
+                    Ok(client)
+                },
+            )
+            .unwrap();
+        assert_eq!(result.id, id);
+        assert_eq!(result.result.unwrap(), Status::Connected);
+    }
+    assert_eq!(pool.snapshots().filter(|s| s.connected).count(), 2);
+
+    let mut out = [0; 32];
+    pool.send_on(first, b"left", WAIT).unwrap();
+    pool.send_on(second, b"right", WAIT).unwrap();
+    assert_eq!(
+        servers[0].as_mut().unwrap().receive(&mut out, WAIT).unwrap(),
+        4
+    );
+    assert_eq!(&out[..4], b"left");
+    assert_eq!(
+        servers[1].as_mut().unwrap().receive(&mut out, WAIT).unwrap(),
+        5
+    );
+    assert_eq!(&out[..5], b"right");
+
+    pool.suspend();
+    assert_eq!(pool.snapshots().filter(|s| s.connected).count(), 0);
+    assert_eq!(pool.snapshots().count(), 2);
+    out.fill(0xff);
+    assert!(matches!(
+        pool.receive_on(first, &mut out, WAIT),
+        Err(RouteError::Suspended)
+    ));
+    assert_eq!(out, [0; 32]);
+    assert!(servers[0].as_mut().unwrap().receive(&mut out, WAIT).is_err());
+    assert!(servers[1].as_mut().unwrap().receive(&mut out, WAIT).is_err());
+    assert!(pool.remove(first));
+    assert!(!pool.remove(first));
+    assert_ne!(pool.provision(binding, 1).unwrap(), first);
+}
+
+#[test]
+fn wrong_binding_backoff_does_not_block_other_route() {
+    use crate::lifecycle::{routes::RoutePool, Policy, ReconnectError, Status};
+
+    let (a, b) = keys();
+    let binding = (a.peer_id().unwrap(), b.peer_id().unwrap());
+    let mut pool = RoutePool::<TcpLink, u8, 2>::new(Policy {
+        retry_initial: Duration::from_secs(30),
+        ..Policy::default()
+    })
+    .unwrap();
+    let first = pool.provision(binding, 1).unwrap();
+    let second = pool.provision(binding, 2).unwrap();
+    pool.resume();
+    let invalid = pool
+        .maintain_next(|_| false, |_, _, _| Ok(links().1))
+        .unwrap();
+    assert_eq!(invalid.id, first);
+    assert!(matches!(invalid.result, Err(ReconnectError::Binding)));
+    let mut server = None;
+    let valid = pool
+        .maintain_next(
+            |_| false,
+            |_, _, _| {
+                let (client, peer) = links();
+                server = Some(peer);
+                Ok(client)
+            },
+        )
+        .unwrap();
+    assert_eq!(valid.id, second);
+    assert_eq!(valid.result.unwrap(), Status::Connected);
+    let waiting = pool
+        .maintain_next(|_| false, |_, _, _| panic!("backoff"))
+        .unwrap();
+    assert_eq!(waiting.id, first);
+    assert!(matches!(waiting.result, Ok(Status::Backoff(_))));
+    pool.send_on(second, b"still open", WAIT).unwrap();
+    let mut out = [0; 32];
+    assert_eq!(server.unwrap().receive(&mut out, WAIT).unwrap(), 10);
+    assert_eq!(&out[..10], b"still open");
+}
+
+#[test]
+fn disconnected_route_reauthenticates_without_payload_replay() {
+    use crate::lifecycle::{routes::RoutePool, Policy, Status};
+
+    let (a, b) = keys();
+    let binding = (a.peer_id().unwrap(), b.peer_id().unwrap());
+    let mut pool = RoutePool::<TcpLink, u8, 1>::new(Policy::default()).unwrap();
+    let id = pool.provision(binding, 1).unwrap();
+    pool.resume();
+    let mut server = None;
+    assert_eq!(
+        pool.maintain_next(
+            |_| false,
+            |_, _, _| {
+                let (client, peer) = links();
+                server = Some(peer);
+                Ok(client)
+            },
+        )
+        .unwrap()
+        .result
+        .unwrap(),
+        Status::Connected
+    );
+    drop(server.take());
+    let mut out = [0xff; 32];
+    assert!(pool.receive_on(id, &mut out, WAIT).is_err());
+    assert_eq!(out, [0; 32]);
+    assert!(!pool.snapshots().next().unwrap().connected);
+    assert_eq!(
+        pool.maintain_next(
+            |_| false,
+            |_, _, _| {
+                let (client, peer) = links();
+                server = Some(peer);
+                Ok(client)
+            },
+        )
+        .unwrap()
+        .result
+        .unwrap(),
+        Status::Connected
+    );
+    let mut peer = server.unwrap();
+    assert!(matches!(
+        peer.receive(&mut out, Duration::from_millis(30)),
+        Err(LinkError::Timeout)
+    ));
+    pool.send_on(id, b"new", WAIT).unwrap();
+    assert_eq!(peer.receive(&mut out, WAIT).unwrap(), 3);
+    assert_eq!(&out[..3], b"new");
+}
