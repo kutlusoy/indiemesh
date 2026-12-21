@@ -199,6 +199,12 @@ fn corrupted_flights_are_recoverable_but_valid_noise_with_wrong_proof_is_fatal()
     let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
     let (responder, second) = Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
     let mut initiator = initiator;
+    let mut invalid = second;
+    invalid[..FIRST_LEN].fill(0);
+    initiator = match initiator.receive_flight(&invalid) {
+        Flight::Discard(state, _) => state,
+        _ => panic!("expected low-order key discard"),
+    };
     for offset in [32, 79, SECOND_LEN - 1] {
         let mut invalid = second;
         invalid[offset] ^= 1;

@@ -22,7 +22,9 @@ OpenSSL 3.5 introduced X25519MLKEM768. OpenSSL 3.0.13 does not satisfy the refer
 
 On the reviewed baseline, Actions run 50865221542 passed the required hybrid group test and formatting on Linux, macOS and Windows. All three stopped at the same Clippy lint in the mobile C ABI; the full suites and interoperability steps were skipped. RISC-V build and Android run 50865221657 passed. A separate local OpenSSL 3.5.10 loopback TLS 1.3 handshake with certificate and hostname verification negotiated X25519MLKEM768 successfully. This was an OpenSSL CLI check, not an IndieMesh TLS test.
 
-The lint is addressed without disabling Clippy. CI now runs the workspace suites with --no-fail-fast, allows tests to run after lint failure if hybrid setup passed, and runs classical transport tests separately if hybrid setup fails. A failed gate still fails the workflow. The new revision requires CI confirmation; no local Rust toolchain was available.
+The lint is addressed without disabling Clippy. CI now runs the workspace suites with --no-fail-fast, allows tests to run after lint failure if hybrid setup passed, and runs classical transport tests separately if hybrid setup fails. A failed gate still fails the workflow. No local Rust toolchain was available.
+
+Follow-up evidence for `6d1874579ebfcd5c7b986c4da9a7c6d16cdfa4a6`: [Linux host job](https://github.com/kutlusoy/indiemesh/actions/runs/50875013268/job/157031526486) ran OpenSSL 3.5.10, strict Clippy, formatting, 161 passing tests in each release and debug suite, three additional passing OpenSSL interoperability tests, the release build and C ABI smoke test. The environment-dependent mDNS test remained ignored. The RISC-V job and [Android workflow](https://github.com/kutlusoy/indiemesh/actions/runs/50875013293) also passed. macOS and Windows were pending at the time of this follow-up.
 
 ## Multipath
 
@@ -36,7 +38,9 @@ A connected UDP socket filters other sources at the OS layer, not authenticated 
 
 The UDP handshake does not retransmit lost flights. Spoofed or otherwise injected traffic can still exhaust finite rejection budgets. Increasing or removing these limits would not establish availability under flooding. A future reliability design must preserve fresh state, explicit deadlines, bounded work and authenticated confirmation; no handshake wire change is introduced here.
 
-The datagram regression exercises repeated corruptions in different encrypted portions of the second and third handshake flights before a valid retry, plus a corrupt confirmation and a valid Noise message with an incorrect identity proof. This tests the dependency behavior but does not replace inspection of the exact Snow 0.10.3 source, which was not accessible during this review. A failed regression must block release.
+The datagram regression exercises repeated corruptions in different encrypted portions of the second and third handshake flights before a valid retry, plus a corrupt confirmation and a valid Noise message with an incorrect identity proof. The regression passed in both Linux profiles on `6d18745`.
+
+The follow-up review inspected the Snow 0.10.3 release tag at commit `5916408bb44b1039dcaeb40cea08fd56fc0265b7`. In [handshakestate.rs](https://github.com/mcginty/snow/blob/5916408bb44b1039dcaeb40cea08fd56fc0265b7/src/handshakestate.rs), `read_message` checkpoints before reading and restores on error; handshake position and turn change only on success. Its checkpoint includes remote ephemeral/static keys and symmetric state. In [symmetricstate.rs](https://github.com/mcginty/snow/blob/5916408bb44b1039dcaeb40cea08fd56fc0265b7/src/symmetricstate.rs), restoration reinstates the hash, chaining state and cipher key/nonce where a key was present. This supports retry after the selected unauthenticated errors in the configured XX pattern. It is not a guarantee about other patterns, versions, or arbitrary resolver implementations. A regression now also exercises a rejected low-order ephemeral key followed by the valid second flight. A failed regression must block release.
 
 Managed lifecycle checks authenticated binding, fresh replacement statistics, deadlines and bounded backoff. It drops expired associations and does not replay a failed payload. Existing tests cover wrong binding, old replacement, expiry, retry and ambiguous delivery. The new preflight output-clearing test also covers disconnected and invalid-timeout receives.
 
@@ -45,6 +49,6 @@ The classical Noise identity proof signs a per-handshake static key under a prof
 ## Remaining work
 
 - Confirm the complete CI matrix, including all hybrid TLS and multipath tests and OpenSSL interoperability.
-- Inspect exact pinned dependency rollback behavior and exercise additional failure paths.
+- Keep rollback regressions mandatory when updating Snow; reassess restored fields and error classes for any dependency change.
 - Design bounded loss recovery and compare admission alternatives under controlled network conditions.
 - Independently review protocol state machines, cryptographic dependency implementation, mobile lifecycle and metadata exposure.
