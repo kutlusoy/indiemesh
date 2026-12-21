@@ -1,4 +1,4 @@
-package org.indiemesh.reference;
+package com.kutlusoy.indiemesh;
 
 import android.app.Notification;
 import android.app.NotificationChannel;
@@ -20,8 +20,8 @@ import java.util.concurrent.atomic.AtomicBoolean;
 
 public final class NodeService extends Service {
     private static final String CHANNEL = "node_service";
-    private static final String START = "org.indiemesh.reference.START";
-    private static final String STOP = "org.indiemesh.reference.STOP";
+    private static final String START = "com.kutlusoy.indiemesh.START";
+    private static final String STOP = "com.kutlusoy.indiemesh.STOP";
     private static final int NOTIFICATION = 1;
 
     static final int STOPPED = 0, RUNNING = 1, PAUSING = 2, PAUSED = 3, STOPPING = 4;

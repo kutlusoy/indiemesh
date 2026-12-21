@@ -3,7 +3,7 @@ plugins {
 }
 
 android {
-    namespace "org.indiemesh.reference"
+    namespace "com.kutlusoy.indiemesh"
     compileSdk 36
 
     defaultConfig {

@@ -12,7 +12,7 @@ Status: draft. The Android app is experimental and unaudited. Registration does 
 | Intended distribution | GitHub, direct APK, proposed F-Droid and Google Play | Development and CI |
 | Registration | Required for intended public distribution | Only if this variant is distributed and requires registration |
 
-Keep the release ID stable after registration. The debug ID is a build-type suffix, not a different network or a security profile. The two variants do not share app data, peer identity keys or Android Keystore entries. The internal Java/JNI namespace remains `org.indiemesh.reference`. Installations using the former application ID cannot be upgraded in place; do not assume their identities migrate.
+Keep the release ID stable after registration. The debug ID is a build-type suffix, not a different network or a security profile. The two variants do not share app data, peer identity keys or Android Keystore entries. The shared Java/JNI namespace is `com.kutlusoy.indiemesh`; both variants use the source directory `app/src/main/java/com/kutlusoy/indiemesh/`. Installations using the former application ID cannot be upgraded in place; do not assume their identities migrate.
 
 IndieMesh Lite is not a separate Android application at present.
 

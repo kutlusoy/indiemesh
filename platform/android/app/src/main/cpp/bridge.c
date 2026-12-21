@@ -12,7 +12,7 @@ static int exact(JNIEnv *env, jbyteArray array, jsize length) {
     return array != NULL && (*env)->GetArrayLength(env, array) == length;
 }
 
-JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_peerId(
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_peerId(
         JNIEnv *env, jclass type, jbyteArray seed_array, jbyteArray output_array) {
     (void)type;
     if (!exact(env, seed_array, IM_SEED_LEN) || !exact(env, output_array, IM_PEER_LEN)) {
@@ -31,7 +31,7 @@ JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_peerId(
     return result;
 }
 
-JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_exchange(
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_exchange(
         JNIEnv *env, jclass type, jbyteArray seed_array, jbyteArray peer_array,
         jbyteArray local_array, jint local_port, jbyteArray remote_array, jint remote_port,
         jboolean receive, jbyteArray message_array, jbyteArray output_array) {
@@ -78,14 +78,14 @@ cleanup:
     return result;
 }
 
-JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_serviceState(
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_serviceState(
         JNIEnv *env, jclass type) {
     (void)env;
     (void)type;
     return im_mobile_service_state();
 }
 
-JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_serviceCommand(
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_serviceCommand(
         JNIEnv *env, jclass type, jint command) {
     (void)env;
     (void)type;
@@ -93,14 +93,14 @@ JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_serviceCommand(
     return im_mobile_service_command((uint32_t)command);
 }
 
-JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_serviceObserve(
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_serviceObserve(
         JNIEnv *env, jclass type, jint battery, jint thermal, jint transport, jint flags) {
     (void)env;
     (void)type;
     return im_mobile_service_observe(battery, thermal, (uint32_t)transport, (uint32_t)flags);
 }
 
-JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_servicePolicyReason(
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_servicePolicyReason(
         JNIEnv *env, jclass type) {
     (void)env;
     (void)type;

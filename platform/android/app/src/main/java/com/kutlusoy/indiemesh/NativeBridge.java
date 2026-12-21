@@ -1,4 +1,4 @@
-package org.indiemesh.reference;
+package com.kutlusoy.indiemesh;
 
 final class NativeBridge {
     static {
