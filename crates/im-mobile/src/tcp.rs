@@ -5,6 +5,13 @@ use im_link::{
     lifecycle::{IoError, Managed, Policy},
     tcp::{LinkError, TcpLink},
 };
+use im_session::{
+    fragment::{
+        group::{self, ControlPath, Group},
+        multipath,
+    },
+    EntropySource,
+};
 use std::{net::TcpStream, sync::OnceLock, time::Duration};
 
 pub const MAX_TCP_MESSAGE: usize = im_session::MAX_PLAINTEXT;
@@ -18,6 +25,7 @@ static ADMISSION: OnceLock<Admission> = OnceLock::new();
 
 pub(crate) struct Session {
     link: Managed<TcpLink>,
+    group: Option<Group>,
 }
 
 impl Session {
@@ -53,7 +61,7 @@ impl Session {
             }
         })?;
         let link = Managed::new(link, Policy::default()).map_err(|_| Error::Handshake)?;
-        Ok(Self { link })
+        Ok(Self { link, group: None })
     }
 
     pub(crate) fn binding(&self) -> (PeerId, PeerId) {
@@ -65,16 +73,79 @@ impl Session {
     }
 
     pub(crate) fn send(&mut self, data: &[u8]) -> Result<(), Error> {
-        if data.is_empty() || data.len() > MAX_TCP_MESSAGE {
+        if self.group.is_some() || data.is_empty() || data.len() > MAX_TCP_MESSAGE {
             return Err(Error::InvalidInput);
         }
         self.link.send(data, IO_TIMEOUT).map_err(io_error)
     }
 
     pub(crate) fn receive(&mut self, output: &mut [u8]) -> Result<usize, Error> {
-        if output.len() < MAX_TCP_MESSAGE {
+        if self.group.is_some() || output.len() < MAX_TCP_MESSAGE {
             return Err(Error::InvalidInput);
         }
+        self.link.receive(output, IO_TIMEOUT).map_err(io_error)
+    }
+
+    pub(crate) fn group(&self) -> Option<Group> {
+        self.group
+    }
+
+    pub(crate) fn negotiate_group(
+        &mut self,
+        responder: bool,
+        existing: Option<Group>,
+        entropy: EntropySource,
+    ) -> Result<Group, Error> {
+        if self.group.is_some()
+            || !self
+                .link
+                .stats()
+                .is_some_and(|stats| stats.sent == 0 && stats.received == 0)
+        {
+            return Err(Error::InvalidInput);
+        }
+        match group::negotiate(self, responder, existing, entropy) {
+            Ok(group) => {
+                self.group = Some(group);
+                Ok(group)
+            }
+            Err(group::Error::Path(error)) => Err(error),
+            Err(_) => Err(Error::Handshake),
+        }
+    }
+
+    pub(crate) fn send_group(&mut self, group: Group, data: &[u8]) -> Result<(), Error> {
+        if self.group != Some(group) || multipath::validate_record(data, group.outbound()).is_err() {
+            return Err(Error::InvalidInput);
+        }
+        self.link.send(data, IO_TIMEOUT).map_err(io_error)
+    }
+
+    pub(crate) fn receive_group(&mut self, group: Group, output: &mut [u8]) -> Result<usize, Error> {
+        if self.group != Some(group) || output.len() < MAX_TCP_MESSAGE {
+            return Err(Error::InvalidInput);
+        }
+        let len = self.link.receive(output, IO_TIMEOUT).map_err(io_error)?;
+        if multipath::validate_record(&output[..len], group.inbound()).is_err() {
+            self.link.disconnect();
+            return Err(Error::Delivery);
+        }
+        Ok(len)
+    }
+}
+
+impl ControlPath for Session {
+    type Error = Error;
+
+    fn binding(&self) -> (PeerId, PeerId) {
+        self.link.binding()
+    }
+
+    fn send_control(&mut self, data: &[u8]) -> Result<(), Error> {
+        self.link.send(data, IO_TIMEOUT).map_err(io_error)
+    }
+
+    fn receive_control(&mut self, output: &mut [u8]) -> Result<usize, Error> {
         self.link.receive(output, IO_TIMEOUT).map_err(io_error)
     }
 }
@@ -126,6 +197,13 @@ impl Paths {
 
     pub(crate) fn ids(&self) -> [Option<PathId>; MAX_TCP_PATHS] {
         core::array::from_fn(|index| self.entries[index].as_ref().map(|(id, _)| *id))
+    }
+
+    pub(crate) fn group(&self) -> Option<Group> {
+        self.entries
+            .iter()
+            .flatten()
+            .find_map(|(_, session)| session.group())
     }
 
     pub(crate) fn count(&self) -> usize {

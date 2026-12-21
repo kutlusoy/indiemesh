@@ -2,6 +2,7 @@ use crate::host::MAX_MESSAGE;
 use crate::policy::{Observation, PolicyEngine, Reason};
 use crate::tcp::{PathId, Paths, Session, MAX_TCP_MESSAGE, MAX_TCP_PATHS};
 use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN};
+use im_session::{fragment::group::Group, EntropySource};
 use std::net::TcpStream;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -303,6 +304,72 @@ impl Supervisor {
             return Err(Error::Busy);
         }
         Ok(inner.tcp.remove(id))
+    }
+
+    /// Negotiate group membership as the first application exchange on a fresh path.
+    /// Joining requires a matching group on another live path.
+    pub fn negotiate_tcp_group(
+        &self,
+        id: PathId,
+        responder: bool,
+        existing: Option<Group>,
+        entropy: EntropySource,
+    ) -> Result<Group, TcpError> {
+        let operation = self.begin().map_err(TcpError::Supervisor)?;
+        let mut paths = operation.take_tcp().map_err(TcpError::Supervisor)?;
+        let result = if paths.group() != existing {
+            Err(TcpError::Binding)
+        } else {
+            paths
+                .get_mut(id)
+                .ok_or(TcpError::Missing)
+                .and_then(|session| {
+                    session
+                        .negotiate_group(responder, existing, entropy)
+                        .map_err(TcpError::Transport)
+                })
+        };
+        if result.is_err() {
+            paths.remove(id);
+        }
+        operation.retain_tcp(paths).map_err(TcpError::Supervisor)?;
+        result
+    }
+
+    pub fn send_group_tcp_on(&self, id: PathId, group: Group, data: &[u8]) -> Result<(), TcpError> {
+        let operation = self.begin().map_err(TcpError::Supervisor)?;
+        let mut paths = operation.take_tcp().map_err(TcpError::Supervisor)?;
+        let result = paths
+            .get_mut(id)
+            .ok_or(TcpError::Missing)
+            .and_then(|session| session.send_group(group, data).map_err(TcpError::Transport));
+        operation.retain_tcp(paths).map_err(TcpError::Supervisor)?;
+        result
+    }
+
+    pub fn receive_group_tcp_on(
+        &self,
+        id: PathId,
+        group: Group,
+        output: &mut [u8],
+    ) -> Result<usize, TcpError> {
+        output.fill(0);
+        let result = (|| {
+            let operation = self.begin().map_err(TcpError::Supervisor)?;
+            let mut paths = operation.take_tcp().map_err(TcpError::Supervisor)?;
+            let result = paths
+                .get_mut(id)
+                .ok_or(TcpError::Missing)
+                .and_then(|session| {
+                    session.receive_group(group, output).map_err(TcpError::Transport)
+                });
+            operation.retain_tcp(paths).map_err(TcpError::Supervisor)?;
+            result
+        })();
+        if result.is_err() {
+            output.fill(0);
+        }
+        result
     }
 
     pub fn send_tcp(&self, data: &[u8]) -> Result<(), TcpError> {
@@ -713,10 +780,52 @@ mod tests {
         assert_eq!(a.receive_tcp_on(a2, &mut output), Ok(10));
         assert_eq!(&output[..10], b"still live");
         assert_eq!(a.send_tcp_on(a1, b"stale"), Err(TcpError::Missing));
-        let (a3, _) = connect();
+        let (a3, b3) = connect();
         assert_ne!(a1, a3);
+        let (a4, b4) = connect();
         connect();
-        connect();
+
+        fn entropy(output: &mut [u8]) -> Result<(), im_session::EntropyError> {
+            use std::sync::atomic::{AtomicU8, Ordering};
+            static NEXT: AtomicU8 = AtomicU8::new(1);
+            output.fill(NEXT.fetch_add(1, Ordering::Relaxed));
+            Ok(())
+        }
+        let (ga, gb) = thread::scope(|scope| {
+            let responder = scope.spawn(|| b.negotiate_tcp_group(b3, true, None, entropy).unwrap());
+            let initiator = a.negotiate_tcp_group(a3, false, None, entropy).unwrap();
+            (initiator, responder.join().unwrap())
+        });
+        assert_eq!(ga.outbound(), gb.inbound());
+        assert_eq!(ga.inbound(), gb.outbound());
+        thread::scope(|scope| {
+            let responder = scope.spawn(|| b.negotiate_tcp_group(b4, true, Some(gb), entropy));
+            assert_eq!(a.negotiate_tcp_group(a4, false, Some(ga), entropy), Ok(ga));
+            assert_eq!(responder.join().unwrap(), Ok(gb));
+        });
+        assert!(a.send_tcp_on(a3, b"raw").is_err());
+        let mut sender = Sender::new(ga.outbound());
+        let mut storage = [0; 32];
+        let mut receiver = Receiver::new(gb.inbound(), &mut storage, 1000).unwrap();
+        let data = b"group-confirmed data";
+        let outbound = sender.start(data, 10).unwrap();
+        let len = outbound.encode(0, &mut fragment).unwrap();
+        a.send_group_tcp_on(a3, ga, &fragment[..len]).unwrap();
+        let len = outbound.encode(1, &mut fragment).unwrap();
+        a.send_group_tcp_on(a4, ga, &fragment[..len]).unwrap();
+        let len = b.receive_group_tcp_on(b4, gb, &mut output).unwrap();
+        assert!(matches!(
+            receiver.accept_authenticated(&output[..len], 0),
+            Ok(Progress::Pending { .. })
+        ));
+        let len = b.receive_group_tcp_on(b3, gb, &mut output).unwrap();
+        assert_eq!(
+            receiver.accept_authenticated(&output[..len], 1),
+            Ok(Progress::Complete {
+                id: 1,
+                message: data
+            })
+        );
         let count = a.tcp_paths().unwrap().iter().flatten().count();
         assert_eq!(count, MAX_TCP_PATHS);
         let stream = TcpStream::connect(address).unwrap();

@@ -97,6 +97,20 @@ impl Outbound<'_, '_> {
     }
 }
 
+/// Validate an authenticated record's canonical layout and directional group.
+pub fn validate_record(record: &[u8], group: GroupId) -> Result<(), FragmentError> {
+    if record.len() < GROUP_HEADER_LEN + HEADER_LEN || record.len() > crate::MAX_PLAINTEXT {
+        return Err(FragmentError::InvalidLength);
+    }
+    if record[..MARKER.len()] != MARKER || record[MARKER.len()..GROUP_HEADER_LEN] != group.0 {
+        return Err(FragmentError::InvalidHeader);
+    }
+    if Fragment::decode(&record[GROUP_HEADER_LEN..])?.layout.chunk > MAX_CHUNK {
+        return Err(FragmentError::InvalidHeader);
+    }
+    Ok(())
+}
+
 /// Only pass records authenticated on paths explicitly assigned to this inbound group.
 pub struct Receiver<'a> {
     group: GroupId,
@@ -120,19 +134,8 @@ impl<'a> Receiver<'a> {
         record: &[u8],
         now_ms: u64,
     ) -> Result<Progress<'_>, FragmentError> {
-        if record.len() < GROUP_HEADER_LEN + HEADER_LEN || record.len() > crate::MAX_PLAINTEXT {
-            return Err(FragmentError::InvalidLength);
-        }
-        if record[..MARKER.len()] != MARKER
-            || record[MARKER.len()..GROUP_HEADER_LEN] != self.group.0
-        {
-            return Err(FragmentError::InvalidHeader);
-        }
-        let payload = &record[GROUP_HEADER_LEN..];
-        if Fragment::decode(payload)?.layout.chunk > MAX_CHUNK {
-            return Err(FragmentError::InvalidHeader);
-        }
-        self.inner.accept(payload, now_ms)
+        validate_record(record, self.group)?;
+        self.inner.accept(&record[GROUP_HEADER_LEN..], now_ms)
     }
 
     pub fn expire(&mut self, now_ms: u64) -> Result<bool, FragmentError> {

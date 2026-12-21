@@ -2,6 +2,7 @@ use crate::datagram::{self, DatagramError, Session};
 use im_core::identity::PeerId;
 use zeroize::Zeroize;
 
+pub mod group;
 pub mod multipath;
 pub mod reliable;
 
