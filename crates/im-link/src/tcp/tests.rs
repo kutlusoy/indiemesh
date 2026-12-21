@@ -215,10 +215,13 @@ fn forward(listener: TcpListener, target: SocketAddr) -> io::Result<()> {
     let writer = outbound.try_clone()?;
     thread::scope(|scope| {
         // Forward the complete test exchange without waiting for platform-specific EOF.
-        let forward = scope.spawn(move || {
-            copy_exact(reader, writer, FIRST_LEN + THIRD_LEN + 2 + TAG_LEN + 10)
-        });
-        let result = copy_exact(outbound, inbound, SECOND_LEN + CONFIRM_LEN + 2 + TAG_LEN + 9);
+        let forward = scope
+            .spawn(move || copy_exact(reader, writer, FIRST_LEN + THIRD_LEN + 2 + TAG_LEN + 10));
+        let result = copy_exact(
+            outbound,
+            inbound,
+            SECOND_LEN + CONFIRM_LEN + 2 + TAG_LEN + 9,
+        );
         forward.join().unwrap()?;
         result
     })
