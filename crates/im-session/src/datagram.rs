@@ -48,7 +48,7 @@ impl<T, S> Flight<T, S> {
     }
 }
 
-fn discardable(error: &snow::Error) -> bool {
+pub(crate) fn discardable(error: &snow::Error) -> bool {
     matches!(
         error,
         snow::Error::Decrypt | snow::Error::Dh | snow::Error::Input
@@ -287,7 +287,7 @@ pub struct Session {
 }
 
 impl Session {
-    fn new(noise: StatelessTransportState, peer: PeerId, profile: Profile) -> Self {
+    pub(crate) fn new(noise: StatelessTransportState, peer: PeerId, profile: Profile) -> Self {
         Self {
             noise: Some(noise),
             peer,

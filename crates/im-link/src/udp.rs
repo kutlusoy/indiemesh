@@ -8,6 +8,11 @@ use im_session::{
         },
         FragmentError, MessageSession, Progress,
     },
+    open::{
+        cookie::{parse_retry, CookieGate, PREFIX_LEN},
+        datagram as open_datagram, PROOF_RECORD_LEN, SECOND_LEN as OPEN_SECOND_LEN,
+        THIRD_LEN as OPEN_THIRD_LEN,
+    },
     EntropyError, SessionError, CONFIRM_LEN, FIRST_LEN, SECOND_LEN, THIRD_LEN,
 };
 use std::{
@@ -28,6 +33,7 @@ pub enum UdpError {
     InvalidLength,
     Timeout,
     HandshakeBudget,
+    Rejected,
 }
 
 impl From<io::Error> for UdpError {
@@ -269,6 +275,156 @@ fn accept_session(
     Ok(session)
 }
 
+fn address_bytes(address: std::net::SocketAddr) -> ([u8; 18], usize) {
+    let mut bytes = [0; 18];
+    let ip = match address.ip() {
+        std::net::IpAddr::V4(ip) => ip.octets().to_vec(),
+        std::net::IpAddr::V6(ip) => ip.octets().to_vec(),
+    };
+    bytes[..ip.len()].copy_from_slice(&ip);
+    bytes[ip.len()..ip.len() + 2].copy_from_slice(&address.port().to_be_bytes());
+    (bytes, ip.len() + 2)
+}
+
+fn unix_ms() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |time| time.as_millis() as u64)
+}
+
+/// Open profile (IM-0036): learns the responder identity, or checks it against
+/// `expected`. The caller applies its policy to the session peer before use.
+fn initiate_open_session(
+    socket: &UdpSocket,
+    local: &IdentityKey,
+    expected: Option<PeerId>,
+    mtu: usize,
+    timeout: Duration,
+    mode: open_datagram::Mode,
+) -> Result<Session, UdpError> {
+    let until = deadline(timeout)?;
+    prepare(socket, mtu)?;
+    let (initiator, first) = open_datagram::Initiator::start(local, expected, mode, entropy)?;
+    send(socket, &first, until)?;
+    let mut packet = [0; OPEN_SECOND_LEN + 1];
+    let mut retried = false;
+    let mut initiator = Some(initiator);
+    let mut flight = None;
+    for _ in 0..MAX_REJECTED_FLIGHTS {
+        let n = recv(socket, &mut packet, until)?;
+        let state = initiator.take().ok_or(UdpError::HandshakeBudget)?;
+        if let Some(prefix) = parse_retry(&packet[..n]) {
+            if !retried {
+                retried = true;
+                send(socket, &state.with_cookie(&prefix), until)?;
+            }
+            initiator = Some(state);
+            continue;
+        }
+        if n != OPEN_SECOND_LEN {
+            initiator = Some(state);
+            continue;
+        }
+        match state.receive_flight(local, &packet[..n]) {
+            Flight::Accepted(value) => {
+                flight = Some(value);
+                break;
+            }
+            Flight::Discard(previous, _) => initiator = Some(previous),
+            Flight::Fatal(error) => return Err(error.into()),
+        }
+    }
+    let (waiting, third, proof) = flight.ok_or(UdpError::HandshakeBudget)?;
+    send(socket, &third, until)?;
+    send(socket, &proof, until)?;
+    let mut record = [0; PROOF_RECORD_LEN + 1];
+    let session = receive_flight(
+        socket,
+        &mut record,
+        PROOF_RECORD_LEN,
+        until,
+        waiting,
+        open_datagram::AwaitProof::finish_flight,
+    )?;
+    remaining(until)?;
+    Ok(session)
+}
+
+/// Open profile (IM-0036). The first message is answered with a stateless
+/// Retry; no key is generated and no state is kept before the cookie of the
+/// connected peer address verifies. `policy` decides on the authenticated
+/// initiator before this node signs; a refusal ends without a reply.
+#[allow(clippy::too_many_arguments)]
+fn accept_open_session<F>(
+    admission: &Admission,
+    gate: &CookieGate,
+    socket: &UdpSocket,
+    local: &IdentityKey,
+    policy: F,
+    mtu: usize,
+    timeout: Duration,
+    mode: open_datagram::Mode,
+) -> Result<Session, UdpError>
+where
+    F: FnOnce(PeerId) -> bool,
+{
+    prepare(socket, mtu)?;
+    let peer = socket.peer_addr()?;
+    let (address, address_len) = address_bytes(peer);
+    let address = &address[..address_len];
+    let permit = admission
+        .acquire(peer.ip(), timeout)
+        .map_err(UdpError::Admission)?;
+    let until = deadline(permit.timeout())?;
+    let mut packet = [0; PREFIX_LEN + FIRST_LEN + 1];
+    let mut accepted = None;
+    for _ in 0..MAX_REJECTED_FLIGHTS {
+        let n = recv(socket, &mut packet, until)?;
+        if n == FIRST_LEN {
+            // The Retry is never longer than the datagram that triggered it.
+            send(socket, &gate.retry(address, unix_ms()), until)?;
+        } else if n == PREFIX_LEN + FIRST_LEN
+            && gate.verify(address, unix_ms(), &packet[..PREFIX_LEN])
+        {
+            match open_datagram::Responder::accept(local, mode, entropy, &packet[PREFIX_LEN..n]) {
+                Ok(value) => {
+                    accepted = Some(value);
+                    break;
+                }
+                Err(SessionError::InvalidPeerPacket) => continue,
+                Err(error) => return Err(error.into()),
+            }
+        }
+    }
+    let (responder, second) = accepted.ok_or(UdpError::HandshakeBudget)?;
+    send(socket, &second, until)?;
+    let mut third = [0; OPEN_THIRD_LEN + 1];
+    let waiting = receive_flight(
+        socket,
+        &mut third,
+        OPEN_THIRD_LEN,
+        until,
+        responder,
+        open_datagram::Responder::receive_flight,
+    )?;
+    let mut record = [0; PROOF_RECORD_LEN + 1];
+    let pending = receive_flight(
+        socket,
+        &mut record,
+        PROOF_RECORD_LEN,
+        until,
+        waiting,
+        open_datagram::AwaitInitiatorProof::receive_flight,
+    )?;
+    if !policy(pending.peer()) {
+        return Err(UdpError::Rejected);
+    }
+    let (session, proof) = pending.admit(local)?;
+    send(socket, &proof, until)?;
+    remaining(until)?;
+    Ok(session)
+}
+
 /// One independently keyed association on an exclusively owned connected socket.
 /// Initial handshake messages must arrive intact and in order.
 pub struct UdpLink {
@@ -302,6 +458,61 @@ impl UdpLink {
         timeout: Duration,
     ) -> Result<Self, UdpError> {
         let session = accept_session(admission, &socket, local, expected, mtu, timeout, Mode::Raw)?;
+        Ok(Self {
+            socket,
+            session,
+            mtu,
+        })
+    }
+
+    /// Open profile (IM-0036): the responder identity is learned or, with
+    /// `expected`, checked. Apply your own policy to `peer()` before use.
+    pub fn initiate_open(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<Self, UdpError> {
+        let session = initiate_open_session(
+            &socket,
+            local,
+            expected,
+            mtu,
+            timeout,
+            open_datagram::Mode::Datagram,
+        )?;
+        Ok(Self {
+            socket,
+            session,
+            mtu,
+        })
+    }
+
+    /// Open profile (IM-0036) with stateless Retry address validation.
+    #[allow(clippy::too_many_arguments)]
+    pub fn accept_open<F>(
+        admission: &Admission,
+        gate: &CookieGate,
+        socket: UdpSocket,
+        local: &IdentityKey,
+        policy: F,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<Self, UdpError>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        let session = accept_open_session(
+            admission,
+            gate,
+            &socket,
+            local,
+            policy,
+            mtu,
+            timeout,
+            open_datagram::Mode::Datagram,
+        )?;
         Ok(Self {
             socket,
             session,

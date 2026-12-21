@@ -1,6 +1,9 @@
 use super::*;
 use im_core::replay::ReplayError;
-use im_session::datagram::OVERHEAD;
+use im_session::{
+    datagram::OVERHEAD,
+    open::{cookie::CookieGate, datagram as open_datagram},
+};
 use std::{net::Ipv4Addr, thread};
 
 const WAIT: Duration = Duration::from_secs(2);
@@ -538,4 +541,85 @@ fn unauthenticated_response_attempts_are_bounded() {
         ));
         peer.join().unwrap();
     });
+}
+
+fn open_pair(
+    a: &IdentityKey,
+    b: &IdentityKey,
+    expected: Option<PeerId>,
+    policy: impl FnOnce(PeerId) -> bool + Send,
+) -> (Result<UdpLink, UdpError>, Result<UdpLink, UdpError>) {
+    let (left, right) = sockets();
+    let gate = CookieGate::from_entropy(entropy).unwrap();
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            UdpLink::accept_open(&Admission::default(), &gate, right, b, policy, MTU, WAIT)
+        });
+        let client = UdpLink::initiate_open(left, a, expected, MTU, WAIT);
+        (client, server.join().unwrap())
+    })
+}
+
+#[test]
+fn open_udp_link_connects_strangers_through_a_retry() {
+    let (a, b) = keys();
+    let (client, server) = open_pair(&a, &b, None, |_| true);
+    let (mut client, mut server) = (client.unwrap(), server.unwrap());
+    assert_eq!(client.peer(), b.peer_id().unwrap());
+    assert_eq!(server.peer(), a.peer_id().unwrap());
+    let mut out = [0; 32];
+    client.send(b"ping", WAIT).unwrap();
+    assert_eq!(server.receive(&mut out, WAIT).unwrap(), 4);
+    server.send(b"pong", WAIT).unwrap();
+    assert_eq!(client.receive(&mut out, WAIT).unwrap(), 4);
+}
+
+#[test]
+fn open_udp_policy_refusal_sends_no_responder_proof() {
+    let (a, b) = keys();
+    let (client, server) = open_pair(&a, &b, None, |_| false);
+    assert!(matches!(server, Err(UdpError::Rejected)));
+    assert!(client.is_err());
+}
+
+#[test]
+fn open_udp_responder_does_no_work_without_a_valid_cookie() {
+    let (a, b) = keys();
+    let (left, right) = sockets();
+    let gate = CookieGate::from_entropy(entropy).unwrap();
+    let (initiator, first) =
+        open_datagram::Initiator::start(&a, None, open_datagram::Mode::Datagram, entropy).unwrap();
+    let server = thread::spawn(move || {
+        UdpLink::accept_open(
+            &Admission::default(),
+            &gate,
+            right,
+            &b,
+            |_| true,
+            MTU,
+            Duration::from_millis(900),
+        )
+    });
+    left.set_read_timeout(Some(Duration::from_millis(300)))
+        .unwrap();
+    left.send(&first).unwrap();
+    let mut reply = [0; 256];
+    let n = left.recv(&mut reply).unwrap();
+    assert_eq!(n, im_session::open::cookie::RETRY_LEN);
+    assert!(n <= first.len());
+    // A forged cookie gets no answer at all.
+    let forged = initiator.with_cookie(&[0; im_session::open::cookie::PREFIX_LEN]);
+    left.send(&forged).unwrap();
+    assert!(left.recv(&mut reply).is_err());
+    assert!(matches!(server.join().unwrap(), Err(UdpError::Timeout)));
+}
+
+#[test]
+fn open_udp_initiator_can_pin_the_responder() {
+    let (a, b) = keys();
+    let c = IdentityKey::from_seed(&[3; 32]).unwrap();
+    let (client, _) = open_pair(&a, &b, Some(c.peer_id().unwrap()), |_| true);
+    assert!(client.is_err());
+    let (client, server) = open_pair(&a, &b, Some(b.peer_id().unwrap()), |_| true);
+    assert!(client.is_ok() && server.is_ok());
 }

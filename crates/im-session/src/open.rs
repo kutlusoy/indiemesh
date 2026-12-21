@@ -6,13 +6,16 @@ use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN, SIGNATURE_LEN};
 use snow::{Builder, HandshakeState, TransportState};
 use zeroize::Zeroizing;
 
+pub mod cookie;
+pub mod datagram;
+
 const SUITE: &str = "Noise_XX_25519_ChaChaPoly_SHA256";
 const PROLOGUE: &[u8] = b"IndieMesh/IM-0036/v1";
 const LABEL: &[u8] = b"IndieMesh/IM-0036/v1/channel-binding:";
 const HASH_LEN: usize = 32;
-const INITIATOR_ROLE: u8 = 1;
-const RESPONDER_ROLE: u8 = 2;
-const PROOF_LEN: usize = PEER_ID_LEN + SIGNATURE_LEN;
+pub(crate) const INITIATOR_ROLE: u8 = 1;
+pub(crate) const RESPONDER_ROLE: u8 = 2;
+pub(crate) const PROOF_LEN: usize = PEER_ID_LEN + SIGNATURE_LEN;
 
 pub const FIRST_LEN: usize = 32;
 pub const SECOND_LEN: usize = 96;
@@ -27,25 +30,29 @@ fn proof_input(role: u8, hash: &[u8; HASH_LEN]) -> [u8; LABEL.len() + 1 + HASH_L
     input
 }
 
-fn handshake_hash(noise: &HandshakeState) -> Result<[u8; HASH_LEN], SessionError> {
+pub(crate) fn handshake_hash(noise: &HandshakeState) -> Result<[u8; HASH_LEN], SessionError> {
     noise
         .get_handshake_hash()
         .try_into()
         .map_err(|_| SessionError::Noise)
 }
 
-fn same_identity(key: &IdentityKey, expected: PeerId) -> Result<(), SessionError> {
+pub(crate) fn same_identity(key: &IdentityKey, expected: PeerId) -> Result<(), SessionError> {
     match key.peer_id() {
         Ok(id) if id == expected => Ok(()),
         _ => Err(SessionError::Authentication),
     }
 }
 
-fn build(entropy: EntropySource, initiator: bool) -> Result<HandshakeState, SessionError> {
+pub(crate) fn build(
+    entropy: EntropySource,
+    initiator: bool,
+    prologue: &[u8],
+) -> Result<HandshakeState, SessionError> {
     let builder = Builder::with_resolver(SUITE.parse()?, Box::new(Resolver(entropy)));
     let keys = builder.generate_keypair()?;
     let private = Zeroizing::new(keys.private);
-    let builder = builder.local_private_key(&private)?.prologue(PROLOGUE)?;
+    let builder = builder.local_private_key(&private)?.prologue(prologue)?;
     Ok(if initiator {
         builder.build_initiator()?
     } else {
@@ -104,7 +111,7 @@ impl Initiator {
         entropy: EntropySource,
     ) -> Result<(Self, [u8; FIRST_LEN]), SessionError> {
         let local = local.peer_id().map_err(|_| SessionError::Authentication)?;
-        let mut noise = build(entropy, true)?;
+        let mut noise = build(entropy, true, PROLOGUE)?;
         let mut message = [0; FIRST_LEN];
         exact(noise.write_message(&[], &mut message)?, FIRST_LEN)?;
         Ok((
@@ -188,7 +195,7 @@ impl Responder {
     ) -> Result<(Self, [u8; SECOND_LEN]), SessionError> {
         exact(message.len(), FIRST_LEN)?;
         let local = local.peer_id().map_err(|_| SessionError::Authentication)?;
-        let mut noise = build(entropy, false)?;
+        let mut noise = build(entropy, false, PROLOGUE)?;
         exact(noise.read_message(message, &mut [])?, 0)?;
         let mut response = [0; SECOND_LEN];
         exact(noise.write_message(&[], &mut response)?, SECOND_LEN)?;
