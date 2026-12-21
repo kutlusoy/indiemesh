@@ -1,0 +1,249 @@
+use super::*;
+use std::{
+    net::{Ipv4Addr, SocketAddrV4, TcpListener},
+    thread,
+};
+
+const WAIT: Duration = Duration::from_secs(2);
+
+fn keys() -> (IdentityKey, IdentityKey) {
+    (
+        IdentityKey::from_seed(&[1; 32]).unwrap(),
+        IdentityKey::from_seed(&[2; 32]).unwrap(),
+    )
+}
+
+fn sockets() -> (TcpStream, TcpStream, SocketAddrV4) {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let addr = match listener.local_addr().unwrap() {
+        SocketAddr::V4(addr) => addr,
+        _ => panic!("expected IPv4"),
+    };
+    let a = TcpStream::connect_timeout(&SocketAddr::V4(addr), WAIT).unwrap();
+    let (b, _) = listener.accept().unwrap();
+    (a, b, addr)
+}
+
+fn links() -> (TcpLink, TcpLink) {
+    let (a, b) = keys();
+    let (left, right, _) = sockets();
+    thread::scope(|scope| {
+        let server =
+            scope.spawn(|| TcpLink::accept(right, &b, a.peer_id().unwrap(), WAIT).unwrap());
+        let client = TcpLink::initiate(left, &a, b.peer_id().unwrap(), WAIT).unwrap();
+        (client, server.join().unwrap())
+    })
+}
+
+#[test]
+fn discovered_peer_and_bidirectional_tcp_records() {
+    let (a, b) = keys();
+    let expected = b.peer_id().unwrap();
+    let (left, right, address) = sockets();
+    let endpoint = Endpoint {
+        interface_index: 1,
+        local_address: Ipv4Addr::LOCALHOST,
+        remote: address,
+    };
+    let trusted = [expected];
+    let mut discovery = Discovery::<Endpoint, 2>::new(a.peer_id().unwrap(), &trusted, 2, 1000);
+    discovery
+        .observe(expected.as_bytes(), endpoint, 0, 1000)
+        .unwrap();
+    let (mut client, mut server) = thread::scope(|scope| {
+        let server =
+            scope.spawn(|| TcpLink::accept(right, &b, a.peer_id().unwrap(), WAIT).unwrap());
+        let client =
+            TcpLink::initiate_discovered(left, &a, &discovery, expected, endpoint, 1, WAIT)
+                .unwrap();
+        (client, server.join().unwrap())
+    });
+    let mut output = [0; MAX_PLAINTEXT];
+    client.send(b"hello", WAIT).unwrap();
+    assert_eq!(server.receive(&mut output, WAIT).unwrap(), 5);
+    assert_eq!(&output[..5], b"hello");
+    let maximum = [0x42; MAX_PLAINTEXT];
+    server.send(&maximum, WAIT).unwrap();
+    assert_eq!(client.receive(&mut output, WAIT).unwrap(), MAX_PLAINTEXT);
+    assert_eq!(output, maximum);
+    client.send(b"", WAIT).unwrap();
+    assert_eq!(server.receive(&mut output, WAIT).unwrap(), 0);
+}
+
+#[test]
+fn stale_and_mismatched_hint_rejected_before_handshake() {
+    let (a, b) = keys();
+    let expected = b.peer_id().unwrap();
+    let trusted = [expected];
+    let mut discovery = Discovery::<Endpoint, 2>::new(a.peer_id().unwrap(), &trusted, 2, 100);
+    let (left, _right, address) = sockets();
+    let endpoint = Endpoint {
+        interface_index: 1,
+        local_address: Ipv4Addr::LOCALHOST,
+        remote: address,
+    };
+    discovery
+        .observe(expected.as_bytes(), endpoint, 0, 10)
+        .unwrap();
+    assert!(matches!(
+        TcpLink::initiate_discovered(left, &a, &discovery, expected, endpoint, 10, WAIT),
+        Err(LinkError::CandidateMismatch)
+    ));
+    let (left, _right, address) = sockets();
+    let other = Endpoint {
+        remote: SocketAddrV4::new(Ipv4Addr::LOCALHOST, if address.port() == 1 { 2 } else { 1 }),
+        ..endpoint
+    };
+    discovery
+        .observe(expected.as_bytes(), other, 11, 100)
+        .unwrap();
+    assert!(matches!(
+        TcpLink::initiate_discovered(left, &a, &discovery, expected, other, 12, WAIT),
+        Err(LinkError::CandidateMismatch)
+    ));
+}
+
+#[test]
+fn pin_mismatch_and_handshake_timeout() {
+    let (a, b) = keys();
+    let other = IdentityKey::from_seed(&[3; 32]).unwrap();
+    let (left, right, _) = sockets();
+    thread::scope(|scope| {
+        let server = scope.spawn(|| TcpLink::accept(right, &b, a.peer_id().unwrap(), WAIT));
+        assert!(TcpLink::initiate(left, &a, other.peer_id().unwrap(), WAIT).is_err());
+        assert!(server.join().unwrap().is_err());
+    });
+    let (left, _right, _) = sockets();
+    assert!(matches!(
+        TcpLink::initiate(left, &a, b.peer_id().unwrap(), Duration::from_millis(100)),
+        Err(LinkError::Timeout)
+    ));
+}
+
+#[test]
+fn malformed_record_and_eof_close_link() {
+    let (mut a, mut b) = links();
+    a.stream.write_all(&[0, 1]).unwrap();
+    let mut output = [0; 32];
+    assert!(matches!(
+        b.receive(&mut output, WAIT),
+        Err(LinkError::InvalidLength)
+    ));
+    assert!(!b.is_open());
+    assert!(matches!(b.send(b"x", WAIT), Err(LinkError::Closed)));
+
+    let (mut a, mut b) = links();
+    b.close();
+    assert!(a.receive(&mut output, WAIT).is_err());
+    assert!(!a.is_open());
+}
+
+#[test]
+fn same_peer_independent_paths_and_failover_for_next_record() {
+    let (left1, mut right1) = links();
+    let (left2, mut right2) = links();
+    let mut pool = PeerLinks::<2>::new(left1.peer());
+    let first = pool.attach(left1).unwrap();
+    let second = pool.attach(left2).unwrap();
+    assert_ne!(first, second);
+    assert_eq!(pool.count(), 2);
+
+    let mut output = [0; 32];
+    pool.send_on(second, b"second", WAIT).unwrap();
+    assert_eq!(right2.receive(&mut output, WAIT).unwrap(), 6);
+    assert_eq!(&output[..6], b"second");
+    assert_eq!(pool.send(b"first", WAIT).unwrap(), first);
+    assert_eq!(right1.receive(&mut output, WAIT).unwrap(), 5);
+
+    right1.close();
+    assert!(pool.receive_on(first, &mut output, WAIT).is_err());
+    assert_eq!(pool.count(), 1);
+    assert_eq!(pool.send(b"next", WAIT).unwrap(), second);
+    assert_eq!(right2.receive(&mut output, WAIT).unwrap(), 4);
+    assert_eq!(&output[..4], b"next");
+    assert!(matches!(pool.retire(first), Err(LinkError::NoLink)));
+}
+
+#[test]
+fn failed_send_not_retried_on_other_path() {
+    let (left1, _right1) = links();
+    let (left2, mut right2) = links();
+    let mut pool = PeerLinks::<2>::new(left1.peer());
+    pool.attach(left1).unwrap();
+    let second = pool.attach(left2).unwrap();
+    assert!(pool.send(&[0; MAX_PLAINTEXT + 1], WAIT).is_err());
+    assert_eq!(pool.count(), 1);
+    assert_eq!(pool.send(b"new", WAIT).unwrap(), second);
+    let mut buffer = [0; MAX_PLAINTEXT];
+    assert_eq!(right2.receive(&mut buffer, WAIT).unwrap(), 3);
+    assert_eq!(&buffer[..3], b"new");
+}
+
+#[test]
+fn path_pool_rejects_mismatched_peer_and_overflow() {
+    let (left, right) = links();
+    let mut pool = PeerLinks::<1>::new(left.peer());
+    assert!(matches!(pool.attach(right), Err(LinkError::PeerMismatch)));
+    let id = pool.attach(left).unwrap();
+    let (another, _right) = links();
+    assert!(matches!(pool.attach(another), Err(LinkError::Capacity)));
+    pool.retire(id).unwrap();
+    let (another, _right) = links();
+    assert_ne!(pool.attach(another).unwrap(), id);
+}
+
+fn forward(listener: TcpListener, target: SocketAddr) -> io::Result<()> {
+    let (mut inbound, _) = listener.accept()?;
+    let mut outbound = TcpStream::connect_timeout(&target, WAIT)?;
+    for stream in [&inbound, &outbound] {
+        stream.set_read_timeout(Some(WAIT))?;
+        stream.set_write_timeout(Some(WAIT))?;
+    }
+    let mut reader = inbound.try_clone()?;
+    let mut writer = outbound.try_clone()?;
+    thread::scope(|scope| {
+        let forward = scope.spawn(move || {
+            let result = io::copy(&mut reader, &mut writer);
+            let _ = writer.shutdown(Shutdown::Write);
+            result
+        });
+        let result = io::copy(&mut outbound, &mut inbound);
+        let _ = inbound.shutdown(Shutdown::Write);
+        result?;
+        forward.join().unwrap()?;
+        Ok(())
+    })
+}
+
+#[test]
+fn encrypted_end_to_end_through_two_controlled_relays() {
+    let (a, b) = keys();
+    let destination = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let relay_one = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let relay_two = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let destination_address = destination.local_addr().unwrap();
+    let first_address = relay_one.local_addr().unwrap();
+    let second_address = relay_two.local_addr().unwrap();
+    thread::scope(|scope| {
+        let first = scope.spawn(|| forward(relay_one, second_address).unwrap());
+        let second = scope.spawn(|| forward(relay_two, destination_address).unwrap());
+        let server = scope.spawn(|| {
+            let (stream, _) = destination.accept().unwrap();
+            let mut link = TcpLink::accept(stream, &b, a.peer_id().unwrap(), WAIT).unwrap();
+            let mut output = [0; 32];
+            assert_eq!(link.receive(&mut output, WAIT).unwrap(), 10);
+            assert_eq!(&output[..10], b"relay test");
+            link.send(b"confirmed", WAIT).unwrap();
+        });
+        let stream = TcpStream::connect_timeout(&first_address, WAIT).unwrap();
+        let mut link = TcpLink::initiate(stream, &a, b.peer_id().unwrap(), WAIT).unwrap();
+        link.send(b"relay test", WAIT).unwrap();
+        let mut output = [0; 32];
+        assert_eq!(link.receive(&mut output, WAIT).unwrap(), 9);
+        assert_eq!(&output[..9], b"confirmed");
+        link.close();
+        server.join().unwrap();
+        first.join().unwrap();
+        second.join().unwrap();
+    });
+}

@@ -289,6 +289,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-link"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "im-core",
+ "im-discovery",
+ "im-session",
+]
+
+[[package]]
 name = "im-session"
 version = "0.1.0"
 dependencies = [
