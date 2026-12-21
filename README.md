@@ -6,13 +6,13 @@ IndieMesh and IndieMesh Lite share one protocol. Both are intended to originate,
 
 ## Status
 
-Initial development. The reference implementation currently contains an experimental, allocation-free frame codec. It is not a secure networking implementation and MUST NOT be deployed for real communication.
+Initial development. The reference implementation currently contains an experimental, allocation-free frame codec, authenticated-sequence replay bookkeeping and bounded session-path bookkeeping. No authenticated session protocol is implemented. It is not a secure networking implementation and MUST NOT be deployed for real communication.
 
 ## Goals
 
 - Support Linux, Windows, macOS, BSD, Android, iOS and embedded platforms.
 - Support independent multi-hop mesh operation using compatible radio links.
-- Support text, Elektron Net transactions, sensor data, voice and files, subject to link capacity.
+- Support arbitrary application payloads through datagram, stream and deferred-delivery interfaces, subject to link capacity.
 - Evaluate Tor and I2P integration over suitable IP-capable links.
 - Research passive propagation and compatible, authorized external relay paths without relying on third-party devices.
 
@@ -23,4 +23,4 @@ cargo build --workspace
 cargo test --workspace
 ```
 
-See [IM-0001](doc/im-0001.md) for the initial protocol and architecture draft.
+See [IM-0001](doc/im-0001.md) for the initial framing draft, [IM-0002](doc/im-0002.md) for the transport and security architecture, and [IM-0003](doc/im-0003.md) for peer discovery and multipath transport.

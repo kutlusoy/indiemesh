@@ -1,6 +1,9 @@
 #![no_std]
 #![forbid(unsafe_code)]
 
+pub mod path;
+pub mod replay;
+
 pub const HEADER_LEN: usize = 8;
 pub const MAX_PAYLOAD_LEN: usize = 4096;
 const MAGIC: [u8; 2] = *b"IM";
