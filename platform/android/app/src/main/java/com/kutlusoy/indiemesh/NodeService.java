@@ -35,6 +35,7 @@ public final class NodeService extends Service {
     private final Handler handler = new Handler(Looper.getMainLooper());
     private String shown = "";
     private long observedAt;
+    private NearbyDiscovery nearby;
 
     static void start(Context context) {
         context.startForegroundService(new Intent(context, NodeService.class).setAction(START));
@@ -54,7 +55,10 @@ public final class NodeService extends Service {
 
     static void setVisible(boolean value) {
         visible = value;
-        if (active != null) active.observePolicy();
+        if (active != null) {
+            active.observePolicy();
+            if (!value) active.stopNearby();
+        }
     }
 
     private int observePolicy() {
@@ -78,8 +82,50 @@ public final class NodeService extends Service {
         return pending.get();
     }
 
+    private boolean canDiscover() {
+        return visible && state() == RUNNING && !busy()
+                && DevicePolicy.allowsTransfer(policyReason());
+    }
+
+    static boolean startNearby(byte[] peer) {
+        NodeService owner = active;
+        if (Build.VERSION.SDK_INT < 34 || owner == null || !NearbyDiscovery.validPinned(peer)
+                || !DevicePolicy.allowsTransfer(owner.observePolicy()) || !owner.canDiscover()) return false;
+        owner.stopNearby();
+        try {
+            NearbyDiscovery candidate = new NearbyDiscovery(owner, peer, owner::canDiscover);
+            if (!candidate.start()) return false;
+            owner.nearby = candidate;
+            return true;
+        } catch (RuntimeException failure) {
+            return false;
+        }
+    }
+
+    private void stopNearby() {
+        if (nearby != null) {
+            nearby.finish("Discovery stopped");
+            nearby = null;
+        }
+    }
+
+    static void stopNearbySearch() {
+        if (active != null) active.stopNearby();
+    }
+
+    static boolean nearbyRunning() {
+        return active != null && active.nearby != null && active.nearby.running();
+    }
+
+    static String nearbySummary() {
+        if (Build.VERSION.SDK_INT < 34) return "Nearby requires Android 14 or newer.";
+        if (active == null || active.nearby == null) return "No discovery running.";
+        return active.nearby.summary();
+    }
+
     static boolean command(int command) {
         if (active == null || command == CMD_START || (command == CMD_RESUME && pending.get())) return false;
+        if (command == CMD_PAUSE || command == CMD_STOP) active.stopNearby();
         try {
             return NativeBridge.serviceCommand(command) >= 0;
         } catch (LinkageError failure) {
@@ -91,6 +137,7 @@ public final class NodeService extends Service {
         NodeService owner = active;
         if (owner == null || state() != RUNNING || busy()) return false;
         if (!DevicePolicy.allowsTransfer(owner.observePolicy()) || !pending.compareAndSet(false, true)) return false;
+        owner.stopNearby();
         try {
             owner.worker.execute(() -> {
                 try {
@@ -162,6 +209,7 @@ public final class NodeService extends Service {
             }
             int reason = SystemClock.elapsedRealtime() - observedAt >= 2000
                     ? observePolicy() : policyReason();
+            if (nearby != null) nearby.summary();
             int current = state();
             String headline = current == RUNNING && !DevicePolicy.allowsTransfer(reason)
                     ? DevicePolicy.label(reason) : label(current);
@@ -204,6 +252,7 @@ public final class NodeService extends Service {
 
     @Override public void onDestroy() {
         handler.removeCallbacks(tick);
+        stopNearby();
         if (active == this) {
             command(CMD_STOP);
             active = null;

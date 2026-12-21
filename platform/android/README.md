@@ -42,7 +42,7 @@ Start opens the local foreground service for manually configured transfers. Paus
 
 The device policy admits only foreground transfers on an observed unmetered WLAN or Ethernet connection, subject to battery, thermal, saver, pacing and payload reservation limits. See [IM-0021](../../doc/im-0021.md). Policy changes block new transfers but do not interrupt an admitted operation. The default-route observation is not a network binding.
 
-The app does not discover peers, create a hotspot, enable forwarding, alter system routes or operate as a VPN. The receiver remains active briefly to recover from a lost completion acknowledgment. A delivery error may be ambiguous; do not treat it as proof that the peer did not receive data. No application-level delivery guarantee is provided across sessions.
+On Android 14 and newer, Nearby can browse on the approved default WLAN or Ethernet for unverified TCP hints matching a manually pinned peer identifier. It runs only in the foreground for up to 30 seconds; Stop, Pause, network or policy changes and manual transfers cancel discovery. It never uses the hints for the manual UDP connection or advertises the device. See [IM-0024](../../doc/im-0024.md). The app does not create a hotspot, enable forwarding, alter system routes or operate as a VPN. The receiver remains active briefly to recover from a lost completion acknowledgment. A delivery error may be ambiguous; do not treat it as proof that the peer did not receive data. No application-level delivery guarantee is provided across sessions.
 
 Native status codes:
 
@@ -60,7 +60,7 @@ Native status codes:
 
 ## Automated Android validation
 
-CI checks APK identity, signatures, the absence of registration challenges, both ELF architectures, 16 KiB ELF segment alignment and APK ZIP alignment. It builds a separate debug instrumentation APK and runs it twice on a fresh API 36 x86_64 emulator. The second invocation verifies peer identity stability across a process restart. The test exercises the native identity vector, rejected input, guarded exchange denial, and supervisor commands through JNI. It does not start the real Android foreground service, exchange peer traffic or validate 16 KiB runtime behavior.
+CI checks APK identity, signatures, the absence of registration challenges, both ELF architectures, 16 KiB ELF segment alignment and APK ZIP alignment. It builds a separate debug instrumentation APK and runs it twice on a fresh API 36 x86_64 emulator. The second invocation verifies peer identity stability across a process restart. The test exercises the native identity vector, rejected input, guarded exchange denial, supervisor commands through JNI, and Nearby TXT/subnet checks. It does not start the real Android foreground service, exchange peer traffic or validate 16 KiB runtime behavior.
 
 To reproduce on a disposable Linux KVM runner with the required SDK image installed:
 

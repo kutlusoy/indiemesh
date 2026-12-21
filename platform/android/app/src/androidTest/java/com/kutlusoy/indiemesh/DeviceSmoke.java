@@ -5,7 +5,11 @@ import android.app.Instrumentation;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.os.Bundle;
+import java.net.InetAddress;
 import java.util.Arrays;
+import java.util.HashMap;
+import java.util.Map;
+import android.net.LinkAddress;
 
 public final class DeviceSmoke extends Instrumentation {
     private String stage;
@@ -51,6 +55,21 @@ public final class DeviceSmoke extends Instrumentation {
         byte[] id = new byte[38];
         require(NativeBridge.peerId(vector, id) == 0 && Arrays.equals(expected, id), "JNI identity vector");
         require(NativeBridge.peerId(new byte[31], id) == -1, "invalid seed");
+        Map<String, byte[]> attributes = new HashMap<>();
+        attributes.put("v", new byte[]{'1'});
+        attributes.put("id", expected);
+        require(NearbyDiscovery.matchesPinned(attributes, expected), "matching discovery TXT");
+        attributes.put("v", new byte[]{'2'});
+        require(!NearbyDiscovery.matchesPinned(attributes, expected), "wrong discovery version");
+        attributes.put("v", new byte[]{'1'});
+        require(!NearbyDiscovery.matchesPinned(attributes, new byte[38]), "wrong discovery peer");
+        LinkAddress local = new LinkAddress(InetAddress.getByAddress(new byte[]{10, 0, 0, 1}), 24);
+        require(NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 0, 2}), local),
+                "on-link discovery address");
+        require(!NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 1, 2}), local),
+                "off-link discovery address");
+        require(!NearbyDiscovery.onSubnet(InetAddress.getByAddress(new byte[]{10, 0, 0, (byte) 255}), local),
+                "broadcast discovery address");
         require(NativeBridge.serviceState() == 0, "initial stopped");
         byte[] address = {127, 0, 0, 1};
         byte[] output = new byte[4096];

@@ -608,9 +608,8 @@ fn discovery_routes_authenticate_then_retire_expired_hint() {
         .unwrap()
         .is_none());
     let mut server = thread::scope(|scope| {
-        let server = scope.spawn(|| {
-            TcpLink::accept(&Admission::default(), right, &b, local, WAIT).unwrap()
-        });
+        let server =
+            scope.spawn(|| TcpLink::accept(&Admission::default(), right, &b, local, WAIT).unwrap());
         let result = routes
             .maintain(
                 &a,

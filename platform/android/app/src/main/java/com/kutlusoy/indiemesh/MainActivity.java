@@ -21,9 +21,9 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private TextView ownId, status, received, stats, nodeStatus, policyStatus;
+    private TextView ownId, status, received, stats, nodeStatus, policyStatus, nearbyStatus;
     private EditText localAddress, localPort, remoteAddress, remotePort, peerId, message;
-    private Button send, receive, start, stop, pause;
+    private Button send, receive, start, stop, pause, nearbyButton;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private boolean identityReady;
     private long sentMessages, receivedMessages, sentBytes, receivedBytes;
@@ -103,13 +103,34 @@ public final class MainActivity extends Activity {
         stats = label(form, "");
         updateStats();
         section(form, "Mesh");
-        label(form, "Direct endpoint only. Persistent connections, relay and nearby discovery are not available in this build.");
+        label(form, "Nearby discovery can show unverified TCP hints for the expected peer. Persistent connections and relay forwarding are not available.");
         section(form, "Manual transfer");
         localAddress = field(form, "Local IPv4 address", "", InputType.TYPE_CLASS_TEXT);
         localPort = field(form, "Local UDP port", "37641", InputType.TYPE_CLASS_NUMBER);
         remoteAddress = field(form, "Peer IPv4 address", "", InputType.TYPE_CLASS_TEXT);
         remotePort = field(form, "Peer UDP port", "37641", InputType.TYPE_CLASS_NUMBER);
         peerId = field(form, "Expected peer ID (76 hex characters)", "", InputType.TYPE_CLASS_TEXT);
+        nearbyButton = new Button(this);
+        nearbyButton.setText("Find pinned peer");
+        form.addView(nearbyButton);
+        nearbyStatus = label(form, "No discovery running.");
+        nearbyButton.setOnClickListener(v -> {
+            if (NodeService.nearbyRunning()) {
+                NodeService.stopNearbySearch();
+            } else {
+                try {
+                    byte[] expected = hex(peerId.getText().toString().trim());
+                    if (toHex(expected).contentEquals(ownId.getText())) {
+                        status.setText("Choose another peer.");
+                    } else if (!NodeService.startNearby(expected)) {
+                        status.setText("Nearby unavailable. Check node and network policy.");
+                    }
+                } catch (IllegalArgumentException failure) {
+                    status.setText("Enter the expected peer ID first.");
+                }
+            }
+            refreshControls();
+        });
         message = field(form, "Message (UTF-8, max 4096 bytes)", "", InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
         send = new Button(this);
         send.setText("Send");
@@ -205,6 +226,12 @@ public final class MainActivity extends Activity {
                 || state == NodeService.PAUSED);
         send.setEnabled(identityReady && state == NodeService.RUNNING && !busy && allowed);
         receive.setEnabled(identityReady && state == NodeService.RUNNING && !busy && allowed);
+        nearbyStatus.setText(NodeService.nearbySummary());
+        boolean searching = NodeService.nearbyRunning();
+        nearbyButton.setText(searching ? "Stop discovery" : "Find pinned peer");
+        nearbyButton.setEnabled(searching || (Build.VERSION.SDK_INT >= 34 && identityReady
+                && state == NodeService.RUNNING && !busy && allowed));
+        peerId.setEnabled(!searching);
     }
 
     private final Runnable refresh = new Runnable() {
