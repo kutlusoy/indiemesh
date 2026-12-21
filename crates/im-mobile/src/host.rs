@@ -1,16 +1,21 @@
 use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN};
-use im_link::udp::{UdpError, UdpReliableLink};
+use im_link::{
+    admission::Admission,
+    udp::{UdpError, UdpReliableLink},
+};
 use im_session::fragment::{
     reliable::{Config, Event, SendStatus},
     Progress,
 };
 use std::{
     net::{Ipv4Addr, SocketAddrV4, UdpSocket},
+    sync::OnceLock,
     time::{Duration, Instant},
 };
 use zeroize::Zeroizing;
 
 pub const MAX_MESSAGE: usize = 4096;
+static ADMISSION: OnceLock<Admission> = OnceLock::new();
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const IO_TIMEOUT: Duration = Duration::from_millis(15);
 const OPERATION_TIMEOUT: Duration = Duration::from_secs(8);
@@ -131,6 +136,7 @@ pub fn receive(
     let mut tx = Zeroizing::new([0; MAX_MESSAGE]);
     let mut rx = Zeroizing::new([0; MAX_MESSAGE]);
     let mut link = UdpReliableLink::accept(
+        ADMISSION.get_or_init(Admission::default),
         socket,
         &identity,
         expected,
@@ -173,7 +179,7 @@ mod tests {
     fn endpoints() -> (Endpoint, Endpoint) {
         let a = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
         let b = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
-        let result = (
+        (
             Endpoint {
                 address: [127, 0, 0, 1],
                 port: a.local_addr().unwrap().port(),
@@ -182,8 +188,7 @@ mod tests {
                 address: [127, 0, 0, 1],
                 port: b.local_addr().unwrap().port(),
             },
-        );
-        result
+        )
     }
 
     #[test]

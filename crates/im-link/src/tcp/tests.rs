@@ -28,8 +28,9 @@ fn links() -> (TcpLink, TcpLink) {
     let (a, b) = keys();
     let (left, right, _) = sockets();
     thread::scope(|scope| {
-        let server =
-            scope.spawn(|| TcpLink::accept(right, &b, a.peer_id().unwrap(), WAIT).unwrap());
+        let server = scope.spawn(|| {
+            TcpLink::accept(&Admission::default(), right, &b, a.peer_id().unwrap(), WAIT).unwrap()
+        });
         let client = TcpLink::initiate(left, &a, b.peer_id().unwrap(), WAIT).unwrap();
         (client, server.join().unwrap())
     })
@@ -51,8 +52,9 @@ fn discovered_peer_and_bidirectional_tcp_records() {
         .observe(expected.as_bytes(), endpoint, 0, 1000)
         .unwrap();
     let (mut client, mut server) = thread::scope(|scope| {
-        let server =
-            scope.spawn(|| TcpLink::accept(right, &b, a.peer_id().unwrap(), WAIT).unwrap());
+        let server = scope.spawn(|| {
+            TcpLink::accept(&Admission::default(), right, &b, a.peer_id().unwrap(), WAIT).unwrap()
+        });
         let client =
             TcpLink::initiate_discovered(left, &a, &discovery, expected, endpoint, 1, WAIT)
                 .unwrap();
@@ -109,7 +111,9 @@ fn pin_mismatch_and_handshake_timeout() {
     let other = IdentityKey::from_seed(&[3; 32]).unwrap();
     let (left, right, _) = sockets();
     thread::scope(|scope| {
-        let server = scope.spawn(|| TcpLink::accept(right, &b, a.peer_id().unwrap(), WAIT));
+        let server = scope.spawn(|| {
+            TcpLink::accept(&Admission::default(), right, &b, a.peer_id().unwrap(), WAIT)
+        });
         assert!(TcpLink::initiate(left, &a, other.peer_id().unwrap(), WAIT).is_err());
         assert!(server.join().unwrap().is_err());
     });
@@ -229,7 +233,14 @@ fn encrypted_end_to_end_through_two_controlled_relays() {
         let second = scope.spawn(|| forward(relay_two, destination_address).unwrap());
         let server = scope.spawn(|| {
             let (stream, _) = destination.accept().unwrap();
-            let mut link = TcpLink::accept(stream, &b, a.peer_id().unwrap(), WAIT).unwrap();
+            let mut link = TcpLink::accept(
+                &Admission::default(),
+                stream,
+                &b,
+                a.peer_id().unwrap(),
+                WAIT,
+            )
+            .unwrap();
             let mut output = [0; 32];
             assert_eq!(link.receive(&mut output, WAIT).unwrap(), 10);
             assert_eq!(&output[..10], b"relay test");
@@ -246,4 +257,36 @@ fn encrypted_end_to_end_through_two_controlled_relays() {
         first.join().unwrap();
         second.join().unwrap();
     });
+}
+
+#[test]
+fn shared_admission_rejects_tcp_before_handshake() {
+    let (a, b) = keys();
+    let admission = Admission::new(crate::admission::Config {
+        concurrent: 1,
+        ..crate::admission::Config::default()
+    })
+    .unwrap();
+    let (left, right, _) = sockets();
+    let permit = admission
+        .acquire(right.peer_addr().unwrap().ip(), WAIT)
+        .unwrap();
+    assert!(matches!(
+        TcpLink::accept(&admission, right, &b, a.peer_id().unwrap(), WAIT),
+        Err(LinkError::Admission(AdmissionError::Concurrent))
+    ));
+    drop(left);
+    drop(permit);
+    let (_left, right, _) = sockets();
+    assert!(matches!(
+        TcpLink::accept(
+            &admission,
+            right,
+            &b,
+            a.peer_id().unwrap(),
+            Duration::from_millis(30)
+        ),
+        Err(LinkError::Timeout)
+    ));
+    assert!(admission.acquire(Ipv4Addr::LOCALHOST.into(), WAIT).is_ok());
 }

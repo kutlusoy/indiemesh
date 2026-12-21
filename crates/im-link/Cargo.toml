@@ -6,8 +6,9 @@ publish = false
 
 [features]
 default = []
-tcp = ["dep:getrandom", "dep:im-core", "dep:im-session", "dep:im-discovery", "im-discovery/mdns"]
-udp = ["dep:getrandom", "dep:im-core", "dep:im-session"]
+admission = []
+tcp = ["admission", "dep:getrandom", "dep:im-core", "dep:im-session", "dep:im-discovery", "im-discovery/mdns"]
+udp = ["admission", "dep:getrandom", "dep:im-core", "dep:im-session"]
 
 [dependencies]
 im-core = { path = "../im-core", optional = true }

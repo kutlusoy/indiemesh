@@ -66,6 +66,7 @@ fn sessions() -> (TlsSession, TlsSession) {
     thread::scope(|scope| {
         let s = scope.spawn(|| {
             TlsSession::accept(
+                &Admission::default(),
                 right,
                 &cert,
                 &key,
@@ -116,6 +117,7 @@ fn wrong_identity_never_returns_authenticated_session() {
     thread::scope(|scope| {
         let s = scope.spawn(|| {
             TlsSession::accept(
+                &Admission::default(),
                 right,
                 &cert,
                 &key,
@@ -149,6 +151,7 @@ fn incorrect_certificate_pin_and_hostname_fail() {
         thread::scope(|scope| {
             let s = scope.spawn(|| {
                 TlsSession::accept(
+                    &Admission::default(),
                     right,
                     &cert,
                     &key,
@@ -181,6 +184,7 @@ fn classical_only_peer_cannot_negotiate_session() {
     thread::scope(|scope| {
         let s = scope.spawn(|| {
             TlsSession::accept(
+                &Admission::default(),
                 right,
                 &cert,
                 &key,
@@ -242,8 +246,19 @@ fn a_proof_from_one_tls_connection_cannot_authenticate_another() {
     let (cert, key) = certificate();
     let (left, right) = sockets();
     let previous = thread::scope(|scope| {
-        let s = scope
-            .spawn(|| TlsSession::accept(right, &cert, &key, &b, ap, &mut SysRng, WAIT).unwrap());
+        let s = scope.spawn(|| {
+            TlsSession::accept(
+                &Admission::default(),
+                right,
+                &cert,
+                &key,
+                &b,
+                ap,
+                &mut SysRng,
+                WAIT,
+            )
+            .unwrap()
+        });
         let mut stream = raw_client(left, &cert);
         let hash = binding(&stream, ap, bp).unwrap();
         let initiator = ProofContext::new(Role::Initiator, ap, bp, hash).unwrap();
@@ -259,7 +274,18 @@ fn a_proof_from_one_tls_connection_cannot_authenticate_another() {
     });
     let (left, right) = sockets();
     thread::scope(|scope| {
-        let s = scope.spawn(|| TlsSession::accept(right, &cert, &key, &b, ap, &mut SysRng, WAIT));
+        let s = scope.spawn(|| {
+            TlsSession::accept(
+                &Admission::default(),
+                right,
+                &cert,
+                &key,
+                &b,
+                ap,
+                &mut SysRng,
+                WAIT,
+            )
+        });
         let mut stream = raw_client(left, &cert);
         stream.write_all(a.public_key().as_bytes()).unwrap();
         stream.write_all(&previous).unwrap();
@@ -300,6 +326,7 @@ fn encrypted_messages_cross_two_transparent_relays() {
         let second = scope.spawn(|| forward(relay_two_in, relay_two_out));
         let responder = scope.spawn(|| {
             let mut session = TlsSession::accept(
+                &Admission::default(),
                 server,
                 &cert,
                 &key,
@@ -333,4 +360,32 @@ fn encrypted_messages_cross_two_transparent_relays() {
         first.join().unwrap();
         second.join().unwrap();
     });
+}
+
+#[test]
+fn shared_admission_rejects_tls_before_handshake() {
+    let (a, b) = identities();
+    let (cert, key) = certificate();
+    let admission = Admission::new(im_link::admission::Config {
+        concurrent: 1,
+        ..im_link::admission::Config::default()
+    })
+    .unwrap();
+    let (_left, right) = sockets();
+    let _permit = admission
+        .acquire(right.peer_addr().unwrap().ip(), WAIT)
+        .unwrap();
+    assert!(matches!(
+        TlsSession::accept(
+            &admission,
+            right,
+            &cert,
+            &key,
+            &b,
+            a.public_key().peer_id(),
+            &mut SysRng,
+            WAIT
+        ),
+        Err(Error::Admission(AdmissionError::Concurrent))
+    ));
 }

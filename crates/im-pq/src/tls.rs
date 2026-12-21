@@ -6,6 +6,7 @@ use crate::{
     },
     Error as PqError, TryCryptoRng,
 };
+use im_link::admission::{Admission, Error as AdmissionError};
 use openssl::{
     pkey::{PKeyRef, Private},
     ssl::{
@@ -34,6 +35,7 @@ const CONFIRM_R: &[u8; 5] = b"IM14\x02";
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
     Config,
+    Admission(AdmissionError),
     Tls,
     Authentication,
     InvalidLength,
@@ -250,7 +252,9 @@ impl TlsSession {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn accept<R: TryCryptoRng + ?Sized>(
+        admission: &Admission,
         socket: TcpStream,
         certificate: &X509Ref,
         private_key: &PKeyRef<Private>,
@@ -263,7 +267,10 @@ impl TlsSession {
         if local == expected {
             return Err(Error::Config);
         }
-        let socket = DeadlineStream::new(socket, timeout)?;
+        let permit = admission
+            .acquire(socket.peer_addr()?.ip(), timeout)
+            .map_err(Error::Admission)?;
+        let socket = DeadlineStream::new(socket, permit.timeout())?;
         let mut ctx = context(true)?;
         ctx.set_certificate(certificate)
             .map_err(|_| Error::Config)?;

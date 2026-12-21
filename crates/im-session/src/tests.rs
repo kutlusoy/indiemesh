@@ -175,3 +175,27 @@ fn malformed_handshake_lengths_and_entropy_failure() {
         Err(SessionError::InvalidLength)
     ));
 }
+
+#[test]
+fn ordered_record_budget_exhaustion_closes_both_directions() {
+    let (mut a, mut b) = handshake();
+    a.sent = MAX_ORDERED_RECORDS - 1;
+    b.received = MAX_ORDERED_RECORDS - 1;
+    let mut ciphertext = [0; 32];
+    let mut output = [0; 16];
+    let n = a.seal(b"last", &mut ciphertext).unwrap();
+    assert_eq!(b.open(&ciphertext[..n], &mut output), Ok(4));
+    assert_eq!(
+        a.seal(b"next", &mut ciphertext),
+        Err(SessionError::SequenceExhausted)
+    );
+    assert_eq!(
+        a.open(&ciphertext[..n], &mut output),
+        Err(SessionError::Closed)
+    );
+    assert_eq!(
+        b.open(&ciphertext[..n], &mut output),
+        Err(SessionError::SequenceExhausted)
+    );
+    assert_eq!(b.seal(b"next", &mut ciphertext), Err(SessionError::Closed));
+}

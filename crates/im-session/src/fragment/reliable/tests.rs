@@ -106,8 +106,8 @@ fn selective_retry_and_lost_final_ack_deliver_once() {
     let n = emit(&mut b, 2, &mut packet);
     assert_eq!(recv(&mut a, 2, &packet[..n]), Event::Ack);
     assert_eq!(a.poll(3, &mut scratch, &mut packet), Ok(None));
-    assert_eq!(a.flight.as_ref().unwrap().slots[1].acked, true);
-    assert_eq!(a.flight.as_ref().unwrap().slots[2].acked, true);
+    assert!(a.flight.as_ref().unwrap().slots[1].acked);
+    assert!(a.flight.as_ref().unwrap().slots[2].acked);
     let n = emit(&mut a, 10, &mut packet);
     assert_ne!(&packet[..n], &lost[..n]);
     assert!(matches!(

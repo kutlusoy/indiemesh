@@ -1,3 +1,4 @@
+use crate::admission::{Admission, Error as AdmissionError};
 use im_core::identity::{IdentityKey, PeerId};
 use im_discovery::{mdns::Endpoint, Discovery};
 use im_session::{
@@ -15,6 +16,7 @@ const MAX_RECORD: usize = MAX_PLAINTEXT + TAG_LEN;
 #[derive(Debug)]
 pub enum LinkError {
     Io(io::Error),
+    Admission(AdmissionError),
     Session(SessionError),
     InvalidLength,
     Timeout,
@@ -165,12 +167,16 @@ impl TcpLink {
 
     /// The expected initiator identity is pinned by the caller before accepting application data.
     pub fn accept(
+        admission: &Admission,
         mut stream: TcpStream,
         local: &IdentityKey,
         expected: PeerId,
         timeout: Duration,
     ) -> Result<Self, LinkError> {
-        let until = deadline(timeout)?;
+        let permit = admission
+            .acquire(stream.peer_addr()?.ip(), timeout)
+            .map_err(LinkError::Admission)?;
+        let until = deadline(permit.timeout())?;
         stream.set_nonblocking(false)?;
         let mut first = [0; FIRST_LEN];
         read_exact(&mut stream, &mut first, until)?;

@@ -25,8 +25,17 @@ fn links() -> (UdpLink, UdpLink) {
     let (a, b) = keys();
     let (left, right) = sockets();
     thread::scope(|scope| {
-        let server =
-            scope.spawn(|| UdpLink::accept(right, &b, a.peer_id().unwrap(), MTU, WAIT).unwrap());
+        let server = scope.spawn(|| {
+            UdpLink::accept(
+                &Admission::default(),
+                right,
+                &b,
+                a.peer_id().unwrap(),
+                MTU,
+                WAIT,
+            )
+            .unwrap()
+        });
         let client = UdpLink::initiate(left, &a, b.peer_id().unwrap(), MTU, WAIT).unwrap();
         (client, server.join().unwrap())
     })
@@ -86,7 +95,14 @@ fn invalid_mtu_and_oversized_handshake_are_rejected() {
     let (left, right) = sockets();
     left.send(&[0; FIRST_LEN + 100]).unwrap();
     assert!(matches!(
-        UdpLink::accept(right, &b, a.peer_id().unwrap(), MTU, WAIT),
+        UdpLink::accept(
+            &Admission::default(),
+            right,
+            &b,
+            a.peer_id().unwrap(),
+            MTU,
+            WAIT
+        ),
         Err(UdpError::InvalidLength)
     ));
 }
@@ -114,7 +130,15 @@ fn end_to_end_datagrams_over_two_controlled_relays() {
         let f2 = scope.spawn(|| relay(&relay2_front, &relay2_back, 3));
         let r2 = scope.spawn(|| relay(&relay2_back, &relay2_front, 3));
         let server = scope.spawn(|| {
-            let mut link = UdpLink::accept(right, &b, a.peer_id().unwrap(), MTU, WAIT).unwrap();
+            let mut link = UdpLink::accept(
+                &Admission::default(),
+                right,
+                &b,
+                a.peer_id().unwrap(),
+                MTU,
+                WAIT,
+            )
+            .unwrap();
             let mut data = [0; 32];
             assert_eq!(link.receive(&mut data, WAIT).unwrap(), 4);
             assert_eq!(&data[..4], b"data");
@@ -149,6 +173,7 @@ fn fragmented_messages_over_two_controlled_relays() {
         let server = scope.spawn(|| {
             let mut storage = [0; 1200];
             let mut link = UdpMessageLink::accept(
+                &Admission::default(),
                 right,
                 &b,
                 a.peer_id().unwrap(),
@@ -227,6 +252,7 @@ fn reliable_udp_recovers_dropped_packet_and_ack() {
     let (mut client, mut server) = thread::scope(|scope| {
         let s = scope.spawn(|| {
             UdpReliableLink::accept(
+                &Admission::default(),
                 right,
                 &b,
                 a.peer_id().unwrap(),
@@ -284,4 +310,25 @@ fn reliable_udp_recovers_dropped_packet_and_ack() {
     assert!(dropped_data && dropped_ack);
     assert_eq!(delivered, 1);
     assert_eq!(client.status(), SendStatus::Delivered(1));
+}
+
+#[test]
+fn shared_admission_rejects_udp_without_response() {
+    let (a, b) = keys();
+    let admission = Admission::new(crate::admission::Config {
+        attempts_per_source: 1,
+        ..crate::admission::Config::default()
+    })
+    .unwrap();
+    let (left, right) = sockets();
+    drop(
+        admission
+            .acquire(right.peer_addr().unwrap().ip(), WAIT)
+            .unwrap(),
+    );
+    left.send(&[0; FIRST_LEN]).unwrap();
+    assert!(matches!(
+        UdpLink::accept(&admission, right, &b, a.peer_id().unwrap(), MTU, WAIT),
+        Err(UdpError::Admission(AdmissionError::SourceRate))
+    ));
 }

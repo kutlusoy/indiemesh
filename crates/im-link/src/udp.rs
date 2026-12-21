@@ -1,3 +1,4 @@
+use crate::admission::{Admission, Error as AdmissionError};
 use im_core::identity::{IdentityKey, PeerId};
 use im_session::{
     datagram::{DatagramError, Initiator, Responder, Session, MAX_RECORD},
@@ -18,6 +19,7 @@ use std::{
 #[derive(Debug)]
 pub enum UdpError {
     Io(io::Error),
+    Admission(AdmissionError),
     Handshake(SessionError),
     Datagram(DatagramError),
     Fragment(FragmentError),
@@ -172,6 +174,7 @@ fn initiate_session(
 }
 
 fn accept_session(
+    admission: &Admission,
     socket: &UdpSocket,
     local: &IdentityKey,
     expected: PeerId,
@@ -179,7 +182,10 @@ fn accept_session(
     timeout: Duration,
     mode: Mode,
 ) -> Result<Session, UdpError> {
-    let until = deadline(timeout)?;
+    let permit = admission
+        .acquire(socket.peer_addr()?.ip(), timeout)
+        .map_err(UdpError::Admission)?;
+    let until = deadline(permit.timeout())?;
     prepare(socket, mtu)?;
     let mut first = [0; FIRST_LEN + 1];
     receive_handshake(socket, &mut first, FIRST_LEN, until)?;
@@ -224,13 +230,14 @@ impl UdpLink {
     }
 
     pub fn accept(
+        admission: &Admission,
         socket: UdpSocket,
         local: &IdentityKey,
         expected: PeerId,
         mtu: usize,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
-        let session = accept_session(&socket, local, expected, mtu, timeout, Mode::Raw)?;
+        let session = accept_session(admission, &socket, local, expected, mtu, timeout, Mode::Raw)?;
         Ok(Self {
             socket,
             session,
@@ -287,7 +294,9 @@ impl<'a> UdpMessageLink<'a> {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn accept(
+        admission: &Admission,
         socket: UdpSocket,
         local: &IdentityKey,
         expected: PeerId,
@@ -296,7 +305,15 @@ impl<'a> UdpMessageLink<'a> {
         buffer: &'a mut [u8],
         reassembly_timeout_ms: u64,
     ) -> Result<Self, UdpError> {
-        let session = accept_session(&socket, local, expected, mtu, timeout, Mode::Fragmented)?;
+        let session = accept_session(
+            admission,
+            &socket,
+            local,
+            expected,
+            mtu,
+            timeout,
+            Mode::Fragmented,
+        )?;
         Ok(Self {
             socket,
             session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
@@ -382,7 +399,9 @@ impl<'a> UdpReliableLink<'a> {
         })
     }
 
+    #[allow(clippy::too_many_arguments)]
     pub fn accept(
+        admission: &Admission,
         socket: UdpSocket,
         local: &IdentityKey,
         expected: PeerId,
@@ -392,6 +411,7 @@ impl<'a> UdpReliableLink<'a> {
         receive_buffer: &'a mut [u8],
     ) -> Result<Self, UdpError> {
         let session = accept_session(
+            admission,
             &socket,
             local,
             expected,

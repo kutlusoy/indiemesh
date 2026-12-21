@@ -250,13 +250,12 @@ impl<'a> ReliableSession<'a> {
             return Err(FragmentError::InvalidTime.into());
         }
         self.last_now = now_ms;
-        if self.receiver.expire(now_ms)? {
-            if self
+        if self.receiver.expire(now_ms)?
+            && self
                 .pending_ack
                 .is_some_and(|ack| ack.base != ack.layout.count())
-            {
-                self.pending_ack = None;
-            }
+        {
+            self.pending_ack = None;
         }
         if self.flight.as_ref().is_some_and(|f| now_ms >= f.deadline) {
             self.finish(false);

@@ -55,6 +55,7 @@ pub const THIRD_LEN: usize = 128;
 pub const CONFIRM_LEN: usize = 16;
 pub const TAG_LEN: usize = 16;
 pub const MAX_PLAINTEXT: usize = im_core::MAX_PAYLOAD_LEN - TAG_LEN;
+pub const MAX_ORDERED_RECORDS: u64 = 1 << 20;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct EntropyError;
@@ -70,6 +71,7 @@ pub enum SessionError {
     Noise,
     Closed,
     SameIdentity,
+    SequenceExhausted,
 }
 
 impl From<snow::Error> for SessionError {
@@ -291,6 +293,8 @@ impl Responder {
             Session {
                 noise: Some(noise),
                 peer: self.expected,
+                sent: 0,
+                received: 0,
             },
             confirmation,
         ))
@@ -309,6 +313,8 @@ impl AwaitConfirmation {
         Ok(Session {
             noise: Some(self.noise),
             peer: self.peer,
+            sent: 0,
+            received: 0,
         })
     }
 }
@@ -317,6 +323,8 @@ impl AwaitConfirmation {
 pub struct Session {
     noise: Option<TransportState>,
     peer: PeerId,
+    sent: u64,
+    received: u64,
 }
 
 impl Session {
@@ -326,6 +334,9 @@ impl Session {
 
     pub fn seal(&mut self, plaintext: &[u8], output: &mut [u8]) -> Result<usize, SessionError> {
         let mut noise = self.noise.take().ok_or(SessionError::Closed)?;
+        if self.sent >= MAX_ORDERED_RECORDS {
+            return Err(SessionError::SequenceExhausted);
+        }
         if plaintext.len() > MAX_PLAINTEXT {
             return Err(SessionError::InvalidLength);
         }
@@ -342,6 +353,7 @@ impl Session {
             });
         match result {
             Ok(n) => {
+                self.sent += 1;
                 self.noise = Some(noise);
                 Ok(n)
             }
@@ -354,6 +366,9 @@ impl Session {
 
     pub fn open(&mut self, ciphertext: &[u8], output: &mut [u8]) -> Result<usize, SessionError> {
         let mut noise = self.noise.take().ok_or(SessionError::Closed)?;
+        if self.received >= MAX_ORDERED_RECORDS {
+            return Err(SessionError::SequenceExhausted);
+        }
         if ciphertext.len() < TAG_LEN || ciphertext.len() > MAX_PLAINTEXT + TAG_LEN {
             return Err(SessionError::InvalidLength);
         }
@@ -370,6 +385,7 @@ impl Session {
             });
         match result {
             Ok(n) => {
+                self.received += 1;
                 self.noise = Some(noise);
                 Ok(n)
             }
