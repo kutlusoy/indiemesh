@@ -48,6 +48,20 @@ public final class DeviceSmoke extends Instrumentation {
     }
 
     private void verify() throws Exception {
+        TcpRetry retry = new TcpRetry();
+        retry.disconnected(100);
+        require(!retry.take(1099) && retry.take(1100), "first reconnect backoff");
+        retry.disconnected(2000);
+        require(!retry.take(3999) && retry.take(4000), "second reconnect backoff");
+        retry.connected();
+        retry.disconnected(5000);
+        require(!retry.take(8999) && retry.take(9000), "third reconnect backoff");
+        retry.disconnected(10000);
+        require(retry.exhausted() && !retry.take(100000), "bounded reconnect budget");
+        retry.reset();
+        retry.disconnected(0);
+        require(retry.take(1000), "explicit renewal resets budget");
+
         Context target = getTargetContext();
         require("com.kutlusoy.indiemesh.debug".equals(target.getPackageName()), "target package");
         require("IndieMesh (Debug)".contentEquals(target.getApplicationInfo()

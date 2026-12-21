@@ -8,6 +8,7 @@ import android.os.Looper;
 import android.text.InputType;
 import android.view.WindowManager;
 import android.widget.Button;
+import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
@@ -25,7 +26,8 @@ public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
     private TextView ownId, status, received, stats, nodeStatus, policyStatus, nearbyStatus, tcpStatus;
     private EditText localAddress, localPort, remoteAddress, remotePort, peerId, message;
-    private Button send, receive, start, stop, pause, nearbyButton, connectTcp, manualTcp, listenTcp, advertiseTcp, disconnectTcp, sendTcp, receiveTcp;
+    private Button send, receive, start, stop, pause, nearbyButton, connectTcp, manualTcp, listenTcp, advertiseTcp, renewTcp, disconnectTcp, sendTcp, receiveTcp;
+    private CheckBox autoReconnect;
     private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private boolean identityReady;
     private long sentMessages, receivedMessages, sentBytes, receivedBytes, tcpSent, tcpSentBytes;
@@ -148,6 +150,9 @@ public final class MainActivity extends Activity {
             }
             refreshControls();
         });
+        autoReconnect = new CheckBox(this);
+        autoReconnect.setText("Reconnect manually configured TCP peer (up to 3 attempts)");
+        form.addView(autoReconnect);
         listenTcp = new Button(this);
         listenTcp.setText("Listen for pinned TCP peer");
         form.addView(listenTcp);
@@ -166,6 +171,13 @@ public final class MainActivity extends Activity {
         form.addView(manualTcp);
         manualTcp.setOnClickListener(v -> manualTcp(false, false));
         tcpStatus = label(form, "Disconnected");
+        renewTcp = new Button(this);
+        renewTcp.setText("Renew TCP (replace previous session)");
+        form.addView(renewTcp);
+        renewTcp.setOnClickListener(v -> {
+            if (!NodeService.renewTcp()) status.setText("TCP renewal unavailable.");
+            refreshControls();
+        });
         disconnectTcp = new Button(this);
         disconnectTcp.setText("Disconnect TCP");
         form.addView(disconnectTcp);
@@ -293,14 +305,21 @@ public final class MainActivity extends Activity {
             } catch (IllegalArgumentException ignored) {
             }
         }
-        connectTcp.setEnabled(tcpReady && hint && !connected);
-        listenTcp.setEnabled(tcpReady && !connected);
-        advertiseTcp.setEnabled(tcpReady && !connected);
-        manualTcp.setEnabled(tcpReady && !connected);
-        disconnectTcp.setEnabled(state == NodeService.RUNNING && (connected || busy));
+        boolean remembered = NodeService.hasTcpPlan();
+        connectTcp.setEnabled(tcpReady && hint && !connected && !remembered);
+        listenTcp.setEnabled(tcpReady && !connected && !remembered);
+        advertiseTcp.setEnabled(tcpReady && !connected && !remembered);
+        manualTcp.setEnabled(tcpReady && !connected && !remembered);
+        autoReconnect.setEnabled(!remembered && !connected && !busy);
+        renewTcp.setEnabled(NodeService.canRenewTcp());
+        disconnectTcp.setEnabled(state == NodeService.RUNNING && (connected || busy || remembered));
         sendTcp.setEnabled(tcpReady && connected);
         receiveTcp.setEnabled(tcpReady && connected);
-        peerId.setEnabled(!searching && !connected && !busy);
+        peerId.setEnabled(!searching && !connected && !busy && !remembered);
+        localAddress.setEnabled(!remembered && !busy);
+        remoteAddress.setEnabled(!remembered && !busy);
+        localPort.setEnabled(!remembered && !busy);
+        remotePort.setEnabled(!remembered && !busy);
     }
 
     private final Runnable refresh = new Runnable() {
@@ -401,7 +420,7 @@ public final class MainActivity extends Activity {
             if (toHex(expected).contentEquals(ownId.getText())
                     || !NodeService.manualTcp(InetAddress.getByAddress(ipv4(localAddress.getText().toString())),
                     InetAddress.getByAddress(ipv4(remoteAddress.getText().toString())),
-                    port((responder ? localPort : remotePort).getText().toString()), expected, responder, advertise)) {
+                    port((responder ? localPort : remotePort).getText().toString()), expected, responder, advertise, autoReconnect.isChecked())) {
                 status.setText("TCP connection unavailable.");
             }
         } catch (IllegalArgumentException | UnknownHostException failure) {

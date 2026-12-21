@@ -45,6 +45,37 @@ public final class NodeService extends Service {
     private volatile ScopedTcp tcp;
     private volatile long tcpGeneration;
     private volatile String tcpStatus = "Disconnected";
+    private TcpPlan renewal;
+
+    private static final class TcpPlan {
+        final Network network;
+        final InetAddress local, remote;
+        final int port;
+        final byte[] peer;
+        final boolean responder, remember, automatic;
+        final TcpRetry retry = new TcpRetry();
+
+        TcpPlan(Network network, InetAddress local, InetAddress remote, int port, byte[] peer,
+                boolean responder, boolean remember, boolean automatic) {
+            this.network = network;
+            this.local = local;
+            this.remote = remote;
+            this.port = port;
+            this.peer = peer.clone();
+            this.responder = responder;
+            this.remember = remember;
+            this.automatic = automatic;
+        }
+
+        boolean scoped(Context context) {
+            try {
+                ScopedTcp.requireScope(context, network, local, remote, () -> true);
+                return true;
+            } catch (IOException | RuntimeException failure) {
+                return false;
+            }
+        }
+    }
 
     static void start(Context context) {
         context.startForegroundService(new Intent(context, NodeService.class).setAction(START));
@@ -160,16 +191,17 @@ public final class NodeService extends Service {
         if (owner == null || owner.nearby == null) return false;
         NearbyDiscovery.Candidate candidate = owner.nearby.firstCandidate(peer);
         return candidate != null && owner.openTcp(candidate.network, candidate.local,
-                candidate.remote, candidate.port, candidate.peer, false, false);
+                candidate.remote, candidate.port, candidate.peer, false, false, false, false);
     }
 
     static boolean manualTcp(InetAddress local, InetAddress remote, int port, byte[] peer,
-                             boolean responder, boolean advertise) {
+                             boolean responder, boolean advertise, boolean automatic) {
         NodeService owner = active;
         if (owner == null || Build.VERSION.SDK_INT < 34) return false;
         ConnectivityManager manager = owner.getSystemService(ConnectivityManager.class);
         Network network = manager == null ? null : manager.getActiveNetwork();
-        return network != null && owner.openTcp(network, local, remote, port, peer, responder, advertise);
+        return network != null && owner.openTcp(network, local, remote, port, peer, responder, advertise,
+                !advertise, !advertise && automatic);
     }
 
     private boolean canKeepTcp(long generation) {
@@ -178,6 +210,11 @@ public final class NodeService extends Service {
     }
 
     private synchronized void revokeTcp() {
+        renewal = null;
+        detachTcp();
+    }
+
+    private void detachTcp() {
         tcpGeneration++;
         ScopedTcp previous = tcp;
         tcp = null;
@@ -198,31 +235,42 @@ public final class NodeService extends Service {
         if (active != null) active.revokeTcp();
     }
 
-    private synchronized boolean installTcp(ScopedTcp opened, long generation) {
+    private synchronized boolean installTcp(ScopedTcp opened, long generation, TcpPlan plan) {
         if (!canKeepTcp(generation)) return false;
         tcp = opened;
+        if (plan.remember) {
+            renewal = plan;
+            plan.retry.connected();
+        }
         tcpStatus = "Authenticated TCP connected";
         return true;
     }
 
     private boolean openTcp(Network network, InetAddress local, InetAddress remote,
-                            int port, byte[] peer, boolean responder, boolean advertise) {
+                            int port, byte[] peer, boolean responder, boolean advertise,
+                            boolean remember, boolean automatic) {
         if (Build.VERSION.SDK_INT < 34 || !NearbyDiscovery.validPinned(peer) || busy()
                 || !visible || state() != RUNNING || !DevicePolicy.allowsTransfer(observePolicy())) {
             return false;
         }
+        TcpPlan plan = new TcpPlan(network, local, remote, port, peer, responder, remember, automatic);
+        if (!plan.scoped(this)) return false;
         revokeTcp();
+        return attemptTcp(plan, advertise);
+    }
+
+    private boolean attemptTcp(TcpPlan plan, boolean advertise) {
         long generation = tcpGeneration;
         tcpStatus = advertise ? "Advertising listener (up to 30 seconds)"
-                : responder ? "Waiting for pinned TCP peer" : "Authenticating TCP peer";
+                : plan.responder ? "Waiting for pinned TCP peer" : "Authenticating TCP peer";
         boolean accepted = submit(() -> {
             byte[] seed = null;
             ScopedTcp opened = null;
             try {
                 seed = IdentityStore.load(this);
-                opened = ScopedTcp.open(this, network, local, remote, port, seed, peer,
-                        responder, advertise, () -> canKeepTcp(generation));
-                if (installTcp(opened, generation)) opened = null;
+                opened = ScopedTcp.open(this, plan.network, plan.local, plan.remote, plan.port, seed, plan.peer,
+                        plan.responder, advertise, () -> canKeepTcp(generation));
+                if (installTcp(opened, generation, plan)) opened = null;
             } catch (Exception | LinkageError failure) {
                 synchronized (this) {
                     if (tcpGeneration == generation) tcpStatus = "TCP connection unsuccessful";
@@ -239,6 +287,71 @@ public final class NodeService extends Service {
         });
         if (!accepted) tcpStatus = "TCP connection blocked";
         return accepted;
+    }
+
+    static boolean hasTcpPlan() {
+        NodeService owner = active;
+        if (owner == null) return false;
+        synchronized (owner) {
+            return owner.renewal != null;
+        }
+    }
+
+    static boolean canRenewTcp() {
+        NodeService owner = active;
+        if (owner == null || busy()) return false;
+        synchronized (owner) {
+            return owner.renewal != null && visible && state() == RUNNING
+                    && DevicePolicy.allowsTransfer(policyReason());
+        }
+    }
+
+    static boolean renewTcp() {
+        NodeService owner = active;
+        return owner != null && owner.renewTcpNow();
+    }
+
+    private synchronized boolean renewTcpNow() {
+        if (!canRenewTcp() || !DevicePolicy.allowsTransfer(observePolicy())) return false;
+        TcpPlan plan = renewal;
+        if (plan == null || !plan.scoped(this)) {
+            revokeTcp();
+            return false;
+        }
+        detachTcp();
+        plan.retry.reset();
+        return attemptTcp(plan, false);
+    }
+
+    private synchronized void maintainTcp(int nativeState, int reason) {
+        ScopedTcp session = tcp;
+        TcpPlan plan = renewal;
+        if (!visible || nativeState != RUNNING || !DevicePolicy.allowsSession(reason)
+                || (session != null && !session.usable(this, () -> true))
+                || (plan != null && !plan.scoped(this))) {
+            if (session != null || plan != null || busy()) revokeTcp();
+            return;
+        }
+        if (busy()) return;
+        if (session != null) {
+            if (tcpConnected()) return;
+            detachTcp();
+        }
+        if (plan == null) return;
+        if (!plan.automatic || plan.retry.exhausted()) {
+            tcpStatus = plan.retry.exhausted() ? "Reconnect limit reached; use Renew TCP"
+                    : "Disconnected; use Renew TCP";
+            return;
+        }
+        if (nearbyRunning() || !DevicePolicy.allowsTransfer(reason)) return;
+        long now = SystemClock.elapsedRealtime();
+        plan.retry.disconnected(now);
+        if (plan.retry.take(now)) {
+            attemptTcp(plan, false);
+        } else {
+            tcpStatus = "Waiting to reconnect (" + plan.retry.attempts() + "/"
+                    + TcpRetry.MAX_ATTEMPTS + " attempts)";
+        }
     }
 
     static boolean submitTcp(Runnable operation) {
@@ -347,12 +460,7 @@ public final class NodeService extends Service {
             int reason = SystemClock.elapsedRealtime() - observedAt >= 2000
                     ? observePolicy() : policyReason();
             if (nearby != null) nearby.summary();
-            ScopedTcp session = tcp;
-            if (!visible || nativeState != RUNNING || !DevicePolicy.allowsSession(reason)
-                    || (session != null && (!session.usable(NodeService.this, () -> true)
-                        || (!busy() && !tcpConnected())))) {
-                if (session != null || busy()) revokeTcp();
-            }
+            maintainTcp(nativeState, reason);
             int current = state();
             String headline = current == RUNNING && !DevicePolicy.allowsTransfer(reason)
                     ? DevicePolicy.label(reason) : label(current);

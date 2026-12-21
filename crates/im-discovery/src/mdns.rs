@@ -251,7 +251,7 @@ fn decode_identity_hex(input: &[u8], output: &mut [u8; PEER_ID_LEN]) -> bool {
     if input.len() != PEER_ID_LEN * 2 {
         return false;
     }
-    for (pair, byte) in input.chunks_exact(2).zip(output.iter_mut()) {
+    for (pair, byte) in input.as_chunks::<2>().0.iter().zip(output.iter_mut()) {
         let (Some(high), Some(low)) = (nibble(pair[0]), nibble(pair[1])) else {
             return false;
         };

@@ -44,7 +44,7 @@ final class ScopedTcp implements AutoCloseable {
         }
     }
 
-    private static void requireScope(Context context, Network network, InetAddress local,
+    static void requireScope(Context context, Network network, InetAddress local,
                                      InetAddress remote, BooleanSupplier permitted) throws IOException {
         ConnectivityManager connectivity = context.getSystemService(ConnectivityManager.class);
         if (!permitted.getAsBoolean() || connectivity == null || network == null
