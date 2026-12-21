@@ -299,6 +299,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-mobile"
+version = "0.1.0"
+dependencies = [
+ "im-core",
+ "im-link",
+ "im-session",
+ "zeroize",
+]
+
+[[package]]
 name = "im-session"
 version = "0.1.0"
 dependencies = [

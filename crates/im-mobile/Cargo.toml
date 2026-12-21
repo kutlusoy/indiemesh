@@ -1,0 +1,16 @@
+[package]
+name = "im-mobile"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[features]
+default = []
+host = ["dep:im-link", "dep:im-session", "dep:zeroize", "im-link/udp"]
+ffi = ["host"]
+
+[dependencies]
+im-core = { path = "../im-core" }
+im-link = { path = "../im-link", optional = true }
+im-session = { path = "../im-session", optional = true }
+zeroize = { version = "=1.9.2", default-features = false, optional = true }

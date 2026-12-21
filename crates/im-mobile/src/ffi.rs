@@ -1,0 +1,123 @@
+use crate::host::{self, Endpoint, Error, MAX_MESSAGE};
+use im_core::identity::PEER_ID_LEN;
+use std::{
+    panic::{catch_unwind, AssertUnwindSafe},
+    slice,
+};
+use zeroize::Zeroizing;
+
+const INVALID: i32 = -1;
+const INTERNAL: i32 = -7;
+
+fn code(error: Error) -> i32 {
+    match error {
+        Error::InvalidInput => INVALID,
+        Error::Identity => -2,
+        Error::Network => -3,
+        Error::Handshake => -4,
+        Error::Delivery => -5,
+        Error::Timeout => -6,
+    }
+}
+
+/// # Safety
+/// Both pointers must reference valid, disjoint buffers of the indicated lengths.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_peer_id(
+    seed: *const u8,
+    seed_len: usize,
+    output: *mut u8,
+    output_len: usize,
+) -> i32 {
+    if seed.is_null() || output.is_null() || seed_len != 32 || output_len != PEER_ID_LEN {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let seed = Zeroizing::new(
+            <[u8; 32]>::try_from(unsafe { slice::from_raw_parts(seed, seed_len) }).unwrap(),
+        );
+        let output = unsafe { slice::from_raw_parts_mut(output, output_len) };
+        output.fill(0);
+        match crate::peer_id(&seed) {
+            Ok(id) => {
+                output.copy_from_slice(&id);
+                0
+            }
+            Err(_) => -2,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// # Safety
+/// All non-null pointers must reference valid buffers of the indicated lengths.
+/// The output buffer must not overlap any input. The addresses contain four octets each.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_exchange(
+    seed: *const u8,
+    seed_len: usize,
+    peer: *const u8,
+    peer_len: usize,
+    local_address: *const u8,
+    remote_address: *const u8,
+    local_port: u16,
+    remote_port: u16,
+    role: u32,
+    message: *const u8,
+    message_len: usize,
+    output: *mut u8,
+    output_len: usize,
+) -> i32 {
+    if seed.is_null()
+        || peer.is_null()
+        || local_address.is_null()
+        || remote_address.is_null()
+        || message.is_null()
+        || output.is_null()
+        || seed_len != 32
+        || peer_len != PEER_ID_LEN
+        || message_len > MAX_MESSAGE
+        || output_len != MAX_MESSAGE
+        || role > 1
+        || (role == 0 && message_len == 0)
+        || (role == 1 && message_len != 0)
+    {
+        return INVALID;
+    }
+    let result = catch_unwind(AssertUnwindSafe(|| {
+        let seed = Zeroizing::new(
+            <[u8; 32]>::try_from(unsafe { slice::from_raw_parts(seed, seed_len) }).unwrap(),
+        );
+        let peer = <&[u8; PEER_ID_LEN]>::try_from(unsafe { slice::from_raw_parts(peer, peer_len) })
+            .unwrap();
+        let local = Endpoint {
+            address: unsafe { slice::from_raw_parts(local_address, 4) }
+                .try_into()
+                .unwrap(),
+            port: local_port,
+        };
+        let remote = Endpoint {
+            address: unsafe { slice::from_raw_parts(remote_address, 4) }
+                .try_into()
+                .unwrap(),
+            port: remote_port,
+        };
+        let output = unsafe { slice::from_raw_parts_mut(output, output_len) };
+        output.fill(0);
+        if role == 0 {
+            let message = unsafe { slice::from_raw_parts(message, message_len) };
+            host::send(&seed, peer, local, remote, message)
+                .map(|_| 0)
+                .unwrap_or_else(code)
+        } else {
+            host::receive(&seed, peer, local, remote, output)
+                .map(|n| n as i32)
+                .unwrap_or_else(code)
+        }
+    }))
+    .unwrap_or(INTERNAL);
+    if result < 0 {
+        unsafe { slice::from_raw_parts_mut(output, output_len) }.fill(0);
+    }
+    result
+}

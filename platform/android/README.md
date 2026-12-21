@@ -1,0 +1,53 @@
+# IndieMesh Android Reference
+
+Experimental manual peer endpoint. The app shares the Rust identity, authentication, fragmentation and reliable UDP implementation with the rest of the repository. It is not a general-purpose mesh router or production messenger.
+
+## Build
+
+Required: Android SDK platform 36, Android NDK r28 or newer, JDK 17, Gradle 8.13, Rust and the Android Rust targets. The native build script supports Linux x86_64 and macOS NDK hosts. No Gradle wrapper or APK is checked in.
+
+From the repository root:
+
+```sh
+rustup target add aarch64-linux-android x86_64-linux-android
+export ANDROID_NDK_HOME=/path/to/installed/ndk
+sh platform/android/build-native.sh
+cd platform/android
+gradle :app:assembleDebug
+```
+
+Set `ANDROID_HOME` or the normal Android SDK configuration for Gradle. The build script links a Rust static library into a JNI shared library for each ABI. The Gradle build requires both generated shared libraries. Output: `app/build/outputs/apk/debug/app-debug.apk`.
+
+## Test on two devices
+
+1. Install the debug build on both devices.
+2. Connect both to the same permitted WLAN or a manually enabled hotspot with client-to-client reachability.
+3. Exchange displayed peer identifiers through a trusted channel and enter the expected peer identifier on each device.
+4. Enter each device's own assigned IPv4 address and chosen UDP port, plus the other device's address and port.
+5. Press Receive on one device first, then Send on the other with a nonempty UTF-8 message no larger than 4096 bytes.
+
+The app does not discover peers, create a hotspot, enable forwarding, alter system routes or operate as a VPN. The receiver remains active briefly to recover from a lost completion acknowledgment. A delivery error may be ambiguous; do not treat it as proof that the peer did not receive data. No application-level delivery guarantee is provided across sessions.
+
+Native status codes:
+
+| Code | Meaning |
+| --- | --- |
+| -1 | Invalid input |
+| -2 | Invalid identity |
+| -3 | Socket setup failure |
+| -4 | Handshake failure |
+| -5 | Delivery or protocol failure |
+| -6 | Operation timeout |
+| -7 | Native internal error |
+
+## Host validation
+
+```sh
+cargo test --workspace --all-features --locked
+cargo rustc -p im-mobile --features ffi --release --locked --lib --crate-type staticlib
+cc -std=c11 -Wall -Wextra -Werror platform/android/tests/ffi_smoke.c \
+  target/release/libim_mobile.a -ldl -lpthread -lm -o target/ffi_smoke
+target/ffi_smoke
+```
+
+The C smoke command is for Linux. It validates the C ABI, not Android JNI execution. The Android APK, permission behavior, Keystore persistence and physical device interoperability require separate validation. Do not deploy the unaudited reference for real communication.

@@ -1,1 +1,6 @@
 /target/
+/platform/android/.gradle/
+/platform/android/local.properties
+/platform/android/build/
+/platform/android/app/build/
+/platform/android/app/src/main/jniLibs/
