@@ -29,12 +29,14 @@ pub enum DatagramError {
     Replay(ReplayError),
     Noise,
     Closed,
+    WrongProfile,
 }
 
 pub struct Initiator {
     noise: HandshakeState,
     expected: PeerId,
     proof: [u8; SIGNATURE_LEN],
+    profile: Profile,
 }
 
 impl Initiator {
@@ -43,8 +45,24 @@ impl Initiator {
         expected: PeerId,
         entropy: EntropySource,
     ) -> Result<(Self, [u8; FIRST_LEN]), SessionError> {
-        let (mut noise, proof) =
-            create_handshake(local, expected, entropy, true, Profile::Datagram)?;
+        Self::start_profile(local, expected, entropy, Profile::Datagram)
+    }
+
+    pub fn start_fragmented(
+        local: &IdentityKey,
+        expected: PeerId,
+        entropy: EntropySource,
+    ) -> Result<(Self, [u8; FIRST_LEN]), SessionError> {
+        Self::start_profile(local, expected, entropy, Profile::Fragmented)
+    }
+
+    fn start_profile(
+        local: &IdentityKey,
+        expected: PeerId,
+        entropy: EntropySource,
+        profile: Profile,
+    ) -> Result<(Self, [u8; FIRST_LEN]), SessionError> {
+        let (mut noise, proof) = create_handshake(local, expected, entropy, true, profile)?;
         let mut message = [0; FIRST_LEN];
         exact(noise.write_message(&[], &mut message)?, FIRST_LEN)?;
         Ok((
@@ -52,6 +70,7 @@ impl Initiator {
                 noise,
                 expected,
                 proof,
+                profile,
             },
             message,
         ))
@@ -64,7 +83,7 @@ impl Initiator {
         exact(message.len(), SECOND_LEN)?;
         let mut proof = [0; SIGNATURE_LEN];
         exact(self.noise.read_message(message, &mut proof)?, SIGNATURE_LEN)?;
-        verify_peer(&self.noise, self.expected, &proof, Profile::Datagram)?;
+        verify_peer(&self.noise, self.expected, &proof, self.profile)?;
         let mut response = [0; THIRD_LEN];
         exact(
             self.noise.write_message(&self.proof, &mut response)?,
@@ -75,6 +94,7 @@ impl Initiator {
             AwaitConfirmation {
                 noise,
                 peer: self.expected,
+                profile: self.profile,
             },
             response,
         ))
@@ -84,6 +104,7 @@ impl Initiator {
 pub struct Responder {
     noise: HandshakeState,
     expected: PeerId,
+    profile: Profile,
 }
 
 impl Responder {
@@ -93,37 +114,66 @@ impl Responder {
         entropy: EntropySource,
         message: &[u8],
     ) -> Result<(Self, [u8; SECOND_LEN]), SessionError> {
+        Self::accept_profile(local, expected, entropy, message, Profile::Datagram)
+    }
+
+    pub fn accept_fragmented(
+        local: &IdentityKey,
+        expected: PeerId,
+        entropy: EntropySource,
+        message: &[u8],
+    ) -> Result<(Self, [u8; SECOND_LEN]), SessionError> {
+        Self::accept_profile(local, expected, entropy, message, Profile::Fragmented)
+    }
+
+    fn accept_profile(
+        local: &IdentityKey,
+        expected: PeerId,
+        entropy: EntropySource,
+        message: &[u8],
+        profile: Profile,
+    ) -> Result<(Self, [u8; SECOND_LEN]), SessionError> {
         exact(message.len(), FIRST_LEN)?;
-        let (mut noise, proof) =
-            create_handshake(local, expected, entropy, false, Profile::Datagram)?;
+        let (mut noise, proof) = create_handshake(local, expected, entropy, false, profile)?;
         exact(noise.read_message(message, &mut [])?, 0)?;
         let mut response = [0; SECOND_LEN];
         exact(noise.write_message(&proof, &mut response)?, SECOND_LEN)?;
-        Ok((Self { noise, expected }, response))
+        Ok((
+            Self {
+                noise,
+                expected,
+                profile,
+            },
+            response,
+        ))
     }
 
     pub fn finish(mut self, message: &[u8]) -> Result<(Session, [u8; CONFIRM_LEN]), SessionError> {
         exact(message.len(), THIRD_LEN)?;
         let mut proof = [0; SIGNATURE_LEN];
         exact(self.noise.read_message(message, &mut proof)?, SIGNATURE_LEN)?;
-        verify_peer(&self.noise, self.expected, &proof, Profile::Datagram)?;
+        verify_peer(&self.noise, self.expected, &proof, self.profile)?;
         let noise = self.noise.into_stateless_transport_mode()?;
         let mut confirmation = [0; CONFIRM_LEN];
         exact(noise.write_message(0, &[], &mut confirmation)?, CONFIRM_LEN)?;
-        Ok((Session::new(noise, self.expected), confirmation))
+        Ok((
+            Session::new(noise, self.expected, self.profile),
+            confirmation,
+        ))
     }
 }
 
 pub struct AwaitConfirmation {
     noise: StatelessTransportState,
     peer: PeerId,
+    profile: Profile,
 }
 
 impl AwaitConfirmation {
     pub fn finish(self, message: &[u8]) -> Result<Session, SessionError> {
         exact(message.len(), CONFIRM_LEN)?;
         exact(self.noise.read_message(0, message, &mut [])?, 0)?;
-        Ok(Session::new(self.noise, self.peer))
+        Ok(Session::new(self.noise, self.peer, self.profile))
     }
 }
 
@@ -133,15 +183,17 @@ pub struct Session {
     peer: PeerId,
     next_sequence: u64,
     replay: ReplayWindow,
+    profile: Profile,
 }
 
 impl Session {
-    fn new(noise: StatelessTransportState, peer: PeerId) -> Self {
+    fn new(noise: StatelessTransportState, peer: PeerId, profile: Profile) -> Self {
         Self {
             noise: Some(noise),
             peer,
             next_sequence: 1,
             replay: ReplayWindow::new(),
+            profile,
         }
     }
 
@@ -149,7 +201,23 @@ impl Session {
         self.peer
     }
 
+    pub(crate) fn is_fragmented(&self) -> bool {
+        self.profile == Profile::Fragmented
+    }
+
     pub fn seal(
+        &mut self,
+        plaintext: &[u8],
+        mtu: usize,
+        output: &mut [u8],
+    ) -> Result<usize, DatagramError> {
+        if self.is_fragmented() {
+            return Err(DatagramError::WrongProfile);
+        }
+        self.seal_record(plaintext, mtu, output)
+    }
+
+    pub(crate) fn seal_record(
         &mut self,
         plaintext: &[u8],
         mtu: usize,
@@ -187,6 +255,17 @@ impl Session {
     }
 
     pub fn open(&mut self, record: &[u8], output: &mut [u8]) -> Result<usize, DatagramError> {
+        if self.is_fragmented() {
+            return Err(DatagramError::WrongProfile);
+        }
+        self.open_record(record, output)
+    }
+
+    pub(crate) fn open_record(
+        &mut self,
+        record: &[u8],
+        output: &mut [u8],
+    ) -> Result<usize, DatagramError> {
         let noise = self.noise.as_ref().ok_or(DatagramError::Closed)?;
         if !(OVERHEAD..=MAX_RECORD).contains(&record.len()) {
             return Err(DatagramError::InvalidLength);

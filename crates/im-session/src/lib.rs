@@ -4,6 +4,7 @@
 extern crate alloc;
 
 pub mod datagram;
+pub mod fragment;
 
 use alloc::boxed::Box;
 use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN, SIGNATURE_LEN};
@@ -21,10 +22,11 @@ const PROLOGUE: &[u8] = b"IndieMesh/IM-0005/v1";
 const STATIC_LABEL: &[u8] = b"IndieMesh/IM-0005/v1/static-key:";
 const KEY_LEN: usize = 32;
 
-#[derive(Clone, Copy)]
+#[derive(Clone, Copy, Eq, PartialEq)]
 enum Profile {
     Ordered,
     Datagram,
+    Fragmented,
 }
 
 impl Profile {
@@ -32,6 +34,7 @@ impl Profile {
         match self {
             Self::Ordered => b"IndieMesh/IM-0005/v1",
             Self::Datagram => b"IndieMesh/IM-0009/v1",
+            Self::Fragmented => b"IndieMesh/IM-0010/v1",
         }
     }
 
@@ -39,6 +42,7 @@ impl Profile {
         match self {
             Self::Ordered => b"IndieMesh/IM-0005/v1/static-key:",
             Self::Datagram => b"IndieMesh/IM-0009/v1/static-key:",
+            Self::Fragmented => b"IndieMesh/IM-0010/v1/static-key:",
         }
     }
 }

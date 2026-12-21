@@ -132,3 +132,77 @@ fn end_to_end_datagrams_over_two_controlled_relays() {
         r2.join().unwrap();
     });
 }
+
+#[test]
+fn fragmented_messages_over_two_controlled_relays() {
+    let (a, b) = keys();
+    let (left, relay1_front) = sockets();
+    let (relay1_back, relay2_front) = sockets();
+    let (relay2_back, right) = sockets();
+    let message = core::array::from_fn::<_, 1000, _>(|i| (i % 251) as u8);
+    thread::scope(|scope| {
+        // Seven data fragments at a 200-octet MTU, plus two handshake messages.
+        let f1 = scope.spawn(|| relay(&relay1_front, &relay1_back, 9));
+        let r1 = scope.spawn(|| relay(&relay1_back, &relay1_front, 3));
+        let f2 = scope.spawn(|| relay(&relay2_front, &relay2_back, 9));
+        let r2 = scope.spawn(|| relay(&relay2_back, &relay2_front, 3));
+        let server = scope.spawn(|| {
+            let mut storage = [0; 1200];
+            let mut link = UdpMessageLink::accept(
+                right,
+                &b,
+                a.peer_id().unwrap(),
+                MTU,
+                WAIT,
+                &mut storage,
+                2000,
+            )
+            .unwrap();
+            for index in 0..7 {
+                let progress = link.receive(WAIT).unwrap();
+                if index == 6 {
+                    assert_eq!(
+                        progress,
+                        Progress::Complete {
+                            id: 1,
+                            message: &message
+                        }
+                    );
+                } else {
+                    assert_eq!(
+                        progress,
+                        Progress::Pending {
+                            received: index + 1,
+                            total: 7
+                        }
+                    );
+                }
+            }
+            link.send_message(b"reply", WAIT).unwrap();
+        });
+        let mut storage = [0; 64];
+        let mut link = UdpMessageLink::initiate(
+            left,
+            &a,
+            b.peer_id().unwrap(),
+            MTU,
+            WAIT,
+            &mut storage,
+            2000,
+        )
+        .unwrap();
+        assert_eq!(link.send_message(&message, WAIT).unwrap(), 1);
+        assert_eq!(
+            link.receive(WAIT).unwrap(),
+            Progress::Complete {
+                id: 1,
+                message: b"reply"
+            }
+        );
+        server.join().unwrap();
+        f1.join().unwrap();
+        r1.join().unwrap();
+        f2.join().unwrap();
+        r2.join().unwrap();
+    });
+}

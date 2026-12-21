@@ -1,6 +1,7 @@
 use im_core::identity::{IdentityKey, PeerId};
 use im_session::{
     datagram::{DatagramError, Initiator, Responder, Session, MAX_RECORD},
+    fragment::{FragmentError, MessageSession, Progress},
     EntropyError, SessionError, CONFIRM_LEN, FIRST_LEN, SECOND_LEN, THIRD_LEN,
 };
 use std::{
@@ -14,6 +15,7 @@ pub enum UdpError {
     Io(io::Error),
     Handshake(SessionError),
     Datagram(DatagramError),
+    Fragment(FragmentError),
     InvalidMtu,
     InvalidLength,
     Timeout,
@@ -34,6 +36,12 @@ impl From<SessionError> for UdpError {
 impl From<DatagramError> for UdpError {
     fn from(error: DatagramError) -> Self {
         Self::Datagram(error)
+    }
+}
+
+impl From<FragmentError> for UdpError {
+    fn from(error: FragmentError) -> Self {
+        Self::Fragment(error)
     }
 }
 
@@ -117,6 +125,59 @@ fn prepare(socket: &UdpSocket, mtu: usize) -> Result<(), UdpError> {
     Ok(())
 }
 
+fn initiate_session(
+    socket: &UdpSocket,
+    local: &IdentityKey,
+    expected: PeerId,
+    mtu: usize,
+    timeout: Duration,
+    fragmented: bool,
+) -> Result<Session, UdpError> {
+    let until = deadline(timeout)?;
+    prepare(socket, mtu)?;
+    let (initiator, first) = if fragmented {
+        Initiator::start_fragmented(local, expected, entropy)
+    } else {
+        Initiator::start(local, expected, entropy)
+    }?;
+    send(socket, &first, until)?;
+    let mut second = [0; SECOND_LEN + 1];
+    receive_handshake(socket, &mut second, SECOND_LEN, until)?;
+    let (waiting, third) = initiator.receive(&second[..SECOND_LEN])?;
+    send(socket, &third, until)?;
+    let mut confirmation = [0; CONFIRM_LEN + 1];
+    receive_handshake(socket, &mut confirmation, CONFIRM_LEN, until)?;
+    let session = waiting.finish(&confirmation[..CONFIRM_LEN])?;
+    remaining(until)?;
+    Ok(session)
+}
+
+fn accept_session(
+    socket: &UdpSocket,
+    local: &IdentityKey,
+    expected: PeerId,
+    mtu: usize,
+    timeout: Duration,
+    fragmented: bool,
+) -> Result<Session, UdpError> {
+    let until = deadline(timeout)?;
+    prepare(socket, mtu)?;
+    let mut first = [0; FIRST_LEN + 1];
+    receive_handshake(socket, &mut first, FIRST_LEN, until)?;
+    let (responder, second) = if fragmented {
+        Responder::accept_fragmented(local, expected, entropy, &first[..FIRST_LEN])
+    } else {
+        Responder::accept(local, expected, entropy, &first[..FIRST_LEN])
+    }?;
+    send(socket, &second, until)?;
+    let mut third = [0; THIRD_LEN + 1];
+    receive_handshake(socket, &mut third, THIRD_LEN, until)?;
+    let (session, confirmation) = responder.finish(&third[..THIRD_LEN])?;
+    send(socket, &confirmation, until)?;
+    remaining(until)?;
+    Ok(session)
+}
+
 /// One independently keyed association on an exclusively owned connected socket.
 /// Initial handshake messages must arrive intact and in order.
 pub struct UdpLink {
@@ -133,18 +194,7 @@ impl UdpLink {
         mtu: usize,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
-        let until = deadline(timeout)?;
-        prepare(&socket, mtu)?;
-        let (initiator, first) = Initiator::start(local, expected, entropy)?;
-        send(&socket, &first, until)?;
-        let mut second = [0; SECOND_LEN + 1];
-        receive_handshake(&socket, &mut second, SECOND_LEN, until)?;
-        let (waiting, third) = initiator.receive(&second[..SECOND_LEN])?;
-        send(&socket, &third, until)?;
-        let mut confirmation = [0; CONFIRM_LEN + 1];
-        receive_handshake(&socket, &mut confirmation, CONFIRM_LEN, until)?;
-        let session = waiting.finish(&confirmation[..CONFIRM_LEN])?;
-        remaining(until)?;
+        let session = initiate_session(&socket, local, expected, mtu, timeout, false)?;
         Ok(Self {
             socket,
             session,
@@ -159,17 +209,7 @@ impl UdpLink {
         mtu: usize,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
-        let until = deadline(timeout)?;
-        prepare(&socket, mtu)?;
-        let mut first = [0; FIRST_LEN + 1];
-        receive_handshake(&socket, &mut first, FIRST_LEN, until)?;
-        let (responder, second) = Responder::accept(local, expected, entropy, &first[..FIRST_LEN])?;
-        send(&socket, &second, until)?;
-        let mut third = [0; THIRD_LEN + 1];
-        receive_handshake(&socket, &mut third, THIRD_LEN, until)?;
-        let (session, confirmation) = responder.finish(&third[..THIRD_LEN])?;
-        send(&socket, &confirmation, until)?;
-        remaining(until)?;
+        let session = accept_session(&socket, local, expected, mtu, timeout, false)?;
         Ok(Self {
             socket,
             session,
@@ -196,6 +236,94 @@ impl UdpLink {
             return Err(UdpError::InvalidLength);
         }
         Ok(self.session.open(&packet[..n], output)?)
+    }
+}
+
+/// Bounded fragmented messages over a dedicated authenticated UDP association.
+pub struct UdpMessageLink<'a> {
+    socket: UdpSocket,
+    session: MessageSession<'a>,
+    mtu: usize,
+    clock: Instant,
+}
+
+impl<'a> UdpMessageLink<'a> {
+    pub fn initiate(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: PeerId,
+        mtu: usize,
+        timeout: Duration,
+        buffer: &'a mut [u8],
+        reassembly_timeout_ms: u64,
+    ) -> Result<Self, UdpError> {
+        let session = initiate_session(&socket, local, expected, mtu, timeout, true)?;
+        Ok(Self {
+            socket,
+            session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
+            mtu,
+            clock: Instant::now(),
+        })
+    }
+
+    pub fn accept(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: PeerId,
+        mtu: usize,
+        timeout: Duration,
+        buffer: &'a mut [u8],
+        reassembly_timeout_ms: u64,
+    ) -> Result<Self, UdpError> {
+        let session = accept_session(&socket, local, expected, mtu, timeout, true)?;
+        Ok(Self {
+            socket,
+            session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
+            mtu,
+            clock: Instant::now(),
+        })
+    }
+
+    pub fn peer(&self) -> PeerId {
+        self.session.peer()
+    }
+
+    pub fn send_message(&mut self, message: &[u8], timeout: Duration) -> Result<u64, UdpError> {
+        let until = deadline(timeout)?;
+        let mut scratch = [0; MAX_RECORD];
+        let mut packet = [0; MAX_RECORD];
+        let mut outbound = self.session.start(message, self.mtu)?;
+        for index in 0..outbound.count() {
+            remaining(until)?;
+            let n = outbound.seal(index, &mut scratch, &mut packet)?;
+            send(&self.socket, &packet[..n], until)?;
+        }
+        Ok(outbound.id())
+    }
+
+    pub fn receive(&mut self, timeout: Duration) -> Result<Progress<'_>, UdpError> {
+        let until = deadline(timeout)?;
+        self.expire()?;
+        let mut packet = [0; MAX_RECORD + 1];
+        let mut scratch = [0; MAX_RECORD];
+        let n = recv(&self.socket, &mut packet[..self.mtu + 1], until);
+        let now = self.clock.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        match n {
+            Ok(n) if n <= self.mtu => Ok(self.session.receive(&packet[..n], &mut scratch, now)?),
+            Ok(_) => {
+                self.session.expire(now)?;
+                Err(UdpError::InvalidLength)
+            }
+            Err(error) => {
+                self.session.expire(now)?;
+                Err(error)
+            }
+        }
+    }
+
+    pub fn expire(&mut self) -> Result<bool, UdpError> {
+        let now = self.clock.elapsed().as_millis().min(u64::MAX as u128) as u64;
+        Ok(self.session.expire(now)?)
     }
 }
 
