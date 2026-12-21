@@ -1,0 +1,187 @@
+package org.indiemesh.reference;
+
+import android.app.Notification;
+import android.app.NotificationChannel;
+import android.app.NotificationManager;
+import android.app.PendingIntent;
+import android.app.Service;
+import android.content.Context;
+import android.content.Intent;
+import android.content.pm.ServiceInfo;
+import android.os.Build;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Looper;
+
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+import java.util.concurrent.atomic.AtomicBoolean;
+
+public final class NodeService extends Service {
+    private static final String CHANNEL = "node_service";
+    private static final String START = "org.indiemesh.reference.START";
+    private static final String STOP = "org.indiemesh.reference.STOP";
+    private static final int NOTIFICATION = 1;
+
+    static final int STOPPED = 0, RUNNING = 1, PAUSING = 2, PAUSED = 3, STOPPING = 4;
+    static final int CMD_START = 0, CMD_PAUSE = 1, CMD_RESUME = 2, CMD_STOP = 3;
+
+    // All service commands and submit calls originate on the Android main thread.
+    private static NodeService active;
+    private static final AtomicBoolean pending = new AtomicBoolean();
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Handler handler = new Handler(Looper.getMainLooper());
+    private int shown = Integer.MIN_VALUE;
+
+    static void start(Context context) {
+        context.startForegroundService(new Intent(context, NodeService.class).setAction(START));
+    }
+
+    static int state() {
+        try {
+            int state = NativeBridge.serviceState();
+            // The native guard may have completed while Java is still releasing its task.
+            if (state == STOPPED && (active != null || pending.get())) return STOPPING;
+            if (pending.get() && state == PAUSED) return PAUSING;
+            return state;
+        } catch (LinkageError failure) {
+            return -7;
+        }
+    }
+
+    static boolean busy() {
+        return pending.get();
+    }
+
+    static boolean command(int command) {
+        if (active == null || command == CMD_START || (command == CMD_RESUME && pending.get())) return false;
+        try {
+            return NativeBridge.serviceCommand(command) >= 0;
+        } catch (LinkageError failure) {
+            return false;
+        }
+    }
+
+    static boolean submit(Runnable operation) {
+        NodeService owner = active;
+        if (owner == null || state() != RUNNING || !pending.compareAndSet(false, true)) return false;
+        try {
+            owner.worker.execute(() -> {
+                try {
+                    operation.run();
+                } finally {
+                    pending.set(false);
+                }
+            });
+            return true;
+        } catch (java.util.concurrent.RejectedExecutionException failure) {
+            pending.set(false);
+            return false;
+        }
+    }
+
+    @Override public void onCreate() {
+        super.onCreate();
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(
+                CHANNEL, "IndieMesh node", NotificationManager.IMPORTANCE_LOW));
+    }
+
+    @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent == null ? null : intent.getAction();
+        if (STOP.equals(action) && active == this) {
+            command(CMD_STOP);
+            return START_NOT_STICKY;
+        }
+        if (!START.equals(action)) {
+            stopSelf(startId);
+            return START_NOT_STICKY;
+        }
+        if (active == this) return START_NOT_STICKY;
+
+        try {
+            Notification initial = notification("Starting");
+            if (Build.VERSION.SDK_INT >= 34) {
+                startForeground(NOTIFICATION, initial, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
+            } else {
+                startForeground(NOTIFICATION, initial);
+            }
+            if (pending.get() || NativeBridge.serviceCommand(CMD_START) != RUNNING) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                stopSelf(startId);
+                return START_NOT_STICKY;
+            }
+            active = this;
+            handler.post(tick);
+        } catch (RuntimeException | LinkageError failure) {
+            stopSelf(startId);
+        }
+        return START_NOT_STICKY;
+    }
+
+    private final Runnable tick = new Runnable() {
+        @Override public void run() {
+            if (active != NodeService.this) return;
+            int nativeState;
+            try {
+                nativeState = NativeBridge.serviceState();
+            } catch (LinkageError failure) {
+                nativeState = -7;
+            }
+            if ((nativeState == STOPPED || nativeState < 0) && !pending.get()) {
+                stopForeground(STOP_FOREGROUND_REMOVE);
+                stopSelf();
+                return;
+            }
+            int current = state();
+            if (current != shown) {
+                shown = current;
+                getSystemService(NotificationManager.class).notify(NOTIFICATION, notification(label(current)));
+            }
+            handler.postDelayed(this, 500);
+        }
+    };
+
+    static String label(int state) {
+        switch (state) {
+            case STOPPED: return "Stopped";
+            case RUNNING: return "Ready for direct transfers";
+            case PAUSING: return "Pausing";
+            case PAUSED: return "Paused";
+            case STOPPING: return "Stopping";
+            default: return "Unavailable";
+        }
+    }
+
+    private Notification notification(String state) {
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, MainActivity.class),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        PendingIntent stop = PendingIntent.getService(this, 1,
+                new Intent(this, NodeService.class).setAction(STOP),
+                PendingIntent.FLAG_IMMUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+        return new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setContentTitle("IndieMesh")
+                .setContentText(state)
+                .setContentIntent(open)
+                .setOnlyAlertOnce(true)
+                .setOngoing(true)
+                .addAction(android.R.drawable.ic_menu_close_clear_cancel, "Stop", stop)
+                .build();
+    }
+
+    @Override public void onDestroy() {
+        handler.removeCallbacks(tick);
+        if (active == this) {
+            command(CMD_STOP);
+            active = null;
+        }
+        worker.shutdown();
+        super.onDestroy();
+    }
+
+    @Override public IBinder onBind(Intent intent) {
+        return null;
+    }
+}

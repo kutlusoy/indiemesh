@@ -27,5 +27,19 @@ int main(void) {
     for (size_t i = 0; i < sizeof(out); i++) assert(out[i] == 0);
     assert(im_mobile_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
                               32001, 32002, 2, message, sizeof(message), out, sizeof(out)) == -1);
+    assert(im_mobile_service_state() == 0);
+    memset(out, 0xff, sizeof(out));
+    assert(im_mobile_service_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
+                                      32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -8);
+    for (size_t i = 0; i < sizeof(out); i++) assert(out[i] == 0);
+    assert(im_mobile_service_command(0) == 1);
+    assert(im_mobile_service_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
+                                      32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -1);
+    assert(im_mobile_service_command(1) == 3);
+    assert(im_mobile_service_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
+                                      32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -8);
+    assert(im_mobile_service_command(2) == 1);
+    assert(im_mobile_service_command(3) == 0);
+    assert(im_mobile_service_state() == 0);
     return 0;
 }

@@ -24,7 +24,10 @@ Set `ANDROID_HOME` or the normal Android SDK configuration for Gradle. The build
 2. Connect both to the same permitted WLAN or a manually enabled hotspot with client-to-client reachability.
 3. Exchange displayed peer identifiers through a trusted channel and enter the expected peer identifier on each device.
 4. Enter each device's own assigned IPv4 address and chosen UDP port, plus the other device's address and port.
-5. Press Receive on one device first, then Send on the other with a nonempty UTF-8 message no larger than 4096 bytes.
+5. Press Start on both devices, allowing notification permission if requested.
+6. Press Receive on one device first, then Send on the other with a nonempty UTF-8 message no larger than 4096 bytes.
+
+Start opens the local foreground service for manually configured transfers. Pause and Stop deny new transfers and wait for an admitted bounded native operation to finish before reporting completion. Resume re-enables manual transfers. The persistent notification offers Stop. The service is not automatically restarted after process death.
 
 The app does not discover peers, create a hotspot, enable forwarding, alter system routes or operate as a VPN. The receiver remains active briefly to recover from a lost completion acknowledgment. A delivery error may be ambiguous; do not treat it as proof that the peer did not receive data. No application-level delivery guarantee is provided across sessions.
 
@@ -39,6 +42,7 @@ Native status codes:
 | -5 | Delivery or protocol failure |
 | -6 | Operation timeout |
 | -7 | Native internal error |
+| -8 | Service stopped, paused, stopping or busy |
 
 ## Host validation
 

@@ -12,3 +12,5 @@ pub fn peer_id(seed: &[u8; 32]) -> Result<[u8; PEER_ID_LEN], IdentityError> {
 mod ffi;
 #[cfg(feature = "host")]
 pub mod host;
+#[cfg(feature = "host")]
+pub mod supervisor;

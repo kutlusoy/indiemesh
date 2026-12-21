@@ -5,6 +5,9 @@ final class NativeBridge {
         System.loadLibrary("indiemesh");
     }
 
+    static native int serviceState();
+    static native int serviceCommand(int command);
+
     static native int peerId(byte[] seed, byte[] output);
 
     static native int exchange(

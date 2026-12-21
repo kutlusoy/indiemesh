@@ -1,4 +1,5 @@
 use crate::host::{self, Endpoint, Error, MAX_MESSAGE};
+use crate::supervisor::{Command, Supervisor};
 use im_core::identity::PEER_ID_LEN;
 use std::{
     panic::{catch_unwind, AssertUnwindSafe},
@@ -120,4 +121,70 @@ pub unsafe extern "C" fn im_mobile_exchange(
         unsafe { slice::from_raw_parts_mut(output, output_len) }.fill(0);
     }
     result
+}
+
+static SERVICE: Supervisor = Supervisor::new();
+const UNAVAILABLE: i32 = -8;
+
+#[no_mangle]
+pub extern "C" fn im_mobile_service_state() -> i32 {
+    SERVICE.state().map(|state| state as i32).unwrap_or(INTERNAL)
+}
+
+#[no_mangle]
+pub extern "C" fn im_mobile_service_command(command: u32) -> i32 {
+    let command = match command {
+        0 => Command::Start,
+        1 => Command::Pause,
+        2 => Command::Resume,
+        3 => Command::Stop,
+        _ => return INVALID,
+    };
+    SERVICE
+        .command(command)
+        .map(|state| state as i32)
+        .unwrap_or(UNAVAILABLE)
+}
+
+/// # Safety
+/// The same buffer requirements as im_mobile_exchange apply.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_service_exchange(
+    seed: *const u8,
+    seed_len: usize,
+    peer: *const u8,
+    peer_len: usize,
+    local_address: *const u8,
+    remote_address: *const u8,
+    local_port: u16,
+    remote_port: u16,
+    role: u32,
+    message: *const u8,
+    message_len: usize,
+    output: *mut u8,
+    output_len: usize,
+) -> i32 {
+    let Ok(_operation) = SERVICE.begin() else {
+        if !output.is_null() && output_len == MAX_MESSAGE {
+            unsafe { slice::from_raw_parts_mut(output, output_len) }.fill(0);
+        }
+        return UNAVAILABLE;
+    };
+    unsafe {
+        im_mobile_exchange(
+            seed,
+            seed_len,
+            peer,
+            peer_len,
+            local_address,
+            remote_address,
+            local_port,
+            remote_port,
+            role,
+            message,
+            message_len,
+            output,
+            output_len,
+        )
+    }
 }

@@ -66,7 +66,7 @@ JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_exchange(
         (*env)->GetByteArrayRegion(env, message_array, 0, message_len, (jbyte *)message);
         if ((*env)->ExceptionCheck(env)) goto cleanup;
     }
-    result = im_mobile_exchange(seed, sizeof(seed), peer, sizeof(peer), local, remote,
+    result = im_mobile_service_exchange(seed, sizeof(seed), peer, sizeof(peer), local, remote,
                                 (uint16_t)local_port, (uint16_t)remote_port, receive ? 1u : 0u,
                                 message, (size_t)message_len, output, sizeof(output));
     (*env)->SetByteArrayRegion(env, output_array, 0, IM_MESSAGE_MAX, (jbyte *)output);
@@ -76,4 +76,19 @@ cleanup:
     clear_bytes(output, sizeof(output));
     clear_bytes(peer, sizeof(peer));
     return result;
+}
+
+JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_serviceState(
+        JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return im_mobile_service_state();
+}
+
+JNIEXPORT jint JNICALL Java_org_indiemesh_reference_NativeBridge_serviceCommand(
+        JNIEnv *env, jclass type, jint command) {
+    (void)env;
+    (void)type;
+    if (command < 0 || command > 3) return -1;
+    return im_mobile_service_command((uint32_t)command);
 }

@@ -2,6 +2,9 @@ package org.indiemesh.reference;
 
 import android.app.Activity;
 import android.os.Bundle;
+import android.os.Build;
+import android.os.Handler;
+import android.os.Looper;
 import android.text.InputType;
 import android.view.WindowManager;
 import android.widget.Button;
@@ -18,9 +21,10 @@ import java.util.concurrent.Executors;
 
 public final class MainActivity extends Activity {
     private final ExecutorService worker = Executors.newSingleThreadExecutor();
-    private TextView ownId, status, received, stats;
+    private TextView ownId, status, received, stats, nodeStatus;
     private EditText localAddress, localPort, remoteAddress, remotePort, peerId, message;
-    private Button send, receive;
+    private Button send, receive, start, stop, pause;
+    private final Handler uiHandler = new Handler(Looper.getMainLooper());
     private boolean identityReady;
     private long sentMessages, receivedMessages, sentBytes, receivedBytes;
 
@@ -39,6 +43,40 @@ public final class MainActivity extends Activity {
         heading.setTextSize(24);
         status = label(form, "Preparing local identity");
         section(form, "Node");
+        nodeStatus = label(form, "Stopped");
+        LinearLayout controls = new LinearLayout(this);
+        form.addView(controls);
+        start = new Button(this);
+        start.setText("Start");
+        controls.addView(start, new LinearLayout.LayoutParams(0, -2, 1));
+        pause = new Button(this);
+        pause.setText("Pause");
+        controls.addView(pause, new LinearLayout.LayoutParams(0, -2, 1));
+        stop = new Button(this);
+        stop.setText("Stop");
+        controls.addView(stop, new LinearLayout.LayoutParams(0, -2, 1));
+        start.setOnClickListener(v -> {
+            try {
+                NodeService.start(this);
+                if (Build.VERSION.SDK_INT >= 33
+                        && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS)
+                        != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+                    requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 1);
+                }
+            } catch (RuntimeException failure) {
+                status.setText("Could not start node service.");
+            }
+        });
+        pause.setOnClickListener(v -> {
+            int command = NodeService.state() == NodeService.PAUSED
+                    ? NodeService.CMD_RESUME : NodeService.CMD_PAUSE;
+            if (!NodeService.command(command)) status.setText("Node command unavailable.");
+            refreshControls();
+        });
+        stop.setOnClickListener(v -> {
+            if (!NodeService.command(NodeService.CMD_STOP)) status.setText("Node command unavailable.");
+            refreshControls();
+        });
         EditText nodeName = field(form, "Local node / relay name (optional)",
                 getPreferences(MODE_PRIVATE).getString("node_name", ""),
                 InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
@@ -82,7 +120,7 @@ public final class MainActivity extends Activity {
         received.setTextIsSelectable(true);
         send.setOnClickListener(v -> exchange(false));
         receive.setOnClickListener(v -> exchange(true));
-        setBusy(true);
+        refreshControls();
         worker.execute(() -> {
             byte[] seed = null;
             try {
@@ -96,8 +134,8 @@ public final class MainActivity extends Activity {
                     if (isDestroyed()) return;
                     ownId.setText(hex);
                     identityReady = true;
-                    status.setText("Ready. Start Receive on the peer first.");
-                    setBusy(false);
+                    status.setText("Identity ready. Start the node to enable direct transfers.");
+                    refreshControls();
                 });
             } catch (Exception | LinkageError failure) {
                 runOnUiThread(() -> {
@@ -152,13 +190,38 @@ public final class MainActivity extends Activity {
         return edit;
     }
 
-    private void setBusy(boolean busy) {
-        send.setEnabled(!busy && identityReady);
-        receive.setEnabled(!busy && identityReady);
+    private void refreshControls() {
+        int state = NodeService.state();
+        boolean busy = NodeService.busy();
+        nodeStatus.setText(NodeService.label(state));
+        start.setEnabled(identityReady && state == NodeService.STOPPED && !busy);
+        pause.setText(state == NodeService.PAUSED ? "Resume" : "Pause");
+        pause.setEnabled(state == NodeService.RUNNING || state == NodeService.PAUSED);
+        stop.setEnabled(state == NodeService.RUNNING || state == NodeService.PAUSING
+                || state == NodeService.PAUSED);
+        send.setEnabled(identityReady && state == NodeService.RUNNING && !busy);
+        receive.setEnabled(identityReady && state == NodeService.RUNNING && !busy);
+    }
+
+    private final Runnable refresh = new Runnable() {
+        @Override public void run() {
+            refreshControls();
+            uiHandler.postDelayed(this, 500);
+        }
+    };
+
+    @Override protected void onResume() {
+        super.onResume();
+        uiHandler.post(refresh);
+    }
+
+    @Override protected void onPause() {
+        uiHandler.removeCallbacks(refresh);
+        super.onPause();
     }
 
     private void exchange(boolean receiving) {
-        if (!identityReady) return;
+        if (!identityReady || NodeService.state() != NodeService.RUNNING) return;
         byte[] local, remote, peer, data;
         int lp, rp;
         try {
@@ -176,10 +239,9 @@ public final class MainActivity extends Activity {
             status.setText("Check addresses, ports, peer ID and message length.");
             return;
         }
-        setBusy(true);
         received.setText("");
         status.setText(receiving ? "Waiting for the configured peer" : "Establishing authenticated connection");
-        worker.execute(() -> {
+        boolean accepted = NodeService.submit(() -> {
             byte[] seed = null;
             byte[] out = new byte[4096];
             try {
@@ -210,13 +272,13 @@ public final class MainActivity extends Activity {
                         sentBytes += data.length;
                     }
                     updateStats();
-                    setBusy(false);
+                    refreshControls();
                 });
             } catch (Exception | LinkageError failure) {
                 runOnUiThread(() -> {
                     if (isDestroyed()) return;
                     status.setText("Transfer unavailable.");
-                    setBusy(false);
+                    refreshControls();
                 });
             } finally {
                 if (seed != null) Arrays.fill(seed, (byte) 0);
@@ -224,6 +286,11 @@ public final class MainActivity extends Activity {
                 Arrays.fill(out, (byte) 0);
             }
         });
+        if (!accepted) {
+            Arrays.fill(data, (byte) 0);
+            status.setText("Node is not available for a new transfer.");
+        }
+        refreshControls();
     }
 
     private static byte[] ipv4(String value) {
