@@ -1,3 +1,10 @@
 [workspace]
-members = ["crates/im-core", "crates/im-session", "crates/im-discovery", "crates/im-link", "crates/im-mobile", "crates/im-pq", "crates/im-app"]
+members = ["crates/im-core", "crates/im-session", "crates/im-discovery", "crates/im-link", "crates/im-mobile", "crates/im-pq", "crates/im-app", "crates/im-backup"]
 resolver = "2"
+
+# Argon2 is memory hard; unoptimized builds make its tests very slow.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
