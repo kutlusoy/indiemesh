@@ -1,7 +1,7 @@
 use crate::host::MAX_MESSAGE;
 use crate::policy::{Observation, PolicyEngine, Reason};
-use crate::tcp::{Session, MAX_TCP_MESSAGE};
-use im_core::identity::PEER_ID_LEN;
+use crate::tcp::{PathId, Paths, Session, MAX_TCP_MESSAGE, MAX_TCP_PATHS};
+use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN};
 use std::net::TcpStream;
 use std::sync::Mutex;
 use std::time::{Duration, Instant};
@@ -77,13 +77,17 @@ pub enum TcpError {
     Supervisor(Error),
     Transport(crate::host::Error),
     Missing,
+    Capacity,
+    Binding,
+    IdExhausted,
 }
 
 struct Inner {
     state: State,
     active: bool,
     policy: Option<DevicePolicy>,
-    tcp: Option<Session>,
+    tcp: Paths,
+    next_tcp_id: u64,
     tcp_revoked: bool,
 }
 
@@ -95,7 +99,7 @@ impl Inner {
     }
 
     fn revoke_tcp(&mut self) {
-        self.tcp = None;
+        self.tcp = Paths::new();
         self.tcp_revoked = true;
     }
 
@@ -142,7 +146,8 @@ impl Supervisor {
                 state: State::Stopped,
                 active: false,
                 policy,
-                tcp: None,
+                tcp: Paths::new(),
+                next_tcp_id: 0,
                 tcp_revoked: false,
             }),
         }
@@ -210,18 +215,24 @@ impl Supervisor {
     }
 
     pub fn tcp_connected(&self) -> Result<bool, Error> {
+        Ok(self.tcp_paths()?.iter().any(Option::is_some))
+    }
+
+    /// An idle snapshot of local path identifiers; not a remote liveness probe.
+    pub fn tcp_paths(&self) -> Result<[Option<PathId>; MAX_TCP_PATHS], Error> {
         let mut inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
         if inner.state != State::Running
             || !inner
                 .environment_at(Instant::now())
                 .allows_direct_transfer()
-            || inner.tcp.as_ref().is_some_and(|session| !session.is_open())
         {
             inner.revoke_tcp();
         }
-        Ok(inner.tcp.is_some())
+        inner.tcp.prune();
+        Ok(inner.tcp.ids())
     }
 
+    /// Legacy single-association open: retire all previous paths first.
     pub fn open_tcp(
         &self,
         stream: TcpStream,
@@ -229,42 +240,137 @@ impl Supervisor {
         peer: &[u8; PEER_ID_LEN],
         responder: bool,
     ) -> Result<(), TcpError> {
+        self.establish_tcp(stream, seed, peer, responder, true)
+            .map(|_| ())
+    }
+
+    /// Add an independently authenticated association without replacing live paths.
+    pub fn attach_tcp(
+        &self,
+        stream: TcpStream,
+        seed: &[u8; 32],
+        peer: &[u8; PEER_ID_LEN],
+        responder: bool,
+    ) -> Result<PathId, TcpError> {
+        self.establish_tcp(stream, seed, peer, responder, false)
+    }
+
+    fn establish_tcp(
+        &self,
+        stream: TcpStream,
+        seed: &[u8; 32],
+        peer: &[u8; PEER_ID_LEN],
+        responder: bool,
+        replace: bool,
+    ) -> Result<PathId, TcpError> {
         let operation = self.begin().map_err(TcpError::Supervisor)?;
-        drop(operation.take_tcp().map_err(TcpError::Supervisor)?);
-        let session = Session::open(stream, seed, peer, responder).map_err(TcpError::Transport)?;
-        operation.retain_tcp(session).map_err(TcpError::Supervisor)
+        let mut paths = operation.take_tcp().map_err(TcpError::Supervisor)?;
+        if replace {
+            paths = Paths::new();
+        }
+        let result = (|| {
+            if paths.count() >= MAX_TCP_PATHS {
+                return Err(TcpError::Capacity);
+            }
+            let identity_error = |_| TcpError::Transport(crate::host::Error::Identity);
+            let local = IdentityKey::from_seed(seed)
+                .map_err(identity_error)?
+                .peer_id()
+                .map_err(identity_error)?;
+            let remote = PeerId::decode(peer).map_err(identity_error)?;
+            if paths
+                .binding()
+                .is_some_and(|binding| binding != (local, remote))
+            {
+                return Err(TcpError::Binding);
+            }
+            let id = operation.allocate_path()?;
+            let session =
+                Session::open(stream, seed, peer, responder).map_err(TcpError::Transport)?;
+            if !paths.attach(id, session) {
+                return Err(TcpError::Binding);
+            }
+            Ok(id)
+        })();
+        operation
+            .retain_tcp(paths)
+            .map_err(TcpError::Supervisor)?;
+        result
+    }
+
+    /// Retire one idle path, leaving other associations intact.
+    pub fn close_tcp_path(&self, id: PathId) -> Result<bool, Error> {
+        let mut inner = self.inner.lock().map_err(|_| Error::Poisoned)?;
+        if inner.active {
+            return Err(Error::Busy);
+        }
+        Ok(inner.tcp.remove(id))
     }
 
     pub fn send_tcp(&self, data: &[u8]) -> Result<(), TcpError> {
+        self.send_selected(None, false, data).map(|_| ())
+    }
+
+    pub fn send_tcp_on(&self, id: PathId, data: &[u8]) -> Result<(), TcpError> {
+        self.send_selected(Some(id), false, data).map(|_| ())
+    }
+
+    /// Round-robin across live paths; never retry a failed or partial send.
+    pub fn send_tcp_next(&self, data: &[u8]) -> Result<PathId, TcpError> {
+        self.send_selected(None, true, data)
+    }
+
+    fn send_selected(
+        &self,
+        id: Option<PathId>,
+        round_robin: bool,
+        data: &[u8],
+    ) -> Result<PathId, TcpError> {
         if data.is_empty() || data.len() > MAX_TCP_MESSAGE {
             return Err(TcpError::Transport(crate::host::Error::InvalidInput));
         }
         let operation = self.begin().map_err(TcpError::Supervisor)?;
-        let mut session = operation
-            .take_tcp()
-            .map_err(TcpError::Supervisor)?
-            .ok_or(TcpError::Missing)?;
-        let result = session.send(data).map_err(TcpError::Transport);
+        let mut paths = operation.take_tcp().map_err(TcpError::Supervisor)?;
+        let result = (|| {
+            let id = id
+                .or_else(|| if round_robin { paths.next() } else { paths.first() })
+                .ok_or(TcpError::Missing)?;
+            paths
+                .get_mut(id)
+                .ok_or(TcpError::Missing)?
+                .send(data)
+                .map_err(TcpError::Transport)?;
+            Ok(id)
+        })();
         operation
-            .retain_tcp(session)
+            .retain_tcp(paths)
             .map_err(TcpError::Supervisor)?;
         result
     }
 
     pub fn receive_tcp(&self, output: &mut [u8]) -> Result<usize, TcpError> {
+        self.receive_selected(None, output)
+    }
+
+    pub fn receive_tcp_on(&self, id: PathId, output: &mut [u8]) -> Result<usize, TcpError> {
+        self.receive_selected(Some(id), output)
+    }
+
+    fn receive_selected(&self, id: Option<PathId>, output: &mut [u8]) -> Result<usize, TcpError> {
         output.fill(0);
         let result = (|| {
             if output.len() < MAX_TCP_MESSAGE {
                 return Err(TcpError::Transport(crate::host::Error::InvalidInput));
             }
             let operation = self.begin().map_err(TcpError::Supervisor)?;
-            let mut session = operation
-                .take_tcp()
-                .map_err(TcpError::Supervisor)?
-                .ok_or(TcpError::Missing)?;
-            let result = session.receive(output).map_err(TcpError::Transport);
+            let mut paths = operation.take_tcp().map_err(TcpError::Supervisor)?;
+            let result = id
+                .or_else(|| paths.first())
+                .and_then(|id| paths.get_mut(id))
+                .ok_or(TcpError::Missing)
+                .and_then(|session| session.receive(output).map_err(TcpError::Transport));
             operation
-                .retain_tcp(session)
+                .retain_tcp(paths)
                 .map_err(TcpError::Supervisor)?;
             result
         })();
@@ -307,18 +413,30 @@ impl Supervisor {
 pub struct Operation<'a>(&'a Supervisor);
 
 impl Operation<'_> {
-    fn take_tcp(&self) -> Result<Option<Session>, Error> {
+    fn take_tcp(&self) -> Result<Paths, Error> {
         let mut inner = self.0.inner.lock().map_err(|_| Error::Poisoned)?;
         inner.check_tcp()?;
-        Ok(inner.tcp.take())
+        inner.tcp.prune();
+        Ok(core::mem::take(&mut inner.tcp))
     }
 
-    fn retain_tcp(&self, session: Session) -> Result<(), Error> {
+    fn allocate_path(&self) -> Result<PathId, TcpError> {
+        let mut inner = self
+            .0
+            .inner
+            .lock()
+            .map_err(|_| TcpError::Supervisor(Error::Poisoned))?;
+        inner.check_tcp().map_err(TcpError::Supervisor)?;
+        let id = inner.next_tcp_id;
+        inner.next_tcp_id = id.checked_add(1).ok_or(TcpError::IdExhausted)?;
+        Ok(PathId(id))
+    }
+
+    fn retain_tcp(&self, mut paths: Paths) -> Result<(), Error> {
         let mut inner = self.0.inner.lock().map_err(|_| Error::Poisoned)?;
         inner.check_tcp()?;
-        if session.is_open() {
-            inner.tcp = Some(session);
-        }
+        paths.prune();
+        inner.tcp = paths;
         Ok(())
     }
 }
@@ -504,7 +622,7 @@ mod tests {
         assert_eq!(a.receive_tcp(&mut output), Ok(5));
         assert_eq!(&output[..5], b"reply");
         let operation = a.begin().unwrap();
-        let session = operation.take_tcp().unwrap().unwrap();
+        let session = operation.take_tcp().unwrap();
         assert_eq!(a.command(Command::Pause), Ok(State::Pausing));
         assert_eq!(operation.retain_tcp(session), Err(Error::InvalidTransition));
         drop(operation);
@@ -513,5 +631,73 @@ mod tests {
         assert!(b.receive_tcp(&mut output).is_err());
         assert_eq!(output, [0; MAX_MESSAGE]);
         assert_eq!(b.tcp_connected(), Ok(false));
+    }
+
+    #[test]
+    fn two_authenticated_paths_are_independent_and_share_a_binding() {
+        use std::net::{Ipv4Addr, TcpListener, TcpStream};
+
+        let a = Supervisor::new();
+        let b = Supervisor::new();
+        a.command(Command::Start).unwrap();
+        b.command(Command::Start).unwrap();
+        let alice = [11; 32];
+        let bob = [12; 32];
+        let alice_id = crate::peer_id(&alice).unwrap();
+        let bob_id = crate::peer_id(&bob).unwrap();
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        let connect = || {
+            thread::scope(|scope| {
+                let server = scope.spawn(|| {
+                    let (stream, _) = listener.accept().unwrap();
+                    b.attach_tcp(stream, &bob, &alice_id, true).unwrap()
+                });
+                let stream = TcpStream::connect(address).unwrap();
+                let left = a.attach_tcp(stream, &alice, &bob_id, false).unwrap();
+                (left, server.join().unwrap())
+            })
+        };
+        let (a1, b1) = connect();
+        let (a2, b2) = connect();
+        assert_ne!(a1, a2);
+        assert_eq!(a.tcp_paths().unwrap(), [Some(a1), Some(a2), None, None]);
+        let mut output = [0; MAX_MESSAGE];
+        assert_eq!(a.send_tcp_next(b"left"), Ok(a1));
+        assert_eq!(a.send_tcp_next(b"right"), Ok(a2));
+        assert_eq!(b.receive_tcp_on(b2, &mut output), Ok(5));
+        assert_eq!(&output[..5], b"right");
+        assert_eq!(b.receive_tcp_on(b1, &mut output), Ok(4));
+        assert_eq!(&output[..4], b"left");
+
+        // A different local identity must not discard the authenticated paths.
+        let stream = TcpStream::connect(address).unwrap();
+        let (_unused, _) = listener.accept().unwrap();
+        assert_eq!(
+            a.attach_tcp(stream, &[13; 32], &bob_id, false),
+            Err(TcpError::Binding)
+        );
+        assert_eq!(a.tcp_paths().unwrap(), [Some(a1), Some(a2), None, None]);
+        assert_eq!(a.close_tcp_path(a1), Ok(true));
+        assert!(b.receive_tcp_on(b1, &mut output).is_err());
+        assert_eq!(output, [0; MAX_MESSAGE]);
+        assert_eq!(b.send_tcp_on(b2, b"still live"), Ok(()));
+        assert_eq!(a.receive_tcp_on(a2, &mut output), Ok(10));
+        assert_eq!(&output[..10], b"still live");
+        assert_eq!(a.send_tcp_on(a1, b"stale"), Err(TcpError::Missing));
+        let (a3, _) = connect();
+        assert_ne!(a1, a3);
+        connect();
+        connect();
+        let count = a.tcp_paths().unwrap().iter().flatten().count();
+        assert_eq!(count, MAX_TCP_PATHS);
+        let stream = TcpStream::connect(address).unwrap();
+        let (_unused_capacity, _) = listener.accept().unwrap();
+        assert_eq!(
+            a.attach_tcp(stream, &alice, &bob_id, false),
+            Err(TcpError::Capacity)
+        );
+        assert_eq!(a.command(Command::Pause), Ok(State::Paused));
+        assert_eq!(a.tcp_paths().unwrap(), [None; MAX_TCP_PATHS]);
     }
 }

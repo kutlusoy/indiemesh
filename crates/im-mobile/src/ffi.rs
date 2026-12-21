@@ -248,6 +248,7 @@ fn tcp_code(error: TcpError) -> i32 {
         TcpError::Supervisor(_) => UNAVAILABLE,
         TcpError::Transport(error) => code(error),
         TcpError::Missing => -10,
+        TcpError::Capacity | TcpError::Binding | TcpError::IdExhausted => INVALID,
     }
 }
 
