@@ -247,3 +247,112 @@ fn datagram_vectors_are_stable() {
         assert_eq!(&hex(bytes), pinned, "{name}");
     }
 }
+
+/// Multipath groups (IM-0029, IM-0030): the four control records of a group
+/// creation, then a ten octet message cut into fragments of four octets
+/// (plaintext, before the carrier seals it).
+fn group_vectors() -> Vec<(&'static str, Vec<u8>)> {
+    use im_core::identity::PeerId;
+    use im_session::fragment::{
+        group::{negotiate, ControlPath},
+        multipath::Sender,
+    };
+    use std::sync::mpsc::{channel, Receiver, Sender as Tx};
+
+    struct Path {
+        local: PeerId,
+        remote: PeerId,
+        tx: Tx<Vec<u8>>,
+        rx: Receiver<Vec<u8>>,
+        sent: Vec<Vec<u8>>,
+    }
+    impl ControlPath for Path {
+        type Error = ();
+        fn binding(&self) -> (PeerId, PeerId) {
+            (self.local, self.remote)
+        }
+        fn send_control(&mut self, data: &[u8]) -> Result<(), ()> {
+            self.sent.push(data.to_vec());
+            self.tx.send(data.to_vec()).map_err(|_| ())
+        }
+        fn receive_control(&mut self, output: &mut [u8]) -> Result<usize, ()> {
+            let data = self.rx.recv().map_err(|_| ())?;
+            output[..data.len()].copy_from_slice(&data);
+            Ok(data.len())
+        }
+    }
+
+    let (ap, bp) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let (to_b, from_a) = channel();
+    let (to_a, from_b) = channel();
+    let responder = std::thread::spawn(move || {
+        COUNTER.with(|c| c.set(200));
+        let mut path = Path {
+            local: bp,
+            remote: ap,
+            tx: to_a,
+            rx: from_a,
+            sent: Vec::new(),
+        };
+        let group = negotiate(&mut path, true, None, entropy)
+            .map_err(|_| ())
+            .unwrap();
+        (group, path.sent)
+    });
+    COUNTER.with(|c| c.set(100));
+    let mut path = Path {
+        local: ap,
+        remote: bp,
+        tx: to_b,
+        rx: from_b,
+        sent: Vec::new(),
+    };
+    let group = negotiate(&mut path, false, None, entropy)
+        .map_err(|_| ())
+        .unwrap();
+    let (other, replies) = responder.join().unwrap();
+    assert_eq!(group.outbound(), other.inbound());
+    assert_eq!(group.inbound(), other.outbound());
+    let mut out = vec![
+        ("group_offer", path.sent[0].clone()),
+        ("group_reply", replies[0].clone()),
+        ("group_confirm", path.sent[1].clone()),
+        ("group_ack", replies[1].clone()),
+    ];
+    let mut sender = Sender::new(group.outbound());
+    let outbound = sender.start(b"0123456789", 4).unwrap();
+    for index in 0..outbound.count() {
+        let mut buffer = [0u8; 128];
+        let n = outbound.encode(index, &mut buffer).unwrap();
+        out.push(("group_fragment", buffer[..n].to_vec()));
+    }
+    out
+}
+
+const PINNED_GROUP: &[(&str, &str)] = &[
+    ("group_offer", "494d473101010000fad6d55d734ec2aa9b48137f983b316c00000000000000000000000000000000a3d493922af4703d982ef0c9c88c706b00000000000000000000000000000000"),
+    ("group_reply", "494d473102010000fad6d55d734ec2aa9b48137f983b316cd695bb4581fca7a4820bc8cdab5113c8a3d493922af4703d982ef0c9c88c706b39b8d4b6ef354e62fb95d7881b36875f"),
+    ("group_confirm", "494d473103010000fad6d55d734ec2aa9b48137f983b316cd695bb4581fca7a4820bc8cdab5113c8a3d493922af4703d982ef0c9c88c706b39b8d4b6ef354e62fb95d7881b36875f"),
+    ("group_ack", "494d473104010000fad6d55d734ec2aa9b48137f983b316cd695bb4581fca7a4820bc8cdab5113c8a3d493922af4703d982ef0c9c88c706b39b8d4b6ef354e62fb95d7881b36875f"),
+    ("group_fragment", "494d5031fad6d55d734ec2aa9b48137f983b316c49010000000000000001000a0004000030313233"),
+    ("group_fragment", "494d5031fad6d55d734ec2aa9b48137f983b316c49010000000000000001000a0004000134353637"),
+    ("group_fragment", "494d5031fad6d55d734ec2aa9b48137f983b316c49010000000000000001000a000400023839"),
+];
+
+#[test]
+#[ignore]
+fn print_group_vectors() {
+    for (name, bytes) in group_vectors() {
+        println!("(\"{name}\", \"{}\"),", hex(&bytes));
+    }
+}
+
+#[test]
+fn group_vectors_are_stable() {
+    let produced = group_vectors();
+    assert_eq!(produced.len(), PINNED_GROUP.len());
+    for ((name, bytes), (pinned_name, pinned)) in produced.iter().zip(PINNED_GROUP) {
+        assert_eq!(name, pinned_name);
+        assert_eq!(&hex(bytes), pinned, "{name}");
+    }
+}

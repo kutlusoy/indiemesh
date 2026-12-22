@@ -185,6 +185,24 @@ def check_handshake(rows):
     check(pub.hex() == rows["first"], "first handshake message is the initiator ephemeral key")
 
 
+def check_groups(rows):
+    offer, reply, confirm, ack = (bytes.fromhex(rows[k]) for k in
+                                  ("group_offer", "group_reply", "group_confirm", "group_ack"))
+    for rec, kind in ((offer, 1), (reply, 2), (confirm, 3), (ack, 4)):
+        check(len(rec) == 72 and rec[:4] == b"IMG1" and rec[4] == kind
+              and rec[5] == 1 and rec[6:8] == b"\0\0", f"group record kind {kind}")
+    check(offer[24:40] == bytes(16) and offer[56:72] == bytes(16), "offer has no responder values")
+    check(reply[8:24] == offer[8:24] and reply[40:56] == offer[40:56], "reply echoes offer")
+    check(all(reply[i:i + 16] != bytes(16) for i in (8, 24, 40, 56)), "reply fields nonzero")
+    check(confirm[5:] == reply[5:] and ack[5:] == reply[5:], "confirm and ack repeat the reply")
+    group = offer[8:24]
+    frags = [bytes.fromhex(v) for k, v in rows.items() if k == "group_fragment"]
+    # Rows with equal names collapse in `rows`; only the last fragment is kept.
+    last = frags[-1]
+    check(last[:4] == b"IMP1" and last[4:20] == group, "fragment group header")
+    check(last[-2:] == b"89", "last fragment data")
+
+
 def main():
     rows = load()
     check_routing(rows)
@@ -192,6 +210,7 @@ def main():
     check_address(rows)
     check_transport(rows)
     check_handshake(rows)
+    check_groups(rows)
     if failures:
         print(f"{len(failures)} check(s) failed")
         return 1
