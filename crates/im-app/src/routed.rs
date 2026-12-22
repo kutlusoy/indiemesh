@@ -36,6 +36,10 @@ pub(crate) const MTU: usize = 1200;
 pub(crate) const PATH_NEED: usize = MTU + 1;
 /// Handshakes that may be pending at once, as initiator or responder.
 pub(crate) const MAX_HANDSHAKES: usize = 16;
+/// Pending responder handshakes one neighbour may hold. The source of a
+/// routed frame is not authenticated, so the link it arrived on is the only
+/// thing a flooder cannot choose freely.
+pub(crate) const MAX_HANDSHAKES_PER_NEIGHBOUR: usize = 4;
 const HANDSHAKE_TIMEOUT_MS: u64 = 20_000;
 const INITIAL_RTO_MS: u64 = 400;
 const MAX_RTO_MS: u64 = 3_000;
@@ -82,6 +86,8 @@ enum Stage {
 }
 
 pub(crate) struct Handshake {
+    /// The neighbour a responder's first message arrived from.
+    pub(crate) via: Option<im_route::NeighbourId>,
     stage: Option<Stage>,
     /// The first message a responder answered, to tell a repeat from a new one.
     answered: Option<[u8; FIRST_LEN]>,
@@ -112,6 +118,7 @@ impl Handshake {
         let (state, first) = Initiator::start(local, expected, open::Mode::Datagram, entropy)?;
         Ok((
             Self {
+                via: None,
                 stage: Some(Stage::Init1 { state, first }),
                 answered: None,
                 initiated: true,
@@ -133,6 +140,7 @@ impl Handshake {
             Responder::accept(local, open::Mode::Datagram, entropy, first).ok()?;
         Some((
             Self {
+                via: None,
                 stage: Some(Stage::Resp1 { state, second }),
                 answered: first.try_into().ok(),
                 initiated: false,

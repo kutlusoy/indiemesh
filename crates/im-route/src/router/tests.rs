@@ -202,6 +202,7 @@ fn data_reaches_the_destination_and_names_its_source() {
         out,
         vec![Output::Deliver {
             source: a.router.id(),
+            via: ba,
             payload: b"hello".to_vec()
         }]
     );

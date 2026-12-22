@@ -19,7 +19,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 - [ ] B5. Vectors for Noise handshake transcripts (fixed ephemeral keys in test builds), records, fragments and groups; `cargo-fuzz` targets for the decoders.
 
-- [ ] B6. Per neighbour share of the 16 pending routed handshake slots, so one neighbour cannot hold them all.
+- [x] B6. Per neighbour share of the 16 pending routed handshake slots, so one neighbour cannot hold them all.
 
 ## C. Links
 

@@ -90,8 +90,12 @@ pub enum Output {
     /// A frame for the link to `to`.
     Send { to: NeighbourId, frame: Vec<u8> },
     /// A data frame addressed to this node. `source` is not authenticated
-    /// by the routers on the way.
-    Deliver { source: DestId, payload: Vec<u8> },
+    /// by the routers on the way; `via` is the neighbour it arrived from.
+    Deliver {
+        source: DestId,
+        via: NeighbourId,
+        payload: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -568,6 +572,7 @@ impl Router {
             self.stats.delivered += 1;
             self.outbox.push_back(Output::Deliver {
                 source,
+                via: from,
                 payload: payload.to_vec(),
             });
             return;

@@ -1060,10 +1060,38 @@ mod routing {
             source[0] = i;
             let mut packet = vec![1];
             packet.extend_from_slice(&[i; 32]);
-            node.on_routed(DestId::from_bytes(source), &packet);
+            node.on_routed(DestId::from_bytes(source), NeighbourId(1), &packet);
         }
         assert!(node.handshakes.len() <= crate::routed::MAX_HANDSHAKES);
         assert_eq!(node.peers().count(), 0);
+    }
+
+    #[test]
+    fn one_neighbour_cannot_hold_all_handshake_slots() {
+        let mut node = Node::new(key(1), Config::default()).unwrap();
+        node.enable_routing(fast()).unwrap();
+        node.accept_routed(|_| true);
+        let start = |node: &mut Node, from: u32, i: u8| {
+            let (_, first) = crate::routed::Handshake::initiate(&key(i), None, 0).unwrap();
+            let mut source = [0; 16];
+            source[0] = i;
+            node.on_routed(DestId::from_bytes(source), NeighbourId(from), &first[0]);
+        };
+        for i in 10..40u8 {
+            start(&mut node, 1, i);
+        }
+        assert_eq!(
+            node.handshakes.len(),
+            crate::routed::MAX_HANDSHAKES_PER_NEIGHBOUR
+        );
+        // Other neighbours still get their share.
+        for i in 40..44u8 {
+            start(&mut node, 2, i);
+        }
+        assert_eq!(
+            node.handshakes.len(),
+            2 * crate::routed::MAX_HANDSHAKES_PER_NEIGHBOUR
+        );
     }
 
     #[test]
@@ -1072,7 +1100,7 @@ mod routing {
         node.enable_routing(fast()).unwrap();
         let mut packet = vec![1];
         packet.extend_from_slice(&[7; 32]);
-        node.on_routed(DestId::from_bytes([9; 16]), &packet);
+        node.on_routed(DestId::from_bytes([9; 16]), NeighbourId(1), &packet);
         assert!(node.handshakes.is_empty());
     }
 

@@ -1079,7 +1079,11 @@ impl Node {
     fn flush_router(&mut self) {
         while let Some(output) = self.routing.as_mut().and_then(|r| r.router.take_output()) {
             match output {
-                Output::Deliver { source, payload } => self.on_routed(source, &payload),
+                Output::Deliver {
+                    source,
+                    via,
+                    payload,
+                } => self.on_routed(source, via, &payload),
                 Output::Send { to, frame } => {
                     let Some(index) = self.peers.iter().position(|p| p.neighbour == Some(to))
                     else {
@@ -1146,7 +1150,7 @@ impl Node {
     }
 
     /// A frame for this node arrived over the mesh.
-    fn on_routed(&mut self, source: DestId, payload: &[u8]) {
+    fn on_routed(&mut self, source: DestId, via: NeighbourId, payload: &[u8]) {
         let Some((&kind, body)) = payload.split_first() else {
             return;
         };
@@ -1185,8 +1189,15 @@ impl Node {
             && self.accept_policy.is_some()
             && self.handshakes.len() < routed::MAX_HANDSHAKES
             && self.peers.len() < self.config.max_peers
+            && self
+                .handshakes
+                .values()
+                .filter(|h| h.via == Some(via))
+                .count()
+                < routed::MAX_HANDSHAKES_PER_NEIGHBOUR
         {
-            if let Some((handshake, first)) = Handshake::respond(&self.identity, body, now) {
+            if let Some((mut handshake, first)) = Handshake::respond(&self.identity, body, now) {
+                handshake.via = Some(via);
                 self.handshakes.insert(source, handshake);
                 out = first;
             }

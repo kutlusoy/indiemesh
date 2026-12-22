@@ -190,7 +190,9 @@ impl Sim {
     fn collect(&mut self, node: usize) {
         while let Some(output) = self.routers[node].take_output() {
             match output {
-                Output::Deliver { source, payload } => self.delivered.push(Delivery {
+                Output::Deliver {
+                    source, payload, ..
+                } => self.delivered.push(Delivery {
                     to: node,
                     source,
                     payload,
