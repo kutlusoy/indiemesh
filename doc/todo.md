@@ -37,7 +37,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 ## E. Documents
 
-- [ ] E1. Anonymity layer design (`.anon`, IM-0038 reserved): threat model, relation to IM-0034 routing, what is not promised.
+- [x] E1. Anonymity layer design sketch (IM-0042): threat model, building blocks, candidate circuits and hidden services, costs, decisions needed before code, what is not promised.
 - [ ] E2. Keep README, IM-0032 status and the security review current after each item above.
 - [-] E3. Independent security review and audit.
 
