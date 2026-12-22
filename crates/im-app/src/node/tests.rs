@@ -793,6 +793,34 @@ mod routing {
     }
 
     #[test]
+    fn a_service_is_found_by_name_and_the_provider_can_be_dialled() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let service = ServiceId::from_name("chain/1");
+        let c = nodes[2].dest_id();
+        assert!(nodes[0].providers(service).is_empty());
+        nodes[2].offer_services(&[service]).unwrap();
+        assert_eq!(nodes[2].offered_services(), vec![service]);
+        assert!(run(&mut nodes, &mut events, |n| !n[0]
+            .providers(service)
+            .is_empty()));
+        let found = nodes[0].providers(service);
+        assert_eq!(found.len(), 1);
+        assert_eq!(found[0].dest, c);
+        assert_eq!(found[0].hops, 1);
+        // The relay in the middle lists it too; an unrelated name finds nothing.
+        assert_eq!(nodes[1].providers(service).len(), 1);
+        assert!(nodes[0]
+            .providers(ServiceId::from_name("chat/1"))
+            .is_empty());
+        // The provider can be dialled by the identity the directory gave.
+        nodes[2].accept_routed(|_| true);
+        nodes[0].connect_routed(found[0].dest, None).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(events[0].contains(&Event::Connected(nodes[2].peer_id())));
+    }
+
+    #[test]
     fn traffic_flows_both_ways() {
         let mut nodes = line(fast());
         let mut events: [Vec<Event>; 3] = Default::default();

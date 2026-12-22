@@ -230,6 +230,16 @@ impl Peer {
     }
 }
 
+/// An identity that offers a service, as the directory shows it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Provider {
+    pub dest: DestId,
+    /// Relays between this node and the provider.
+    pub hops: u8,
+    /// Routing metric of the best route (lower is better).
+    pub metric: u16,
+}
+
 pub struct Node {
     identity: IdentityKey,
     local: PeerId,
@@ -1020,6 +1030,41 @@ impl Node {
         self.peers
             .iter()
             .any(|p| p.id == peer && matches!(p.link, Link::Routed(_)))
+    }
+
+    /// Sets the services this node offers on the mesh (IM-0051): at most
+    /// four, published in a signed record that others see with `providers`.
+    /// Only hashed identifiers are published. An empty list withdraws them.
+    pub fn offer_services(&mut self, services: &[ServiceId]) -> Result<(), Error> {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        let list: Vec<[u8; crate::SERVICE_LEN]> = services.iter().map(|s| *s.as_bytes()).collect();
+        routing.router.set_services(&list);
+        Ok(())
+    }
+
+    /// The services this node publishes.
+    pub fn offered_services(&self) -> Vec<ServiceId> {
+        self.routing.as_ref().map_or_else(Vec::new, |routing| {
+            routing
+                .router
+                .services()
+                .iter()
+                .map(|s| ServiceId::from_bytes(*s))
+                .collect()
+        })
+    }
+
+    /// Reachable identities that offer `service`, nearest first.
+    pub fn providers(&self, service: ServiceId) -> Vec<Provider> {
+        let Some(routing) = &self.routing else {
+            return Vec::new();
+        };
+        routing
+            .router
+            .providers(service.as_bytes(), routing.now())
+            .into_iter()
+            .map(|(dest, hops, metric)| Provider { dest, hops, metric })
+            .collect()
     }
 
     /// The routing identifier of this node.

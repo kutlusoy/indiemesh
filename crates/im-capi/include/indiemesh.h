@@ -128,6 +128,13 @@ int32_t im_node_enable_routing(ImNode *node, uint32_t flags);
 int32_t im_node_dest_id(const ImNode *node, uint8_t *out, size_t len);
 /* 1 when a route exists, 0 when not. */
 int32_t im_node_has_route(const ImNode *node, const uint8_t *dest);
+/* Publishes the services this node offers (IM-0051): names, one per line, at
+ * most four; an empty string withdraws them. Only hashes go on the mesh. */
+int32_t im_node_offer_services(ImNode *node, const char *names);
+/* Reachable providers of a service, nearest first, as 19 octet records: the
+ * 16 octet destination, the relays on the way (1 octet) and the route metric
+ * (2 octets, big endian). Returns how many were written. */
+int32_t im_node_providers(const ImNode *node, const char *service, uint8_t *out, size_t out_len);
 /* The result arrives as IM_EVENT_CONNECTED or IM_EVENT_ROUTED_FAILED. */
 int32_t im_node_connect_routed(ImNode *node, const uint8_t *dest);
 int32_t im_node_accept_routed(ImNode *node);

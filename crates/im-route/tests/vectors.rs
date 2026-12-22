@@ -34,6 +34,13 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
         ("announce_work", wire::encode_announce(30, &worked)),
         ("data", wire::encode_data(31, &dest_b, &dest_a, b"vector")),
         ("error", wire::encode_error(&dest_b)),
+        (
+            "services",
+            wire::encode_services(
+                30,
+                &wire::ServiceRecord::sign(&a, 7, 90, &[[1; 16], [2; 16]]).unwrap(),
+            ),
+        ),
     ]
 }
 
@@ -44,6 +51,7 @@ const PINNED: &[(&str, &str)] = &[
     ("announce_work", "011e000002010024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a000100000000000009324349412c96bcdb163061ed24cbb39cb1cf1b8675604be68e646b0384fdbbc9da89215f20ec24f14ce42648169f29fbe4ec64f1e9a539617c8d088c3e85debc050200e604b0"),
     ("data", "001f00002b12cb01bc0d5ee1a3b92ce5f6ee396c4ed23fd6359db2962819c4e3d8fa6596766563746f72"),
     ("error", "030100002b12cb01bc0d5ee1a3b92ce5f6ee396c"),
+    ("services", "041e000002040024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a020101010101010101010101010101010102020202020202020202020202020202a81419838ca8101049f2f51e03560a03be30aed01b25fa73d65fee19cd501ae4dfdb2c1fc110604baca25607d1b6d6e535924f0a3aae77202834f8955943400500"),
 ];
 
 #[test]
@@ -78,6 +86,19 @@ fn decoders_accept_the_published_octets() {
     else {
         panic!()
     };
+    let Ok(Frame::Services { hop_limit, record }) = wire::decode(&get("services")) else {
+        panic!()
+    };
+    record.verify().unwrap();
+    assert_eq!(
+        (
+            hop_limit,
+            record.sequence,
+            record.lifetime,
+            record.offered().len()
+        ),
+        (30, 7, 90, 2)
+    );
     worked.verify().unwrap();
     assert!(worked.work() >= 12);
     assert_eq!(

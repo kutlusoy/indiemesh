@@ -7,6 +7,7 @@
 
 extern crate alloc;
 
+pub mod directory;
 pub mod router;
 pub mod table;
 pub mod wire;
@@ -16,4 +17,4 @@ pub mod sim;
 
 pub use router::{Output, Router, RouterConfig, SendError};
 pub use table::{NeighbourId, RouteTable};
-pub use wire::{Announcement, DestId};
+pub use wire::{Announcement, DestId, ServiceRecord};

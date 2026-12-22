@@ -14,6 +14,13 @@ const VERSION: u8 = 2;
 /// Most leading zero bits an origin may mine for (about 16 million hashes).
 pub const MAX_WORK_BITS: u8 = 24;
 const KIND_ANNOUNCE: u8 = 1;
+const KIND_SERVICES: u8 = 4;
+const SERVICES_LABEL: &[u8] = b"IndieMesh/IM-0051/v1/services:";
+/// Octets of a service identifier (IM-0037).
+pub const SERVICE_LEN: usize = 16;
+/// Most services one record lists. Longer lists use several identities or
+/// are looked up on demand.
+pub const MAX_SERVICES: usize = 4;
 const DEST_LABEL: &[u8] = b"IndieMesh/IM-0034/v1/destination:";
 const ANNOUNCE_LABEL: &[u8] = b"IndieMesh/IM-0034/v1/announce:";
 const WORK_LABEL: &[u8] = b"IndieMesh/IM-0034/v1/work:";
@@ -37,6 +44,8 @@ pub enum WireError {
     InvalidSignature,
     /// More work was asked for than an origin may mine.
     WorkTooHigh,
+    /// A service record lists more services than `MAX_SERVICES`.
+    TooManyServices,
 }
 
 /// Sixteen octet routing handle of an identity.
@@ -232,6 +241,149 @@ impl Announcement {
     }
 }
 
+/// A signed list of the services an identity offers (IM-0051 section 3):
+/// hashed service identifiers only, so a name can be tested but not listed.
+/// It is separate from the announcement so that a link too small for it
+/// still carries the routing announcement.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ServiceRecord {
+    pub identity: [u8; PEER_ID_LEN],
+    pub sequence: u32,
+    /// Seconds the record stays valid, counted from receipt.
+    pub lifetime: u16,
+    pub count: u8,
+    pub services: [[u8; SERVICE_LEN]; MAX_SERVICES],
+    pub signature: [u8; SIGNATURE_LEN],
+    pub hops: u8,
+}
+
+impl ServiceRecord {
+    /// Octets of the frame for `count` services.
+    pub fn frame_len(count: usize) -> usize {
+        HEADER_LEN + 2 + PEER_ID_LEN + 4 + 2 + 1 + count * SERVICE_LEN + SIGNATURE_LEN + 1
+    }
+
+    /// Signs the record of the signer's own identity at distance zero.
+    pub fn sign(
+        identity: &IdentityKey,
+        sequence: u32,
+        lifetime: u16,
+        services: &[[u8; SERVICE_LEN]],
+    ) -> Result<Self, WireError> {
+        if services.len() > MAX_SERVICES {
+            return Err(WireError::TooManyServices);
+        }
+        let peer = identity.peer_id().map_err(|_| WireError::InvalidIdentity)?;
+        let mut list = [[0; SERVICE_LEN]; MAX_SERVICES];
+        list[..services.len()].copy_from_slice(services);
+        let mut record = Self {
+            identity: *peer.as_bytes(),
+            sequence,
+            lifetime,
+            count: services.len() as u8,
+            services: list,
+            signature: [0; SIGNATURE_LEN],
+            hops: 0,
+        };
+        record.signature = identity.sign(&record.signed_bytes());
+        Ok(record)
+    }
+
+    pub fn dest(&self) -> DestId {
+        DestId::of_bytes(&self.identity)
+    }
+
+    pub fn offered(&self) -> &[[u8; SERVICE_LEN]] {
+        &self.services[..usize::from(self.count)]
+    }
+
+    fn signed_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(
+            SERVICES_LABEL.len() + 2 + PEER_ID_LEN + 7 + MAX_SERVICES * SERVICE_LEN,
+        );
+        out.extend_from_slice(SERVICES_LABEL);
+        out.extend_from_slice(&[VERSION, KIND_SERVICES]);
+        out.extend_from_slice(&self.identity);
+        out.extend_from_slice(&self.sequence.to_be_bytes());
+        out.extend_from_slice(&self.lifetime.to_be_bytes());
+        out.push(self.count);
+        for service in self.offered() {
+            out.extend_from_slice(service);
+        }
+        out
+    }
+
+    /// Checks the signature of the offering identity's own key.
+    pub fn verify(&self) -> Result<(), WireError> {
+        let peer = PeerId::decode(&self.identity).map_err(|_| WireError::InvalidIdentity)?;
+        peer.verify(&self.signed_bytes(), &self.signature)
+            .map_err(|_| WireError::InvalidSignature)
+    }
+
+    fn encode_body(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&[VERSION, KIND_SERVICES]);
+        out.extend_from_slice(&self.identity);
+        out.extend_from_slice(&self.sequence.to_be_bytes());
+        out.extend_from_slice(&self.lifetime.to_be_bytes());
+        out.push(self.count);
+        for service in self.offered() {
+            out.extend_from_slice(service);
+        }
+        out.extend_from_slice(&self.signature);
+        out.push(self.hops);
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, WireError> {
+        let fixed = 2 + PEER_ID_LEN + 4 + 2 + 1;
+        if body.len() < fixed + SIGNATURE_LEN + 1 {
+            return Err(WireError::Truncated);
+        }
+        if body[0] != VERSION {
+            return Err(WireError::UnsupportedVersion);
+        }
+        if body[1] != KIND_SERVICES {
+            return Err(WireError::UnknownKind);
+        }
+        let mut at = 2;
+        let mut identity = [0; PEER_ID_LEN];
+        identity.copy_from_slice(&body[at..at + PEER_ID_LEN]);
+        at += PEER_ID_LEN;
+        let sequence = u32::from_be_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]);
+        at += 4;
+        let lifetime = u16::from_be_bytes([body[at], body[at + 1]]);
+        at += 2;
+        let count = usize::from(body[at]);
+        at += 1;
+        if count > MAX_SERVICES {
+            return Err(WireError::TooManyServices);
+        }
+        let need = fixed + count * SERVICE_LEN + SIGNATURE_LEN + 1;
+        if body.len() < need {
+            return Err(WireError::Truncated);
+        }
+        if body.len() > need {
+            return Err(WireError::TrailingBytes);
+        }
+        let mut services = [[0; SERVICE_LEN]; MAX_SERVICES];
+        for service in services.iter_mut().take(count) {
+            service.copy_from_slice(&body[at..at + SERVICE_LEN]);
+            at += SERVICE_LEN;
+        }
+        let mut signature = [0; SIGNATURE_LEN];
+        signature.copy_from_slice(&body[at..at + SIGNATURE_LEN]);
+        at += SIGNATURE_LEN;
+        Ok(Self {
+            identity,
+            sequence,
+            lifetime,
+            count: count as u8,
+            services,
+            signature,
+            hops: body[at],
+        })
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Frame<'a> {
     Data {
@@ -247,6 +399,11 @@ pub enum Frame<'a> {
     },
     /// The destination has no feasible route at the sender of this frame.
     Error { destination: DestId },
+    /// `hop_limit` bounds how far the record is flooded (IM-0051).
+    Services {
+        hop_limit: u8,
+        record: ServiceRecord,
+    },
 }
 
 pub fn encode_data(
@@ -267,6 +424,13 @@ pub fn encode_announce(hop_limit: u8, announcement: &Announcement) -> Vec<u8> {
     let mut out = Vec::with_capacity(HEADER_LEN + ANNOUNCE_BODY_LEN);
     out.extend_from_slice(&[KIND_ANNOUNCE, hop_limit, 0, 0]);
     announcement.encode_body(&mut out);
+    out
+}
+
+pub fn encode_services(hop_limit: u8, record: &ServiceRecord) -> Vec<u8> {
+    let mut out = Vec::with_capacity(ServiceRecord::frame_len(usize::from(record.count)));
+    out.extend_from_slice(&[KIND_SERVICES, hop_limit, 0, 0]);
+    record.encode_body(&mut out);
     out
 }
 
@@ -319,6 +483,10 @@ pub fn decode(frame: &[u8]) -> Result<Frame<'_>, WireError> {
                 destination: dest_at(frame, HEADER_LEN),
             })
         }
+        KIND_SERVICES => Ok(Frame::Services {
+            hop_limit,
+            record: ServiceRecord::decode_body(&frame[HEADER_LEN..])?,
+        }),
         _ => Err(WireError::UnknownKind),
     }
 }

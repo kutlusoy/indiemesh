@@ -133,3 +133,35 @@ fn decoding_never_panics_on_arbitrary_input() {
         }
     }
 }
+
+#[test]
+fn a_service_record_round_trips_and_checks_its_lengths() {
+    let key = IdentityKey::from_seed(&[5; 32]).unwrap();
+    for count in 0..=MAX_SERVICES {
+        let services: Vec<[u8; SERVICE_LEN]> = (0..count as u8).map(|t| [t; SERVICE_LEN]).collect();
+        let record = ServiceRecord::sign(&key, 7, 60, &services).unwrap();
+        record.verify().unwrap();
+        let frame = encode_services(9, &record);
+        assert_eq!(frame.len(), ServiceRecord::frame_len(count));
+        assert_eq!(
+            decode(&frame),
+            Ok(Frame::Services {
+                hop_limit: 9,
+                record
+            })
+        );
+        assert_eq!(decode(&frame[..frame.len() - 1]), Err(WireError::Truncated));
+        let mut longer = frame.clone();
+        longer.push(0);
+        assert_eq!(decode(&longer), Err(WireError::TrailingBytes));
+    }
+    let too_many = alloc::vec![[0u8; SERVICE_LEN]; MAX_SERVICES + 1];
+    assert_eq!(
+        ServiceRecord::sign(&key, 1, 1, &too_many),
+        Err(WireError::TooManyServices)
+    );
+    let record = ServiceRecord::sign(&key, 7, 60, &[[1; SERVICE_LEN]]).unwrap();
+    let mut changed = record;
+    changed.services[0][0] ^= 1;
+    assert_eq!(changed.verify(), Err(WireError::InvalidSignature));
+}

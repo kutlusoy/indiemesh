@@ -10,6 +10,7 @@ Conformance vectors for IM-0034. They are executed by `crates/im-route/tests/vec
 | The same with work of at least 12 bits mined into the nonce | `011e000002010024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a000100000000000009324349412c96bcdb163061ed24cbb39cb1cf1b8675604be68e646b0384fdbbc9da89215f20ec24f14ce42648169f29fbe4ec64f1e9a539617c8d088c3e85debc050200e604b0` |
 | Data frame from A to B, hop limit 31, payload `vector` | `001f00002b12cb01bc0d5ee1a3b92ce5f6ee396c4ed23fd6359db2962819c4e3d8fa6596766563746f72` |
 | Error frame for destination B | `030100002b12cb01bc0d5ee1a3b92ce5f6ee396c` |
+| Services record of A: hop limit 30, sequence 7, lifetime 90 s, two services (sixteen octets of `01` and of `02`), hops 0 | `041e000002040024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a020101010101010101010101010101010102020202020202020202020202020202a81419838ca8101049f2f51e03560a03be30aed01b25fa73d65fee19cd501ae4dfdb2c1fc110604baca25607d1b6d6e535924f0a3aae77202834f8955943400500` |
 
 The signature covers the identity, sequence, lifetime, flags and nonce. The work is the number of leading zero bits of SHA-256 over `IndieMesh/IM-0034/v1/work:` and the signed fields that follow the signature label (version, kind, identity, sequence, lifetime, flags, nonce). Hops, metric and path MTU are rewritten by every relay and are not signed.
 

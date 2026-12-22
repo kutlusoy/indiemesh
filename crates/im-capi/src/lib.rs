@@ -808,6 +808,72 @@ pub unsafe extern "C" fn im_node_has_route(node: *const ImNode, dest: *const u8)
     })
 }
 
+/// Publishes the services this node offers (IM-0051): service names, one per
+/// line, at most four; an empty string withdraws them. Only hashes go on the
+/// mesh.
+#[no_mangle]
+pub unsafe extern "C" fn im_node_offer_services(node: *mut ImNode, names: *const c_char) -> i32 {
+    let Some(names) = (unsafe { text(names) }) else {
+        return ERR_ARGUMENT;
+    };
+    let list: Vec<ServiceId> = names
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(ServiceId::from_name)
+        .collect();
+    if list.len() > 4 {
+        return ERR_ARGUMENT;
+    }
+    with(node, |inner| {
+        inner
+            .easy
+            .node_mut()
+            .offer_services(&list)
+            .map_or_else(|e| code(&e), |()| OK)
+    })
+}
+
+/// Size of one record of `im_node_providers`: the 16 octet destination, the
+/// relays on the way and the route metric, both as big endian numbers.
+const PROVIDER_RECORD: usize = SERVICE_LEN + 1 + 2;
+
+/// Writes the reachable providers of `service`, nearest first, as records of
+/// 19 octets into `out` and returns how many were found (records that do not
+/// fit are left out).
+#[no_mangle]
+pub unsafe extern "C" fn im_node_providers(
+    node: *const ImNode,
+    service: *const c_char,
+    out: *mut u8,
+    out_len: usize,
+) -> i32 {
+    let Some(name) = (unsafe { text(service) }) else {
+        return ERR_ARGUMENT;
+    };
+    if out.is_null() && out_len != 0 {
+        return ERR_ARGUMENT;
+    }
+    with(node, |inner| {
+        let found = inner.easy.node_mut().providers(ServiceId::from_name(name));
+        let mut written = 0;
+        for provider in found.iter().take(out_len / PROVIDER_RECORD) {
+            let mut record = [0u8; PROVIDER_RECORD];
+            record[..SERVICE_LEN].copy_from_slice(provider.dest.as_bytes());
+            record[SERVICE_LEN] = provider.hops;
+            record[SERVICE_LEN + 1..].copy_from_slice(&provider.metric.to_be_bytes());
+            unsafe {
+                ptr::copy_nonoverlapping(
+                    record.as_ptr(),
+                    out.add(written * PROVIDER_RECORD),
+                    PROVIDER_RECORD,
+                )
+            };
+            written += 1;
+        }
+        written as i32
+    })
+}
+
 /// Starts an end-to-end session to `dest`; the result is an
 /// IM_EVENT_CONNECTED or IM_EVENT_ROUTED_FAILED event.
 #[no_mangle]
@@ -1515,6 +1581,42 @@ mod tests {
             assert_eq!(seen.len(), 3, "{seen:?}");
             im_node_free(c.0);
             im_node_free(s.0);
+        }
+    }
+
+    #[test]
+    fn services_are_offered_and_listed_through_the_abi() {
+        unsafe {
+            let mut node = ptr::null_mut();
+            assert_eq!(im_node_new([5u8; 32].as_ptr(), 32, &mut node), OK);
+            let mut out = [0u8; 40];
+            assert_eq!(im_node_offer_services(node, ptr::null()), ERR_ARGUMENT);
+            assert_eq!(
+                im_node_offer_services(node, c"a\nb\nc\nd\ne".as_ptr()),
+                ERR_ARGUMENT
+            );
+            assert_eq!(
+                im_node_providers(node, ptr::null(), out.as_mut_ptr(), out.len()),
+                ERR_ARGUMENT
+            );
+            // Without routing there is nothing to publish and nobody to list.
+            assert_ne!(im_node_offer_services(node, c"chain/1".as_ptr()), OK);
+            assert_eq!(
+                im_node_providers(node, c"chain/1".as_ptr(), out.as_mut_ptr(), out.len()),
+                0
+            );
+            assert_eq!(im_node_enable_routing(node, IM_ROUTE_FORWARD), OK);
+            assert_eq!(
+                im_node_offer_services(node, c"chain/1\nchat/1".as_ptr()),
+                OK
+            );
+            assert_eq!(im_node_offer_services(node, c"".as_ptr()), OK);
+            // A node does not list itself.
+            assert_eq!(
+                im_node_providers(node, c"chain/1".as_ptr(), out.as_mut_ptr(), out.len()),
+                0
+            );
+            im_node_free(node);
         }
     }
 

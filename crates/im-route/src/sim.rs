@@ -223,6 +223,7 @@ impl Sim {
                     match wire::decode(&frame) {
                         Ok(Frame::Announce { .. }) => self.traffic.announcements += 1,
                         Ok(Frame::Error { .. }) => self.traffic.errors += 1,
+                        Ok(Frame::Services { .. }) => {}
                         Ok(Frame::Data { payload, .. }) => {
                             self.traffic.data += 1;
                             if payload.len() >= 8 {

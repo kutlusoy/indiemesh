@@ -3,8 +3,12 @@
 //! this node. It owns no sockets and no clock.
 
 use crate::{
+    directory::Directory,
     table::{self, NeighbourId, Reject, RouteTable},
-    wire::{self, Announcement, DestId, Frame, DATA_HEADER_LEN, FLAG_FORWARDING, FLAG_GATEWAY},
+    wire::{
+        self, Announcement, DestId, Frame, ServiceRecord, DATA_HEADER_LEN, FLAG_FORWARDING,
+        FLAG_GATEWAY, MAX_SERVICES, SERVICE_LEN,
+    },
 };
 use alloc::{
     collections::{BTreeMap, VecDeque},
@@ -35,6 +39,8 @@ pub struct RouterConfig {
     pub error_interval_ms: u64,
     pub max_neighbours: usize,
     pub max_pending: usize,
+    /// Service records kept (IM-0051); zero keeps none and forwards none.
+    pub max_service_records: usize,
     pub table: table::Config,
 }
 
@@ -54,6 +60,7 @@ impl RouterConfig {
             error_interval_ms: 1_000,
             max_neighbours: 32,
             max_pending: 16_384,
+            max_service_records: 512,
             table: table::Config::host(),
         }
     }
@@ -65,6 +72,7 @@ impl RouterConfig {
             verify_per_second: 5,
             max_neighbours: 4,
             max_pending: 512,
+            max_service_records: 32,
             table: table::Config::lite(),
             ..Self::host()
         }
@@ -126,6 +134,8 @@ pub struct Stats {
     pub dropped_no_route: u64,
     pub dropped_too_large: u64,
     pub errors_sent: u64,
+    pub services_accepted: u64,
+    pub services_rejected: u64,
 }
 
 struct Neighbour {
@@ -154,6 +164,11 @@ pub struct Router {
     queues: Vec<Queue>,
     cursor: usize,
     pending: BTreeMap<(DestId, Option<NeighbourId>), u64>,
+    directory: Directory,
+    services: Vec<[u8; SERVICE_LEN]>,
+    services_dirty: bool,
+    service_sequence: u32,
+    next_services: u64,
     /// Milli-tokens of signature verification.
     credit: u64,
     credit_at: u64,
@@ -189,6 +204,11 @@ impl Router {
             queues: Vec::new(),
             cursor: 0,
             pending: BTreeMap::new(),
+            directory: Directory::new(config.max_service_records),
+            services: Vec::new(),
+            services_dirty: false,
+            service_sequence: sequence,
+            next_services: now,
             credit: u64::from(config.verify_per_second) * 1_000,
             credit_at: now,
             rng: seed | 1,
@@ -210,6 +230,48 @@ impl Router {
 
     pub fn table_mut(&mut self) -> &mut RouteTable {
         &mut self.table
+    }
+
+    /// The services this node offers (at most `MAX_SERVICES`, the rest is
+    /// ignored). They are published in a signed record every few
+    /// announcement intervals; an empty list withdraws them.
+    pub fn set_services(&mut self, services: &[[u8; SERVICE_LEN]]) {
+        let mut list: Vec<[u8; SERVICE_LEN]> = Vec::new();
+        for service in services.iter().take(MAX_SERVICES) {
+            if !list.contains(service) {
+                list.push(*service);
+            }
+        }
+        if list != self.services {
+            self.services = list;
+            self.services_dirty = true;
+            self.next_services = 0;
+        }
+    }
+
+    pub fn services(&self) -> &[[u8; SERVICE_LEN]] {
+        &self.services
+    }
+
+    /// Identities that offer `service` and are reachable, nearest first, with
+    /// the hops and metric of the best route.
+    pub fn providers(&self, service: &[u8; SERVICE_LEN], now: u64) -> Vec<(DestId, u8, u16)> {
+        let mut found: Vec<(DestId, u8, u16)> = self
+            .directory
+            .offering(service, now)
+            .into_iter()
+            .filter_map(|(dest, _)| {
+                self.table
+                    .best(&dest, now)
+                    .map(|best| (dest, best.hops, best.metric))
+            })
+            .collect();
+        found.sort_by_key(|(dest, _, metric)| (*metric, *dest));
+        found
+    }
+
+    pub fn directory_len(&self) -> usize {
+        self.directory.len()
     }
 
     pub fn stats(&self) -> Stats {
@@ -349,6 +411,7 @@ impl Router {
     /// the router was created with.
     pub fn poll(&mut self, identity: &IdentityKey, now: u64, budget: usize) {
         self.table.expire(now);
+        self.directory.expire(now);
         let elapsed = now.saturating_sub(self.credit_at);
         self.credit_at = now;
         let cap = u64::from(self.config.verify_per_second) * 1_000;
@@ -356,6 +419,10 @@ impl Router {
         if now >= self.next_announce {
             self.announce(identity);
             self.next_announce = now + self.config.announce_interval_ms;
+        }
+        if now >= self.next_services && (self.services_dirty || !self.services.is_empty()) {
+            self.publish_services(identity);
+            self.next_services = now + self.config.announce_interval_ms * 3;
         }
         let due: Vec<(DestId, Option<NeighbourId>)> = self
             .pending
@@ -368,6 +435,82 @@ impl Router {
             self.relay_announcement(dest, target, now);
         }
         self.drain(budget);
+    }
+
+    fn publish_services(&mut self, identity: &IdentityKey) {
+        self.services_dirty = false;
+        self.service_sequence = self.service_sequence.wrapping_add(1);
+        let Ok(record) = ServiceRecord::sign(
+            identity,
+            self.service_sequence,
+            self.config.lifetime_s,
+            &self.services,
+        ) else {
+            return;
+        };
+        let frame = wire::encode_services(self.config.hop_limit, &record);
+        let targets: Vec<NeighbourId> = self
+            .neighbours
+            .iter()
+            .filter(|n| frame.len() <= usize::from(n.mtu))
+            .map(|n| n.id)
+            .collect();
+        for to in targets {
+            self.outbox.push_back(Output::Send {
+                to,
+                frame: frame.clone(),
+            });
+        }
+    }
+
+    fn on_services(&mut self, from: NeighbourId, hop_limit: u8, record: ServiceRecord, now: u64) {
+        let table = self.table.config();
+        if self.config.max_service_records == 0
+            || record.dest() == self.id
+            || hop_limit == 0
+            || record.hops == u8::MAX
+            || record.lifetime == 0
+            || record.lifetime > table.max_lifetime_s
+        {
+            return;
+        }
+        let min_interval = table.min_interval_ms;
+        // Only identities this node has a route to may list services: the
+        // directory cannot grow with identities that are not on the mesh.
+        // A record that arrives before the announcement is sent again later.
+        if self.table.best(&record.dest(), now).is_none()
+            || self.directory.precheck(&record, now, min_interval).is_err()
+        {
+            self.stats.services_rejected += 1;
+            return;
+        }
+        if self.credit < 1_000 {
+            self.stats.over_verify_budget += 1;
+            return;
+        }
+        self.credit -= 1_000;
+        self.stats.signatures_verified += 1;
+        if record.verify().is_err() {
+            self.stats.bad_signatures += 1;
+            return;
+        }
+        self.directory.insert(record, now);
+        self.stats.services_accepted += 1;
+        if !self.config.forwarding || hop_limit <= 1 {
+            return;
+        }
+        let mut relayed = record;
+        relayed.hops = relayed.hops.saturating_add(1);
+        let frame = wire::encode_services(hop_limit - 1, &relayed);
+        let targets: Vec<NeighbourId> = self
+            .neighbours
+            .iter()
+            .filter(|n| n.id != from && frame.len() <= usize::from(n.mtu))
+            .map(|n| n.id)
+            .collect();
+        for to in targets {
+            self.enqueue(Some(from), to, frame.clone());
+        }
     }
 
     fn relay_announcement(&mut self, dest: DestId, target: Option<NeighbourId>, now: u64) {
@@ -546,6 +689,9 @@ impl Router {
                 payload,
             }) => self.on_data(from, hop_limit, destination, source, payload, frame, now),
             Ok(Frame::Error { destination }) => self.table.remove_route(&destination, from),
+            Ok(Frame::Services { hop_limit, record }) => {
+                self.on_services(from, hop_limit, record, now)
+            }
         }
     }
 

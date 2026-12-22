@@ -626,3 +626,121 @@ fn data_can_leave_on_the_next_ranked_hop() {
     assert_ne!(used[1], best);
     assert_eq!(used[2], best);
 }
+
+mod services {
+    use super::*;
+    use crate::wire::{MAX_SERVICES, SERVICE_LEN};
+
+    fn service(tag: u8) -> [u8; SERVICE_LEN] {
+        [tag; SERVICE_LEN]
+    }
+
+    /// a, b, c in a line; times far enough apart for the rate limits.
+    type Trio = (
+        Node,
+        Node,
+        Node,
+        Vec<(usize, NeighbourId, usize, NeighbourId)>,
+    );
+
+    fn line() -> Trio {
+        let (mut a, mut b, mut c) = (node(1, config()), node(2, config()), node(3, config()));
+        let (ab, ba) = link(&mut a, &mut b, 100, 1200);
+        let (bc, cb) = link(&mut b, &mut c, 100, 1200);
+        (a, b, c, vec![(0, ab, 1, ba), (1, bc, 2, cb)])
+    }
+
+    #[test]
+    fn a_record_crosses_a_relay_and_lists_the_provider() {
+        let (mut a, mut b, mut c, links) = line();
+        settle(&mut [&mut a, &mut b, &mut c], &links, 0);
+        c.router.set_services(&[service(7), service(9)]);
+        settle(&mut [&mut a, &mut b, &mut c], &links, 1_000);
+        let c_id = c.router.id();
+        let found = a.router.providers(&service(7), 1_000);
+        assert_eq!(found.len(), 1);
+        assert_eq!((found[0].0, found[0].1), (c_id, 1));
+        assert!(a.router.providers(&service(8), 1_000).is_empty());
+        assert_eq!(b.router.providers(&service(9), 1_000).len(), 1);
+        // The offering node does not list itself.
+        assert!(c.router.providers(&service(7), 1_000).is_empty());
+    }
+
+    #[test]
+    fn a_record_expires_and_a_withdrawal_replaces_it() {
+        let (mut a, mut b, mut c, links) = line();
+        settle(&mut [&mut a, &mut b, &mut c], &links, 0);
+        c.router.set_services(&[service(7)]);
+        settle(&mut [&mut a, &mut b, &mut c], &links, 1_000);
+        assert_eq!(a.router.providers(&service(7), 1_000).len(), 1);
+        c.router.set_services(&[]);
+        settle(&mut [&mut a, &mut b, &mut c], &links, 10_000);
+        assert!(a.router.providers(&service(7), 10_000).is_empty());
+    }
+
+    #[test]
+    fn a_provider_without_a_route_is_not_listed_and_unknown_identities_are_refused() {
+        let (mut a, mut b, mut c, links) = line();
+        // No announcements yet: a has no route to c, so c's record is refused.
+        c.router.set_services(&[service(7)]);
+        c.router.poll(&c.key, 0, 8);
+        let frames: Vec<Vec<u8>> = drain(&mut c)
+            .into_iter()
+            .filter_map(|o| match o {
+                Output::Send { frame, .. } => Some(frame),
+                _ => None,
+            })
+            .collect();
+        let record = frames
+            .iter()
+            .find(|f| matches!(decode(f), Ok(Frame::Services { .. })))
+            .unwrap();
+        a.router.receive(links[0].1, record, 0);
+        assert_eq!(a.router.directory_len(), 0);
+        assert_eq!(a.router.stats().services_rejected, 1);
+        let _ = (&mut b, &c);
+    }
+
+    #[test]
+    fn forged_and_stale_records_are_not_stored() {
+        let (mut a, mut b, mut c, links) = line();
+        settle(&mut [&mut a, &mut b, &mut c], &links, 0);
+        let forged = ServiceRecord::sign(&key(9), 5, 60, &[service(1)]).unwrap();
+        let mut forged = forged;
+        forged.identity = *c.router.peer().as_bytes();
+        let frame = wire::encode_services(8, &forged);
+        a.router.receive(links[0].1, &frame, 1_000);
+        assert_eq!(a.router.directory_len(), 0);
+        assert!(a.router.stats().bad_signatures >= 1);
+        // A real record, then an older one from the same identity.
+        let newer = ServiceRecord::sign(&c.key, 100, 60, &[service(1)]).unwrap();
+        a.router
+            .receive(links[0].1, &wire::encode_services(8, &newer), 1_000);
+        let older = ServiceRecord::sign(&c.key, 99, 60, &[service(2)]).unwrap();
+        a.router
+            .receive(links[0].1, &wire::encode_services(8, &older), 9_000);
+        assert_eq!(a.router.providers(&service(1), 9_000).len(), 1);
+        assert!(a.router.providers(&service(2), 9_000).is_empty());
+    }
+
+    #[test]
+    fn the_list_is_bounded_and_deduplicated() {
+        let mut n = node(1, config());
+        let many: Vec<[u8; SERVICE_LEN]> = (0..10).map(service).collect();
+        n.router.set_services(&many);
+        assert_eq!(n.router.services().len(), MAX_SERVICES);
+        n.router.set_services(&[service(1), service(1)]);
+        assert_eq!(n.router.services(), &[service(1)]);
+    }
+
+    #[test]
+    fn a_link_too_small_for_the_record_still_carries_the_announcement() {
+        let (mut a, mut b) = (node(1, config()), node(2, config()));
+        let (ab, ba) = link(&mut a, &mut b, 100, 100);
+        a.router
+            .set_services(&[service(1), service(2), service(3), service(4)]);
+        settle(&mut [&mut a, &mut b], &[(0, ab, 1, ba)], 0);
+        assert!(b.router.table().best(&a.router.id(), 0).is_some());
+        assert_eq!(b.router.directory_len(), 0);
+    }
+}
