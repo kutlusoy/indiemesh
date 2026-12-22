@@ -17,7 +17,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [x] B3. Proof of work design for announcements (IM-0034 section 8.1): work travels with the announcement, routers rank by work and never threshold. Implementation is tracked as B7 and waits for the wire format decision.
 - [x] B4. Multipath stage 1 (IM-0034 section 5.1): sessions and handshakes move to the next candidate hop when the best one stalls. Open: using several paths at once (stage 2, not planned until a deployment needs it).
 
-- [x] B7. Announcement work implemented: version 2 announcement with nonce, mining, eviction ranked by work (IM-0034 section 8.1). Open: a simulator adversary that floods identities, the freeze of the wire format.
+- [x] B7. Announcement work implemented: version 2 announcement with nonce, mining, eviction ranked by work (IM-0034 section 8.1). Simulator test with an identity flood done. Open: the freeze of the wire format.
 - [ ] B5. Done: open handshake vectors with fixed entropy (`im-session/tests/vectors.rs`, `doc/vectors.md`). Open: vectors for fragments and groups, `cargo-fuzz` targets for the decoders (needs a nightly toolchain, not run in CI).
 
 - [x] B6. Per neighbour share of the 16 pending routed handshake slots, so one neighbour cannot hold them all.

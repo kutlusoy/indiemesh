@@ -531,3 +531,46 @@ fn several_flooding_neighbours_share_one_verification_budget() {
     }
     assert_eq!(delivered(&mut sim, 1, 3, 1, 3), 3);
 }
+
+#[test]
+fn identities_with_work_survive_a_flood_of_free_identities() {
+    let mut cfg = config();
+    cfg.verify_per_second = 1_000_000;
+    cfg.table.max_destinations = 48;
+    cfg.table.neighbour_quota = 48;
+    let mut sim = Sim::line(3, cfg, 9);
+    sim.run(12_000);
+    let from = NeighbourId(2);
+    let identity = |tag: u8, i: u32| {
+        let mut seed = [0u8; 32];
+        seed[..4].copy_from_slice(&i.to_be_bytes());
+        seed[31] = tag;
+        im_core::identity::IdentityKey::from_seed(&seed).unwrap()
+    };
+    // Thirty identities that spent some work (16 bits, about 65 000 hashes each) are known first.
+    let honest: Vec<_> = (0..30).map(|i| identity(0xAA, i)).collect();
+    for key in &honest {
+        let mut ann = Announcement::sign_with_work(key, 1, 60, 0, 16).unwrap();
+        ann.metric = 100;
+        inject(&mut sim, 1, from, &wire::encode_announce(8, &ann));
+    }
+    let known = |sim: &Sim| {
+        honest
+            .iter()
+            .filter(|key| {
+                let dest = DestId::of(&key.peer_id().unwrap());
+                sim.routers[1].table().best(&dest, sim.now).is_some()
+            })
+            .count()
+    };
+    assert_eq!(known(&sim), 30);
+    // Then four thousand identities with no work at all, as fast as they come.
+    for i in 0..4_000u32 {
+        let key = identity(0xEE, i);
+        let mut ann = Announcement::sign(&key, 1, 60, 0).unwrap();
+        ann.metric = 100;
+        inject(&mut sim, 1, from, &wire::encode_announce(8, &ann));
+    }
+    assert!(sim.routers[1].table().len() <= 48);
+    assert_eq!(known(&sim), 30, "worked identities were displaced");
+}
