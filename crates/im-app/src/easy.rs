@@ -179,8 +179,8 @@ fn seconds() -> u64 {
 
 impl Easy {
     /// Creates the node with the default policy and turns routing on.
-    /// `settings.relaying` decides whether this device forwards for others;
-    /// it applies from the start and needs a new `Easy` to change.
+    /// `settings.relaying` (on by default) decides whether this device
+    /// forwards for others; `set_relaying` changes it while running.
     pub fn start(identity: IdentityKey, settings: Settings) -> Result<Self, Error> {
         Self::start_with(identity, settings, Limits::default())
     }
@@ -259,6 +259,12 @@ impl Easy {
 
     pub fn set_expert(&mut self, expert: bool) {
         self.settings.expert = expert;
+    }
+
+    /// Turns forwarding for others on or off at once.
+    pub fn set_relaying(&mut self, on: bool) {
+        self.settings.relaying = on;
+        self.node.set_forwarding(on);
     }
 
     pub fn set_internet_bridge(&mut self, on: bool) {

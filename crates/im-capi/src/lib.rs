@@ -1220,11 +1220,12 @@ pub unsafe extern "C" fn im_easy_settings(node: *const ImNode) -> i32 {
     })
 }
 
-/// Sets the internet bridge (bit 2) and expert mode (bit 4) from `mask`.
-/// Relaying is chosen when the node starts and is not changed here.
+/// Sets relaying (bit 1), the internet bridge (bit 2) and expert mode (bit 4)
+/// from `mask`. Relaying applies at once when routing is on.
 #[no_mangle]
 pub unsafe extern "C" fn im_easy_set_settings(node: *mut ImNode, mask: u32) -> i32 {
     with(node, |inner| {
+        inner.easy.set_relaying(mask & SETTING_RELAYING != 0);
         inner.easy.set_internet_bridge(mask & SETTING_BRIDGE != 0);
         inner.easy.set_expert(mask & SETTING_EXPERT != 0);
         OK
@@ -1770,8 +1771,11 @@ mod tests {
             assert_eq!(im_easy_backup_due(node, 0), 1);
             assert_eq!(im_easy_backup_shown(node, 1000), OK);
             assert_eq!(im_easy_backup_due(node, 2000), 0);
-            assert_eq!(im_easy_set_settings(node, 4), OK);
+            assert_eq!(im_easy_set_settings(node, 5), OK);
             assert_eq!(im_easy_settings(node), 5);
+            assert_eq!(im_easy_set_settings(node, 4), OK);
+            assert_eq!(im_easy_settings(node), 4);
+            assert_eq!(im_easy_set_settings(node, 5), OK);
 
             let size = im_easy_save(node, ptr::null_mut(), 0);
             assert!(size > 0);

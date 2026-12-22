@@ -236,6 +236,8 @@ QWidget *MainWindow::buildRestore() {
 
 QWidget *MainWindow::buildSettings() {
     settingsTitle_ = label(true);
+    relay_ = new QCheckBox;
+    relayHint_ = label();
     bridge_ = new QCheckBox;
     background_ = new QCheckBox;
     visible_ = new QCheckBox;
@@ -244,6 +246,7 @@ QWidget *MainWindow::buildSettings() {
     expertInfo_ = label();
     versionLabel_ = label();
     settingsBack_ = new QPushButton;
+    connect(relay_, &QCheckBox::clicked, this, [this](bool on) { client_.setRelay(on); });
     connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expert_->isChecked()); });
     connect(visible_, &QCheckBox::clicked, this, [this](bool on) { client_.setVisible(on); });
     connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
@@ -263,7 +266,7 @@ QWidget *MainWindow::buildSettings() {
         expertInfo_->setVisible(on);
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({settingsTitle_, bridge_, background_, visible_, visibleHint_, expert_, expertInfo_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, visible_, visibleHint_, expert_, expertInfo_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -296,6 +299,8 @@ void MainWindow::applyTexts() {
     restoreConfirm_->setText(t("simple.restore.start"));
     restoreBack_->setText(t("simple.dialog.back"));
     settingsTitle_->setText(t("simple.settings.title"));
+    relay_->setText(t("simple.settings.relay"));
+    relayHint_->setText(t("simple.settings.relay.hint"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
     visible_->setText(t("simple.settings.visible"));
@@ -336,6 +341,7 @@ void MainWindow::refresh() {
     addressValue_->setText(home.address);
     backupBanner_->setVisible(home.backupDue);
     backupNow_->setVisible(home.backupDue);
+    relay_->setChecked(home.relay);
     bridge_->setChecked(home.bridge);
     visible_->setChecked(home.visible);
     expert_->setChecked(home.expert);

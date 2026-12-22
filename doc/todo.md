@@ -37,7 +37,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [x] D1. C ABI version 1 (`im-capi`, `indiemesh.h`) for links, listeners, channels and datagrams with a C test in CI. Open: routing, gateway and SOCKS, trust store and backup functions in the ABI (tracked as D4); migration of the `im-mobile` functions onto it.
 - [x] D2. The vectors run in the workspace test job of CI on Linux, macOS and Windows (`crates/im-route/tests/vectors.rs`). The bare-metal job builds every crate except `im-app` (a std crate; its build for RISC-V failed since the chat example and broke the job, now excluded).
 - [x] D4. C ABI extended: routing, gateway operation, SOCKS proxy with automatic gateway choice, local trust (`im_trust_*`), identity backup (recovery code, password file, shares). Not in the ABI: keystore access on Android and iOS and the Kotlin and Swift wrappers (part of D3, needs devices).
-- [-] D3. iOS wrapper, Android on-device checks, radio adapters (BLE, ESP-NOW, LoRa): need devices.
+- [-] D3. iOS wrapper and Android on-device checks: need devices. Radio adapters are section K.
 
 ## E. Documents
 
@@ -94,3 +94,13 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [x] J9. Identity in the system store (`vault.rs`: DPAPI on Windows, Secret Service through `secret-tool` on Linux), file fallback, marker against silent loss, migration of an existing file (IM-0047 section 4). Open: macOS keychain (needs a native call, no secret in arguments), real runs on both systems.
 - [x] J0. Workflows: one `CI` workflow for every push (no downloadable files) and one `Release (all platforms)` workflow that creates the files; duplicate tests removed from the release workflow, Android signing in the release workflow through the protected environment `android-release` (secrets, expected fingerprint, registration challenge rejected); needs the secrets set up by the maintainer and a first real run.
 - [-] J10. Installers (MSI, `.deb`, AppImage), signed builds, usability test on both systems (needs certificates and people).
+
+## K. Radio mesh (IM-0050)
+
+- [x] K0. Relaying on by default in every app (`Settings::default`, desktop `relay on|off`, `relay` line in `home`, Qt switch, C ABI bit 1 applies at once; `Node::set_forwarding` switches the router while running). Docs changed from opt-in to on-by-default and switchable (IM-0012, IM-0019, IM-0032, IM-0034, IM-0035, IM-0044).
+- [ ] K1. Radio link variant over a `RadioPort` in `im-app`, simulated radio (small MTU, loss, airtime budget), routing tests across IP and radio hops.
+- [ ] K2. Compact radio profile: design, sizes, vectors, review notes.
+- [ ] K3. Serial dongle protocol and host driver, tested against a software dongle.
+- [-] K4. ESP32 firmware (ESP-NOW, LoRa) on the `no_std` core: needs hardware.
+- [-] K5. BLE link on Android: needs devices.
+- [-] K6. Airtime, memory and energy measurements on real hardware.

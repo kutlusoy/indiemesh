@@ -198,7 +198,7 @@ int32_t im_easy_contact(const ImNode *node, uint32_t index, uint8_t *address, si
 /* The state to keep next to the identity. out NULL and len 0 returns the size. */
 int32_t im_easy_save(const ImNode *node, uint8_t *out, size_t len);
 int32_t im_easy_settings(const ImNode *node);
-/* Sets the internet bridge and expert bits; relaying is fixed at start. */
+/* Sets the relaying (1), internet bridge (2) and expert (4) bits. */
 int32_t im_easy_set_settings(ImNode *node, uint32_t mask);
 /* 1 when the backup should be offered now; now_ms is the caller's clock. */
 int32_t im_easy_backup_due(const ImNode *node, uint64_t now_ms);

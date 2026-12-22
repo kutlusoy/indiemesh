@@ -58,6 +58,10 @@ pub fn run(
             Ok(code) => format!("ok\t{code}\n"),
             Err(_) => err("simple.error.retry"),
         },
+        ("relay", [on]) if flag(on).is_some() => {
+            app.set_relaying(flag(on) == Some(true));
+            "ok\n".into()
+        }
         ("backup-later", []) => {
             app.backup_later();
             "ok\n".into()
@@ -102,10 +106,11 @@ fn note(note: &Note) -> String {
 fn home(app: &App, net: &dyn Dialer) -> String {
     let home = app.home();
     let mut out = format!(
-        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nbridge\t{}\nexpert\t{}\nvisible\t{}\n",
+        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nrelay\t{}\nbridge\t{}\nexpert\t{}\nvisible\t{}\n",
         home.status_key,
         home.my_address,
         u8::from(home.offer_backup),
+        u8::from(app.easy().settings().relaying),
         u8::from(app.easy().settings().internet_bridge),
         u8::from(app.easy().settings().expert),
         u8::from(net.visible())

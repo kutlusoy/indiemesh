@@ -270,6 +270,18 @@ impl Router {
         Some(id)
     }
 
+    /// Whether this node forwards for others.
+    pub fn forwarding(&self) -> bool {
+        self.config.forwarding
+    }
+
+    /// Turns forwarding for others on or off while running. Tables and queues
+    /// keep the sizes chosen at the start; the next announcement carries the
+    /// new capability flag.
+    pub fn set_forwarding(&mut self, on: bool) {
+        self.config.forwarding = on;
+    }
+
     /// Prefers or stops preferring a neighbour (IM-0035: trust is a local
     /// preference). See `RouteTable::set_preferred`.
     pub fn set_preferred(&mut self, id: NeighbourId, preferred: bool) {

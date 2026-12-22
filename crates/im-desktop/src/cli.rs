@@ -38,7 +38,7 @@ pub fn parse_home(text: &Text, answer: &str) -> Option<Summary> {
             ["status", key] => summary.status = text.get(key).to_owned(),
             ["address", a] => summary.address = (*a).to_owned(),
             ["backup", b] => summary.backup_due = *b == "1",
-            ["bridge", _] | ["expert", _] | ["visible", _] => {}
+            ["relay", _] | ["bridge", _] | ["expert", _] | ["visible", _] => {}
             ["contact", name, address, flags] => {
                 let flags: u8 = flags.parse().ok()?;
                 summary.contacts.push((

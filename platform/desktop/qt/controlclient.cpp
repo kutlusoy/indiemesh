@@ -76,6 +76,7 @@ Home ControlClient::parseHome(const QString &answer) {
         if (f.size() == 2 && f[0] == QLatin1String("status")) home.statusKey = f[1];
         else if (f.size() == 2 && f[0] == QLatin1String("address")) home.address = f[1];
         else if (f.size() == 2 && f[0] == QLatin1String("backup")) home.backupDue = f[1] == QLatin1String("1");
+        else if (f.size() == 2 && f[0] == QLatin1String("relay")) home.relay = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("bridge")) home.bridge = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("expert")) home.expert = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("visible")) home.visible = f[1] == QLatin1String("1");
@@ -127,6 +128,11 @@ void ControlClient::setSettings(bool bridge, bool expert) const {
     QString answer;
     request({QStringLiteral("settings"), bridge ? QStringLiteral("1") : QStringLiteral("0"),
              expert ? QStringLiteral("1") : QStringLiteral("0")}, &answer);
+}
+
+void ControlClient::setRelay(bool on) const {
+    QString answer;
+    request({QStringLiteral("relay"), on ? QStringLiteral("1") : QStringLiteral("0")}, &answer);
 }
 
 void ControlClient::setVisible(bool on) const {

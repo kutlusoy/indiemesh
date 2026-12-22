@@ -24,6 +24,7 @@ struct Home {
     QString statusKey;
     QString address;
     bool backupDue = false;
+    bool relay = true;
     bool bridge = false;
     bool expert = false;
     bool visible = false;
@@ -47,6 +48,7 @@ public:
     void backupLater() const;
     QString recoveryCode() const;
     void setSettings(bool bridge, bool expert) const;
+    void setRelay(bool on) const;
     void setVisible(bool on) const;
     // Address and socket of people seen on the local network.
     QList<QPair<QString, QString>> nearby() const;

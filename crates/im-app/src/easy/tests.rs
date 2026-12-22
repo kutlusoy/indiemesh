@@ -254,3 +254,13 @@ fn a_gateway_shows_as_internet_only_when_the_bridge_is_allowed() {
     a.set_internet_bridge(true);
     assert_eq!(a.status(), Status::MeshWithInternet);
 }
+
+#[test]
+fn relaying_is_on_by_default_and_can_be_switched_while_running() {
+    let mut a = easy(1);
+    assert!(Settings::default().relaying && a.settings().relaying && a.node().forwarding());
+    a.set_relaying(false);
+    assert!(!a.settings().relaying && !a.node().forwarding());
+    a.set_relaying(true);
+    assert!(a.node().forwarding());
+}

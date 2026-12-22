@@ -229,6 +229,11 @@ impl App {
         }
     }
 
+    pub fn set_relaying(&mut self, on: bool) {
+        self.easy.set_relaying(on);
+        self.persist();
+    }
+
     pub fn set_relay_and_bridge(&mut self, bridge: bool, expert: bool) {
         self.easy.set_internet_bridge(bridge);
         self.easy.set_expert(expert);

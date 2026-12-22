@@ -61,6 +61,14 @@ fn the_commands_work_over_the_channel() {
         assert_eq!(request(&d, &["backup-later"]).unwrap(), "ok\n");
         assert!(request(&d, &["home"]).unwrap().contains("\nbackup\t0\n"));
         assert!(request(&d, &["recovery-code"]).unwrap().starts_with("ok\t"));
+        assert!(request(&d, &["home"]).unwrap().contains("\nrelay\t1\n"));
+        assert_eq!(request(&d, &["relay", "0"]).unwrap(), "ok\n");
+        assert!(request(&d, &["home"]).unwrap().contains("\nrelay\t0\n"));
+        assert_eq!(request(&d, &["relay", "1"]).unwrap(), "ok\n");
+        assert_eq!(
+            request(&d, &["relay", "x"]).unwrap(),
+            "err\tsimple.error.retry\n"
+        );
         assert_eq!(request(&d, &["settings", "1", "0"]).unwrap(), "ok\n");
         assert_eq!(
             request(&d, &["settings", "2", "0"]).unwrap(),

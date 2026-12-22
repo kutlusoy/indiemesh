@@ -984,6 +984,19 @@ impl Node {
         Ok(())
     }
 
+    /// Whether routing is on and this node forwards for others.
+    pub fn forwarding(&self) -> bool {
+        self.routing.as_ref().is_some_and(|r| r.router.forwarding())
+    }
+
+    /// Turns forwarding for others on or off while running (no effect
+    /// without routing).
+    pub fn set_forwarding(&mut self, on: bool) {
+        if let Some(routing) = &mut self.routing {
+            routing.router.set_forwarding(on);
+        }
+    }
+
     /// Destinations that announce the gateway capability, nearest first. This
     /// is what the network claims; `best_gateway` is what the local trust
     /// store authorizes.
