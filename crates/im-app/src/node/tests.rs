@@ -1430,6 +1430,8 @@ mod radio {
         stop: Arc<AtomicBool>,
         carried: Arc<AtomicUsize>,
         lost: Arc<AtomicUsize>,
+        /// Every n-th frame is lost; changeable while the medium runs.
+        every: Arc<AtomicUsize>,
         thread: Option<thread::JoinHandle<()>>,
     }
 
@@ -1456,7 +1458,8 @@ mod radio {
         let stop = Arc::new(AtomicBool::new(false));
         let carried = Arc::new(AtomicUsize::new(0));
         let lost = Arc::new(AtomicUsize::new(0));
-        let (s, c, l) = (stop.clone(), carried.clone(), lost.clone());
+        let every = Arc::new(AtomicUsize::new(loss_every));
+        let (s, c, l, e) = (stop.clone(), carried.clone(), lost.clone(), every.clone());
         let thread = thread::spawn(move || {
             let mut buffer = [0u8; 2048];
             let mut frames = 0usize;
@@ -1470,7 +1473,10 @@ mod radio {
                         idle = false;
                         frames += 1;
                         let spent = c.load(Ordering::SeqCst);
-                        if n > MTU || frames.is_multiple_of(loss_every) || spent + n > budget {
+                        if n > MTU
+                            || frames.is_multiple_of(e.load(Ordering::SeqCst))
+                            || spent + n > budget
+                        {
                             l.fetch_add(1, Ordering::SeqCst);
                             continue;
                         }
@@ -1490,6 +1496,7 @@ mod radio {
                 stop,
                 carried,
                 lost,
+                every,
                 thread: Some(thread),
             },
         )
@@ -1647,5 +1654,215 @@ mod radio {
         assert!(medium.lost.load(Ordering::SeqCst) > 0);
         // b and c still talk over the other carrier.
         assert!(nodes[1].has_route(&nodes[2].dest_id()));
+    }
+
+    const NODES: usize = 10;
+
+    /// Node 0 is the hub. Nodes 1 to 6 reach it over TCP, nodes 7 to 9 over
+    /// a lossy radio medium of 200 octets. Node 1 announces itself as the
+    /// gateway to the internet.
+    fn star() -> (Vec<Node>, Vec<Medium>) {
+        let mut nodes: Vec<Node> = (1..=NODES as u8)
+            .map(|seed| Node::new(key(seed), Config::default()).unwrap())
+            .collect();
+        let mut media = Vec::new();
+        for i in 1..NODES {
+            let (hub, rest) = nodes.split_at_mut(1);
+            let (hub, spoke) = (&mut hub[0], &mut rest[i - 1]);
+            if i <= 6 {
+                let (x, y) = sockets();
+                thread::scope(|scope| {
+                    let accepted = scope.spawn(|| hub.accept_tcp(y, |_| true, WAIT));
+                    spoke.connect_tcp(x, None, WAIT).unwrap();
+                    accepted.join().unwrap().unwrap();
+                });
+            } else {
+                let (left, right, medium) = medium(usize::MAX, usize::MAX);
+                // The hub dials the radio nodes: all of them reach it from
+                // the same address, and a node admits only so many first
+                // messages per source and window.
+                thread::scope(|scope| {
+                    let accepted =
+                        scope.spawn(|| spoke.accept_udp_datagrams(right, |_| true, MTU, WAIT));
+                    hub.connect_udp_datagrams(left, None, MTU, WAIT).unwrap();
+                    accepted.join().unwrap().unwrap();
+                });
+                media.push(medium);
+            }
+        }
+        for medium in &media {
+            medium.every.store(11, Ordering::SeqCst);
+        }
+        for (i, node) in nodes.iter_mut().enumerate() {
+            node.enable_routing(RouterConfig {
+                gateway: i == 1,
+                ..fast()
+            })
+            .unwrap();
+            node.accept_routed(|_| true);
+        }
+        (nodes, media)
+    }
+
+    fn pump(nodes: &mut [Node], events: &mut [Vec<Event>], rounds: usize) {
+        for _ in 0..rounds {
+            for (node, log) in nodes.iter_mut().zip(events.iter_mut()) {
+                log.extend(node.poll(Duration::from_micros(200)));
+            }
+        }
+    }
+
+    fn pump_until(
+        nodes: &mut [Node],
+        events: &mut [Vec<Event>],
+        rounds: usize,
+        done: impl Fn(&[Node], &[Vec<Event>]) -> bool,
+    ) -> bool {
+        for _ in 0..rounds {
+            pump(nodes, events, 1);
+            if done(nodes, events) {
+                return true;
+            }
+        }
+        false
+    }
+
+    /// Publishes again every few rounds until all of `to` heard it: a radio
+    /// link may lose a message, and the next copy replaces it.
+    fn publish_until_heard(
+        nodes: &mut [Node],
+        events: &mut [Vec<Event>],
+        from: usize,
+        tip: TopicId,
+        payload: &[u8],
+        to: &[usize],
+    ) -> bool {
+        for _ in 0..30 {
+            nodes[from].publish(tip, payload).unwrap();
+            for _ in 0..20 {
+                pump(nodes, events, 1);
+                if to.iter().all(|i| heard(&events[*i], payload)) {
+                    return true;
+                }
+            }
+        }
+        false
+    }
+
+    fn heard(log: &[Event], payload: &[u8]) -> bool {
+        log.iter()
+            .any(|e| matches!(e, Event::Topic(m) if m.payload == payload))
+    }
+
+    #[test]
+    fn a_tip_reaches_all_ten_nodes_with_and_without_the_gateway() {
+        let (mut nodes, _media) = star();
+        let mut events: Vec<Vec<Event>> = (0..NODES).map(|_| Vec::new()).collect();
+        let tip = TopicId::from_name("chain/1/tip");
+        for node in &mut nodes {
+            node.subscribe(&[tip]).unwrap();
+        }
+        let gateway = nodes[1].dest_id();
+        assert!(pump_until(&mut nodes, &mut events, 6_000, |n, _| {
+            n.iter()
+                .all(|node| node.has_route(&gateway) || node.dest_id() == gateway)
+                && n[9].has_route(&n[8].dest_id())
+        }));
+        // Everyone sees the gateway, also across the radio hop.
+        assert_eq!(nodes[9].announced_gateways().len(), 1);
+
+        // A tip from a node behind the radio reaches the others.
+        let others: Vec<usize> = (0..NODES).filter(|i| *i != 8).collect();
+        assert!(publish_until_heard(
+            &mut nodes,
+            &mut events,
+            8,
+            tip,
+            b"tip 100",
+            &others
+        ));
+
+        // The node with the internet goes away: the closed network goes on.
+        let gone = nodes.remove(1);
+        events.remove(1);
+        drop(gone);
+        let others: Vec<usize> = (0..NODES - 1).filter(|i| *i != 2).collect();
+        assert!(publish_until_heard(
+            &mut nodes,
+            &mut events,
+            2,
+            tip,
+            b"tip 101",
+            &others
+        ));
+    }
+
+    #[test]
+    fn a_block_is_fetched_from_a_provider_found_by_name_while_tips_keep_flowing() {
+        let (mut nodes, _media) = star();
+        let mut events: Vec<Vec<Event>> = (0..NODES).map(|_| Vec::new()).collect();
+        let tip = TopicId::from_name("chain/1/tip");
+        let chain = ServiceId::from_name("chain/1");
+        for node in &mut nodes {
+            node.subscribe(&[tip]).unwrap();
+        }
+        // Node 9 sits behind the radio and has the block.
+        nodes[9].offer_services(&[chain]).unwrap();
+        nodes[9].listen(chain).unwrap();
+        assert!(pump_until(&mut nodes, &mut events, 8_000, |n, _| !n[3]
+            .providers(chain)
+            .is_empty()));
+        let provider = nodes[3].providers(chain)[0];
+        assert_eq!(provider.dest, nodes[9].dest_id());
+        assert_eq!(provider.hops, 1);
+
+        nodes[3].connect_routed(provider.dest, None).unwrap();
+        let (fetcher, holder) = (nodes[3].peer_id(), nodes[9].peer_id());
+        assert!(pump_until(&mut nodes, &mut events, 8_000, |n, _| {
+            n[3].peers().any(|p| p == holder) && n[9].peers().any(|p| p == fetcher)
+        }));
+        let channel = nodes[3].open(holder, chain, Mode::Stream).unwrap();
+        assert!(pump_until(&mut nodes, &mut events, 4_000, |_, e| e[9]
+            .iter()
+            .any(|e| matches!(e, Event::Incoming { .. }))));
+        let at_holder = incoming(&events[9]);
+        nodes[9].accept(at_holder).unwrap();
+
+        // The holder sends a 2 KB block; meanwhile nodes publish tips.
+        let block: Vec<u8> = (0..2_000u32).map(|i| (i * 11 % 251) as u8).collect();
+        let (mut sent, mut got) = (0, Vec::new());
+        let mut buffer = vec![0; 4096];
+        let mut tips = 0u8;
+        for round in 0..800 {
+            if sent < block.len() {
+                if let Ok(n) =
+                    nodes[9].send(at_holder, &block[sent..(sent + 1_024).min(block.len())])
+                {
+                    sent += n;
+                }
+            }
+            if round % 10 == 0 && tips < 3 {
+                nodes[2].publish(tip, &[b't', tips]).unwrap();
+                tips += 1;
+            }
+            pump(&mut nodes, &mut events, 1);
+            while let Ok(n) = nodes[3].receive(channel, &mut buffer) {
+                got.extend_from_slice(&buffer[..n]);
+            }
+            if got.len() == block.len() && tips == 3 {
+                break;
+            }
+        }
+        assert!(got == block, "got {} of {}", got.len(), block.len());
+        pump(&mut nodes, &mut events, 20);
+        // Topic messages are unreliable on a radio link: a lost one is
+        // replaced by the next. Over TCP every one arrives.
+        for i in 0..3u8 {
+            assert!(
+                heard(&events[5], &[b't', i]),
+                "tip {i} did not reach node 5"
+            );
+        }
+        assert!((0..3u8).any(|i| heard(&events[9], &[b't', i])));
     }
 }

@@ -69,7 +69,7 @@ impl RouterConfig {
             max_pending: 16_384,
             max_service_records: 512,
             max_topic_seen: 4_096,
-            topic_fanout: 8,
+            topic_fanout: 32,
             table: table::Config::host(),
         }
     }
@@ -83,7 +83,7 @@ impl RouterConfig {
             max_pending: 512,
             max_service_records: 32,
             max_topic_seen: 256,
-            topic_fanout: 3,
+            topic_fanout: 8,
             table: table::Config::lite(),
             ..Self::host()
         }
