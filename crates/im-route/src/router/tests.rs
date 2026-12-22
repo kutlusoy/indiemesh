@@ -546,3 +546,45 @@ fn a_preferred_neighbour_gets_two_turns_in_the_fair_queue() {
     assert!(from_x > from_y, "{from_x} {from_y}");
     assert!(from_y >= 1);
 }
+
+#[test]
+fn a_router_survives_random_frames_from_a_neighbour() {
+    let mut a = node(1, config());
+    let mut b = node(2, config());
+    let (ab, ba) = link(&mut a, &mut b, 100, 1200);
+    pump(&mut a, ab, &mut b, ba, 0);
+    let ann = Announcement::sign(&key(3), 1, 60, 0).unwrap();
+    let valid = [
+        wire::encode_announce(8, &ann),
+        wire::encode_data(8, &a.router.id(), &b.router.id(), b"payload"),
+        wire::encode_data(
+            8,
+            &DestId::of(&key(5).peer_id().unwrap()),
+            &b.router.id(),
+            b"x",
+        ),
+        wire::encode_error(&a.router.id()),
+    ];
+    let mut rng = 0xA11C_E5ED_BEEF_0001u64;
+    let mut next = || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        rng
+    };
+    for round in 0..20_000u64 {
+        let mut frame = valid[(next() % 4) as usize].clone();
+        for _ in 0..(next() % 4) {
+            let at = (next() as usize) % frame.len();
+            frame[at] = next() as u8;
+        }
+        if next() % 5 == 0 {
+            frame.truncate((next() as usize) % frame.len());
+        }
+        a.router.receive(ba.min(ab), &frame, round);
+        a.router.poll(&a.key, round, 8);
+        drain(&mut a);
+        assert!(a.router.queued() <= 256);
+        assert!(a.router.table().len() <= a.router.table().config().max_destinations);
+    }
+}

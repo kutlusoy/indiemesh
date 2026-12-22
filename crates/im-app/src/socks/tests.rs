@@ -328,3 +328,24 @@ fn a_client_that_disappears_ends_its_tunnel() {
     assert_eq!(rig.proxy.connections(), 0);
     assert_eq!(rig.gateway.sessions(), 0);
 }
+
+#[test]
+fn socks_parsing_survives_random_and_corrupted_input() {
+    let mut rng = 0xFEED_FACE_CAFE_BEEFu64;
+    let mut next = || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        rng
+    };
+    for _ in 0..30_000 {
+        let len = (next() % 40) as usize;
+        let bytes: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+        let _ = parse_greeting(&bytes);
+        let _ = parse_request(&bytes);
+        let mut request = vec![5, (next() % 4) as u8, 0, (next() % 6) as u8];
+        request.extend_from_slice(&bytes);
+        let _ = parse_request(&request);
+        let _ = parse_greeting(&request);
+    }
+}

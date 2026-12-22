@@ -97,3 +97,26 @@ fn encoding_is_bounded() {
         Err(FrameError::BufferTooSmall)
     );
 }
+
+fn xorshift(state: &mut u64) -> u64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    *state
+}
+
+#[test]
+fn decoding_survives_random_and_corrupted_input() {
+    let mut rng = 0x1234_5678_9ABC_DEF1u64;
+    for _ in 0..20_000 {
+        let len = (xorshift(&mut rng) % 80) as usize;
+        let bytes: Vec<u8> = (0..len).map(|_| xorshift(&mut rng) as u8).collect();
+        let _ = decode(&bytes);
+        // Valid kinds with random bodies reach the length checks.
+        for kind in 0..16u8 {
+            let mut framed = vec![kind, 0, 0, 0, 1];
+            framed.extend_from_slice(&bytes);
+            let _ = decode(&framed);
+        }
+    }
+}

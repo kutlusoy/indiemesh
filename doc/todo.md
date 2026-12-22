@@ -13,9 +13,11 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 ## B. Routing
 
 - [x] B1. Simulator adversaries: lying neighbours (low metrics), black holes, partition and merge, replayed announcements, announcement and data flooding from several neighbours. Assertions on delivery, bounds and recovery time.
-- [ ] B2. Conformance vectors and fuzzing: published vectors for announcements, data frames, handshake packets and gateway requests in `doc/`, checked by tests; randomized corruption tests for every decoder (no panic, no unbounded allocation).
+- [x] B2. Conformance vectors for routing frames (`doc/vectors.md`) and randomized corruption tests for the routing, application, gateway and SOCKS decoders. Open: handshake transcripts, record and fragment vectors, coverage guided fuzzing (tracked as B5).
 - [ ] B3. Proof of work for announcements of unknown destinations under table pressure (IM-0035 section 5), optional, with difficulty rising with table fill.
 - [ ] B4. Multipath over routes: several next hops per destination used by one session, path selection from observations, failover without loss of the stream. Design first (extend IM-0034), then build on `RouteTable` candidates.
+
+- [ ] B5. Vectors for Noise handshake transcripts (fixed ephemeral keys in test builds), records, fragments and groups; `cargo-fuzz` targets for the decoders.
 
 ## C. Links
 

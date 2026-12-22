@@ -553,3 +553,32 @@ fn only_nodes_that_choose_to_are_gateways() {
     assert!(a.has_route(&b.dest_id()));
     assert!(a.announced_gateways().is_empty());
 }
+
+#[test]
+fn request_parsing_survives_random_and_corrupted_input() {
+    let mut rng = 0x0DDB_1A5E_5BAD_5EEDu64;
+    let mut next = || {
+        rng ^= rng << 13;
+        rng ^= rng >> 7;
+        rng ^= rng << 17;
+        rng
+    };
+    let valid = [
+        Target::Addr("93.184.216.34:443".parse().unwrap())
+            .encode()
+            .unwrap(),
+        Target::Host("example.org".into(), 80).encode().unwrap(),
+    ];
+    for _ in 0..30_000 {
+        let len = (next() % 40) as usize;
+        let bytes: Vec<u8> = (0..len).map(|_| next() as u8).collect();
+        let _ = parse_request(&bytes);
+        let mut head = vec![VERSION, 1, (next() % 5) as u8];
+        head.extend_from_slice(&bytes);
+        let _ = parse_request(&head);
+        let mut copy = valid[(next() % 2) as usize].clone();
+        let at = (next() as usize) % copy.len();
+        copy[at] = next() as u8;
+        let _ = parse_request(&copy);
+    }
+}
