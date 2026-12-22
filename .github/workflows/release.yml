@@ -3,7 +3,7 @@ name: Release (all platforms)
 # Builds the release of every platform and attaches it to a DRAFT GitHub
 # release. Nothing is published: the maintainer reviews the draft and
 # publishes it by hand. The tests are not repeated here: "prepare" requires
-# that every check of CI Core and CI Android is green on the commit.
+# that every check of the workflow CI is green on the commit.
 #
 # Android is signed with the maintainer's release key when the environment
 # "android-release" holds these secrets (see

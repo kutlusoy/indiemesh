@@ -27,7 +27,7 @@ cd platform/android
 gradle :app:assembleDebug :app:assembleRelease
 ```
 
-Set `ANDROID_HOME` or the normal Android SDK configuration for Gradle. The build script links a Rust static library into a JNI shared library for each ABI. The Gradle build requires both generated shared libraries. Outputs: `app/build/outputs/apk/debug/app-debug.apk` (debug-signed) and `app/build/outputs/apk/release/app-release-unsigned.apk` (not installable until signed). CI publishes only the debug artifact. The release key must never be supplied to routine CI.
+Set `ANDROID_HOME` or the normal Android SDK configuration for Gradle. The build script links a Rust static library into a JNI shared library for each ABI. The Gradle build requires both generated shared libraries. Outputs: `app/build/outputs/apk/debug/app-debug.apk` (debug-signed) and `app/build/outputs/apk/release/app-release-unsigned.apk` (not installable until signed). CI publishes no files. The release key must never be supplied to routine CI.
 
 ## Test on two devices
 

@@ -18,9 +18,9 @@ IndieMesh Lite is not a separate Android application at present.
 
 ## 2. Build
 
-Follow the [Android README](README.md) to build the native libraries and both APKs. CI builds both and checks the package names and labels in the compiled manifest. It also runs a debug instrumentation test in a disposable emulator. It verifies the debug signature and requires the release APK to be unsigned. Public CI artifacts are debug builds only. CI debug keys may change between runs, so updates may require uninstalling the previous debug build, which deletes its private data. Never use a public or CI-generated debug key to register the release ID.
+Follow the [Android README](README.md) to build the native libraries and both APKs. CI builds both and checks the package names and labels in the compiled manifest. It also runs a debug instrumentation test in a disposable emulator. It verifies the debug signature and requires the release APK to be unsigned. CI uploads no APK; only the release workflow produces files. A debug APK built by hand uses the local debug key, which may change, so updates may require uninstalling the previous debug build, which deletes its private data. Never use a public or CI-generated debug key to register the release ID.
 
-The Gradle release output is unsigned by design. Signing happens either on a trusted maintainer machine (section 4) or in the manual release workflow with the key held as protected secrets (section 7). No release key, password or verification challenge belongs in Git or in the routine CI workflows (`CI Core`, `CI Android`), which never see the key.
+The Gradle release output is unsigned by design. Signing happens either on a trusted maintainer machine (section 4) or in the manual release workflow with the key held as protected secrets (section 7). No release key, password or verification challenge belongs in Git or in the routine `CI` workflow, which never sees the key.
 
 ## 3. Generate and protect the release key
 

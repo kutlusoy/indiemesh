@@ -1,0 +1,281 @@
+name: CI
+
+# The only workflow that runs on a push. It checks and builds everything and
+# creates no files for download; the files of a release come from the
+# separate workflow "Release (all platforms)".
+
+on:
+  push:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  RUST_VERSION: "1.100.1"
+  ANDROID_NDK_VERSION: "28.2.13676358"
+  QT_VERSION: "6.8.3"
+  CARGO_TERM_COLOR: always
+
+jobs:
+  host:
+    name: Core (${{ matrix.os }})
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-24.04, macos-15, windows-2025]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+
+      - name: Install Rust
+        id: rust
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component rustfmt --component clippy
+          rustup default ${{ env.RUST_VERSION }}
+          rustc --version
+
+      - name: Install OpenSSL (Unix)
+        if: runner.os != 'Windows'
+        shell: bash
+        run: |
+          if [ "$RUNNER_OS" = Linux ]; then
+            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
+          fi
+          brew install openssl@3
+          prefix="$(brew --prefix openssl@3)"
+          echo "OPENSSL_DIR=$prefix" >> "$GITHUB_ENV"
+          echo "$prefix/bin" >> "$GITHUB_PATH"
+          if [ "$RUNNER_OS" = Linux ]; then
+            test -f "$prefix/lib/libssl.a"
+            test -f "$prefix/lib/libcrypto.a"
+            echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
+          fi
+
+      - name: Install OpenSSL (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $root = $env:VCPKG_INSTALLATION_ROOT
+          & "$root\vcpkg.exe" install "openssl[tools]:x64-windows"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          $prefix = Join-Path $root "installed\x64-windows"
+          "OPENSSL_DIR=$prefix" >> $env:GITHUB_ENV
+          "$prefix\bin" >> $env:GITHUB_PATH
+          "$prefix\tools\openssl" >> $env:GITHUB_PATH
+
+      - name: Check hybrid group
+        id: hybrid
+        shell: bash
+        run: |
+          openssl version
+          openssl list -tls1_3 -tls-groups | grep -F X25519MLKEM768
+          cargo test -p im-pq --all-features --locked required_openssl_hybrid_group_is_available
+
+      - name: Format
+        run: cargo fmt --all --check
+
+      - name: Clippy
+        run: cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
+
+      - name: Test classical transport if hybrid setup fails
+        if: ${{ !cancelled() && steps.rust.outcome == 'success' && steps.hybrid.outcome != 'success' }}
+        run: cargo test -p im-session -p im-link -p im-mobile --all-features --locked --no-fail-fast
+
+      - name: Test release
+        if: ${{ !cancelled() && steps.hybrid.outcome == 'success' }}
+        run: cargo test --workspace --all-features --release --locked --no-fail-fast
+
+      - name: Test debug
+        if: ${{ !cancelled() && steps.hybrid.outcome == 'success' && runner.os == 'Linux' }}
+        run: cargo test --workspace --all-features --locked --no-fail-fast
+
+      - name: OpenSSL interoperability
+        if: ${{ !cancelled() && steps.hybrid.outcome == 'success' && runner.os != 'Windows' }}
+        run: cargo test -p im-pq --all-features --release --locked --test openssl_interop -- --ignored
+
+      - name: Build
+        run: cargo build --workspace --all-features --release --locked
+
+      - name: C ABI smoke test
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          cargo rustc -p im-mobile --features ffi --release --locked --lib --crate-type staticlib
+          cc -std=c11 -Wall -Wextra -Werror platform/android/tests/ffi_smoke.c target/release/libim_mobile.a -ldl -lpthread -lm -o target/ffi_smoke
+          target/ffi_smoke
+          cargo rustc -p im-capi --release --locked --lib --crate-type staticlib
+          cc -std=c11 -Wall -Wextra -Werror crates/im-capi/tests/smoke.c target/release/libim_capi.a -ldl -lpthread -lm -o target/capi_smoke
+          target/capi_smoke
+
+  embedded:
+    name: Core (bare metal RISC-V)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imac-unknown-none-elf
+          rustup default ${{ env.RUST_VERSION }}
+          cargo build --workspace --exclude im-app --exclude im-capi --exclude im-desktop --release --locked --target riscv32imac-unknown-none-elf
+          cargo build -p im-pq --features conservative --release --locked --target riscv32imac-unknown-none-elf
+
+  conformance:
+    name: Core (vectors and checks)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          python3 tools/version.py check
+          python3 tools/strings.py check
+          python3 tools/strings.py android --check
+          python3 -m pip install cryptography
+          python3 tools/conformance/check.py
+
+  android:
+    name: Android (build and emulator test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust targets
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target aarch64-linux-android --target x86_64-linux-android
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Select Java 17
+        shell: bash
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_X64:?Java 17 is required}" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: "15859902"
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;${{ env.ANDROID_NDK_VERSION }}"
+      - name: Verify Android toolchain
+        shell: bash
+        run: |
+          sdkmanager --version
+          ndk="$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION"
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/aarch64-linux-android26-clang"
+          test -x "$ndk/toolchains/llvm/prebuilt/linux-x86_64/bin/x86_64-linux-android26-clang"
+          echo "ANDROID_NDK_HOME=$ndk" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          gradle-version: "8.13"
+          cache-disabled: true
+      - name: Build JNI libraries
+        run: sh platform/android/build-native.sh
+      - name: Assemble debug, unsigned release and instrumentation APKs
+        working-directory: platform/android
+        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+      - name: Verify APK identities, signatures and native alignment
+        working-directory: platform/android
+        shell: bash
+        run: |
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          debug="app/build/outputs/apk/debug/app-debug.apk"
+          release="app/build/outputs/apk/release/app-release-unsigned.apk"
+          "$tools/aapt" dump badging "$debug" > debug-badging.txt
+          "$tools/aapt" dump badging "$release" > release-badging.txt
+          grep -F "package: name='com.kutlusoy.indiemesh.debug'" debug-badging.txt
+          grep -Fx "application-label:'IndieMesh (Debug)'" debug-badging.txt
+          grep -F "package: name='com.kutlusoy.indiemesh'" release-badging.txt
+          grep -Fx "application-label:'IndieMesh'" release-badging.txt
+          (cd tests && python3 -m unittest -v test_verify_apk)
+          python3 tests/verify_apk.py "$debug" "$release"
+          "$tools/zipalign" -c -P 16 -v 4 "$debug"
+          "$tools/zipalign" -c -P 16 -v 4 "$release"
+          "$tools/apksigner" verify --print-certs "$debug"
+          if "$tools/apksigner" verify "$release"; then
+            echo "CI release APK must be unsigned" >&2
+            exit 1
+          fi
+      - name: Install emulator and enable acceleration
+        shell: bash
+        run: |
+          test -c /dev/kvm
+          sudo chown "$USER" /dev/kvm
+          sdkmanager "emulator" "system-images;android-36;google_apis;x86_64"
+      - name: Run Android device smoke test
+        run: bash platform/android/tests/emulator-smoke.sh
+
+  qt-linux:
+    name: Desktop (Qt window, Linux)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Install Qt 6
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qt6-base-dev cmake g++ libgl1-mesa-dev
+      - name: Build the node program
+        run: cargo build -p im-desktop --locked
+      - name: Build the window
+        run: |
+          cmake -S platform/desktop/qt -B build-qt -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-qt --parallel
+      - name: Run it offscreen (every page, both languages, no raw text keys)
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          export PATH="$PWD/target/debug:$PATH"
+          export INDIEMESH_DIR="$(mktemp -d)"
+          build-qt/indiemesh-gui --selftest
+
+  qt-windows:
+    name: Desktop (Qt window, Windows)
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Install Qt 6
+        shell: pwsh
+        run: |
+          python -m pip install "aqtinstall>=3.1,<4"
+          python -m aqt install-qt windows desktop ${{ env.QT_VERSION }} win64_msvc2022_64 --outputdir "$env:RUNNER_TEMP\Qt"
+          "QT_DIR=$env:RUNNER_TEMP\Qt\${{ env.QT_VERSION }}\msvc2022_64" >> $env:GITHUB_ENV
+      - name: Build the node program
+        run: cargo build -p im-desktop --locked
+      - name: Build the window
+        shell: pwsh
+        run: |
+          cmake -S platform/desktop/qt -B build-qt "-DCMAKE_PREFIX_PATH=$env:QT_DIR"
+          cmake --build build-qt --config Release --parallel
+      - name: Run it offscreen (every page, both languages, no raw text keys)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $env:PATH = "$env:QT_DIR\bin;$PWD\target\debug;$env:PATH"
+          $env:INDIEMESH_DIR = Join-Path $env:RUNNER_TEMP "indiemesh-data"
+          build-qt\Release\indiemesh-gui.exe --selftest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
