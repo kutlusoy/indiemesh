@@ -21,6 +21,7 @@ fn small() -> Config {
         min_interval_ms: 1_000,
         max_lifetime_s: 120,
         max_pinned: 2,
+        preference_bonus: 50,
     }
 }
 
@@ -200,4 +201,76 @@ fn path_mtu_is_the_smallest_along_the_way() {
     b.path_mtu = 1500;
     t.accept(A, &b, 400, 0).unwrap();
     assert_eq!(t.best(&dest(2), 0).unwrap().path_mtu, 400);
+}
+
+#[test]
+fn a_preferred_neighbour_wins_close_calls_only() {
+    let mut t = RouteTable::new(small()).unwrap();
+    t.set_preferred(B, true);
+    t.accept(A, &ann(1, 5, 200), 1200, 0).unwrap();
+    // 40 worse, but within the credit of 50.
+    t.accept(B, &ann(1, 5, 240), 1200, 0).unwrap();
+    assert_eq!(t.best(&dest(1), 0).unwrap().neighbour, B);
+    // The real metric is unchanged.
+    assert_eq!(t.best(&dest(1), 0).unwrap().metric, 240);
+    // A much worse route does not win.
+    t.accept(C, &ann(2, 5, 100), 1200, 0).unwrap();
+    t.accept(B, &ann(2, 5, 400), 1200, 0).unwrap();
+    assert_eq!(t.best(&dest(2), 0).unwrap().neighbour, C);
+}
+
+#[test]
+fn changing_the_preference_reranks_stored_routes() {
+    let mut t = RouteTable::new(small()).unwrap();
+    t.accept(A, &ann(1, 5, 200), 1200, 0).unwrap();
+    t.accept(B, &ann(1, 5, 230), 1200, 0).unwrap();
+    assert_eq!(t.best(&dest(1), 0).unwrap().neighbour, A);
+    t.set_preferred(B, true);
+    assert_eq!(t.best(&dest(1), 0).unwrap().neighbour, B);
+    t.set_preferred(B, false);
+    assert_eq!(t.best(&dest(1), 0).unwrap().neighbour, A);
+}
+
+#[test]
+fn preference_does_not_relax_the_feasibility_rule() {
+    let mut t = RouteTable::new(small()).unwrap();
+    t.set_preferred(B, true);
+    t.accept(A, &ann(1, 5, 100), 1200, 0).unwrap();
+    t.note_advertised(&dest(1), 5, 100);
+    assert_eq!(t.precheck(B, &ann(1, 5, 120), 0), Err(Reject::Infeasible));
+}
+
+#[test]
+fn a_preferred_neighbour_has_twice_the_quota() {
+    let mut t = RouteTable::new(Config {
+        max_destinations: 20,
+        ..small()
+    })
+    .unwrap();
+    t.set_preferred(A, true);
+    for seed in 1..=8 {
+        t.accept(A, &ann(seed, 1, 100), 1200, u64::from(seed))
+            .unwrap();
+    }
+    assert_eq!(t.len(), 8);
+    for seed in 11..=14 {
+        t.accept(B, &ann(seed, 1, 100), 1200, u64::from(seed))
+            .unwrap();
+    }
+    t.accept(B, &ann(15, 1, 100), 1200, 20).unwrap();
+    // B stayed at its quota of 4 by replacing its own entry.
+    assert_eq!(
+        (11..=15)
+            .filter(|s| t.best(&dest(*s), 20).is_some())
+            .count(),
+        4
+    );
+}
+
+#[test]
+fn a_dropped_neighbour_is_no_longer_preferred() {
+    let mut t = RouteTable::new(small()).unwrap();
+    t.set_preferred(A, true);
+    t.drop_neighbour(A);
+    assert!(!t.is_preferred(A));
 }

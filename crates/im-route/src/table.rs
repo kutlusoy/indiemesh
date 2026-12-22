@@ -22,6 +22,10 @@ pub struct Config {
     pub min_interval_ms: u64,
     pub max_lifetime_s: u16,
     pub max_pinned: usize,
+    /// Metric credit of a preferred neighbour when routes are ranked. It
+    /// only chooses among feasible routes; announcements and the feasibility
+    /// rule use the real metric.
+    pub preference_bonus: u16,
 }
 
 impl Config {
@@ -33,6 +37,7 @@ impl Config {
             min_interval_ms: 1_000,
             max_lifetime_s: 3_600,
             max_pinned: 64,
+            preference_bonus: 50,
         }
     }
 
@@ -44,6 +49,7 @@ impl Config {
             min_interval_ms: 5_000,
             max_lifetime_s: 3_600,
             max_pinned: 8,
+            preference_bonus: 50,
         }
     }
 
@@ -75,6 +81,8 @@ pub enum Reject {
 pub struct Candidate {
     pub neighbour: NeighbourId,
     pub metric: u16,
+    /// The metric less the credit of a preferred neighbour; ranks routes.
+    pub score: u16,
     pub hops: u8,
     pub path_mtu: u16,
     pub sequence: u32,
@@ -84,7 +92,7 @@ pub struct Candidate {
 
 impl Candidate {
     fn rank(&self) -> (u16, u8, NeighbourId) {
-        (self.metric, self.hops, self.neighbour)
+        (self.score, self.hops, self.neighbour)
     }
 }
 
@@ -125,6 +133,7 @@ pub struct RouteTable {
     config: Config,
     dests: BTreeMap<DestId, Dest>,
     pinned: Vec<DestId>,
+    preferred: Vec<NeighbourId>,
 }
 
 impl RouteTable {
@@ -133,6 +142,7 @@ impl RouteTable {
             config,
             dests: BTreeMap::new(),
             pinned: Vec::new(),
+            preferred: Vec::new(),
         })
     }
 
@@ -149,6 +159,10 @@ impl RouteTable {
     }
 
     /// Marks a destination the local trust store prefers; it is evicted last.
+    pub fn is_pinned(&self, dest: &DestId) -> bool {
+        self.pinned.contains(dest)
+    }
+
     pub fn pin(&mut self, dest: DestId) -> bool {
         if self.pinned.contains(&dest) {
             return true;
@@ -230,6 +244,7 @@ impl RouteTable {
         let candidate = Candidate {
             neighbour: from,
             metric: announcement.metric,
+            score: self.score(from, announcement.metric),
             hops: announcement.hops,
             path_mtu: announcement.path_mtu.min(link_mtu),
             sequence: announcement.sequence,
@@ -280,6 +295,57 @@ impl RouteTable {
         })
     }
 
+    fn score(&self, neighbour: NeighbourId, metric: u16) -> u16 {
+        if self.preferred.contains(&neighbour) {
+            metric.saturating_sub(self.config.preference_bonus)
+        } else {
+            metric
+        }
+    }
+
+    fn quota(&self, neighbour: NeighbourId) -> usize {
+        if self.preferred.contains(&neighbour) {
+            self.config.neighbour_quota.saturating_mul(2)
+        } else {
+            self.config.neighbour_quota
+        }
+    }
+
+    /// Marks a neighbour as preferred (a forwarder the local trust store
+    /// favours) or not. A preferred neighbour wins close calls between
+    /// feasible routes and gets twice the quota. It never makes a route
+    /// acceptable that the feasibility rule refuses.
+    pub fn set_preferred(&mut self, neighbour: NeighbourId, preferred: bool) {
+        self.preferred.retain(|n| *n != neighbour);
+        if preferred {
+            self.preferred.push(neighbour);
+        }
+        let bonus = self.config.preference_bonus;
+        let flag = preferred;
+        for dest in self.dests.values_mut() {
+            for c in dest
+                .candidates
+                .iter_mut()
+                .filter(|c| c.neighbour == neighbour)
+            {
+                c.score = if flag {
+                    c.metric.saturating_sub(bonus)
+                } else {
+                    c.metric
+                };
+            }
+        }
+    }
+
+    pub fn is_preferred(&self, neighbour: NeighbourId) -> bool {
+        self.preferred.contains(&neighbour)
+    }
+
+    /// Removes every pin, so a changed trust store can pin anew.
+    pub fn clear_pins(&mut self) {
+        self.pinned.clear();
+    }
+
     fn counts(&self, now: u64) -> BTreeMap<NeighbourId, usize> {
         let mut counts = BTreeMap::new();
         for dest in self.dests.values() {
@@ -293,7 +359,7 @@ impl RouteTable {
     fn can_admit(&self, from: NeighbourId, now: u64) -> Result<(), Reject> {
         let counts = self.counts(now);
         let held = counts.get(&from).copied().unwrap_or(0);
-        if held >= self.config.neighbour_quota {
+        if held >= self.quota(from) {
             return self
                 .victim(Some(from), now)
                 .map(|_| ())
@@ -308,7 +374,7 @@ impl RouteTable {
     fn make_room(&mut self, from: NeighbourId, now: u64) -> Result<(), Reject> {
         let counts = self.counts(now);
         let held = counts.get(&from).copied().unwrap_or(0);
-        let victim = if held >= self.config.neighbour_quota {
+        let victim = if held >= self.quota(from) {
             self.victim(Some(from), now).ok_or(Reject::Quota)?
         } else if self.dests.len() >= self.config.max_destinations {
             self.victim(None, now).ok_or(Reject::Full)?
@@ -401,6 +467,7 @@ impl RouteTable {
     }
 
     pub fn drop_neighbour(&mut self, neighbour: NeighbourId) {
+        self.preferred.retain(|n| *n != neighbour);
         for entry in self.dests.values_mut() {
             entry.candidates.retain(|c| c.neighbour != neighbour);
         }

@@ -256,6 +256,14 @@ impl Router {
         Some(id)
     }
 
+    /// Prefers or stops preferring a neighbour (IM-0035: trust is a local
+    /// preference). See `RouteTable::set_preferred`.
+    pub fn set_preferred(&mut self, id: NeighbourId, preferred: bool) {
+        if self.neighbour(id).is_some() {
+            self.table.set_preferred(id, preferred);
+        }
+    }
+
     pub fn remove_neighbour(&mut self, id: NeighbourId) {
         self.neighbours.retain(|n| n.id != id);
         self.table.drop_neighbour(id);
@@ -396,13 +404,23 @@ impl Router {
         let mut idle = 0;
         while sent < budget && !self.queues.is_empty() && idle < self.queues.len() {
             self.cursor %= self.queues.len();
-            match self.queues[self.cursor].frames.pop_front() {
-                Some((to, frame)) => {
+            // A preferred previous hop gets two turns per round.
+            let turns = match self.queues[self.cursor].from {
+                Some(from) if self.table.is_preferred(from) => 2,
+                _ => 1,
+            };
+            let mut any = false;
+            for _ in 0..turns {
+                if let Some((to, frame)) = self.queues[self.cursor].frames.pop_front() {
                     self.outbox.push_back(Output::Send { to, frame });
                     sent += 1;
-                    idle = 0;
+                    any = true;
                 }
-                None => idle += 1,
+            }
+            if any {
+                idle = 0;
+            } else {
+                idle += 1;
             }
             self.cursor += 1;
         }

@@ -5,7 +5,9 @@ use crate::{Mode, Reason, ServiceId};
 use im_core::{
     address::Address,
     identity::{IdentityKey, PeerId},
+    trust::{Caps, TrustStore},
 };
+use im_discovery::Discovery;
 use im_link::{
     admission::Admission,
     tcp::{LinkError, TcpLink},
@@ -19,7 +21,7 @@ use im_route::{
 use im_session::{open::cookie::CookieGate, EntropyError};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
-    net::{TcpStream, UdpSocket},
+    net::{SocketAddr, TcpStream, UdpSocket},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
@@ -239,6 +241,10 @@ pub struct Node {
     routing: Option<Routing>,
     handshakes: BTreeMap<DestId, Handshake>,
     accept_policy: Option<Box<dyn Fn(PeerId) -> bool + Send>>,
+    /// Identities the local trust store prefers as forwarders.
+    relay_preferred: HashSet<PeerId>,
+    /// Earliest next dial and failures so far, per discovered identity.
+    dial_backoff: HashMap<PeerId, (u64, u32)>,
 }
 
 struct Routing {
@@ -284,6 +290,8 @@ impl Node {
             routing: None,
             handshakes: BTreeMap::new(),
             accept_policy: None,
+            relay_preferred: HashSet::new(),
+            dial_backoff: HashMap::new(),
         })
     }
 
@@ -458,6 +466,11 @@ impl Node {
             }
             None => None,
         };
+        if let (Some(routing), Some(neighbour)) = (&mut self.routing, neighbour) {
+            if self.relay_preferred.contains(&id) {
+                routing.router.set_preferred(neighbour, true);
+            }
+        }
         self.peers.push(Peer {
             id,
             link,
@@ -1030,6 +1043,124 @@ impl Node {
                 }
             }
         }
+    }
+
+    /// Applies the local trust store to routing (IM-0035: trust is a
+    /// preference, never permission). Neighbours authorized for the relay
+    /// capability are preferred forwarders: they win close calls between
+    /// feasible routes, get twice the table quota and two turns in the fair
+    /// queue. Destinations of trusted identities are pinned, so table
+    /// pressure evicts them last. Call it after the store changes and after
+    /// attaching links; later links of a preferred identity are marked on
+    /// attach.
+    pub fn apply_trust<const N: usize>(&mut self, store: &TrustStore<N>, now: u64) {
+        self.relay_preferred = store
+            .entries()
+            .map(|entry| entry.peer())
+            .filter(|peer| store.authorized(peer, Caps::RELAY, now))
+            .collect();
+        let Some(routing) = &mut self.routing else {
+            return;
+        };
+        for peer in &self.peers {
+            if let Some(neighbour) = peer.neighbour {
+                routing
+                    .router
+                    .set_preferred(neighbour, self.relay_preferred.contains(&peer.id));
+            }
+        }
+        let table = routing.router.table_mut();
+        table.clear_pins();
+        for entry in store.entries() {
+            if store.authorized(&entry.peer(), Caps::MESSAGE, now)
+                && !table.pin(DestId::of(&entry.peer()))
+            {
+                break;
+            }
+        }
+    }
+
+    /// The best gateway the local trust store authorizes: the identity with
+    /// the gateway capability whose route has the lowest metric. Nobody else
+    /// is used as a gateway, whatever its announcement claims.
+    pub fn best_gateway<const N: usize>(
+        &self,
+        store: &TrustStore<N>,
+        now: u64,
+    ) -> Option<(PeerId, DestId, u16)> {
+        let routing = self.routing.as_ref()?;
+        let at = routing.now();
+        store
+            .entries()
+            .map(|entry| entry.peer())
+            .filter(|peer| store.authorized(peer, Caps::GATEWAY, now))
+            .filter_map(|peer| {
+                let dest = DestId::of(&peer);
+                let best = routing.router.table().best(&dest, at)?;
+                Some((peer, dest, best.metric))
+            })
+            .min_by_key(|(_, _, metric)| *metric)
+    }
+
+    /// Dials identities that discovery hints at and that are not connected
+    /// yet, at most `max_dials` per call, `prefer` first (typically the
+    /// identities in the trust store). Every dial pins the hinted identity,
+    /// so a hint can only lead to a session with that identity. A failed dial
+    /// backs off, doubling up to five minutes. `now_ms` is the clock of the
+    /// discovery book. Blocking: each dial waits up to `timeout`.
+    pub fn dial_hints<const N: usize>(
+        &mut self,
+        hints: &Discovery<'_, SocketAddr, N>,
+        now_ms: u64,
+        max_dials: usize,
+        timeout: Duration,
+        prefer: &dyn Fn(&PeerId) -> bool,
+    ) -> usize {
+        let mut wanted: Vec<(PeerId, SocketAddr)> = hints
+            .active(now_ms)
+            .map(|c| (c.peer(), *c.locator()))
+            .filter(|(peer, _)| {
+                *peer != self.local
+                    && self.peers.iter().all(|p| p.id != *peer)
+                    && self
+                        .dial_backoff
+                        .get(peer)
+                        .is_none_or(|(next, _)| now_ms >= *next)
+            })
+            .collect();
+        wanted.sort_by_key(|(peer, _)| !prefer(peer));
+        let mut connected = 0;
+        let mut dialled = 0;
+        let mut tried = HashSet::new();
+        for (peer, address) in wanted {
+            if dialled >= max_dials || self.check_capacity().is_err() {
+                break;
+            }
+            // One attempt per identity and call, however many locators it has.
+            if !tried.insert(peer) {
+                continue;
+            }
+            dialled += 1;
+            let result = TcpStream::connect_timeout(&address, timeout)
+                .map_err(|_| ())
+                .and_then(|stream| {
+                    self.connect_tcp(stream, Some(peer), timeout)
+                        .map_err(|_| ())
+                });
+            if result.is_ok() {
+                self.dial_backoff.remove(&peer);
+                connected += 1;
+            } else {
+                let failures = self.dial_backoff.get(&peer).map_or(0, |(_, n)| *n) + 1;
+                let wait = 5_000u64.saturating_mul(1 << failures.min(6)).min(300_000);
+                if self.dial_backoff.len() >= 256 && !self.dial_backoff.contains_key(&peer) {
+                    self.dial_backoff.clear();
+                }
+                self.dial_backoff
+                    .insert(peer, (now_ms.saturating_add(wait), failures));
+            }
+        }
+        connected
     }
 
     /// Opens an end-to-end session to the node at `dest` over the mesh. The

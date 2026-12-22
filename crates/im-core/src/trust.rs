@@ -429,6 +429,11 @@ impl<const N: usize> TrustStore<N> {
         self.len() == 0
     }
 
+    /// All entries, including blocked ones.
+    pub fn entries(&self) -> impl Iterator<Item = &Entry> {
+        self.entries.iter().flatten()
+    }
+
     pub fn get(&self, peer: &PeerId) -> Option<&Entry> {
         self.entries
             .iter()

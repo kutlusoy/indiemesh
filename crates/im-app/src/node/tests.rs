@@ -987,4 +987,193 @@ mod routing {
         node.on_routed(DestId::from_bytes([9; 16]), &packet);
         assert!(node.handshakes.is_empty());
     }
+
+    use im_core::trust::{Caps, TrustStore};
+    use im_discovery::Discovery;
+    use std::net::SocketAddr;
+
+    fn store(node: &Node) -> TrustStore<8> {
+        TrustStore::new(node.peer_id())
+    }
+
+    #[test]
+    fn trust_marks_forwarders_as_preferred_and_pins_trusted_destinations() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (b_peer, c_peer) = (nodes[1].peer_id(), nodes[2].peer_id());
+        let (b, c) = (nodes[1].dest_id(), nodes[2].dest_id());
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&c)));
+        let mut trust = store(&nodes[0]);
+        trust
+            .trust_verified(b_peer, Caps::MESSAGE.union(Caps::RELAY))
+            .unwrap();
+        trust.trust_verified(c_peer, Caps::MESSAGE).unwrap();
+        nodes[0].apply_trust(&trust, 0);
+        let routing = nodes[0].routing.as_ref().unwrap();
+        let neighbour = nodes[0]
+            .peers
+            .iter()
+            .find(|p| p.id == b_peer)
+            .unwrap()
+            .neighbour;
+        assert!(routing.router.table().is_preferred(neighbour.unwrap()));
+        assert!(routing.router.table().is_pinned(&b));
+        assert!(routing.router.table().is_pinned(&c));
+        // Withdrawing the relay capability ends the preference, not the link.
+        trust.trust_verified(b_peer, Caps::MESSAGE).unwrap();
+        nodes[0].apply_trust(&trust, 0);
+        let routing = nodes[0].routing.as_ref().unwrap();
+        assert!(!routing.router.table().is_preferred(neighbour.unwrap()));
+        assert!(nodes[0].has_route(&c));
+    }
+
+    #[test]
+    fn a_preference_survives_a_new_link_of_the_same_identity() {
+        let mut a = Node::new(key(1), Config::default()).unwrap();
+        let mut b = Node::new(key(2), Config::default()).unwrap();
+        a.enable_routing(fast()).unwrap();
+        b.enable_routing(fast()).unwrap();
+        let mut trust = store(&a);
+        trust
+            .trust_verified(b.peer_id(), Caps::MESSAGE.union(Caps::RELAY))
+            .unwrap();
+        a.apply_trust(&trust, 0);
+        connect(&mut a, &mut b);
+        let neighbour = a.peers[0].neighbour.unwrap();
+        assert!(a
+            .routing
+            .as_ref()
+            .unwrap()
+            .router
+            .table()
+            .is_preferred(neighbour));
+    }
+
+    #[test]
+    fn only_a_trusted_gateway_is_chosen() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (b_peer, c_peer) = (nodes[1].peer_id(), nodes[2].peer_id());
+        let c = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&c)));
+        let mut trust = store(&nodes[0]);
+        assert_eq!(nodes[0].best_gateway(&trust, 0), None);
+        trust.trust_verified(c_peer, Caps::MESSAGE).unwrap();
+        assert_eq!(nodes[0].best_gateway(&trust, 0), None);
+        trust
+            .trust_verified(c_peer, Caps::MESSAGE.union(Caps::GATEWAY))
+            .unwrap();
+        let (peer, dest, metric) = nodes[0].best_gateway(&trust, 0).unwrap();
+        assert_eq!((peer, dest, metric), (c_peer, c, 200));
+        // A nearer trusted gateway wins.
+        trust
+            .trust_verified(b_peer, Caps::MESSAGE.union(Caps::GATEWAY))
+            .unwrap();
+        assert_eq!(nodes[0].best_gateway(&trust, 0).unwrap().0, b_peer);
+        trust.block(b_peer).unwrap();
+        assert_eq!(nodes[0].best_gateway(&trust, 0).unwrap().0, c_peer);
+    }
+
+    fn listener() -> (std::net::TcpListener, SocketAddr) {
+        let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = listener.local_addr().unwrap();
+        (listener, address)
+    }
+
+    #[test]
+    fn discovery_hints_become_neighbours_and_routes() {
+        // c is known to b. a learns b from a hint, dials it and then
+        // reaches c through b.
+        let mut a = Node::new(key(1), Config::default()).unwrap();
+        let mut b = Node::new(key(2), Config::default()).unwrap();
+        let mut c = Node::new(key(3), Config::default()).unwrap();
+        connect(&mut b, &mut c);
+        for node in [&mut a, &mut b, &mut c] {
+            node.enable_routing(fast()).unwrap();
+        }
+        let (listener, address) = listener();
+        let mut hints = Discovery::<SocketAddr, 8>::new(a.peer_id(), &[], 2, 60_000);
+        hints
+            .observe_open(b.peer_id().as_bytes(), address, 0, 30_000, &|_| false)
+            .unwrap();
+        let dialled = thread::scope(|scope| {
+            let accepted = scope.spawn(|| {
+                let (stream, _) = listener.accept().unwrap();
+                b.accept_tcp(stream, |_| true, WAIT).unwrap();
+            });
+            let n = a.dial_hints(&hints, 1, 4, WAIT, &|_| false);
+            accepted.join().unwrap();
+            n
+        });
+        assert_eq!(dialled, 1);
+        assert_eq!(a.peers().collect::<Vec<_>>(), vec![b.peer_id()]);
+        // Nothing is dialled twice.
+        assert_eq!(a.dial_hints(&hints, 2, 4, WAIT, &|_| false), 0);
+        let mut nodes = [a, b, c];
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let target = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&target)));
+    }
+
+    #[test]
+    fn a_failed_dial_backs_off() {
+        let mut a = Node::new(key(1), Config::default()).unwrap();
+        let (closed, address) = listener();
+        drop(closed);
+        let remote = key(2).peer_id().unwrap();
+        let mut hints = Discovery::<SocketAddr, 8>::new(a.peer_id(), &[], 2, 600_000);
+        hints
+            .observe_open(remote.as_bytes(), address, 0, 600_000, &|_| false)
+            .unwrap();
+        assert_eq!(a.dial_hints(&hints, 1, 4, WAIT, &|_| false), 0);
+        let (next, failures) = a.dial_backoff[&remote];
+        assert_eq!(failures, 1);
+        assert!(next > 1);
+        // Within the back-off nothing is tried; afterwards it is.
+        assert_eq!(a.dial_hints(&hints, next - 1, 4, WAIT, &|_| false), 0);
+        assert_eq!(a.dial_backoff[&remote].1, 1);
+        assert_eq!(a.dial_hints(&hints, next, 4, WAIT, &|_| false), 0);
+        assert_eq!(a.dial_backoff[&remote].1, 2);
+        assert!(a.dial_backoff[&remote].0 > next);
+    }
+
+    #[test]
+    fn a_hint_cannot_lead_to_another_identity() {
+        let mut a = Node::new(key(1), Config::default()).unwrap();
+        let mut impostor = Node::new(key(9), Config::default()).unwrap();
+        let (listener, address) = listener();
+        // The hint claims identity 2 at the address of identity 9.
+        let claimed = key(2).peer_id().unwrap();
+        let mut hints = Discovery::<SocketAddr, 8>::new(a.peer_id(), &[], 2, 60_000);
+        hints
+            .observe_open(claimed.as_bytes(), address, 0, 30_000, &|_| false)
+            .unwrap();
+        thread::scope(|scope| {
+            scope.spawn(|| {
+                let (stream, _) = listener.accept().unwrap();
+                let _ = impostor.accept_tcp(stream, |_| true, WAIT);
+            });
+            assert_eq!(a.dial_hints(&hints, 1, 4, WAIT, &|_| false), 0);
+        });
+        assert_eq!(a.peers().count(), 0);
+    }
+
+    #[test]
+    fn preferred_identities_are_dialled_first() {
+        let mut a = Node::new(key(1), Config::default()).unwrap();
+        let (_l1, first) = listener();
+        let (_l2, second) = listener();
+        let (p, q) = (key(2).peer_id().unwrap(), key(3).peer_id().unwrap());
+        let mut hints = Discovery::<SocketAddr, 8>::new(a.peer_id(), &[], 2, 60_000);
+        hints
+            .observe_open(p.as_bytes(), first, 0, 30_000, &|_| false)
+            .unwrap();
+        hints
+            .observe_open(q.as_bytes(), second, 0, 30_000, &|_| false)
+            .unwrap();
+        // The budget allows one dial; the preferred identity gets it.
+        a.dial_hints(&hints, 1, 1, Duration::from_millis(100), &|peer| *peer == q);
+        assert!(a.dial_backoff.contains_key(&q));
+        assert!(!a.dial_backoff.contains_key(&p));
+    }
 }

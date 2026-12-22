@@ -94,7 +94,7 @@ impl<'a, A: Copy + Eq, const N: usize> Discovery<'a, A, N> {
             .copied()
             .find(|p| advertised == p.as_bytes())
             .ok_or(DiscoveryError::UntrustedIdentity)?;
-        self.record(peer, locator, now_ms, lifetime_ms)
+        self.record(peer, locator, now_ms, lifetime_ms, None)
     }
 
     /// Like `observe`, but admits an identity only while the local trust store authorizes
@@ -116,7 +116,32 @@ impl<'a, A: Copy + Eq, const N: usize> Discovery<'a, A, N> {
         let peer = store
             .admitted(advertised)
             .ok_or(DiscoveryError::UntrustedIdentity)?;
-        self.record(peer, locator, now_ms, lifetime_ms)
+        self.record(peer, locator, now_ms, lifetime_ms, None)
+    }
+
+    /// Open admission (IM-0035): any well-formed identity is a hint, whether
+    /// or not anybody trusts it. The bounds are what keep this safe: `per_peer`
+    /// locators per identity and `N` hints in total. A full book replaces the
+    /// hint that expires first, but never one that `keep` protects (for
+    /// example identities in the local trust store). The caller still enforces
+    /// the adapter's scope and rate limits; a hint proves nothing about the
+    /// identity, the session handshake does.
+    pub fn observe_open(
+        &mut self,
+        advertised: &[u8],
+        locator: A,
+        now_ms: u64,
+        lifetime_ms: u64,
+        keep: &dyn Fn(&PeerId) -> bool,
+    ) -> Result<(), DiscoveryError> {
+        if advertised.len() != PEER_ID_LEN {
+            return Err(DiscoveryError::InvalidIdentity);
+        }
+        if advertised == self.local.as_bytes() {
+            return Err(DiscoveryError::SelfIdentity);
+        }
+        let peer = PeerId::decode(advertised).map_err(|_| DiscoveryError::InvalidIdentity)?;
+        self.record(peer, locator, now_ms, lifetime_ms, Some(keep))
     }
 
     /// Drops hints for identities the store no longer authorizes and returns how many were
@@ -148,6 +173,7 @@ impl<'a, A: Copy + Eq, const N: usize> Discovery<'a, A, N> {
         locator: A,
         now_ms: u64,
         lifetime_ms: u64,
+        keep: Option<&dyn Fn(&PeerId) -> bool>,
     ) -> Result<(), DiscoveryError> {
         if lifetime_ms == 0 || self.max_lifetime == 0 {
             return Err(DiscoveryError::InvalidLifetime);
@@ -175,11 +201,21 @@ impl<'a, A: Copy + Eq, const N: usize> Discovery<'a, A, N> {
         {
             return Err(DiscoveryError::PeerCapacity);
         }
-        let slot = self
-            .entries
-            .iter_mut()
-            .find(|e| e.is_none())
-            .ok_or(DiscoveryError::Capacity)?;
+        let index = match self.entries.iter().position(|e| e.is_none()) {
+            Some(index) => index,
+            None => {
+                // Open admission replaces the hint that expires first.
+                let keep = keep.ok_or(DiscoveryError::Capacity)?;
+                self.entries
+                    .iter()
+                    .enumerate()
+                    .filter(|(_, e)| e.as_ref().is_some_and(|e| !keep(&e.peer)))
+                    .min_by_key(|(_, e)| e.as_ref().map_or(u64::MAX, |e| e.expires_at))
+                    .map(|(i, _)| i)
+                    .ok_or(DiscoveryError::Capacity)?
+            }
+        };
+        let slot = &mut self.entries[index];
         *slot = Some(Candidate {
             peer,
             locator,
@@ -365,5 +401,65 @@ mod tests {
         store.advance(101).unwrap();
         assert_eq!(book.trusted_candidates(&store, 20).count(), 0);
         assert_eq!(book.prune_untrusted(&store), 1);
+    }
+
+    #[test]
+    fn open_admission_takes_unknown_identities_within_bounds() {
+        let local = peer(1);
+        let none = |_: &PeerId| false;
+        let mut book = Discovery::<u32, 8>::new(local, &[], 2, 1000);
+        book.observe_open(peer(2).as_bytes(), 10, 0, 100, &none)
+            .unwrap();
+        assert_eq!(book.candidates(peer(2), 1).count(), 1);
+        assert_eq!(
+            book.observe_open(local.as_bytes(), 10, 0, 100, &none),
+            Err(DiscoveryError::SelfIdentity)
+        );
+        assert_eq!(
+            book.observe_open(&[1, 2, 3], 10, 0, 100, &none),
+            Err(DiscoveryError::InvalidIdentity)
+        );
+        let mut bad = *peer(3).as_bytes();
+        bad[5] ^= 0xFF;
+        bad[6] ^= 0xFF;
+        let _ = book.observe_open(&bad, 10, 0, 100, &none);
+        // One identity cannot take more than its share of locators.
+        book.observe_open(peer(2).as_bytes(), 11, 0, 100, &none)
+            .unwrap();
+        assert_eq!(
+            book.observe_open(peer(2).as_bytes(), 12, 0, 100, &none),
+            Err(DiscoveryError::PeerCapacity)
+        );
+    }
+
+    #[test]
+    fn a_full_book_replaces_the_oldest_unprotected_hint() {
+        let local = peer(1);
+        let protected = peer(2);
+        let keep = move |p: &PeerId| *p == protected;
+        let mut book = Discovery::<u32, 3>::new(local, &[], 1, 1000);
+        book.observe_open(protected.as_bytes(), 1, 0, 50, &keep)
+            .unwrap();
+        book.observe_open(peer(3).as_bytes(), 2, 0, 200, &keep)
+            .unwrap();
+        book.observe_open(peer(4).as_bytes(), 3, 0, 300, &keep)
+            .unwrap();
+        // The protected hint expires first but stays; peer 3 goes.
+        book.observe_open(peer(5).as_bytes(), 4, 1, 400, &keep)
+            .unwrap();
+        assert_eq!(book.candidates(protected, 2).count(), 1);
+        assert_eq!(book.candidates(peer(3), 2).count(), 0);
+        assert_eq!(book.candidates(peer(5), 2).count(), 1);
+        // With everything protected, nothing is replaced.
+        let all = |_: &PeerId| true;
+        assert_eq!(
+            book.observe_open(peer(6).as_bytes(), 5, 2, 100, &all),
+            Err(DiscoveryError::Capacity)
+        );
+        // The closed policy keeps its strict behaviour.
+        assert_eq!(
+            book.observe(peer(7).as_bytes(), 6, 3, 100),
+            Err(DiscoveryError::UntrustedIdentity)
+        );
     }
 }

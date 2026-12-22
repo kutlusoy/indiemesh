@@ -382,6 +382,7 @@ dependencies = [
  "getrandom",
  "im-backup",
  "im-core",
+ "im-discovery",
  "im-link",
  "im-route",
  "im-session",
