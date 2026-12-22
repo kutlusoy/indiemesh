@@ -334,7 +334,7 @@ fn a_relay_cannot_change_the_data_of_a_session() {
             return vec![packet];
         }
         // Flip a bit in a third of the data packets.
-        if lcg(&mut state) % 3 == 0 {
+        if lcg(&mut state).is_multiple_of(3) {
             let at = 1 + (lcg(&mut state) as usize) % (packet.len() - 1);
             packet[at] ^= 1 << (lcg(&mut state) % 8);
         }
