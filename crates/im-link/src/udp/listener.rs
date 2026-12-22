@@ -6,7 +6,11 @@
 //! handshakes expire quickly, sessions expire when idle, and a stranger can
 //! never push out an established session.
 
-use super::{address_bytes, entropy, unix_ms, UdpError};
+use super::{
+    address_bytes, entropy,
+    stream::{Received, RecordStream},
+    unix_ms, UdpError,
+};
 use im_core::identity::{IdentityKey, PeerId};
 use im_session::{
     datagram::{DatagramError, Flight, Session, MAX_RECORD},
@@ -36,6 +40,10 @@ pub struct Config {
     pub idle_timeout: Duration,
     /// Datagrams read per `poll`, so one busy source cannot starve the caller.
     pub max_datagrams_per_poll: usize,
+    /// Serve ordered, reliable records (IM-0040) instead of bare datagrams.
+    /// Both sides must agree; the handshake is the same. The caller polls at
+    /// least every 100 ms so retransmission timers run.
+    pub reliable: bool,
 }
 
 impl Default for Config {
@@ -47,6 +55,7 @@ impl Default for Config {
             handshake_timeout: Duration::from_secs(5),
             idle_timeout: Duration::from_secs(120),
             max_datagrams_per_poll: 64,
+            reliable: false,
         }
     }
 }
@@ -57,6 +66,8 @@ pub enum Event {
     Accepted { peer: PeerId, address: SocketAddr },
     /// An authenticated datagram of an established session.
     Datagram { peer: PeerId, data: Vec<u8> },
+    /// A whole record of a reliable session (`Config::reliable`).
+    Record { peer: PeerId, data: Vec<u8> },
     /// The session ended without traffic for the idle timeout.
     Expired { peer: PeerId },
 }
@@ -72,8 +83,13 @@ struct Pending {
     started: Instant,
 }
 
+enum Carrier {
+    Datagram(Session),
+    Stream(Box<RecordStream>),
+}
+
 struct Active {
-    session: Session,
+    carrier: Carrier,
     peer: PeerId,
     last: Instant,
     /// The responder proof, kept until the peer sends its first record, so a
@@ -103,6 +119,7 @@ pub struct UdpListener {
     entries: HashMap<SocketAddr, Entry>,
     by_peer: HashMap<PeerId, SocketAddr>,
     pending: usize,
+    epoch: Instant,
 }
 
 impl UdpListener {
@@ -129,6 +146,7 @@ impl UdpListener {
             entries: HashMap::new(),
             by_peer: HashMap::new(),
             pending: 0,
+            epoch: Instant::now(),
         })
     }
 
@@ -186,6 +204,7 @@ impl UdpListener {
             }
             self.handle(from, &buffer[..n], Instant::now(), &mut policy, &mut events);
         }
+        self.drive(&mut events);
         self.expire(Instant::now(), &mut events);
         Ok(events)
     }
@@ -196,10 +215,97 @@ impl UdpListener {
         let Some(Entry::Active(active)) = self.entries.get_mut(&address) else {
             return Err(UdpError::Timeout);
         };
+        let Carrier::Datagram(session) = &mut active.carrier else {
+            return Err(UdpError::InvalidLength);
+        };
         let mut packet = [0; MAX_RECORD];
-        let n = active.session.seal(data, self.config.mtu, &mut packet)?;
+        let n = session.seal(data, self.config.mtu, &mut packet)?;
         self.socket.send_to(&packet[..n], address)?;
         Ok(())
+    }
+
+    /// Queues one record for an established peer of a reliable listener and
+    /// sends what is due. `Timeout` means the window is full: try again after
+    /// the peer acknowledged.
+    pub fn send_record(&mut self, peer: PeerId, record: &[u8]) -> Result<(), UdpError> {
+        let address = *self.by_peer.get(&peer).ok_or(UdpError::Closed)?;
+        let now = self.now_ms();
+        let Some(Entry::Active(active)) = self.entries.get_mut(&address) else {
+            return Err(UdpError::Closed);
+        };
+        let Carrier::Stream(stream) = &mut active.carrier else {
+            return Err(UdpError::InvalidLength);
+        };
+        stream.queue(record)?;
+        let socket = &self.socket;
+        stream.transmit(now, |packet| {
+            let _ = socket.send_to(packet, address);
+            Ok(())
+        })
+    }
+
+    /// Whether a record of `length` fits the peer's window now.
+    pub fn has_room(&self, peer: PeerId, length: usize) -> bool {
+        let Some(address) = self.by_peer.get(&peer) else {
+            return false;
+        };
+        match self.entries.get(address) {
+            Some(Entry::Active(active)) => match &active.carrier {
+                Carrier::Stream(stream) => stream.has_room(length),
+                Carrier::Datagram(_) => false,
+            },
+            _ => false,
+        }
+    }
+
+    /// Largest record `send_record` accepts.
+    pub fn max_record(&self) -> usize {
+        im_session::MAX_PLAINTEXT
+    }
+
+    fn now_ms(&self) -> u64 {
+        self.epoch.elapsed().as_millis() as u64
+    }
+
+    /// Retransmits, delivers records that became readable and ends dead links.
+    fn drive(&mut self, events: &mut Vec<Event>) {
+        let now = self.now_ms();
+        let socket = &self.socket;
+        let mut dead = Vec::new();
+        for (address, entry) in self.entries.iter_mut() {
+            let Entry::Active(active) = entry else {
+                continue;
+            };
+            let Carrier::Stream(stream) = &mut active.carrier else {
+                continue;
+            };
+            let sent = stream.transmit(now, |packet| {
+                let _ = socket.send_to(packet, *address);
+                Ok(())
+            });
+            let mut ended = sent.is_err() || stream.is_dead();
+            loop {
+                match stream.pop_record() {
+                    Ok(Some(data)) => events.push(Event::Record {
+                        peer: active.peer,
+                        data,
+                    }),
+                    Ok(None) => break,
+                    Err(_) => {
+                        ended = true;
+                        break;
+                    }
+                }
+            }
+            if ended {
+                dead.push((*address, active.peer));
+            }
+        }
+        for (address, peer) in dead {
+            self.entries.remove(&address);
+            self.by_peer.remove(&peer);
+            events.push(Event::Expired { peer });
+        }
     }
 
     /// Forgets a session; the peer must handshake again.
@@ -252,24 +358,37 @@ impl UdpListener {
     {
         match self.entries.remove(&from) {
             Some(Entry::Active(mut active)) => {
-                let mut out = vec![0; packet.len()];
-                match active.session.open(packet, &mut out) {
-                    Ok(n) => {
+                let now_ms = self.now_ms();
+                let accepted = match &mut active.carrier {
+                    Carrier::Datagram(session) => {
+                        let mut out = vec![0; packet.len()];
+                        match session.open(packet, &mut out) {
+                            Ok(n) => {
+                                out.truncate(n);
+                                events.push(Event::Datagram {
+                                    peer: active.peer,
+                                    data: out,
+                                });
+                                Received::Accepted
+                            }
+                            Err(DatagramError::Replay(_)) => Received::Replay,
+                            Err(_) => Received::Invalid,
+                        }
+                    }
+                    Carrier::Stream(stream) => stream.receive_status(packet, now_ms),
+                };
+                match accepted {
+                    Received::Accepted => {
                         active.last = now;
                         active.proof = None;
-                        out.truncate(n);
-                        events.push(Event::Datagram {
-                            peer: active.peer,
-                            data: out,
-                        });
                         self.entries.insert(from, Entry::Active(active));
                         return;
                     }
-                    Err(DatagramError::Replay(_)) => {
+                    Received::Replay => {
                         self.entries.insert(from, Entry::Active(active));
                         return;
                     }
-                    Err(_) => {
+                    Received::Invalid => {
                         // Not a record of this session. While the peer has
                         // not confirmed, it may be a retransmission.
                         let unconfirmed = active.proof.as_mut().filter(|proof| {
@@ -432,6 +551,14 @@ impl UdpListener {
         let Ok((session, proof)) = authenticated.admit(&self.identity) else {
             return;
         };
+        let carrier = if self.config.reliable {
+            match RecordStream::new(session, self.config.mtu, self.now_ms()) {
+                Ok(stream) => Carrier::Stream(Box::new(stream)),
+                Err(_) => return,
+            }
+        } else {
+            Carrier::Datagram(session)
+        };
         if let Some(old) = replaces {
             self.forget(old);
         }
@@ -440,7 +567,7 @@ impl UdpListener {
         self.entries.insert(
             from,
             Entry::Active(Box::new(Active {
-                session,
+                carrier,
                 peer,
                 last: now,
                 proof: Some(Unconfirmed {

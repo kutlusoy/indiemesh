@@ -21,7 +21,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 ## C. Links
 
-- [ ] C1. UDP listener with the reliable transport (`UdpListener` carries `RecordStream` sessions).
+- [x] C1. UDP listener with the reliable transport (`UdpListener` carries `RecordStream` sessions).
 - [ ] C2. Pacing and bandwidth estimate in the reliable transport (IM-0040 open limitation).
 - [ ] C3. Open admission with quotas in the mDNS adapter and the TCP route bridge (IM-0035 section 8, item 2).
 - [ ] C4. Bind the closed-profile proofs to the handshake hash (IM-0036 open point).

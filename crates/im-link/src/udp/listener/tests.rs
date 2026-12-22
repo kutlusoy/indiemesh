@@ -331,3 +331,131 @@ fn the_same_identity_from_a_new_socket_replaces_the_old_session() {
         },
     );
 }
+
+mod reliable {
+    use super::*;
+    use crate::udp::stream::UdpStreamLink;
+
+    const STREAM_MTU: usize = 600;
+
+    fn reliable() -> UdpListener {
+        listener(Config {
+            mtu: STREAM_MTU,
+            reliable: true,
+            ..Config::default()
+        })
+    }
+
+    /// Serves `listener` in a thread that echoes every record, until `body` ends.
+    fn echoing<R>(mut listener: UdpListener, body: impl FnOnce(SocketAddr) -> R) -> R {
+        let stop = AtomicBool::new(false);
+        let address = listener.local_addr().unwrap();
+        thread::scope(|scope| {
+            let stop = &stop;
+            scope.spawn(move || {
+                let mut backlog: Vec<(PeerId, Vec<u8>)> = Vec::new();
+                while !stop.load(Ordering::Relaxed) {
+                    for event in listener
+                        .poll(Duration::from_millis(5), |_, _| true)
+                        .unwrap()
+                    {
+                        if let Event::Record { peer, data } = event {
+                            backlog.push((peer, data));
+                        }
+                    }
+                    backlog.retain(|(peer, data)| {
+                        matches!(listener.send_record(*peer, data), Err(UdpError::Timeout))
+                    });
+                }
+            });
+            let result = body(address);
+            stop.store(true, Ordering::Relaxed);
+            result
+        })
+    }
+
+    fn connect(address: SocketAddr, seed: u8) -> UdpStreamLink {
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        socket.connect(address).unwrap();
+        UdpStreamLink::initiate_open(socket, &key(seed), None, STREAM_MTU, WAIT).unwrap()
+    }
+
+    fn record(len: usize, salt: u8) -> Vec<u8> {
+        (0..len).map(|i| (i * 7) as u8 ^ salt).collect()
+    }
+
+    #[test]
+    fn records_travel_in_both_directions_over_one_socket() {
+        echoing(reliable(), |address| {
+            let mut a = connect(address, 1);
+            let mut b = connect(address, 2);
+            assert_eq!(a.peer(), peer(9));
+            let (ra, rb) = (record(3000, 1), record(2500, 2));
+            a.send(&ra, WAIT).unwrap();
+            b.send(&rb, WAIT).unwrap();
+            let mut buf = vec![0; 4096];
+            let n = a.receive(&mut buf, WAIT).unwrap();
+            assert_eq!(&buf[..n], &ra[..]);
+            let n = b.receive(&mut buf, WAIT).unwrap();
+            assert_eq!(&buf[..n], &rb[..]);
+        });
+    }
+
+    #[test]
+    fn many_records_arrive_in_order() {
+        echoing(reliable(), |address| {
+            let mut client = connect(address, 3);
+            let mut buf = vec![0; 4096];
+            for i in 0..40u8 {
+                let sent = record(900 + usize::from(i) * 13, i);
+                client.send(&sent, WAIT).unwrap();
+                let n = client.receive(&mut buf, WAIT).unwrap();
+                assert_eq!(&buf[..n], &sent[..], "record {i}");
+            }
+        });
+    }
+
+    #[test]
+    fn a_reliable_listener_has_no_bare_datagrams_and_a_plain_one_no_records() {
+        let mut plain = listener(config());
+        assert!(plain.send_record(peer(1), b"x").is_err());
+        let mut stream = reliable();
+        assert!(stream.send(peer(1), b"x").is_err());
+        assert!(!stream.has_room(peer(1), 1));
+        assert_eq!(stream.max_record(), im_session::MAX_PLAINTEXT);
+    }
+
+    #[test]
+    fn a_silent_session_expires_and_a_closed_one_is_ended() {
+        let mut l = listener(Config {
+            mtu: STREAM_MTU,
+            reliable: true,
+            idle_timeout: Duration::from_millis(300),
+            ..Config::default()
+        });
+        let address = l.local_addr().unwrap();
+        thread::scope(|scope| {
+            let client = scope.spawn(move || {
+                let _link = connect(address, 4);
+                thread::sleep(Duration::from_millis(100));
+            });
+            let mut expired = false;
+            let mut accepted = false;
+            for _ in 0..200 {
+                for event in l.poll(Duration::from_millis(10), |_, _| true).unwrap() {
+                    match event {
+                        Event::Accepted { .. } => accepted = true,
+                        Event::Expired { .. } => expired = true,
+                        _ => {}
+                    }
+                }
+                if expired {
+                    break;
+                }
+            }
+            client.join().unwrap();
+            assert!(accepted && expired);
+            assert_eq!(l.sessions(), 0);
+        });
+    }
+}

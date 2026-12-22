@@ -163,7 +163,7 @@ fn a_listener_recovers_from_each_single_loss() {
                                 assert_eq!(data, b"hello");
                                 received.fetch_add(1, Ordering::Relaxed);
                             }
-                            listener::Event::Expired { .. } => {}
+                            listener::Event::Expired { .. } | listener::Event::Record { .. } => {}
                         }
                     }
                 }

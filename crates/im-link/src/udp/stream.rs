@@ -8,7 +8,7 @@ use super::{
 use crate::admission::Admission;
 use im_core::identity::{IdentityKey, PeerId};
 use im_session::{
-    datagram::{Session, MAX_RECORD, OVERHEAD},
+    datagram::{DatagramError, Session, MAX_RECORD, OVERHEAD},
     open::{cookie::CookieGate, datagram as open_datagram},
 };
 use std::{
@@ -27,6 +27,13 @@ const MORE: u8 = 1;
 const LAST: u8 = 0;
 /// Records waiting for the application, so a slow reader closes the window.
 const COMPLETE_CAP: usize = 16;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Received {
+    Accepted,
+    Replay,
+    Invalid,
+}
 
 /// The socket-free core of a reliable record link: a datagram session, the
 /// reliable transport and record fragmentation. The caller moves the sealed
@@ -146,13 +153,19 @@ impl RecordStream {
 
     /// Processes one received datagram. False when it did not authenticate.
     pub fn receive_packet(&mut self, packet: &[u8], now: u64) -> bool {
+        self.receive_status(packet, now) != Received::Invalid
+    }
+
+    /// Like `receive_packet`, but tells a replay from a stranger's datagram.
+    pub fn receive_status(&mut self, packet: &[u8], now: u64) -> Received {
         let mut plain = [0; MAX_RECORD];
         match self.session.open(packet, &mut plain) {
             Ok(n) => {
                 let _ = self.transport.receive(&plain[..n], now);
-                true
+                Received::Accepted
             }
-            Err(_) => false,
+            Err(DatagramError::Replay(_)) => Received::Replay,
+            Err(_) => Received::Invalid,
         }
     }
 
