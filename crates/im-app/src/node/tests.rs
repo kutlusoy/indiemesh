@@ -632,3 +632,128 @@ fn closing_a_reliable_udp_peer_is_reported_to_the_other_side() {
     assert!(closed);
     assert_eq!(b.peers().count(), 0);
 }
+
+mod routing {
+    use super::*;
+
+    fn fast() -> RouterConfig {
+        RouterConfig {
+            announce_interval_ms: 500,
+            lifetime_s: 10,
+            forward_jitter_ms: 20,
+            ..RouterConfig::host()
+        }
+    }
+
+    fn connect(a: &mut Node, b: &mut Node) {
+        let (left, right) = sockets();
+        thread::scope(|scope| {
+            let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+            a.connect_tcp(left, None, WAIT).unwrap();
+            accepted.join().unwrap().unwrap();
+        });
+    }
+
+    fn line(config_for_middle: RouterConfig) -> [Node; 3] {
+        let mut nodes = [1, 2, 3].map(|seed| Node::new(key(seed), Config::default()).unwrap());
+        let [a, b, c] = &mut nodes;
+        connect(a, b);
+        connect(b, c);
+        a.enable_routing(fast()).unwrap();
+        b.enable_routing(config_for_middle).unwrap();
+        c.enable_routing(fast()).unwrap();
+        nodes
+    }
+
+    /// Polls all nodes until `done` holds or the time is up.
+    fn run(
+        nodes: &mut [Node; 3],
+        events: &mut [Vec<Event>; 3],
+        done: impl Fn(&[Node; 3]) -> bool,
+    ) -> bool {
+        for _ in 0..200 {
+            for (node, log) in nodes.iter_mut().zip(events.iter_mut()) {
+                log.extend(node.poll(Duration::from_millis(5)));
+            }
+            if done(nodes) {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn a_datagram_crosses_a_relay() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let c = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&c)));
+        let a = nodes[0].dest_id();
+        assert!(nodes[0].max_routed_payload(&c).unwrap() > 1000);
+        nodes[0].send_routed(&c, b"over the relay").unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let routed: Vec<_> = events[2]
+            .iter()
+            .filter_map(|e| match e {
+                Event::Routed { source, payload } => Some((*source, payload.clone())),
+                _ => None,
+            })
+            .collect();
+        assert_eq!(routed, vec![(a, b"over the relay".to_vec())]);
+        // The relay delivered nothing to its own application.
+        assert!(!events[1].iter().any(|e| matches!(e, Event::Routed { .. })));
+    }
+
+    #[test]
+    fn traffic_flows_both_ways() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].dest_id(), nodes[2].dest_id());
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&c)
+            && n[2].has_route(&a)));
+        nodes[2].send_routed(&a, b"back").unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(events[0].iter().any(
+            |e| matches!(e, Event::Routed { source, payload } if *source == c && payload == b"back")
+        ));
+    }
+
+    #[test]
+    fn an_endpoint_in_the_middle_does_not_relay() {
+        let mut nodes = line(RouterConfig::endpoint());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (b, c) = (nodes[1].dest_id(), nodes[2].dest_id());
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&b)));
+        run(&mut nodes, &mut events, |_| false);
+        assert!(!nodes[0].has_route(&c));
+        assert!(matches!(
+            nodes[0].send_routed(&c, b"x"),
+            Err(Error::NoRoute)
+        ));
+    }
+
+    #[test]
+    fn routing_must_be_enabled() {
+        let (mut a, _b) = pair();
+        let dest = Node::dest_of(&key(2).peer_id().unwrap());
+        assert!(matches!(a.send_routed(&dest, b"x"), Err(Error::RoutingOff)));
+        assert!(!a.has_route(&dest));
+        assert_eq!(a.known_destinations(), 0);
+    }
+
+    #[test]
+    fn a_lost_link_removes_the_route_through_it() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let c = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&c)));
+        let c_peer = nodes[2].peer_id();
+        nodes[1].close_peer(c_peer).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        // The relay forgot it at once, and a datagram through it is refused
+        // and answered with a route error.
+        assert!(!nodes[1].has_route(&c));
+        let _ = nodes[0].send_routed(&c, b"lost");
+        assert!(run(&mut nodes, &mut events, |n| !n[0].has_route(&c)));
+    }
+}

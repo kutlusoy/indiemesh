@@ -336,15 +336,7 @@ fn a_missing_route_is_reported_and_the_neighbour_stops_using_it() {
 fn an_endpoint_does_not_forward_for_others() {
     let mut sim = Sim::new(3, config(), 12);
     // Router 1 is an endpoint between 0 and 2.
-    sim.routers[1] = {
-        let key = sim_key(&sim, 1);
-        let mut k = [0u8; 32];
-        k[..8].copy_from_slice(&2u64.to_be_bytes());
-        k[8..16].copy_from_slice(&12u64.to_be_bytes());
-        let _ = key;
-        let key = im_core::identity::IdentityKey::from_seed(&k).unwrap();
-        crate::Router::new(key, 0, RouterConfig::endpoint(), 99, 0).unwrap()
-    };
+    sim.routers[1] = crate::Router::new(&sim.keys[1], 0, RouterConfig::endpoint(), 99, 0).unwrap();
     sim.link(LinkSpec::new(0, 1));
     sim.link(LinkSpec::new(1, 2));
     sim.run(20_000);

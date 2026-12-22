@@ -127,7 +127,6 @@ struct Queue {
 }
 
 pub struct Router {
-    identity: IdentityKey,
     peer: PeerId,
     id: DestId,
     config: RouterConfig,
@@ -152,7 +151,7 @@ impl Router {
     /// `sequence` must be larger than any sequence number this identity used
     /// before, also across restarts (IM-0034 section 4).
     pub fn new(
-        identity: IdentityKey,
+        identity: &IdentityKey,
         sequence: u32,
         config: RouterConfig,
         seed: u64,
@@ -165,7 +164,6 @@ impl Router {
         Some(Self {
             id: DestId::of(&peer),
             peer,
-            identity,
             table: RouteTable::new(config.table)?,
             config,
             neighbours: Vec::new(),
@@ -287,15 +285,14 @@ impl Router {
         self.outbox.push_back(Output::Send { to, frame });
     }
 
-    fn announce(&mut self) {
+    fn announce(&mut self, identity: &IdentityKey) {
         self.sequence = self.sequence.wrapping_add(1);
         let flags = if self.config.forwarding {
             FLAG_FORWARDING
         } else {
             0
         };
-        let Ok(own) =
-            Announcement::sign(&self.identity, self.sequence, self.config.lifetime_s, flags)
+        let Ok(own) = Announcement::sign(identity, self.sequence, self.config.lifetime_s, flags)
         else {
             return;
         };
@@ -306,15 +303,17 @@ impl Router {
         }
     }
 
-    /// Own announcement and relays are due, queues drain by at most `budget` frames.
-    pub fn poll(&mut self, now: u64, budget: usize) {
+    /// Own announcement and relays are due, queues drain by at most `budget`
+    /// frames. `identity` signs the own announcements and must be the key
+    /// the router was created with.
+    pub fn poll(&mut self, identity: &IdentityKey, now: u64, budget: usize) {
         self.table.expire(now);
         let elapsed = now.saturating_sub(self.credit_at);
         self.credit_at = now;
         let cap = u64::from(self.config.verify_per_second) * 1_000;
         self.credit = (self.credit + elapsed * u64::from(self.config.verify_per_second)).min(cap);
         if now >= self.next_announce {
-            self.announce();
+            self.announce(identity);
             self.next_announce = now + self.config.announce_interval_ms;
         }
         let due: Vec<(DestId, Option<NeighbourId>)> = self

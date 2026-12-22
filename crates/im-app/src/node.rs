@@ -10,11 +10,16 @@ use im_link::{
     tcp::{LinkError, TcpLink},
     udp::{stream::UdpStreamLink, UdpError, UdpLink},
 };
+use im_route::{
+    router::{Output, Router, RouterConfig, SendError},
+    table::NeighbourId,
+    wire::DestId,
+};
 use im_session::{open::cookie::CookieGate, EntropyError};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
     net::{TcpStream, UdpSocket},
-    time::Duration,
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
 
 /// Bounds of one node. Nothing grows beyond them.
@@ -67,6 +72,12 @@ pub enum Error {
     Unreliable,
     /// A datagram was not sent; the link is intact.
     NotSent,
+    /// Routing is not enabled on this node.
+    RoutingOff,
+    /// No route to the destination (yet).
+    NoRoute,
+    /// The routing queue is full.
+    Congested,
 }
 
 impl From<LinkError> for Error {
@@ -131,6 +142,13 @@ pub enum Event {
         data: Vec<u8>,
     },
     PeerClosed(PeerId),
+    /// A frame that was routed to this node over one or more hops. The
+    /// routers on the way do not authenticate `source`: it is a hint, and
+    /// applications must authenticate end to end.
+    Routed {
+        source: DestId,
+        payload: Vec<u8>,
+    },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -184,6 +202,7 @@ struct Peer {
     link: Link,
     channels: HashMap<u32, Chan>,
     next_id: u32,
+    neighbour: Option<NeighbourId>,
 }
 
 impl Peer {
@@ -211,6 +230,20 @@ pub struct Node {
     peers: Vec<Peer>,
     listeners: HashSet<ServiceId>,
     events: VecDeque<Event>,
+    routing: Option<Routing>,
+}
+
+struct Routing {
+    router: Router,
+    started: Instant,
+    /// Added to the elapsed time, so that clocks stay comparable after a restart.
+    base_ms: u64,
+}
+
+impl Routing {
+    fn now(&self) -> u64 {
+        self.base_ms + self.started.elapsed().as_millis() as u64
+    }
 }
 
 enum Violation {
@@ -240,6 +273,7 @@ impl Node {
             peers: Vec::new(),
             listeners: HashSet::new(),
             events: VecDeque::new(),
+            routing: None,
         })
     }
 
@@ -403,11 +437,21 @@ impl Node {
             return Err(Error::DuplicatePeer);
         }
         let parity = Peer::parity(self.local, id);
+        let neighbour = match &mut self.routing {
+            Some(routing) => {
+                let mtu = link.max_frame().saturating_sub(frame::HEADER_LEN);
+                let mtu = u16::try_from(mtu).unwrap_or(u16::MAX);
+                let now = routing.now();
+                routing.router.add_neighbour(link.cost(), mtu, now)
+            }
+            None => None,
+        };
         self.peers.push(Peer {
             id,
             link,
             channels: HashMap::new(),
             next_id: parity,
+            neighbour,
         });
         Ok(id)
     }
@@ -429,6 +473,9 @@ impl Node {
 
     fn drop_peer(&mut self, index: usize) {
         let peer = self.peers.remove(index);
+        if let (Some(routing), Some(neighbour)) = (&mut self.routing, peer.neighbour) {
+            routing.router.remove_neighbour(neighbour);
+        }
         self.push_event(Event::PeerClosed(peer.id));
     }
 
@@ -720,7 +767,118 @@ impl Node {
                 index += 1;
             }
         }
+        self.route_step();
         self.events.drain(..).collect()
+    }
+
+    /// Turns on multi-hop routing (IM-0034). Existing and later links become
+    /// routing neighbours. Endpoints use `RouterConfig::endpoint()`: they are
+    /// reachable but relay nothing.
+    pub fn enable_routing(&mut self, config: RouterConfig) -> Result<(), Error> {
+        if self.routing.is_some() {
+            return Ok(());
+        }
+        let mut seed = [0; 8];
+        entropy(&mut seed).map_err(|_| Error::InvalidConfig)?;
+        // The sequence number must exceed every one this identity used
+        // before. Seconds since the epoch do, as long as announcements are
+        // issued less often than once a second.
+        let base_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        let sequence = (base_ms / 1_000) as u32;
+        let router = Router::new(
+            &self.identity,
+            sequence,
+            config,
+            u64::from_le_bytes(seed),
+            0,
+        )
+        .ok_or(Error::InvalidConfig)?;
+        let mut routing = Routing {
+            router,
+            started: Instant::now(),
+            base_ms: 0,
+        };
+        let now = routing.now();
+        for peer in &mut self.peers {
+            let mtu = peer.link.max_frame().saturating_sub(frame::HEADER_LEN);
+            let mtu = u16::try_from(mtu).unwrap_or(u16::MAX);
+            peer.neighbour = routing.router.add_neighbour(peer.link.cost(), mtu, now);
+        }
+        self.routing = Some(routing);
+        Ok(())
+    }
+
+    /// The routing identifier of this node.
+    pub fn dest_id(&self) -> DestId {
+        DestId::of(&self.local)
+    }
+
+    /// The routing identifier of `peer`.
+    pub fn dest_of(peer: &PeerId) -> DestId {
+        DestId::of(peer)
+    }
+
+    /// Whether a route to `dest` is known now.
+    pub fn has_route(&self, dest: &DestId) -> bool {
+        self.routing
+            .as_ref()
+            .is_some_and(|routing| routing.router.table().best(dest, routing.now()).is_some())
+    }
+
+    /// Number of destinations the routing table knows.
+    pub fn known_destinations(&self) -> usize {
+        self.routing
+            .as_ref()
+            .map_or(0, |routing| routing.router.table().len())
+    }
+
+    /// Largest payload `send_routed` accepts for `dest` now.
+    pub fn max_routed_payload(&self, dest: &DestId) -> Option<usize> {
+        let routing = self.routing.as_ref()?;
+        routing.router.max_payload(dest, routing.now())
+    }
+
+    /// Sends `payload` to `dest` over the mesh. Delivery is best effort: the
+    /// frame can be lost, and nothing authenticates it end to end.
+    pub fn send_routed(&mut self, dest: &DestId, payload: &[u8]) -> Result<(), Error> {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        let now = routing.now();
+        routing
+            .router
+            .send_data(dest, payload, now)
+            .map_err(|error| match error {
+                SendError::NoRoute => Error::NoRoute,
+                SendError::TooLarge => Error::TooLarge,
+                SendError::QueueFull => Error::Congested,
+            })?;
+        self.route_step();
+        Ok(())
+    }
+
+    /// Runs the router and moves its frames to the links.
+    fn route_step(&mut self) {
+        let Some(routing) = &mut self.routing else {
+            return;
+        };
+        let now = routing.now();
+        routing.router.poll(&self.identity, now, 64);
+        while let Some(output) = self.routing.as_mut().and_then(|r| r.router.take_output()) {
+            match output {
+                Output::Deliver { source, payload } => {
+                    self.push_event(Event::Routed { source, payload })
+                }
+                Output::Send { to, frame } => {
+                    let Some(index) = self.peers.iter().position(|p| p.neighbour == Some(to))
+                    else {
+                        continue;
+                    };
+                    // A frame that is not sent is lost, like on any lossy link.
+                    let _ = self.transmit(index, &Frame::Route { data: &frame });
+                }
+            }
+        }
     }
 
     fn poll_peer(&mut self, index: usize, first: Duration) {
@@ -775,7 +933,7 @@ impl Node {
         let id = |channel| ChannelId { peer, id: channel };
         if !self.peers[index].link.reliable() {
             match &frame {
-                Frame::Datagram { .. } => {}
+                Frame::Datagram { .. } | Frame::Route { .. } => {}
                 Frame::Open { channel, .. } => {
                     return self.answer(
                         index,
@@ -903,6 +1061,14 @@ impl Node {
                 // A reset may race with our own close; unknown channels are ignored.
                 if self.peers[index].channels.remove(&channel).is_some() {
                     self.push_event(Event::Reset(id(channel)));
+                }
+            }
+            Frame::Route { data } => {
+                if let (Some(routing), Some(neighbour)) =
+                    (&mut self.routing, self.peers[index].neighbour)
+                {
+                    let now = routing.now();
+                    routing.router.receive(neighbour, data, now);
                 }
             }
             Frame::Datagram { service, data } => {

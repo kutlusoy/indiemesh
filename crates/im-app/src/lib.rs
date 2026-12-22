@@ -8,6 +8,7 @@ mod link;
 mod node;
 
 pub use frame::{FrameError, MAX_BODY};
+pub use im_route::{router::RouterConfig, wire::DestId};
 pub use node::{ChannelId, Config, Error, Event, Node};
 
 use sha2::{Digest, Sha256};

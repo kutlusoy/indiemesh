@@ -66,6 +66,7 @@ pub struct Traffic {
 
 pub struct Sim {
     pub routers: Vec<Router>,
+    pub(crate) keys: Vec<IdentityKey>,
     links: Vec<Link>,
     inflight: Vec<Flight>,
     pub now: u64,
@@ -80,17 +81,24 @@ pub struct Sim {
 
 impl Sim {
     pub fn new(nodes: usize, config: RouterConfig, seed: u64) -> Self {
-        let routers = (0..nodes)
+        let keys: Vec<IdentityKey> = (0..nodes)
             .map(|i| {
                 let mut key_seed = [0u8; 32];
                 key_seed[..8].copy_from_slice(&(i as u64 + 1).to_be_bytes());
                 key_seed[8..16].copy_from_slice(&seed.to_be_bytes());
-                let key = IdentityKey::from_seed(&key_seed).unwrap();
+                IdentityKey::from_seed(&key_seed).unwrap()
+            })
+            .collect();
+        let routers = keys
+            .iter()
+            .enumerate()
+            .map(|(i, key)| {
                 Router::new(key, 0, config, seed ^ (i as u64 * 0x9E37_79B9) ^ 1, 0).unwrap()
             })
             .collect();
         Self {
             routers,
+            keys,
             links: Vec::new(),
             inflight: Vec::new(),
             now: 0,
@@ -218,7 +226,7 @@ impl Sim {
 
     pub fn step(&mut self) {
         for node in 0..self.routers.len() {
-            self.routers[node].poll(self.now, self.budget_per_tick);
+            self.routers[node].poll(&self.keys[node], self.now, self.budget_per_tick);
             self.max_queue_seen = self.max_queue_seen.max(self.routers[node].queued());
             self.collect(node);
         }

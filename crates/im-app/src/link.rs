@@ -46,6 +46,14 @@ impl Link {
             )
     }
 
+    /// Routing metric of the link (IM-0034): lower is better.
+    pub(crate) fn cost(&self) -> u16 {
+        match self {
+            Self::Tcp(_) | Self::UdpStream(_) => 100,
+            Self::Udp(_) => 150,
+        }
+    }
+
     /// Largest frame the link carries in one record.
     pub(crate) fn max_frame(&self) -> usize {
         match self {

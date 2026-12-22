@@ -51,6 +51,10 @@ pub enum Frame<'a> {
         service: ServiceId,
         data: &'a [u8],
     },
+    /// A routing frame of `im-route` (IM-0034), relayed hop by hop.
+    Route {
+        data: &'a [u8],
+    },
 }
 
 const OPEN: u8 = 1;
@@ -61,6 +65,7 @@ const CREDIT: u8 = 5;
 const FIN: u8 = 6;
 const RESET: u8 = 7;
 const DATAGRAM: u8 = 8;
+const ROUTE: u8 = 9;
 
 fn put(out: &mut [u8], kind: u8, channel: u32, body: &[&[u8]]) -> Result<usize, FrameError> {
     let length = HEADER_LEN + body.iter().map(|part| part.len()).sum::<usize>();
@@ -98,6 +103,7 @@ impl Frame<'_> {
             Self::Fin { channel } => put(out, FIN, channel, &[]),
             Self::Reset { channel } => put(out, RESET, channel, &[]),
             Self::Datagram { service, data } => put(out, DATAGRAM, 0, &[service.as_bytes(), data]),
+            Self::Route { data } => put(out, ROUTE, 0, &[data]),
         }
     }
 }
@@ -122,6 +128,12 @@ pub fn decode(bytes: &[u8]) -> Result<Frame<'_>, FrameError> {
             service: ServiceId::from_bytes(service.try_into().map_err(|_| FrameError::Truncated)?),
             data,
         });
+    }
+    if bytes[0] == ROUTE {
+        if channel != 0 || body.is_empty() {
+            return Err(FrameError::InvalidLength);
+        }
+        return Ok(Frame::Route { data: body });
     }
     if channel == 0 {
         return Err(FrameError::InvalidChannel);
