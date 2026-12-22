@@ -6,6 +6,7 @@ extern crate alloc;
 pub mod datagram;
 pub mod fragment;
 pub mod open;
+pub mod sealed;
 
 use alloc::boxed::Box;
 use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN, SIGNATURE_LEN};

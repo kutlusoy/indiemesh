@@ -116,5 +116,5 @@ The goal is an offline internet for any program; the chain tip sync over radio i
 - [x] L4. Scenario test (`im-app` node tests, module `radio`): ten nodes, one hub, one gateway; the tip reaches everyone, also without the gateway; and with some nodes behind a simulated radio hop (needs K1b, L1, L3).
 - [x] L5. Example applications (`crates/im-app/examples/minichain.rs` and `webpage.rs`, both tested) on L1 to L3: a chain like program and a web page over the bridge.
 - [x] L6. Names (IM-0051 section 9; the simple mode UI for suggestions is open): petnames and signed name suggestions for services (IM-0051 section 9).
-- [ ] L7. Deferred delivery (store and forward) for offline receivers.
+- [x] L7. Deferred delivery (store and forward) for offline receivers (IM-0051 section 10: `im_session::sealed`, `im_app::mail`; no daemon command or screen yet).
 

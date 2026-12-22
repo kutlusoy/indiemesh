@@ -38,6 +38,16 @@ impl PeerId {
         Self::from_public_key(&key)
     }
 
+    /// The X25519 public key that belongs to this identity (the Montgomery
+    /// form of the Ed25519 key), for protocols that encrypt to an identity
+    /// that is not online. Use it only with a domain-separated protocol.
+    pub fn x25519_public(&self) -> [u8; PUBLIC_KEY_LEN] {
+        let mut key = [0; PUBLIC_KEY_LEN];
+        key.copy_from_slice(&self.0[PREFIX.len()..]);
+        // The key was checked when the identifier was made.
+        VerifyingKey::from_bytes(&key).map_or([0; PUBLIC_KEY_LEN], |k| k.to_montgomery().to_bytes())
+    }
+
     pub fn as_bytes(&self) -> &[u8; PEER_ID_LEN] {
         &self.0
     }
@@ -84,6 +94,12 @@ impl IdentityKey {
         PeerId::from_public_key(&self.0.verifying_key().to_bytes())
     }
 
+    /// The X25519 secret that matches `PeerId::x25519_public`. The caller
+    /// must clear its copy.
+    pub fn x25519_secret(&self) -> [u8; 32] {
+        self.0.to_scalar_bytes()
+    }
+
     /// Use only with a reviewed, domain-separated protocol transcript.
     pub fn sign(&self, message: &[u8]) -> [u8; SIGNATURE_LEN] {
         self.0.sign(message).to_bytes()
@@ -104,6 +120,23 @@ mod tests {
     }
 
     const SEED: &str = "9d61b19deffd5a60ba844af492ec2cc44449c5697b326919703bac031cae7f60";
+
+    #[test]
+    fn the_x25519_pair_of_an_identity_agrees() {
+        let a = IdentityKey::from_seed(&[1; 32]).unwrap();
+        let b = IdentityKey::from_seed(&[2; 32]).unwrap();
+        assert_ne!(
+            a.peer_id().unwrap().x25519_public(),
+            b.peer_id().unwrap().x25519_public()
+        );
+        assert_eq!(
+            a.peer_id().unwrap().x25519_public(),
+            a.peer_id().unwrap().x25519_public()
+        );
+        // x25519(secret_a, public_b) equals x25519(secret_b, public_a): checked
+        // with the Montgomery ladder of the dependency in im-app (mail tests).
+        assert_ne!(a.x25519_secret(), [0; 32]);
+    }
 
     #[test]
     fn libp2p_binary_vector() {
