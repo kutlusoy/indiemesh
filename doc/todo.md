@@ -53,3 +53,8 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - Every new bound is configurable and tested at its limit.
 - A feature that is off by default (gateway, forwarding for others) stays off by default.
 - Findings from tests that expose a defect are fixed in the same item, with a test.
+- [x] F0. Freeze plan written (IM-0043): meaning, version carriers, inventory, conditions, steps.
+- [ ] F1. Pinned vectors for the formats that still lack them (IM-0043 section 4): Retry and cookie, datagram and reliable profiles, groups and multipath, reliable transport packets, application frames, routed session packets, gateway request and answer, address, backup formats.
+- [ ] F2. A small independent implementation (another language) of the announcement codec and the open handshake, run against the vectors.
+- [ ] F3. Decide the open points of IM-0043 section 6 (compact announcement, application frame header, transport extensions) and update the specifications.
+- [ ] F4. Write the deprecation rule and tag protocol version 1.0 with its review state (needs E3 for the state "reviewed").
