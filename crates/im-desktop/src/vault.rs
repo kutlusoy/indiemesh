@@ -1,0 +1,216 @@
+//! Where the identity is kept besides a plain file (IM-0047 section 4): the
+//! secret store of the system. The file stays the fallback.
+
+use std::{
+    io::{self, Write},
+    path::Path,
+    process::{Command, Stdio},
+};
+
+/// A place for one secret. `load` gives `None` when nothing is stored.
+pub trait Vault {
+    fn load(&self) -> io::Result<Option<Vec<u8>>>;
+    fn save(&self, secret: &[u8]) -> io::Result<()>;
+    fn clear(&self) -> io::Result<()>;
+}
+
+/// The vault of this system for the data folder `dir`, if the system has one.
+pub fn system(dir: &Path) -> Option<Box<dyn Vault>> {
+    #[cfg(windows)]
+    {
+        Some(Box::new(dpapi::Dpapi::new(dir)))
+    }
+    #[cfg(all(unix, not(target_os = "macos")))]
+    {
+        Some(Box::new(SecretTool::new(dir)))
+    }
+    #[cfg(target_os = "macos")]
+    {
+        let _ = dir;
+        None
+    }
+}
+
+/// How a program is run: the program, its arguments and what it reads on
+/// standard input. The answer is whether it succeeded and what it printed.
+pub trait Run {
+    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(bool, Vec<u8>)>;
+}
+
+pub struct Process;
+
+impl Run for Process {
+    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(bool, Vec<u8>)> {
+        let mut child = Command::new(program)
+            .args(args)
+            .stdin(Stdio::piped())
+            .stdout(Stdio::piped())
+            .stderr(Stdio::null())
+            .spawn()?;
+        let mut stdin = child.stdin.take().expect("piped");
+        let input = input.to_vec();
+        let writer = std::thread::spawn(move || stdin.write_all(&input));
+        let out = child.wait_with_output()?;
+        let _ = writer.join();
+        Ok((out.status.success(), out.stdout))
+    }
+}
+
+/// The Secret Service of the desktop (GNOME Keyring, KWallet) through the
+/// command `secret-tool`. The secret goes through standard input, never
+/// through the argument list.
+pub struct SecretTool<R: Run = Process> {
+    account: String,
+    runner: R,
+}
+
+impl SecretTool {
+    pub fn new(dir: &Path) -> Self {
+        Self::with(dir, Process)
+    }
+}
+
+impl<R: Run> SecretTool<R> {
+    pub fn with(dir: &Path, runner: R) -> Self {
+        Self {
+            account: dir.to_string_lossy().into_owned(),
+            runner,
+        }
+    }
+
+    fn attributes(&self) -> [&str; 4] {
+        ["indiemesh", "identity", "folder", &self.account]
+    }
+}
+
+impl<R: Run> Vault for SecretTool<R> {
+    fn load(&self) -> io::Result<Option<Vec<u8>>> {
+        let mut args = vec!["lookup"];
+        args.extend(self.attributes());
+        let (ok, out) = self.runner.run("secret-tool", &args, b"")?;
+        Ok((ok && !out.is_empty()).then_some(out))
+    }
+
+    fn save(&self, secret: &[u8]) -> io::Result<()> {
+        let mut args = vec!["store", "--label=IndieMesh identity"];
+        args.extend(self.attributes());
+        let (ok, _) = self.runner.run("secret-tool", &args, secret)?;
+        ok.then_some(())
+            .ok_or_else(|| io::Error::other("the secret store refused the identity"))
+    }
+
+    fn clear(&self) -> io::Result<()> {
+        let mut args = vec!["clear"];
+        args.extend(self.attributes());
+        self.runner.run("secret-tool", &args, b"").map(|_| ())
+    }
+}
+
+#[cfg(windows)]
+mod dpapi {
+    use super::Vault;
+    use std::{fs, io, path::PathBuf, ptr};
+    use windows_sys::Win32::{
+        Foundation::LocalFree,
+        Security::Cryptography::{CryptProtectData, CryptUnprotectData, CRYPT_INTEGER_BLOB},
+    };
+
+    /// The identity protected with the Windows account of the user: the file
+    /// `identity.dpapi` is useless to another account or another computer.
+    pub struct Dpapi {
+        path: PathBuf,
+    }
+
+    impl Dpapi {
+        pub fn new(dir: &std::path::Path) -> Self {
+            Self {
+                path: dir.join("identity.dpapi"),
+            }
+        }
+    }
+
+    fn blob(bytes: &[u8]) -> CRYPT_INTEGER_BLOB {
+        CRYPT_INTEGER_BLOB {
+            cbData: bytes.len() as u32,
+            pbData: bytes.as_ptr() as *mut u8,
+        }
+    }
+
+    fn take(out: CRYPT_INTEGER_BLOB) -> Vec<u8> {
+        // SAFETY: the system allocated `cbData` bytes at `pbData`; they are
+        // copied and the allocation is released once.
+        unsafe {
+            let bytes = std::slice::from_raw_parts(out.pbData, out.cbData as usize).to_vec();
+            LocalFree(out.pbData as _);
+            bytes
+        }
+    }
+
+    impl Vault for Dpapi {
+        fn load(&self) -> io::Result<Option<Vec<u8>>> {
+            let sealed = match fs::read(&self.path) {
+                Ok(bytes) => bytes,
+                Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+                Err(e) => return Err(e),
+            };
+            let input = blob(&sealed);
+            let mut out = CRYPT_INTEGER_BLOB {
+                cbData: 0,
+                pbData: ptr::null_mut(),
+            };
+            // SAFETY: `input` points to `sealed`, which lives through the call.
+            let ok = unsafe {
+                CryptUnprotectData(
+                    &input,
+                    ptr::null_mut(),
+                    ptr::null(),
+                    ptr::null(),
+                    ptr::null(),
+                    0,
+                    &mut out,
+                )
+            };
+            if ok == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            Ok(Some(take(out)))
+        }
+
+        fn save(&self, secret: &[u8]) -> io::Result<()> {
+            let input = blob(secret);
+            let mut out = CRYPT_INTEGER_BLOB {
+                cbData: 0,
+                pbData: ptr::null_mut(),
+            };
+            // SAFETY: `input` points to `secret`, which lives through the call.
+            let ok = unsafe {
+                CryptProtectData(
+                    &input,
+                    ptr::null(),
+                    ptr::null(),
+                    ptr::null(),
+                    ptr::null(),
+                    0,
+                    &mut out,
+                )
+            };
+            if ok == 0 {
+                return Err(io::Error::last_os_error());
+            }
+            let sealed = take(out);
+            let tmp = self.path.with_extension("tmp");
+            fs::write(&tmp, sealed)?;
+            fs::rename(tmp, &self.path)
+        }
+
+        fn clear(&self) -> io::Result<()> {
+            match fs::remove_file(&self.path) {
+                Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+                _ => Ok(()),
+            }
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

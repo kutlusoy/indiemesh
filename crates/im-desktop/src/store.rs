@@ -1,6 +1,7 @@
 //! The files of the desktop app (IM-0047 section 4): the identity as the
 //! recovery code in text form, and the saved state of the simple mode.
 
+use crate::vault::{self, Vault};
 use im_core::identity::IdentityKey;
 use std::{
     fs,
@@ -10,6 +11,10 @@ use std::{
 
 const IDENTITY: &str = "identity.key";
 const STATE: &str = "state.bin";
+/// Present while the identity lives in the secret store of the system: a
+/// store that does not answer then stops the start instead of making a new
+/// identity.
+const IN_VAULT: &str = "identity.vault";
 
 /// The data folder of the current user, from the environment.
 pub fn data_dir() -> io::Result<PathBuf> {
@@ -32,6 +37,7 @@ pub fn data_dir() -> io::Result<PathBuf> {
 
 pub struct Store {
     dir: PathBuf,
+    vault: Option<Box<dyn Vault>>,
 }
 
 /// An identity loaded or made by `Store::identity`.
@@ -57,12 +63,30 @@ fn write_private(path: &Path, bytes: &[u8], create_new: bool) -> io::Result<()> 
 }
 
 impl Store {
+    /// A store that keeps the identity in a file only.
     pub fn open(dir: impl Into<PathBuf>) -> io::Result<Self> {
+        Self::open_with(dir, None)
+    }
+
+    /// A store for the person's own data folder: the identity goes to the
+    /// secret store of the system when there is one. A folder chosen with
+    /// `--data-dir` or `INDIEMESH_DIR` (a second node, a service) keeps its
+    /// identity in the file, as does `INDIEMESH_IDENTITY=file`.
+    pub fn for_user(dir: impl Into<PathBuf>) -> io::Result<Self> {
+        let dir = dir.into();
+        let own = data_dir().is_ok_and(|d| d == dir)
+            && std::env::var_os("INDIEMESH_DIR").is_none()
+            && std::env::var_os("INDIEMESH_IDENTITY").is_none_or(|v| v != "file");
+        let vault = own.then(|| vault::system(&dir)).flatten();
+        Self::open_with(dir, vault)
+    }
+
+    pub fn open_with(dir: impl Into<PathBuf>, vault: Option<Box<dyn Vault>>) -> io::Result<Self> {
         let dir = dir.into();
         fs::create_dir_all(&dir)?;
         #[cfg(unix)]
         fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
-        Ok(Self { dir })
+        Ok(Self { dir, vault })
     }
 
     pub fn dir(&self) -> &Path {
@@ -73,15 +97,76 @@ impl Store {
         self.dir.join(IDENTITY)
     }
 
+    fn marker(&self) -> PathBuf {
+        self.dir.join(IN_VAULT)
+    }
+
+    /// The identity text, from the secret store or the file.
+    fn read_identity(&self) -> io::Result<Option<Vec<u8>>> {
+        if let Some(vault) = &self.vault {
+            let kept = self.marker().exists();
+            match vault.load() {
+                Ok(Some(text)) => return Ok(Some(text)),
+                Ok(None) if kept => {}
+                Err(_) if kept => {}
+                _ => return self.read_file(),
+            }
+            return Err(io::Error::other(
+                "the identity is in the secret store of the system, which did not give it; nothing was changed",
+            ));
+        } else if self.marker().exists() && !self.identity_path().exists() {
+            return Err(io::Error::other(
+                "the identity is in the secret store of the system, which is not available here",
+            ));
+        }
+        self.read_file()
+    }
+
+    fn read_file(&self) -> io::Result<Option<Vec<u8>>> {
+        match fs::read(self.identity_path()) {
+            Ok(text) => {
+                self.move_to_vault(&text);
+                Ok(Some(text))
+            }
+            Err(e) if e.kind() == io::ErrorKind::NotFound => Ok(None),
+            Err(e) => Err(e),
+        }
+    }
+
+    /// Puts the identity into the secret store and removes the file, but only
+    /// after reading it back. Any failure leaves the file as it is.
+    fn move_to_vault(&self, text: &[u8]) -> bool {
+        let Some(vault) = &self.vault else {
+            return false;
+        };
+        let stored = vault.save(text).is_ok()
+            && matches!(vault.load(), Ok(Some(back)) if back == text)
+            && fs::write(self.marker(), b"").is_ok();
+        if stored {
+            let _ = fs::remove_file(self.identity_path());
+        }
+        stored
+    }
+
+    /// Writes a new identity: into the secret store if possible, else the file.
+    fn write_identity(&self, text: &[u8], replace: bool) -> io::Result<()> {
+        if self.move_to_vault(text) {
+            return Ok(());
+        }
+        if let Some(vault) = &self.vault {
+            let _ = vault.clear();
+        }
+        let _ = fs::remove_file(self.marker());
+        write_private(&self.identity_path(), text, !replace)
+    }
+
     pub fn has_identity(&self) -> bool {
-        self.identity_path().exists()
+        self.marker().exists() || self.identity_path().exists()
     }
 
     /// Loads the identity, or makes a new one on the first start.
     pub fn identity(&self) -> io::Result<Loaded> {
-        let path = self.identity_path();
-        if path.exists() {
-            let text = fs::read(&path)?;
+        if let Some(text) = self.read_identity()? {
             let seed = im_backup::code::decode(&text)
                 .map_err(|e| io::Error::other(format!("unreadable identity file: {e:?}")))?;
             let key = IdentityKey::from_seed(&seed)
@@ -94,7 +179,7 @@ impl Store {
         let mut seed = [0u8; 32];
         getrandom::fill(&mut seed).map_err(|e| io::Error::other(e.to_string()))?;
         let code = im_backup::code::display(&seed);
-        write_private(&path, &code[..], true)?;
+        self.write_identity(&code[..], false)?;
         let key = IdentityKey::from_seed(&seed)
             .map_err(|_| io::Error::other("generated an invalid key"))?;
         Ok(Loaded { key, created: true })
@@ -102,7 +187,9 @@ impl Store {
 
     /// The recovery code of the stored identity, for the backup screen.
     pub fn recovery_code(&self) -> io::Result<String> {
-        let text = fs::read(self.identity_path())?;
+        let text = self
+            .read_identity()?
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
         let seed = im_backup::code::decode(&text)
             .map_err(|e| io::Error::other(format!("unreadable identity file: {e:?}")))?;
         Ok(String::from_utf8_lossy(&im_backup::code::display(&seed)[..]).into_owned())
@@ -114,7 +201,8 @@ impl Store {
         let seed = im_backup::code::decode(code.as_bytes()).map_err(|_| RestoreError::Code)?;
         IdentityKey::from_seed(&seed).map_err(|_| RestoreError::Code)?;
         let display = im_backup::code::display(&seed);
-        write_private(&self.identity_path(), &display[..], false).map_err(RestoreError::Io)?;
+        self.write_identity(&display[..], true)
+            .map_err(RestoreError::Io)?;
         let _ = fs::remove_file(self.dir.join(STATE));
         Ok(())
     }
@@ -207,5 +295,112 @@ mod tests {
         assert_eq!(store.load_state().unwrap().as_deref(), Some(&b"two"[..]));
         assert!(!dir.join("state.bin.tmp").exists());
         let _ = fs::remove_dir_all(dir);
+    }
+
+    use std::{cell::RefCell, rc::Rc};
+
+    /// A vault in memory that can be made to fail or to forget.
+    #[derive(Clone, Default)]
+    struct Memory {
+        value: Rc<RefCell<Option<Vec<u8>>>>,
+        broken: Rc<RefCell<bool>>,
+    }
+
+    impl Vault for Memory {
+        fn load(&self) -> io::Result<Option<Vec<u8>>> {
+            if *self.broken.borrow() {
+                return Err(io::Error::other("no secret store"));
+            }
+            Ok(self.value.borrow().clone())
+        }
+        fn save(&self, secret: &[u8]) -> io::Result<()> {
+            if *self.broken.borrow() {
+                return Err(io::Error::other("no secret store"));
+            }
+            *self.value.borrow_mut() = Some(secret.to_vec());
+            Ok(())
+        }
+        fn clear(&self) -> io::Result<()> {
+            *self.value.borrow_mut() = None;
+            Ok(())
+        }
+    }
+
+    fn with_vault(dir: &Path, vault: &Memory) -> Store {
+        Store::open_with(dir, Some(Box::new(vault.clone()))).unwrap()
+    }
+
+    #[test]
+    fn a_new_identity_goes_to_the_secret_store_and_not_to_a_file() {
+        let dir = temp("vault-new");
+        let vault = Memory::default();
+        let store = with_vault(&dir, &vault);
+        let first = store.identity().unwrap();
+        assert!(first.created && vault.value.borrow().is_some());
+        assert!(!dir.join(IDENTITY).exists());
+        let again = with_vault(&dir, &vault).identity().unwrap();
+        assert_eq!(first.key.peer_id().unwrap(), again.key.peer_id().unwrap());
+        assert!(store.recovery_code().is_ok());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn an_existing_file_moves_into_the_secret_store() {
+        let dir = temp("vault-move");
+        let id = Store::open(&dir)
+            .unwrap()
+            .identity()
+            .unwrap()
+            .key
+            .peer_id()
+            .unwrap();
+        let vault = Memory::default();
+        let moved = with_vault(&dir, &vault).identity().unwrap();
+        assert_eq!(moved.key.peer_id().unwrap(), id);
+        assert!(vault.value.borrow().is_some());
+        assert!(!dir.join(IDENTITY).exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn without_a_working_secret_store_the_file_is_used() {
+        let dir = temp("vault-broken");
+        let vault = Memory::default();
+        *vault.broken.borrow_mut() = true;
+        let store = with_vault(&dir, &vault);
+        let first = store.identity().unwrap();
+        assert!(dir.join(IDENTITY).exists() && !dir.join(IN_VAULT).exists());
+        let again = store.identity().unwrap();
+        assert_eq!(first.key.peer_id().unwrap(), again.key.peer_id().unwrap());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_silent_secret_store_never_leads_to_a_new_identity() {
+        let dir = temp("vault-silent");
+        let vault = Memory::default();
+        with_vault(&dir, &vault).identity().unwrap();
+        *vault.value.borrow_mut() = None;
+        assert!(with_vault(&dir, &vault).identity().is_err());
+        *vault.broken.borrow_mut() = true;
+        assert!(with_vault(&dir, &vault).identity().is_err());
+        assert!(Store::open(&dir).unwrap().identity().is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_restore_replaces_the_identity_in_the_secret_store() {
+        let (a, b) = (temp("vault-ra"), temp("vault-rb"));
+        let other = Store::open(&a).unwrap();
+        let id = other.identity().unwrap().key.peer_id().unwrap();
+        let vault = Memory::default();
+        let store = with_vault(&b, &vault);
+        store.identity().unwrap();
+        store
+            .restore_identity(&other.recovery_code().unwrap())
+            .unwrap();
+        assert_eq!(store.identity().unwrap().key.peer_id().unwrap(), id);
+        assert!(!b.join(IDENTITY).exists());
+        let _ = (fs::remove_dir_all(a), fs::remove_dir_all(b));
     }
 }

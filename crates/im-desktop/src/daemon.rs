@@ -17,7 +17,7 @@ use std::{
 
 /// Runs until `stop` is set or a `quit` request arrives.
 pub fn run(dir: &Path, lang: Lang, stop: &AtomicBool, announce: bool) -> io::Result<()> {
-    let mut app = App::open(Store::open(dir)?, lang)?;
+    let mut app = App::open(Store::for_user(dir)?, lang)?;
     let mut control = Control::bind(dir)?;
     let mut net = Net::start(
         dir,

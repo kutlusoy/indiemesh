@@ -12,6 +12,7 @@ pub mod net;
 pub mod service;
 pub mod store;
 pub mod text;
+pub mod vault;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(windows)]

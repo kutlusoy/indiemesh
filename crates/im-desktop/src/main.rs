@@ -178,7 +178,7 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             if control::request(dir, &["version"]).is_ok() {
                 return fail("stop the running node first (`indiemesh stop`)");
             }
-            let store = match Store::open(dir) {
+            let store = match Store::for_user(dir) {
                 Ok(s) => s,
                 Err(e) => return fail(&e.to_string()),
             };

@@ -432,6 +432,7 @@ dependencies = [
  "im-core",
  "im-discovery",
  "windows-service",
+ "windows-sys",
 ]
 
 [[package]]
