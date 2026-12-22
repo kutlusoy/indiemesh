@@ -9,6 +9,8 @@ license = "MIT"
 im-app = { path = "../im-app" }
 im-core = { path = "../im-core" }
 im-backup = { path = "../im-backup" }
+im-discovery = { path = "../im-discovery", features = ["mdns"] }
+if-addrs = "=0.15.0"
 getrandom = "0.4"
 
 [[bin]]

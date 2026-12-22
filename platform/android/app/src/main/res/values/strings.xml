@@ -61,4 +61,6 @@
     <string name="simple_error_no_node" formatted="false">IndieMesh could not start. Close other IndieMesh windows and try again.</string>
     <string name="simple_connect_done" formatted="false">Connected.</string>
     <string name="simple_error_connect" formatted="false">Could not reach that address. Check it and try again.</string>
+    <string name="simple_settings_visible" formatted="false">Let people nearby find me</string>
+    <string name="simple_settings_visible_hint" formatted="false">Shows your address to everyone on this network. Off by default.</string>
 </resources>

@@ -3,7 +3,11 @@
 //! connect again later. Nobody is refused here: the network is open
 //! (IM-0035), contacts only decide what the user sees.
 
-use crate::model::{App, Note};
+use crate::{
+    model::{App, Note},
+    nearby::Nearby,
+};
+use im_core::{address::Address, identity::PeerId};
 use std::{
     fs, io,
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket},
@@ -14,6 +18,9 @@ use std::{
 pub const DEFAULT_PORT: u16 = 47474;
 const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
+const VISIBLE: &str = "nearby.visible";
+const NEARBY_DIAL_EVERY: Duration = Duration::from_secs(2);
+const NEARBY_RETRY: Duration = Duration::from_secs(60);
 const MAX_KNOWN: usize = 16;
 const MTU: usize = 1200;
 const MAX_UDP_SESSIONS: usize = 64;
@@ -24,6 +31,15 @@ const REDIAL_EVERY: Duration = Duration::from_secs(30);
 /// What the control channel can ask of the network side.
 pub trait Dialer {
     fn connect(&mut self, app: &mut App, target: &str) -> Note;
+    /// Whether this node announces itself on the local network.
+    fn visible(&self) -> bool {
+        false
+    }
+    fn set_visible(&mut self, _on: bool) {}
+    /// People seen on the local network: address text and socket.
+    fn nearby(&self) -> Vec<(String, String)> {
+        Vec::new()
+    }
 }
 
 /// For tests of the control channel that need no network.
@@ -43,6 +59,9 @@ pub struct Net {
     known: Vec<String>,
     next_known: usize,
     last_redial: Instant,
+    nearby: Nearby,
+    tried: Vec<(PeerId, Instant)>,
+    last_nearby_dial: Instant,
 }
 
 fn read_conf(dir: &Path) -> (Option<u16>, Option<u16>) {
@@ -94,7 +113,8 @@ impl Net {
             .take(MAX_KNOWN)
             .map(str::to_owned)
             .collect();
-        Ok(Self {
+        let local = app.easy().node().peer_id();
+        let mut net = Self {
             dir: dir.to_owned(),
             tcp,
             tcp_port,
@@ -102,7 +122,14 @@ impl Net {
             known,
             next_known: 0,
             last_redial: Instant::now(),
-        })
+            nearby: Nearby::start(local),
+            tried: Vec::new(),
+            last_nearby_dial: Instant::now(),
+        };
+        if dir.join(VISIBLE).exists() {
+            net.set_visible(true);
+        }
+        Ok(net)
     }
 
     pub fn ports(&self) -> (u16, u16) {
@@ -125,13 +152,37 @@ impl Net {
                 .node_mut()
                 .accept_tcp(stream, |_| true, HANDSHAKE_TIMEOUT);
         }
+        self.nearby.poll();
+        self.dial_nearby(app);
         let alone = app.easy().node().peers().next().is_none();
         if alone && !self.known.is_empty() && self.last_redial.elapsed() >= REDIAL_EVERY {
             self.last_redial = Instant::now();
             let target = self.known[self.next_known % self.known.len()].clone();
             self.next_known += 1;
-            let _ = dial(app, &target);
+            let _ = dial(app, &target, None);
         }
+    }
+
+    /// Connects to one person seen on the local network that is not a peer
+    /// yet. The handshake pins the identity that was announced.
+    fn dial_nearby(&mut self, app: &mut App) {
+        if self.last_nearby_dial.elapsed() < NEARBY_DIAL_EVERY {
+            return;
+        }
+        self.tried.retain(|(_, at)| at.elapsed() < NEARBY_RETRY);
+        let connected: Vec<PeerId> = app.easy().node().peers().collect();
+        let next = self.nearby.candidates().into_iter().find(|(peer, _)| {
+            !connected.contains(peer) && !self.tried.iter().any(|(p, _)| p == peer)
+        });
+        if let Some((peer, socket)) = next {
+            self.last_nearby_dial = Instant::now();
+            self.tried.push((peer, Instant::now()));
+            let _ = dial(app, &socket.to_string(), Some(peer));
+        }
+    }
+
+    pub fn interfaces(&self) -> usize {
+        self.nearby.interfaces()
     }
 
     fn remember(&mut self, target: &str) {
@@ -145,8 +196,35 @@ impl Net {
 }
 
 impl Dialer for Net {
+    fn visible(&self) -> bool {
+        self.nearby.visible()
+    }
+
+    fn set_visible(&mut self, on: bool) {
+        self.nearby.set_visible(on, self.tcp_port);
+        let flag = self.dir.join(VISIBLE);
+        if on {
+            let _ = fs::write(flag, "");
+        } else {
+            let _ = fs::remove_file(flag);
+        }
+    }
+
+    fn nearby(&self) -> Vec<(String, String)> {
+        self.nearby
+            .candidates()
+            .into_iter()
+            .map(|(peer, socket)| {
+                (
+                    crate::model::address_text(&Address::from_peer_id(&peer)),
+                    socket.to_string(),
+                )
+            })
+            .collect()
+    }
+
     fn connect(&mut self, app: &mut App, target: &str) -> Note {
-        match dial(app, target) {
+        match dial(app, target, None) {
             Ok(()) => {
                 self.remember(target);
                 Note::success("simple.connect.done")
@@ -157,7 +235,7 @@ impl Dialer for Net {
 }
 
 /// `host:port` connects over TCP, `udp:host:port` over UDP.
-fn dial(app: &mut App, target: &str) -> Result<(), ()> {
+fn dial(app: &mut App, target: &str, expected: Option<PeerId>) -> Result<(), ()> {
     let (udp, text) = match target.strip_prefix("udp:") {
         Some(rest) => (true, rest),
         None => (false, target),
@@ -175,12 +253,12 @@ fn dial(app: &mut App, target: &str) -> Result<(), ()> {
         };
         let socket = UdpSocket::bind(bind).map_err(|_| ())?;
         socket.connect(remote).map_err(|_| ())?;
-        node.connect_udp(socket, None, MTU, HANDSHAKE_TIMEOUT)
+        node.connect_udp(socket, expected, MTU, HANDSHAKE_TIMEOUT)
             .map(|_| ())
             .map_err(|_| ())
     } else {
         let stream = TcpStream::connect_timeout(&remote, DIAL_TIMEOUT).map_err(|_| ())?;
-        node.connect_tcp(stream, None, HANDSHAKE_TIMEOUT)
+        node.connect_tcp(stream, expected, HANDSHAKE_TIMEOUT)
             .map(|_| ())
             .map_err(|_| ())
     }

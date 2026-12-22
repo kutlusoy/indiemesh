@@ -264,6 +264,10 @@ impl App {
     }
 }
 
+pub fn address_text(address: &im_core::address::Address) -> String {
+    im_app::easy::host_text(address)
+}
+
 fn node_error(error: im_app::Error) -> io::Error {
     io::Error::other(format!("cannot start the node: {error:?}"))
 }

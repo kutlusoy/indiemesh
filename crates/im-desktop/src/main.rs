@@ -17,6 +17,8 @@ usage: indiemesh [--data-dir DIR] <command>
   status                   show the state of a running node
   address                  print your address
   connect HOST:PORT        connect to a node (udp:HOST:PORT for UDP)
+  nearby                   list people on the local network
+  visible on|off           announce yourself on the local network (off by default)
   contacts                 list contacts
   contacts add ADDRESS NAME
   contacts block|unblock|remove ADDRESS
@@ -107,7 +109,9 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
         Ok(answer) => {
             let (ok, line) = cli::render_note(text, &answer);
             if ok {
-                println!("{line}");
+                if !line.is_empty() {
+                    println!("{line}");
+                }
                 ExitCode::SUCCESS
             } else {
                 fail(&line)
@@ -142,6 +146,21 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             Err(e) => fail(&e),
         },
         ["connect", target] => note(&["connect", target]),
+        ["visible", state @ ("on" | "off")] => {
+            note(&["visible", if *state == "on" { "1" } else { "0" }])
+        }
+        ["nearby"] => match ask(dir, &["nearby"]) {
+            Ok(answer) => {
+                for line in answer.lines().skip(1) {
+                    let f: Vec<&str> = line.split('\t').collect();
+                    if let ["nearby", address, socket] = f.as_slice() {
+                        println!("{address}\t{socket}");
+                    }
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
         ["contacts", "add", address, name] => note(&["add", address, name]),
         ["contacts", verb @ ("block" | "unblock" | "remove"), address] => note(&[verb, address]),
         ["backup"] => match ask(dir, &["recovery-code"]) {

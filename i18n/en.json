@@ -58,5 +58,7 @@
   "simple.settings.background.failed": "Could not change the background setting. Try again.",
   "simple.error.no_node": "IndieMesh could not start. Close other IndieMesh windows and try again.",
   "simple.connect.done": "Connected.",
-  "simple.error.connect": "Could not reach that address. Check it and try again."
+  "simple.error.connect": "Could not reach that address. Check it and try again.",
+  "simple.settings.visible": "Let people nearby find me",
+  "simple.settings.visible.hint": "Shows your address to everyone on this network. Off by default."
 }

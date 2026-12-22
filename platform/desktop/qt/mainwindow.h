@@ -72,6 +72,8 @@ private:
     QPlainTextEdit *backupCode_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
-    QCheckBox *bridge_, *expert_, *background_;
+    QCheckBox *bridge_, *expert_, *background_, *visible_;
+    QLabel *visibleHint_, *nearbyTitle_;
+    QListWidget *nearbyList_;
     QPushButton *settingsBack_;
 };

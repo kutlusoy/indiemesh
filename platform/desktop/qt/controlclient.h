@@ -1,4 +1,6 @@
 #pragma once
+#include <QList>
+#include <QPair>
 #include <QString>
 #include <QStringList>
 #include <QVariantMap>
@@ -24,6 +26,7 @@ struct Home {
     bool backupDue = false;
     bool bridge = false;
     bool expert = false;
+    bool visible = false;
     QList<Contact> contacts;
 };
 
@@ -44,6 +47,9 @@ public:
     void backupLater() const;
     QString recoveryCode() const;
     void setSettings(bool bridge, bool expert) const;
+    void setVisible(bool on) const;
+    // Address and socket of people seen on the local network.
+    QList<QPair<QString, QString>> nearby() const;
     void quit() const;
 
     static Note parseNote(const QString &answer);

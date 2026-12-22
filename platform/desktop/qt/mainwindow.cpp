@@ -120,6 +120,12 @@ QWidget *MainWindow::buildHome() {
         addAddress_->clear();
         addName_->clear();
         addError_->clear();
+        nearbyList_->clear();
+        for (const auto &entry : client_.nearby()) {
+            auto *item = new QListWidgetItem(entry.first.left(12) + QStringLiteral("..."));
+            item->setData(Qt::UserRole, entry.first);
+            nearbyList_->addItem(item);
+        }
         showPage(AddPage);
     });
     connect(settings_, &QPushButton::clicked, this, [this] { showPage(SettingsPage); });
@@ -138,6 +144,12 @@ QWidget *MainWindow::buildAdd() {
     addAddress_ = new QLineEdit;
     addName_ = new QLineEdit;
     addError_ = label();
+    nearbyTitle_ = label();
+    nearbyList_ = new QListWidget;
+    nearbyList_->setMaximumHeight(120);
+    connect(nearbyList_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        addAddress_->setText(item->data(Qt::UserRole).toString());
+    });
     addConfirm_ = new QPushButton;
     addBack_ = new QPushButton;
     connect(addConfirm_, &QPushButton::clicked, this, [this] {
@@ -150,7 +162,7 @@ QWidget *MainWindow::buildAdd() {
         }
     });
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({addAddress_, addName_, addError_, addConfirm_, addBack_});
+    return column({nearbyTitle_, nearbyList_, addAddress_, addName_, addError_, addConfirm_, addBack_});
 }
 
 QWidget *MainWindow::buildContact() {
@@ -226,11 +238,14 @@ QWidget *MainWindow::buildSettings() {
     settingsTitle_ = label(true);
     bridge_ = new QCheckBox;
     background_ = new QCheckBox;
+    visible_ = new QCheckBox;
+    visibleHint_ = label();
     expert_ = new QCheckBox;
     expertInfo_ = label();
     versionLabel_ = label();
     settingsBack_ = new QPushButton;
     connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expert_->isChecked()); });
+    connect(visible_, &QCheckBox::clicked, this, [this](bool on) { client_.setVisible(on); });
     connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
     connect(expert_, &QCheckBox::clicked, this, [this](bool on) {
         if (on) {
@@ -248,7 +263,7 @@ QWidget *MainWindow::buildSettings() {
         expertInfo_->setVisible(on);
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({settingsTitle_, bridge_, background_, expert_, expertInfo_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, bridge_, background_, visible_, visibleHint_, expert_, expertInfo_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -283,6 +298,9 @@ void MainWindow::applyTexts() {
     settingsTitle_->setText(t("simple.settings.title"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
+    visible_->setText(t("simple.settings.visible"));
+    visibleHint_->setText(t("simple.settings.visible.hint"));
+    nearbyTitle_->setText(t("simple.add.nearby"));
     expert_->setText(t("simple.settings.expert"));
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
@@ -319,6 +337,7 @@ void MainWindow::refresh() {
     backupBanner_->setVisible(home.backupDue);
     backupNow_->setVisible(home.backupDue);
     bridge_->setChecked(home.bridge);
+    visible_->setChecked(home.visible);
     expert_->setChecked(home.expert);
     expertInfo_->setVisible(home.expert);
     if (current() == HomePage) {

@@ -97,12 +97,23 @@ impl Control {
         let args: Vec<&str> = fields.collect();
         Some(match (command, args.as_slice()) {
             ("version", []) => format!("ok\t{}\n", crate::VERSION),
-            ("home", []) => home(app),
+            ("home", []) => home(app, net),
             ("add", [address, name]) => note(&app.add_contact(address, name)),
             ("block", [address]) => note(&app.block(address)),
             ("unblock", [address]) => note(&app.unblock(address)),
             ("remove", [address]) => note(&app.remove_contact(address)),
             ("connect", [target]) => note(&net.connect(app, target)),
+            ("visible", [on]) if flag(on).is_some() => {
+                net.set_visible(flag(on) == Some(true));
+                "ok\n".into()
+            }
+            ("nearby", []) => {
+                let mut out = String::from("ok\n");
+                for (address, socket) in net.nearby() {
+                    out.push_str(&format!("nearby\t{address}\t{socket}\n"));
+                }
+                out
+            }
             ("recovery-code", []) => match app.recovery_code() {
                 Ok(code) => format!("ok\t{code}\n"),
                 Err(_) => err("simple.error.retry"),
@@ -149,15 +160,16 @@ fn note(note: &Note) -> String {
     out
 }
 
-fn home(app: &App) -> String {
+fn home(app: &App, net: &dyn Dialer) -> String {
     let home = app.home();
     let mut out = format!(
-        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nbridge\t{}\nexpert\t{}\n",
+        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nbridge\t{}\nexpert\t{}\nvisible\t{}\n",
         home.status_key,
         home.my_address,
         u8::from(home.offer_backup),
         u8::from(app.easy().settings().internet_bridge),
-        u8::from(app.easy().settings().expert)
+        u8::from(app.easy().settings().expert),
+        u8::from(net.visible())
     );
     for row in home.contacts {
         let flags = u8::from(row.blocked) | (u8::from(row.online) << 1);
