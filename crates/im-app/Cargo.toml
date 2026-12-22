@@ -20,3 +20,11 @@ im-backup = { path = "../im-backup" }
 [[example]]
 name = "chat"
 test = true
+
+[[example]]
+name = "minichain"
+test = true
+
+[[example]]
+name = "webpage"
+test = true
