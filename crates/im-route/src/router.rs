@@ -21,6 +21,10 @@ pub struct RouterConfig {
     pub gateway: bool,
     pub announce_interval_ms: u64,
     pub lifetime_s: u16,
+    /// Leading zero bits of work to mine into the own announcements, at most
+    /// `wire::MAX_WORK_BITS`. Zero costs nothing and is enough on a network
+    /// whose tables are not full (IM-0034 section 8.1).
+    pub work_bits: u8,
     pub hop_limit: u8,
     /// Announcements are relayed after a random delay up to this long.
     pub forward_jitter_ms: u64,
@@ -41,6 +45,7 @@ impl RouterConfig {
             gateway: false,
             announce_interval_ms: 20_000,
             lifetime_s: 90,
+            work_bits: 0,
             hop_limit: 32,
             forward_jitter_ms: 200,
             queue_per_neighbour: 64,
@@ -82,6 +87,7 @@ impl RouterConfig {
             && self.verify_per_second > 0
             && self.max_neighbours > 0
             && self.max_pending > 0
+            && self.work_bits <= crate::wire::MAX_WORK_BITS
     }
 }
 
@@ -310,8 +316,13 @@ impl Router {
         if self.config.gateway {
             flags |= FLAG_GATEWAY;
         }
-        let Ok(own) = Announcement::sign(identity, self.sequence, self.config.lifetime_s, flags)
-        else {
+        let Ok(own) = Announcement::sign_with_work(
+            identity,
+            self.sequence,
+            self.config.lifetime_s,
+            flags,
+            self.config.work_bits,
+        ) else {
             return;
         };
         self.own = Some(own);

@@ -4,6 +4,10 @@ use im_core::identity::IdentityKey;
 fn ann(seed: u8, sequence: u32, metric: u16) -> Announcement {
     let key = IdentityKey::from_seed(&[seed; 32]).unwrap();
     let mut a = Announcement::sign(&key, sequence, 60, 0).unwrap();
+    // Equal work, so that eviction order is decided by use, not by luck.
+    while a.work() != 0 {
+        a.nonce += 1;
+    }
     a.metric = metric;
     a.hops = 1;
     a
@@ -273,4 +277,63 @@ fn a_dropped_neighbour_is_no_longer_preferred() {
     t.set_preferred(A, true);
     t.drop_neighbour(A);
     assert!(!t.is_preferred(A));
+}
+
+fn worked(seed: u8, bits: u8) -> Announcement {
+    let key = IdentityKey::from_seed(&[seed; 32]).unwrap();
+    let mut a = Announcement::sign_with_work(&key, 1, 60, 0, bits).unwrap();
+    a.metric = 100;
+    a.hops = 1;
+    a
+}
+
+#[test]
+fn entries_with_work_outlast_a_flood_without_it() {
+    let mut t = RouteTable::new(small()).unwrap();
+    for seed in 1..=4 {
+        t.accept(A, &worked(seed, 6), 1200, u64::from(seed))
+            .unwrap();
+    }
+    // Free identities are refused while the share is full of worked ones.
+    let mut refused = 0;
+    for seed in 10..60 {
+        let mut free = ann(seed, 1, 100);
+        free.nonce = 0;
+        while free.work() >= 6 {
+            free.nonce += 1;
+        }
+        if t.accept(A, &free, 1200, 20).is_err() {
+            refused += 1;
+        }
+    }
+    assert_eq!(refused, 50);
+    for seed in 1..=4 {
+        assert!(t.best(&dest(seed), 20).is_some(), "entry {seed}");
+    }
+    // An identity that mined at least as much takes the weakest slot.
+    t.accept(A, &worked(70, 8), 1200, 21).unwrap();
+    assert!(t.best(&dest(70), 21).is_some());
+    assert_eq!(t.len(), 4);
+}
+
+#[test]
+fn eviction_under_table_pressure_takes_the_least_work_first() {
+    let mut t = RouteTable::new(small()).unwrap();
+    // Two neighbours fill the table of eight.
+    for seed in 1..=4 {
+        t.accept(A, &worked(seed, 1 + seed), 1200, u64::from(seed))
+            .unwrap();
+        t.accept(B, &worked(seed + 20, 1 + seed), 1200, u64::from(seed))
+            .unwrap();
+    }
+    assert_eq!(t.len(), 8);
+    // C brings an entry with more work than the weakest: the weakest goes.
+    t.accept(C, &worked(90, 9), 1200, 30).unwrap();
+    assert_eq!(t.len(), 8);
+    assert!(t.best(&dest(90), 30).is_some());
+    let weakest = [1u8, 21]
+        .iter()
+        .filter(|s| t.best(&dest(**s), 30).is_none())
+        .count();
+    assert_eq!(weakest, 1);
 }

@@ -5,10 +5,10 @@ fn key(seed: u8) -> IdentityKey {
 }
 
 #[test]
-fn an_announcement_is_121_octets_and_round_trips() {
+fn an_announcement_is_129_octets_and_round_trips() {
     let ann = Announcement::sign(&key(1), 7, 60, FLAG_FORWARDING).unwrap();
     let bytes = encode_announce(32, &ann);
-    assert_eq!(bytes.len(), 121);
+    assert_eq!(bytes.len(), 129);
     assert_eq!(
         decode(&bytes).unwrap(),
         Frame::Announce {
@@ -96,7 +96,7 @@ fn malformed_frames_are_rejected() {
     reserved[3] = 1;
     assert_eq!(decode(&reserved), Err(WireError::NonZeroReserved));
     let mut version = good.clone();
-    version[4] = 2;
+    version[4] = 3;
     assert_eq!(decode(&version), Err(WireError::UnsupportedVersion));
     let mut flags = good.clone();
     let at = 4 + 2 + PEER_ID_LEN + 4 + 2;

@@ -98,6 +98,8 @@ impl Candidate {
 
 struct Dest {
     announcement: Announcement,
+    /// Work of the stored announcement, computed once.
+    work: u8,
     /// Smallest metric advertised for the stored sequence number.
     feasibility: Option<u16>,
     candidates: Vec<Candidate>,
@@ -252,11 +254,13 @@ impl RouteTable {
             received: now,
         };
         if !self.dests.contains_key(&dest) {
-            self.make_room(from, now)?;
+            let work = announcement.work();
+            self.make_room(from, work, now)?;
             self.dests.insert(
                 dest,
                 Dest {
                     announcement: *announcement,
+                    work,
                     feasibility: None,
                     candidates: alloc::vec![candidate],
                     last_used: now,
@@ -270,6 +274,7 @@ impl RouteTable {
         let before = entry.best(now).map(|c| (c.neighbour, c.metric, c.sequence));
         if announcement.sequence != entry.announcement.sequence {
             entry.announcement = *announcement;
+            entry.work = announcement.work();
             entry.feasibility = None;
             entry.candidates.clear();
         }
@@ -371,16 +376,25 @@ impl RouteTable {
         Ok(())
     }
 
-    fn make_room(&mut self, from: NeighbourId, now: u64) -> Result<(), Reject> {
+    /// Frees a slot for an announcement of `work` bits. Under pressure the
+    /// entry with the least work goes first, and a newcomer with less work
+    /// than that entry is the one that is refused (IM-0034 section 8.1).
+    fn make_room(&mut self, from: NeighbourId, work: u8, now: u64) -> Result<(), Reject> {
         let counts = self.counts(now);
         let held = counts.get(&from).copied().unwrap_or(0);
-        let victim = if held >= self.quota(from) {
-            self.victim(Some(from), now).ok_or(Reject::Quota)?
+        let (victim, refusal) = if held >= self.quota(from) {
+            (
+                self.victim(Some(from), now).ok_or(Reject::Quota)?,
+                Reject::Quota,
+            )
         } else if self.dests.len() >= self.config.max_destinations {
-            self.victim(None, now).ok_or(Reject::Full)?
+            (self.victim(None, now).ok_or(Reject::Full)?, Reject::Full)
         } else {
             return Ok(());
         };
+        if self.dests.get(&victim).is_some_and(|d| d.work > work) {
+            return Err(refusal);
+        }
         self.dests.remove(&victim);
         Ok(())
     }
@@ -396,7 +410,7 @@ impl RouteTable {
                     .dests
                     .iter()
                     .filter(|(id, d)| d.owner(now).is_none() && !self.pinned.contains(id))
-                    .min_by_key(|(_, d)| d.last_used)
+                    .min_by_key(|(_, d)| (d.work, d.last_used))
                 {
                     return Some(*id);
                 }
@@ -409,7 +423,7 @@ impl RouteTable {
         self.dests
             .iter()
             .filter(|(id, d)| d.owner(now) == Some(target) && !self.pinned.contains(id))
-            .min_by_key(|(_, d)| d.last_used)
+            .min_by_key(|(_, d)| (d.work, d.last_used))
             .map(|(id, _)| *id)
     }
 

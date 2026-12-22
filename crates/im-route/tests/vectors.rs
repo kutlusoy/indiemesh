@@ -22,10 +22,16 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
     announcement.hops = 2;
     announcement.metric = 230;
     announcement.path_mtu = 1200;
+    let mut worked = Announcement::sign_with_work(&a, 7, 90, wire::FLAG_FORWARDING, 12).unwrap();
+    worked.hops = 2;
+    worked.metric = 230;
+    worked.path_mtu = 1200;
+    assert!(worked.work() >= 12);
     vec![
         ("identity", a.peer_id().unwrap().as_bytes().to_vec()),
         ("destination", dest_a.as_bytes().to_vec()),
         ("announce", wire::encode_announce(30, &announcement)),
+        ("announce_work", wire::encode_announce(30, &worked)),
         ("data", wire::encode_data(31, &dest_b, &dest_a, b"vector")),
         ("error", wire::encode_error(&dest_b)),
     ]
@@ -34,7 +40,8 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
 const PINNED: &[(&str, &str)] = &[
     ("identity", "0024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c"),
     ("destination", "4ed23fd6359db2962819c4e3d8fa6596"),
-    ("announce", "011e000001010024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a00037cf667beb30bbb0b75e21a3ff6042cd6c8b71d8a64a5f9cd778594d6107f3774330b6dde85a9f1b53b41ce32196edad80ffe504ddf4f64c2bd526c8d34abe00a0200e604b0"),
+    ("announce", "011e000002010024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a00030000000000000000d390f32623d10926df848312b19b50904ac2131d68a6b50621bd3b733a2fd2ae05947ad12b1bc731f3080f8be9a9ba75aefef80463fea52eabc08e89f70ed9090200e604b0"),
+    ("announce_work", "011e000002010024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a000100000000000009324349412c96bcdb163061ed24cbb39cb1cf1b8675604be68e646b0384fdbbc9da89215f20ec24f14ce42648169f29fbe4ec64f1e9a539617c8d088c3e85debc050200e604b0"),
     ("data", "001f00002b12cb01bc0d5ee1a3b92ce5f6ee396c4ed23fd6359db2962819c4e3d8fa6596766563746f72"),
     ("error", "030100002b12cb01bc0d5ee1a3b92ce5f6ee396c"),
 ];
@@ -64,6 +71,15 @@ fn decoders_accept_the_published_octets() {
         panic!()
     };
     assert_eq!(hop_limit, 30);
+    let Ok(Frame::Announce {
+        announcement: worked,
+        ..
+    }) = wire::decode(&get("announce_work"))
+    else {
+        panic!()
+    };
+    worked.verify().unwrap();
+    assert!(worked.work() >= 12);
     assert_eq!(
         (
             announcement.sequence,
@@ -101,4 +117,12 @@ fn decoders_accept_the_published_octets() {
         wire::decode(&get("error")),
         Ok(Frame::Error { .. })
     ));
+}
+
+#[test]
+#[ignore]
+fn print_vectors() {
+    for (name, bytes) in vectors() {
+        println!("(\"{name}\", \"{}\"),", hex(&bytes));
+    }
 }

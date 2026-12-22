@@ -7,13 +7,16 @@ use sha2::{Digest, Sha256};
 pub const DEST_LEN: usize = 16;
 pub const HEADER_LEN: usize = 4;
 pub const DATA_HEADER_LEN: usize = HEADER_LEN + 2 * DEST_LEN;
-pub const ANNOUNCE_BODY_LEN: usize = 2 + PEER_ID_LEN + 4 + 2 + 2 + SIGNATURE_LEN + 1 + 2 + 2;
+pub const ANNOUNCE_BODY_LEN: usize = 2 + PEER_ID_LEN + 4 + 2 + 2 + 8 + SIGNATURE_LEN + 1 + 2 + 2;
 pub const ERROR_LEN: usize = HEADER_LEN + DEST_LEN;
 
-const VERSION: u8 = 1;
+const VERSION: u8 = 2;
+/// Most leading zero bits an origin may mine for (about 16 million hashes).
+pub const MAX_WORK_BITS: u8 = 24;
 const KIND_ANNOUNCE: u8 = 1;
 const DEST_LABEL: &[u8] = b"IndieMesh/IM-0034/v1/destination:";
 const ANNOUNCE_LABEL: &[u8] = b"IndieMesh/IM-0034/v1/announce:";
+const WORK_LABEL: &[u8] = b"IndieMesh/IM-0034/v1/work:";
 
 /// Announcement flags.
 pub const FLAG_FORWARDING: u16 = 1;
@@ -32,6 +35,8 @@ pub enum WireError {
     UnknownFlags,
     InvalidIdentity,
     InvalidSignature,
+    /// More work was asked for than an origin may mine.
+    WorkTooHigh,
 }
 
 /// Sixteen octet routing handle of an identity.
@@ -71,6 +76,8 @@ pub struct Announcement {
     /// Seconds the information stays valid, counted from receipt.
     pub lifetime: u16,
     pub flags: u16,
+    /// Chosen by the origin so that `work` reaches the bits it wants.
+    pub nonce: u64,
     pub signature: [u8; SIGNATURE_LEN],
     pub hops: u8,
     pub metric: u16,
@@ -85,19 +92,57 @@ impl Announcement {
         lifetime: u16,
         flags: u16,
     ) -> Result<Self, WireError> {
+        Self::sign_with_work(identity, sequence, lifetime, flags, 0)
+    }
+
+    /// Like `sign`, after searching a nonce whose work is at least `bits`
+    /// (IM-0034 section 8.1). The search takes about `2^bits` hashes.
+    pub fn sign_with_work(
+        identity: &IdentityKey,
+        sequence: u32,
+        lifetime: u16,
+        flags: u16,
+        bits: u8,
+    ) -> Result<Self, WireError> {
+        if bits > MAX_WORK_BITS {
+            return Err(WireError::WorkTooHigh);
+        }
         let peer = identity.peer_id().map_err(|_| WireError::InvalidIdentity)?;
         let mut announcement = Self {
             identity: *peer.as_bytes(),
             sequence,
             lifetime,
             flags,
+            nonce: 0,
             signature: [0; SIGNATURE_LEN],
             hops: 0,
             metric: 0,
             path_mtu: u16::MAX,
         };
+        while announcement.work() < bits {
+            announcement.nonce += 1;
+        }
         announcement.signature = identity.sign(&announcement.signed_bytes());
         Ok(announcement)
+    }
+
+    /// Leading zero bits of the hash over the signed fields: the work the
+    /// origin spent on this announcement. Anyone can check it with one hash.
+    pub fn work(&self) -> u8 {
+        let mut hash = Sha256::new();
+        hash.update(WORK_LABEL);
+        hash.update(&self.signed_bytes()[ANNOUNCE_LABEL.len()..]);
+        let digest = hash.finalize();
+        let mut bits = 0u8;
+        for byte in digest.iter() {
+            if *byte == 0 {
+                bits = bits.saturating_add(8);
+            } else {
+                bits = bits.saturating_add(byte.leading_zeros() as u8);
+                break;
+            }
+        }
+        bits
     }
 
     fn signed_bytes(&self) -> Vec<u8> {
@@ -108,6 +153,7 @@ impl Announcement {
         out.extend_from_slice(&self.sequence.to_be_bytes());
         out.extend_from_slice(&self.lifetime.to_be_bytes());
         out.extend_from_slice(&self.flags.to_be_bytes());
+        out.extend_from_slice(&self.nonce.to_be_bytes());
         out
     }
 
@@ -129,6 +175,7 @@ impl Announcement {
         out.extend_from_slice(&self.sequence.to_be_bytes());
         out.extend_from_slice(&self.lifetime.to_be_bytes());
         out.extend_from_slice(&self.flags.to_be_bytes());
+        out.extend_from_slice(&self.nonce.to_be_bytes());
         out.extend_from_slice(&self.signature);
         out.push(self.hops);
         out.extend_from_slice(&self.metric.to_be_bytes());
@@ -161,6 +208,10 @@ impl Announcement {
         if flags & !KNOWN_FLAGS != 0 {
             return Err(WireError::UnknownFlags);
         }
+        let mut nonce = [0; 8];
+        nonce.copy_from_slice(&body[at..at + 8]);
+        let nonce = u64::from_be_bytes(nonce);
+        at += 8;
         let mut signature = [0; SIGNATURE_LEN];
         signature.copy_from_slice(&body[at..at + SIGNATURE_LEN]);
         at += SIGNATURE_LEN;
@@ -172,6 +223,7 @@ impl Announcement {
             sequence,
             lifetime,
             flags,
+            nonce,
             signature,
             hops,
             metric,
