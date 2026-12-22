@@ -431,8 +431,8 @@ dependencies = [
  "im-backup",
  "im-core",
  "im-discovery",
+ "im-simple",
  "windows-service",
- "windows-sys",
 ]
 
 [[package]]
@@ -499,6 +499,17 @@ dependencies = [
  "snow",
  "subtle",
  "zeroize",
+]
+
+[[package]]
+name = "im-simple"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "im-app",
+ "im-backup",
+ "im-core",
+ "windows-sys",
 ]
 
 [[package]]

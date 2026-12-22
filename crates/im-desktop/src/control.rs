@@ -1,9 +1,9 @@
 //! The local control channel (IM-0048): one request line per connection on
 //! 127.0.0.1, guarded by a token file.
 
-use crate::{
-    model::{App, Note},
-    net::Dialer,
+use im_simple::{
+    command::{self, Dialer},
+    model::App,
 };
 use std::{
     fs,
@@ -95,88 +95,8 @@ impl Control {
         }
         let command = fields.next()?;
         let args: Vec<&str> = fields.collect();
-        Some(match (command, args.as_slice()) {
-            ("version", []) => format!("ok\t{}\n", crate::VERSION),
-            ("home", []) => home(app, net),
-            ("add", [address, name]) => note(&app.add_contact(address, name)),
-            ("block", [address]) => note(&app.block(address)),
-            ("unblock", [address]) => note(&app.unblock(address)),
-            ("remove", [address]) => note(&app.remove_contact(address)),
-            ("connect", [target]) => note(&net.connect(app, target)),
-            ("visible", [on]) if flag(on).is_some() => {
-                net.set_visible(flag(on) == Some(true));
-                "ok\n".into()
-            }
-            ("nearby", []) => {
-                let mut out = String::from("ok\n");
-                for (address, socket) in net.nearby() {
-                    out.push_str(&format!("nearby\t{address}\t{socket}\n"));
-                }
-                out
-            }
-            ("recovery-code", []) => match app.recovery_code() {
-                Ok(code) => format!("ok\t{code}\n"),
-                Err(_) => err("simple.error.retry"),
-            },
-            ("backup-later", []) => {
-                app.backup_later();
-                "ok\n".into()
-            }
-            ("backup-done", []) => note(&app.backup_done()),
-            ("settings", [bridge, expert]) if flag(bridge).is_some() && flag(expert).is_some() => {
-                app.set_relay_and_bridge(flag(bridge) == Some(true), flag(expert) == Some(true));
-                "ok\n".into()
-            }
-            ("quit", []) => {
-                self.quit = true;
-                "ok\n".into()
-            }
-            _ => err("simple.error.retry"),
-        })
+        Some(command::run(app, net, command, &args, &mut self.quit))
     }
-}
-
-fn flag(text: &str) -> Option<bool> {
-    match text {
-        "0" => Some(false),
-        "1" => Some(true),
-        _ => None,
-    }
-}
-
-fn err(key: &str) -> String {
-    format!("err\t{key}\n")
-}
-
-fn note(note: &Note) -> String {
-    let mut out = format!("{}\t{}", if note.ok { "ok" } else { "err" }, note.key);
-    for (name, value) in &note.args {
-        out.push_str(&format!(
-            "\t{name}={}",
-            value.replace(['\t', '\n', '\r'], " ")
-        ));
-    }
-    out.push('\n');
-    out
-}
-
-fn home(app: &App, net: &dyn Dialer) -> String {
-    let home = app.home();
-    let mut out = format!(
-        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nbridge\t{}\nexpert\t{}\nvisible\t{}\n",
-        home.status_key,
-        home.my_address,
-        u8::from(home.offer_backup),
-        u8::from(app.easy().settings().internet_bridge),
-        u8::from(app.easy().settings().expert),
-        u8::from(net.visible())
-    );
-    for row in home.contacts {
-        let flags = u8::from(row.blocked) | (u8::from(row.online) << 1);
-        let name = row.name.replace(['\t', '\n', '\r'], " ");
-        out.push_str(&format!("contact\t{name}\t{}\t{flags}\n", row.address));
-    }
-    out
 }
 
 fn read_line(stream: &mut TcpStream) -> Option<String> {

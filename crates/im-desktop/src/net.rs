@@ -28,28 +28,7 @@ const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const REDIAL_EVERY: Duration = Duration::from_secs(30);
 
-/// What the control channel can ask of the network side.
-pub trait Dialer {
-    fn connect(&mut self, app: &mut App, target: &str) -> Note;
-    /// Whether this node announces itself on the local network.
-    fn visible(&self) -> bool {
-        false
-    }
-    fn set_visible(&mut self, _on: bool) {}
-    /// People seen on the local network: address text and socket.
-    fn nearby(&self) -> Vec<(String, String)> {
-        Vec::new()
-    }
-}
-
-/// For tests of the control channel that need no network.
-pub struct NoNet;
-
-impl Dialer for NoNet {
-    fn connect(&mut self, _app: &mut App, _target: &str) -> Note {
-        Note::failure("simple.error.connect")
-    }
-}
+pub use im_simple::command::{Dialer, NoNet};
 
 pub struct Net {
     dir: PathBuf,
