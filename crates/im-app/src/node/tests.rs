@@ -1352,3 +1352,195 @@ mod routing {
         assert!(!a.dial_backoff.contains_key(&p));
     }
 }
+
+/// A radio link simulated on loopback (IM-0050 step K1): a datagram link
+/// whose frames cross a medium that drops what is larger than the radio
+/// MTU, loses every n-th frame and stops carrying after an airtime budget.
+mod radio {
+    use super::*;
+    use std::sync::{
+        atomic::{AtomicBool, AtomicUsize, Ordering},
+        Arc,
+    };
+
+    const MTU: usize = 200;
+
+    struct Medium {
+        stop: Arc<AtomicBool>,
+        carried: Arc<AtomicUsize>,
+        lost: Arc<AtomicUsize>,
+        thread: Option<thread::JoinHandle<()>>,
+    }
+
+    impl Drop for Medium {
+        fn drop(&mut self) {
+            self.stop.store(true, Ordering::SeqCst);
+            if let Some(thread) = self.thread.take() {
+                let _ = thread.join();
+            }
+        }
+    }
+
+    /// Two sockets, one for each radio, joined by the medium.
+    fn medium(loss_every: usize, budget: usize) -> (UdpSocket, UdpSocket, Medium) {
+        let proxy_a = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let proxy_b = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let left = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let right = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        left.connect(proxy_a.local_addr().unwrap()).unwrap();
+        right.connect(proxy_b.local_addr().unwrap()).unwrap();
+        let (left_addr, right_addr) = (left.local_addr().unwrap(), right.local_addr().unwrap());
+        proxy_a.set_nonblocking(true).unwrap();
+        proxy_b.set_nonblocking(true).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let carried = Arc::new(AtomicUsize::new(0));
+        let lost = Arc::new(AtomicUsize::new(0));
+        let (s, c, l) = (stop.clone(), carried.clone(), lost.clone());
+        let thread = thread::spawn(move || {
+            let mut buffer = [0u8; 2048];
+            let mut frames = 0usize;
+            while !s.load(Ordering::SeqCst) {
+                let mut idle = true;
+                for (from, to, target) in [
+                    (&proxy_a, &proxy_b, right_addr),
+                    (&proxy_b, &proxy_a, left_addr),
+                ] {
+                    while let Ok((n, _)) = from.recv_from(&mut buffer) {
+                        idle = false;
+                        frames += 1;
+                        let spent = c.load(Ordering::SeqCst);
+                        if n > MTU || frames % loss_every == 0 || spent + n > budget {
+                            l.fetch_add(1, Ordering::SeqCst);
+                            continue;
+                        }
+                        c.fetch_add(n, Ordering::SeqCst);
+                        let _ = to.send_to(&buffer[..n], target);
+                    }
+                }
+                if idle {
+                    thread::sleep(Duration::from_micros(200));
+                }
+            }
+        });
+        (
+            left,
+            right,
+            Medium {
+                stop,
+                carried,
+                lost,
+                thread: Some(thread),
+            },
+        )
+    }
+
+    fn fast() -> RouterConfig {
+        RouterConfig {
+            announce_interval_ms: 500,
+            lifetime_s: 10,
+            forward_jitter_ms: 20,
+            ..RouterConfig::host()
+        }
+    }
+
+    /// a, b over the radio medium, b, c over TCP: three different carriers
+    /// between the ends.
+    fn line(loss_every: usize, budget: usize) -> ([Node; 3], Medium) {
+        let mut nodes = [1, 2, 3].map(|seed| Node::new(key(seed), Config::default()).unwrap());
+        let [a, b, c] = &mut nodes;
+        let (left, right, medium) = medium(loss_every, budget);
+        thread::scope(|scope| {
+            let accepted = scope.spawn(|| b.accept_udp_datagrams(right, |_| true, MTU, WAIT));
+            a.connect_udp_datagrams(left, None, MTU, WAIT).unwrap();
+            accepted.join().unwrap().unwrap();
+        });
+        let (x, y) = sockets();
+        thread::scope(|scope| {
+            let accepted = scope.spawn(|| c.accept_tcp(y, |_| true, WAIT));
+            b.connect_tcp(x, None, WAIT).unwrap();
+            accepted.join().unwrap().unwrap();
+        });
+        for node in &mut nodes {
+            node.enable_routing(fast()).unwrap();
+        }
+        (nodes, medium)
+    }
+
+    fn run(
+        nodes: &mut [Node; 3],
+        events: &mut [Vec<Event>; 3],
+        rounds: usize,
+        done: impl Fn(&[Node; 3]) -> bool,
+    ) -> bool {
+        for _ in 0..rounds {
+            for (node, log) in nodes.iter_mut().zip(events.iter_mut()) {
+                log.extend(node.poll(Duration::from_millis(1)));
+            }
+            if done(nodes) {
+                return true;
+            }
+        }
+        false
+    }
+
+    #[test]
+    fn routes_form_across_a_small_lossy_radio_hop() {
+        let (mut nodes, medium) = line(9, usize::MAX);
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].dest_id(), nodes[2].dest_id());
+        assert!(run(&mut nodes, &mut events, 3_000, |n| n[0].has_route(&c)
+            && n[2].has_route(&a)));
+        // The radio hop sets the size of what a routed datagram may carry.
+        assert!(nodes[0].max_routed_payload(&c).unwrap() < MTU);
+        assert_eq!(medium.lost.load(Ordering::SeqCst) > 0, true);
+    }
+
+    #[test]
+    fn routed_datagrams_cross_the_radio_hop_despite_loss() {
+        let (mut nodes, medium) = line(9, usize::MAX);
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].dest_id(), nodes[2].dest_id());
+        assert!(run(&mut nodes, &mut events, 3_000, |n| n[0].has_route(&c)
+            && n[2].has_route(&a)));
+        let room = nodes[0].max_routed_payload(&c).unwrap();
+        for i in 0..40u8 {
+            nodes[0].send_routed(&c, &vec![i; room.min(100)]).unwrap();
+            run(&mut nodes, &mut events, 20, |_| false);
+        }
+        run(&mut nodes, &mut events, 300, |_| false);
+        let got = events[2]
+            .iter()
+            .filter(|e| matches!(e, Event::Routed { source, .. } if *source == a))
+            .count();
+        // A datagram link keeps no promise: most arrive, some are lost.
+        assert!((20..=40).contains(&got), "{got} of 40 arrived");
+        assert!(medium.lost.load(Ordering::SeqCst) > 0);
+    }
+
+    /// Known limit (IM-0050 step K1b): an end to end session needs a path
+    /// that carries 1200 octet records, which a radio hop does not.
+    #[test]
+    fn an_end_to_end_session_does_not_yet_fit_over_a_radio_hop() {
+        let (mut nodes, _medium) = line(1_000_000, usize::MAX);
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].dest_id(), nodes[2].dest_id());
+        nodes[2].accept_routed(|_| true);
+        assert!(run(&mut nodes, &mut events, 3_000, |n| n[0].has_route(&c)
+            && n[2].has_route(&a)));
+        assert!(matches!(
+            nodes[0].connect_routed(c, None),
+            Err(Error::TooLarge)
+        ));
+    }
+
+    #[test]
+    fn an_exhausted_airtime_budget_silences_the_radio_but_not_the_rest() {
+        let (mut nodes, medium) = line(1_000_000, 6_000);
+        let mut events: [Vec<Event>; 3] = Default::default();
+        run(&mut nodes, &mut events, 1_500, |_| false);
+        assert!(medium.carried.load(Ordering::SeqCst) <= 6_000);
+        assert!(medium.lost.load(Ordering::SeqCst) > 0);
+        // b and c still talk over the other carrier.
+        assert!(nodes[1].has_route(&nodes[2].dest_id()));
+    }
+}

@@ -98,9 +98,19 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 ## K. Radio mesh (IM-0050)
 
 - [x] K0. Relaying on by default in every app (`Settings::default`, desktop `relay on|off`, `relay` line in `home`, Qt switch, C ABI bit 1 applies at once; `Node::set_forwarding` switches the router while running). Docs changed from opt-in to on-by-default and switchable (IM-0012, IM-0019, IM-0032, IM-0034, IM-0035, IM-0044).
-- [ ] K1. Radio link variant over a `RadioPort` in `im-app`, simulated radio (small MTU, loss, airtime budget), routing tests across IP and radio hops.
+- [x] K1. Simulated radio medium (200 octet MTU, loss, airtime budget) under a datagram link; routing and routed datagrams tested across IP and radio hops. Found: end to end sessions do not fit a radio hop (record 1200 octets, see K1b). The `RadioPort` trait moves to K3.
+- [ ] K1b. Session record size follows the path MTU, so sessions cross radio hops.
 - [ ] K2. Compact radio profile: design, sizes, vectors, review notes.
 - [ ] K3. Serial dongle protocol and host driver, tested against a software dongle.
 - [-] K4. ESP32 firmware (ESP-NOW, LoRa) on the `no_std` core: needs hardware.
 - [-] K5. BLE link on Android: needs devices.
 - [-] K6. Airtime, memory and energy measurements on real hardware.
+
+## L. Programs on the mesh (IM-0051)
+
+- [ ] L1. Service announcements: signed records with hashed service ids, bounded and expiring, so a node can list who offers `chain/1`.
+- [ ] L2. Local bridge: `indiemesh expose <service> <host:port>` and `indiemesh dial <address>.indie <service> <port>`, so unchanged TCP programs (chain nodes) use the mesh.
+- [ ] L3. Topics: bounded gossip with duplicate suppression, signed messages, validation callback.
+- [ ] L4. Scenario test: ten nodes, one hub, one gateway; the tip reaches everyone, also without the gateway.
+- [ ] L5. Example chain like application on L1 to L3.
+
