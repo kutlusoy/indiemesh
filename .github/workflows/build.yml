@@ -133,5 +133,6 @@ jobs:
         with:
           persist-credentials: false
       - run: |
+          python3 tools/version.py check
           python3 -m pip install cryptography
           python3 tools/conformance/check.py

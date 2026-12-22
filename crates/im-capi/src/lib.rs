@@ -166,6 +166,13 @@ pub extern "C" fn im_abi_version() -> u32 {
     ABI_VERSION
 }
 
+/// The library version as a NUL terminated string, for example "0.1.0". It
+/// lives as long as the library.
+#[no_mangle]
+pub extern "C" fn im_version() -> *const c_char {
+    concat!(env!("CARGO_PKG_VERSION"), "\0").as_ptr().cast()
+}
+
 #[no_mangle]
 pub unsafe extern "C" fn im_node_new(
     seed: *const u8,
@@ -1684,6 +1691,8 @@ mod tests {
     fn the_simple_mode_works_through_the_abi() {
         use std::ffi::CString;
         unsafe {
+            let version = CStr::from_ptr(im_version()).to_str().unwrap();
+            assert_eq!(version, env!("CARGO_PKG_VERSION"));
             let mut node = ptr::null_mut();
             assert_eq!(
                 im_easy_new([1u8; 32].as_ptr(), 32, ptr::null(), 0, &mut node),

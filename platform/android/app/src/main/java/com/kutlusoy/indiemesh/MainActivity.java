@@ -35,6 +35,14 @@ public final class MainActivity extends Activity {
     private boolean identityReady;
     private long sentMessages, receivedMessages, sentBytes, receivedBytes, tcpSent, tcpSentBytes;
 
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "unknown";
+        }
+    }
+
     @Override public void onCreate(Bundle state) {
         super.onCreate(state);
         ScrollView scroll = new ScrollView(this);
@@ -47,6 +55,7 @@ public final class MainActivity extends Activity {
 
         TextView heading = label(form, getString(R.string.app_name));
         heading.setTextSize(24);
+        label(form, "Version " + versionName());
         status = label(form, "Preparing local identity");
         section(form, "Node");
         nodeStatus = label(form, "Stopped");

@@ -70,3 +70,9 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [-] G7. Usability test with five people (needs real people and devices).
 - [x] G8. C ABI: `im_easy_*` (new with saved state, status, address, contacts, block, save, settings, backup reminder) over the same `ImNode`; header and test updated. `im_node_new` keeps its behaviour (no routing until asked).
 
+## H. Versions and releases (IM-0045)
+
+- [x] H1. One version file per program (`VERSION`, `platform/android/VERSION`), `tools/version.py` (check in CI), `im_version()`, `indie-chat --version`, version in the Android app.
+- [x] H2. Release workflow for Linux, macOS, Windows and Android, draft release only. Not yet run; the first run may need corrections (runner labels, packaging).
+- [-] H3. iOS release (needs the iOS wrapper, D3), signed Android release (maintainer machine), package formats for distributions.
+

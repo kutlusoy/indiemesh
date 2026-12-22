@@ -1,0 +1,221 @@
+name: Release
+
+# Builds the release of every platform and attaches it to a DRAFT GitHub
+# release. Nothing is published: the maintainer reviews the draft and
+# publishes it by hand. Android is attached unsigned; it is signed on the
+# maintainer's machine (platform/android/guideline-distribution-and-signing.md).
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Core version, must equal the VERSION file (for example 0.1.0)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+env:
+  RUST_VERSION: "1.100.1"
+  ANDROID_NDK_VERSION: "28.2.13676358"
+
+jobs:
+  prepare:
+    name: "Release: prepare"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    permissions:
+      contents: write
+      checks: read
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      android: ${{ steps.meta.outputs.android }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check versions
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          python3 tools/version.py check
+          core="$(tr -d '[:space:]' < VERSION)"
+          android="$(tr -d '[:space:]' < platform/android/VERSION)"
+          if [ "$core" != "$INPUT_VERSION" ]; then
+            echo "Input does not match VERSION $core" >&2
+            exit 1
+          fi
+          echo "version=$core" >> "$GITHUB_OUTPUT"
+          echo "android=$android" >> "$GITHUB_OUTPUT"
+          echo "tag=v$core" >> "$GITHUB_OUTPUT"
+      - name: The tag must not exist yet
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh api "repos/${{ github.repository }}/git/ref/tags/${{ steps.meta.outputs.tag }}" >/dev/null 2>&1; then
+            echo "Tag ${{ steps.meta.outputs.tag }} already exists" >&2
+            exit 1
+          fi
+          if gh release view "${{ steps.meta.outputs.tag }}" >/dev/null 2>&1; then
+            echo "A release for ${{ steps.meta.outputs.tag }} already exists" >&2
+            exit 1
+          fi
+      - name: This commit must have passed the checks
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs?per_page=100" > checks.json
+          jq -r '.check_runs[] | select(.name | startswith("Release:") | not) | "\(.status) \(.conclusion) \(.name)"' checks.json
+          total="$(jq '[.check_runs[] | select(.name | startswith("Release:") | not)] | length' checks.json)"
+          bad="$(jq '[.check_runs[] | select(.name | startswith("Release:") | not) | select(.status != "completed" or (.conclusion != "success" and .conclusion != "skipped" and .conclusion != "neutral"))] | length' checks.json)"
+          if [ "$total" -eq 0 ] || [ "$bad" -ne 0 ]; then
+            echo "The checks of ${{ github.sha }} are missing, running or failed" >&2
+            exit 1
+          fi
+      - name: Create the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<NOTES
+          IndieMesh ${{ steps.meta.outputs.version }}
+
+          - Libraries and desktop programs: ${{ steps.meta.outputs.version }}
+          - Android app: ${{ steps.meta.outputs.android }} (unsigned, sign it before installing)
+
+          Experimental and not independently reviewed (see IM-0043). Every file has a .sha256 next to it.
+          NOTES
+          gh release create "${{ steps.meta.outputs.tag }}" --draft \
+            --target "${{ github.sha }}" \
+            --title "IndieMesh ${{ steps.meta.outputs.version }}" \
+            --notes-file notes.md \
+            --repo "${{ github.repository }}"
+
+  native:
+    name: "Release: ${{ matrix.name }}"
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x86_64, os: macos-15-intel }
+          - { name: windows-x86_64, os: windows-2025 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Test the interface crates
+        shell: bash
+        run: cargo test -p im-capi -p im-app --release --locked
+      - name: Build
+        shell: bash
+        run: |
+          cargo build -p im-capi --release --locked
+          cargo build -p im-app --example chat --release --locked
+      - name: Package
+        shell: bash
+        run: |
+          name="indiemesh-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "dist/$name"
+          cp crates/im-capi/include/indiemesh.h VERSION "dist/$name/"
+          cp README.md "dist/$name/"
+          for f in libim_capi.a libim_capi.so libim_capi.dylib im_capi.dll im_capi.dll.lib im_capi.lib; do
+            [ -f "target/release/$f" ] && cp "target/release/$f" "dist/$name/"
+          done
+          for f in examples/chat examples/chat.exe; do
+            [ -f "target/release/$f" ] && cp "target/release/$f" "dist/$name/indie-chat$(case "$f" in *.exe) echo .exe;; esac)"
+          done
+          ls -l "dist/$name"
+          cd dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"
+            asset="$name.zip"
+          else
+            tar -czf "$name.tar.gz" "$name"
+            asset="$name.tar.gz"
+          fi
+          if command -v sha256sum >/dev/null; then sha256sum "$asset" > "$asset.sha256"; else shasum -a 256 "$asset" > "$asset.sha256"; fi
+          echo "ASSET=dist/$asset" >> "$GITHUB_ENV"
+      - name: Attach to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" "$ASSET.sha256" --repo "${{ github.repository }}"
+
+  android:
+    name: "Release: android"
+    needs: prepare
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust targets
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target aarch64-linux-android --target x86_64-linux-android
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Select Java 17
+        shell: bash
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_X64:?Java 17 is required}" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+      - name: Install Android SDK and NDK
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: "15859902"
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;${{ env.ANDROID_NDK_VERSION }}"
+      - name: Select the NDK
+        shell: bash
+        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          gradle-version: "8.13"
+          cache-disabled: true
+      - name: Build JNI libraries
+        run: sh platform/android/build-native.sh
+      - name: Assemble the unsigned release APK
+        working-directory: platform/android
+        run: gradle --no-daemon :app:assembleRelease
+      - name: Verify and package
+        shell: bash
+        run: |
+          apk=platform/android/app/build/outputs/apk/release/app-release-unsigned.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          "$tools/aapt" dump badging "$apk" | tee badging.txt
+          grep -F "package: name='com.kutlusoy.indiemesh'" badging.txt
+          grep -F "versionName='${{ needs.prepare.outputs.android }}'" badging.txt
+          "$tools/zipalign" -c -P 16 -v 4 "$apk"
+          if "$tools/apksigner" verify "$apk"; then
+            echo "The release APK must be unsigned" >&2
+            exit 1
+          fi
+          out="IndieMesh-${{ needs.prepare.outputs.android }}-unsigned.apk"
+          cp "$apk" "$out"
+          sha256sum "$out" > "$out.sha256"
+          echo "ASSET=$out" >> "$GITHUB_ENV"
+      - name: Attach to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" "$ASSET.sha256" --repo "${{ github.repository }}"

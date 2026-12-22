@@ -2,6 +2,12 @@ plugins {
     id "com.android.application"
 }
 
+// platform/android/VERSION is the one place the app version is set
+// (tools/version.py). The code is MAJOR * 1000000 + MINOR * 1000 + PATCH.
+def appVersion = rootProject.file("VERSION").text.trim()
+def appParts = appVersion.tokenize(".").collect { it as int }
+def appCode = appParts[0] * 1000000 + appParts[1] * 1000 + appParts[2]
+
 android {
     namespace "com.kutlusoy.indiemesh"
     compileSdk 36
@@ -10,8 +16,8 @@ android {
         applicationId "com.kutlusoy.indiemesh"
         minSdk 26
         targetSdk 36
-        versionCode 1
-        versionName "0.1.0"
+        versionCode appCode
+        versionName appVersion
         testInstrumentationRunner "com.kutlusoy.indiemesh.DeviceSmoke"
         ndk {
             abiFilters "arm64-v8a", "x86_64"

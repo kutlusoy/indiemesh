@@ -82,6 +82,8 @@ typedef struct ImEvent {
 } ImEvent;
 
 uint32_t im_abi_version(void);
+/* The library version, for example "0.1.0". Static string, never freed. */
+const char *im_version(void);
 
 /* Creates a node from a 32 octet identity seed. */
 int32_t im_node_new(const uint8_t *seed, size_t seed_len, ImNode **out);

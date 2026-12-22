@@ -191,6 +191,11 @@ fn usage() -> ! {
 
 fn main() -> io::Result<()> {
     let mut args = env::args().skip(1);
+    if matches!(args.next().as_deref(), Some("--version")) {
+        println!("indie-chat {}", env!("CARGO_PKG_VERSION"));
+        return Ok(());
+    }
+    let mut args = env::args().skip(1);
     let (Some(mode), Some(target)) = (args.next(), args.next()) else {
         usage()
     };
