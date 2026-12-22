@@ -83,6 +83,8 @@ enum Stage {
 
 pub(crate) struct Handshake {
     stage: Option<Stage>,
+    /// The first message a responder answered, to tell a repeat from a new one.
+    answered: Option<[u8; FIRST_LEN]>,
     initiated: bool,
     started: u64,
     last_tx: u64,
@@ -111,6 +113,7 @@ impl Handshake {
         Ok((
             Self {
                 stage: Some(Stage::Init1 { state, first }),
+                answered: None,
                 initiated: true,
                 started: now,
                 last_tx: now,
@@ -131,6 +134,7 @@ impl Handshake {
         Some((
             Self {
                 stage: Some(Stage::Resp1 { state, second }),
+                answered: first.try_into().ok(),
                 initiated: false,
                 started: now,
                 last_tx: now,
@@ -229,10 +233,24 @@ impl Handshake {
                 }
                 Flight::Fatal(_) => Step::Failed,
             },
-            (Stage::Resp1 { state, second }, FIRST) => {
-                // The initiator repeated its first message: the second was lost.
-                out.push(packet(SECOND, &second));
-                self.stage = Some(Stage::Resp1 { state, second });
+            (stage @ (Stage::Resp1 { .. } | Stage::Resp2 { .. }), FIRST) => {
+                if self.answered.as_ref().map(|first| &first[..]) == Some(body) {
+                    // The initiator repeated its first message: the second was lost.
+                    if let Stage::Resp1 { second, .. } = &stage {
+                        out.push(packet(SECOND, second));
+                    }
+                    self.stage = Some(stage);
+                } else if let Ok((state, second)) =
+                    Responder::accept(local, open::Mode::Datagram, entropy, body)
+                {
+                    // A different first message: the earlier one was altered on
+                    // the way. Start over with this one.
+                    out.push(packet(SECOND, &second));
+                    self.answered = body.try_into().ok();
+                    self.stage = Some(Stage::Resp1 { state, second });
+                } else {
+                    self.stage = Some(stage);
+                }
                 Step::Pending
             }
             (Stage::Resp1 { state, second }, THIRD) if body.len() == THIRD_LEN => {
@@ -285,6 +303,8 @@ pub(crate) struct RoutedLink {
     dest: DestId,
     stream: RecordStream,
     clock: Instant,
+    /// Added to the clock, so tests can move time without waiting.
+    skew: u64,
     inbox: VecDeque<Vec<u8>>,
     outbox: Vec<Vec<u8>>,
     backlog: VecDeque<Vec<u8>>,
@@ -302,6 +322,7 @@ impl RoutedLink {
             dest,
             stream: RecordStream::new(session, MTU, 0)?,
             clock: Instant::now(),
+            skew: 0,
             inbox: VecDeque::new(),
             outbox: Vec::new(),
             backlog: VecDeque::new(),
@@ -323,7 +344,12 @@ impl RoutedLink {
     }
 
     fn now(&self) -> u64 {
-        self.clock.elapsed().as_millis().min(u64::MAX as u128) as u64
+        (self.clock.elapsed().as_millis().min(u64::MAX as u128) as u64).saturating_add(self.skew)
+    }
+
+    #[cfg(test)]
+    pub(crate) fn advance(&mut self, ms: u64) {
+        self.skew += ms;
     }
 
     /// A packet from the mesh for this session.
@@ -413,3 +439,6 @@ impl RoutedLink {
         let _ = self.step();
     }
 }
+
+#[cfg(test)]
+mod tests;

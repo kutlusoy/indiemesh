@@ -909,4 +909,82 @@ mod routing {
             Err(Error::SelfConnection)
         ));
     }
+
+    #[test]
+    fn a_session_crosses_two_relays() {
+        let mut nodes = [1, 2, 3, 4].map(|seed| Node::new(key(seed), Config::default()).unwrap());
+        {
+            let [a, b, c, d] = &mut nodes;
+            connect(a, b);
+            connect(b, c);
+            connect(c, d);
+        }
+        for node in &mut nodes {
+            node.enable_routing(fast()).unwrap();
+        }
+        nodes[3].accept_routed(|_| true);
+        let (dest_a, dest_d) = (nodes[0].dest_id(), nodes[3].dest_id());
+        let mut events: [Vec<Event>; 4] = Default::default();
+        let step = |nodes: &mut [Node; 4], events: &mut [Vec<Event>; 4], rounds: usize| {
+            for _ in 0..rounds {
+                for (node, log) in nodes.iter_mut().zip(events.iter_mut()) {
+                    log.extend(node.poll(Duration::from_millis(3)));
+                }
+            }
+        };
+        for _ in 0..200 {
+            step(&mut nodes, &mut events, 1);
+            if nodes[0].has_route(&dest_d) && nodes[3].has_route(&dest_a) {
+                break;
+            }
+        }
+        assert!(nodes[0].has_route(&dest_d));
+        nodes[0].connect_routed(dest_d, None).unwrap();
+        step(&mut nodes, &mut events, 150);
+        let (a_peer, d_peer) = (nodes[0].peer_id(), nodes[3].peer_id());
+        assert!(events[0].contains(&Event::Connected(d_peer)));
+        assert!(events[3].contains(&Event::Connected(a_peer)));
+        let service = ServiceId::from_name("two/1");
+        nodes[3].listen(service).unwrap();
+        nodes[0].send_datagram(d_peer, service, b"ping").unwrap();
+        step(&mut nodes, &mut events, 100);
+        assert!(events[3].iter().any(|e| matches!(
+            e,
+            Event::Datagram { peer, data, .. } if *peer == a_peer && data == b"ping"
+        )));
+        // Neither relay holds a session or a datagram of it.
+        for relay in [1, 2] {
+            assert_eq!(nodes[relay].peers().count(), 2);
+            assert!(!events[relay].iter().any(|e| matches!(
+                e,
+                Event::Datagram { .. } | Event::Connected(_) | Event::Routed { .. }
+            )));
+        }
+    }
+
+    #[test]
+    fn a_flood_of_first_messages_stays_within_the_handshake_bound() {
+        let mut node = Node::new(key(1), Config::default()).unwrap();
+        node.enable_routing(fast()).unwrap();
+        node.accept_routed(|_| true);
+        for i in 0..200u8 {
+            let mut source = [0; 16];
+            source[0] = i;
+            let mut packet = vec![1];
+            packet.extend_from_slice(&[i; 32]);
+            node.on_routed(DestId::from_bytes(source), &packet);
+        }
+        assert!(node.handshakes.len() <= crate::routed::MAX_HANDSHAKES);
+        assert_eq!(node.peers().count(), 0);
+    }
+
+    #[test]
+    fn nothing_is_started_without_a_standing_policy() {
+        let mut node = Node::new(key(1), Config::default()).unwrap();
+        node.enable_routing(fast()).unwrap();
+        let mut packet = vec![1];
+        packet.extend_from_slice(&[7; 32]);
+        node.on_routed(DestId::from_bytes([9; 16]), &packet);
+        assert!(node.handshakes.is_empty());
+    }
 }
