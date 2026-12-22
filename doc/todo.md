@@ -58,3 +58,15 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [x] F2. Independent check in Python (`tools/conformance/check.py`, runs in CI, shares no code with the crates): routing announcements with signature and work, the complete open handshake (own Noise XX implementation, both proofs and the first record), application frames, gateway requests, address, transport packets, multipath group records.
 - [x] F3. Open points decided in IM-0043 section 6 (strict decoding rule, compact announcement and route privacy out of scope for 1.0, frame header and transport unchanged); IM-0034 updated.
 - [~] F4. Deprecation rule written (IM-0043 section 7). Open: the 1.0 tag, only after F1, F2 and the review state are settled (needs E3 for "reviewed"); the tag is Ali's decision.
+
+## G. Usability: simple mode and expert mode (IM-0044)
+
+- [ ] G1. `im-app` facade for the simple mode: `start`, `status`, contacts, block, backup reminder state; idempotent, default policy, no configuration needed; test in the simulator.
+- [ ] G2. Typed settings model with defaults and validation, shared by the facade and the expert screens; `set_expert`.
+- [ ] G3. String catalogue (English and German) and a script that rejects technical terms in user-facing text and missing translations.
+- [ ] G4. Android simple screens: welcome, home with QR code, add contact, contact, backup and restore, settings with three switches. Replace the current test form (kept as expert screen).
+- [ ] G5. Android expert screens: state, limits, manual links, trust editor, raw backup formats, log, SOCKS5 and gateway.
+- [ ] G6. Backup reminder logic (once after first use, then at intervals until done, then never).
+- [-] G7. Usability test with five people (needs real people and devices).
+- [ ] G8. C ABI: facade calls for the other platform wrappers.
+
