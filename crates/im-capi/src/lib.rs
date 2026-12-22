@@ -4,13 +4,14 @@
 #![allow(clippy::missing_safety_doc)]
 
 use im_app::{
+    easy::{host_text, Easy, EasyError, Settings, Status},
     gateway::{client::Client, Config as GatewayConfig, Gateway},
     socks::{Config as SocksConfig, Proxy},
-    ChannelId, Config, DestId, Error, Event, Mode, Node, RouterConfig, ServiceId,
+    ChannelId, DestId, Error, Event, Mode, RouterConfig, ServiceId,
 };
 use im_core::{
     identity::{IdentityKey, PeerId},
-    trust::{Caps, TrustStore},
+    trust::Caps,
 };
 use std::{
     collections::{HashMap, VecDeque},
@@ -59,7 +60,7 @@ const _: () = assert!(im_backup::file::FILE_LEN == 91);
 const _: () = assert!(im_backup::code::TEXT_LEN == 64 && im_backup::shares::TEXT_LEN == 64);
 
 struct Inner {
-    node: Node,
+    easy: Easy,
     next_channel: u64,
     by_handle: HashMap<u64, ChannelId>,
     by_channel: HashMap<ChannelId, u64>,
@@ -69,8 +70,6 @@ struct Inner {
     started: Instant,
     gateway: Option<Gateway>,
     socks: Option<Socks>,
-    /// Local trust: empty, so the gateway client uses announced gateways.
-    store: TrustStore<64>,
 }
 
 struct Socks {
@@ -185,13 +184,12 @@ pub unsafe extern "C" fn im_node_new(
         let Ok(identity) = IdentityKey::from_seed(&array) else {
             return ERR_ARGUMENT;
         };
-        let Ok(node) = Node::new(identity, Config::default()) else {
+        let Ok(easy) = Easy::bare(identity) else {
             return ERR_ARGUMENT;
         };
-        let local = node.peer_id();
         let handle = Box::new(ImNode {
             inner: Mutex::new(Inner {
-                node,
+                easy,
                 next_channel: 0,
                 by_handle: HashMap::new(),
                 by_channel: HashMap::new(),
@@ -200,7 +198,6 @@ pub unsafe extern "C" fn im_node_new(
                 started: Instant::now(),
                 gateway: None,
                 socks: None,
-                store: TrustStore::new(local),
             }),
         });
         unsafe { *out = Box::into_raw(handle) };
@@ -231,7 +228,7 @@ pub unsafe extern "C" fn im_node_peer_id(node: *const ImNode, out: *mut u8, len:
         return ERR_ARGUMENT;
     }
     with(node, |inner| {
-        let id = inner.node.peer_id();
+        let id = inner.easy.node_mut().peer_id();
         unsafe { ptr::copy_nonoverlapping(id.as_bytes().as_ptr(), out, PEER_ID_LEN) };
         PEER_ID_LEN as i32
     })
@@ -255,7 +252,7 @@ pub unsafe extern "C" fn im_node_connect_tcp(
         let Ok(stream) = TcpStream::connect_timeout(&address, timeout) else {
             return ERR_IO;
         };
-        match inner.node.connect_tcp(stream, None, timeout) {
+        match inner.easy.node_mut().connect_tcp(stream, None, timeout) {
             Ok(_) => OK,
             Err(error) => code(&error),
         }
@@ -284,7 +281,8 @@ pub unsafe extern "C" fn im_node_connect_udp(
             return ERR_IO;
         }
         match inner
-            .node
+            .easy
+            .node_mut()
             .connect_udp(socket, None, 1200, duration(timeout_ms))
         {
             Ok(_) => OK,
@@ -308,7 +306,8 @@ pub unsafe extern "C" fn im_node_serve_udp(
             return ERR_IO;
         };
         match inner
-            .node
+            .easy
+            .node_mut()
             .serve_udp(socket, 1200, max_sessions as usize, |_| true)
         {
             Ok(bound) => {
@@ -361,7 +360,7 @@ pub unsafe extern "C" fn im_node_accept_tcp(
         if stream.set_nonblocking(false).is_err() {
             return ERR_IO;
         }
-        match inner.node.accept_tcp(stream, |_| true, timeout) {
+        match inner.easy.node_mut().accept_tcp(stream, |_| true, timeout) {
             Ok(_) => OK,
             Err(error) => code(&error),
         }
@@ -374,7 +373,7 @@ pub unsafe extern "C" fn im_node_listen(node: *mut ImNode, service: *const c_cha
         return ERR_ARGUMENT;
     };
     with(node, |inner| {
-        match inner.node.listen(ServiceId::from_name(name)) {
+        match inner.easy.node_mut().listen(ServiceId::from_name(name)) {
             Ok(()) => OK,
             Err(error) => code(&error),
         }
@@ -500,17 +499,18 @@ pub unsafe extern "C" fn im_node_poll(
     }
     with(node, |inner| {
         let list = inner
-            .node
+            .easy
+            .node_mut()
             .poll(Duration::from_millis(u64::from(timeout_ms)));
-        let _ = inner.store.advance(unix_seconds());
+        let _ = inner.easy.parts_mut().1.advance(unix_seconds());
         let now_ms = inner.started.elapsed().as_millis() as u64;
         let Inner {
-            node,
+            easy,
             gateway,
             socks,
-            store,
             ..
         } = &mut *inner;
+        let (node, store) = easy.parts_mut();
         if let Some(gateway) = gateway {
             gateway.poll(node, &list);
         }
@@ -602,7 +602,11 @@ pub unsafe extern "C" fn im_channel_open(
         return ERR_ARGUMENT;
     }
     with(node, |inner| {
-        match inner.node.open(peer, ServiceId::from_name(name), mode) {
+        match inner
+            .easy
+            .node_mut()
+            .open(peer, ServiceId::from_name(name), mode)
+        {
             Ok(channel) => {
                 unsafe { *out = inner.handle_of(channel) };
                 OK
@@ -615,7 +619,11 @@ pub unsafe extern "C" fn im_channel_open(
 #[no_mangle]
 pub unsafe extern "C" fn im_channel_accept(node: *mut ImNode, channel: u64) -> i32 {
     with(node, |inner| match inner.channel(channel) {
-        Ok(id) => inner.node.accept(id).map_or_else(|e| code(&e), |()| OK),
+        Ok(id) => inner
+            .easy
+            .node_mut()
+            .accept(id)
+            .map_or_else(|e| code(&e), |()| OK),
         Err(error) => error,
     })
 }
@@ -630,7 +638,7 @@ pub unsafe extern "C" fn im_channel_reject(node: *mut ImNode, channel: u64, reas
     };
     with(node, |inner| match inner.channel(channel) {
         Ok(id) => {
-            let result = inner.node.reject(id, reason);
+            let result = inner.easy.node_mut().reject(id, reason);
             inner.forget(id);
             result.map_or_else(|e| code(&e), |()| OK)
         }
@@ -649,7 +657,7 @@ pub unsafe extern "C" fn im_channel_send(
         return i64::from(ERR_ARGUMENT);
     };
     with(node, |inner| match inner.channel(channel) {
-        Ok(id) => match inner.node.send(id, data) {
+        Ok(id) => match inner.easy.node_mut().send(id, data) {
             Ok(n) => n as i64,
             Err(error) => i64::from(code(&error)),
         },
@@ -669,7 +677,7 @@ pub unsafe extern "C" fn im_channel_receive(
     }
     let buffer = unsafe { slice::from_raw_parts_mut(out, len) };
     with(node, |inner| match inner.channel(channel) {
-        Ok(id) => match inner.node.receive(id, buffer) {
+        Ok(id) => match inner.easy.node_mut().receive(id, buffer) {
             Ok(0) => i64::from(ERR_CLOSED),
             Ok(n) => n as i64,
             Err(error) => i64::from(code(&error)),
@@ -681,7 +689,11 @@ pub unsafe extern "C" fn im_channel_receive(
 #[no_mangle]
 pub unsafe extern "C" fn im_channel_finish(node: *mut ImNode, channel: u64) -> i32 {
     with(node, |inner| match inner.channel(channel) {
-        Ok(id) => inner.node.finish(id).map_or_else(|e| code(&e), |()| OK),
+        Ok(id) => inner
+            .easy
+            .node_mut()
+            .finish(id)
+            .map_or_else(|e| code(&e), |()| OK),
         Err(error) => error,
     })
 }
@@ -690,7 +702,7 @@ pub unsafe extern "C" fn im_channel_finish(node: *mut ImNode, channel: u64) -> i
 pub unsafe extern "C" fn im_channel_reset(node: *mut ImNode, channel: u64) -> i32 {
     with(node, |inner| match inner.channel(channel) {
         Ok(id) => {
-            let result = inner.node.reset(id);
+            let result = inner.easy.node_mut().reset(id);
             inner.forget(id);
             result.map_or_else(|e| code(&e), |()| OK)
         }
@@ -715,7 +727,8 @@ pub unsafe extern "C" fn im_send_datagram(
     };
     with(node, |inner| {
         match inner
-            .node
+            .easy
+            .node_mut()
             .send_datagram(peer, ServiceId::from_name(name), data)
         {
             Ok(()) => OK,
@@ -731,7 +744,8 @@ pub unsafe extern "C" fn im_peer_close(node: *mut ImNode, peer: *const u8) -> i3
     };
     with(node, |inner| {
         inner
-            .node
+            .easy
+            .node_mut()
             .close_peer(peer)
             .map_or_else(|e| code(&e), |()| OK)
     })
@@ -750,7 +764,8 @@ pub unsafe extern "C" fn im_node_enable_routing(node: *mut ImNode, flags: u32) -
             ..RouterConfig::host()
         };
         inner
-            .node
+            .easy
+            .node_mut()
             .enable_routing(config)
             .map_or_else(|e| code(&e), |()| OK)
     })
@@ -762,7 +777,7 @@ pub unsafe extern "C" fn im_node_dest_id(node: *const ImNode, out: *mut u8, len:
         return ERR_ARGUMENT;
     }
     with(node, |inner| {
-        let id = inner.node.dest_id();
+        let id = inner.easy.node_mut().dest_id();
         unsafe { ptr::copy_nonoverlapping(id.as_bytes().as_ptr(), out, SERVICE_LEN) };
         SERVICE_LEN as i32
     })
@@ -781,7 +796,9 @@ pub unsafe extern "C" fn im_node_has_route(node: *const ImNode, dest: *const u8)
     let Some(dest) = (unsafe { dest_of(dest) }) else {
         return ERR_ARGUMENT;
     };
-    with(node, |inner| i32::from(inner.node.has_route(&dest)))
+    with(node, |inner| {
+        i32::from(inner.easy.node_mut().has_route(&dest))
+    })
 }
 
 /// Starts an end-to-end session to `dest`; the result is an
@@ -793,7 +810,8 @@ pub unsafe extern "C" fn im_node_connect_routed(node: *mut ImNode, dest: *const 
     };
     with(node, |inner| {
         inner
-            .node
+            .easy
+            .node_mut()
             .connect_routed(dest, None)
             .map_or_else(|e| code(&e), |()| OK)
     })
@@ -803,7 +821,7 @@ pub unsafe extern "C" fn im_node_connect_routed(node: *mut ImNode, dest: *const 
 #[no_mangle]
 pub unsafe extern "C" fn im_node_accept_routed(node: *mut ImNode) -> i32 {
     with(node, |inner| {
-        inner.node.accept_routed(|_| true);
+        inner.easy.node_mut().accept_routed(|_| true);
         OK
     })
 }
@@ -821,7 +839,8 @@ pub unsafe extern "C" fn im_node_send_routed(
     };
     with(node, |inner| {
         inner
-            .node
+            .easy
+            .node_mut()
             .send_routed(&dest, data)
             .map_or_else(|e| code(&e), |()| OK)
     })
@@ -898,10 +917,11 @@ pub unsafe extern "C" fn im_trust_verify(node: *mut ImNode, peer: *const u8, cap
         return ERR_ARGUMENT;
     };
     with(node, |inner| {
-        let _ = inner.store.advance(unix_seconds());
-        match inner.store.trust_verified(peer, caps) {
+        let (node, store) = inner.easy.parts_mut();
+        let _ = store.advance(unix_seconds());
+        match store.trust_verified(peer, caps) {
             Ok(()) => {
-                inner.node.apply_trust(&inner.store, unix_seconds());
+                node.apply_trust(store, unix_seconds());
                 OK
             }
             Err(error) => trust_code(error),
@@ -914,12 +934,15 @@ pub unsafe extern "C" fn im_trust_block(node: *mut ImNode, peer: *const u8) -> i
     let Some(peer) = (unsafe { peer_of(peer) }) else {
         return ERR_ARGUMENT;
     };
-    with(node, |inner| match inner.store.block(peer) {
-        Ok(()) => {
-            inner.node.apply_trust(&inner.store, unix_seconds());
-            OK
+    with(node, |inner| {
+        let (node, store) = inner.easy.parts_mut();
+        match store.block(peer) {
+            Ok(()) => {
+                node.apply_trust(store, unix_seconds());
+                OK
+            }
+            Err(error) => trust_code(error),
         }
-        Err(error) => trust_code(error),
     })
 }
 
@@ -931,8 +954,9 @@ pub unsafe extern "C" fn im_trust_forget(node: *mut ImNode, peer: *const u8) -> 
         return ERR_ARGUMENT;
     };
     with(node, |inner| {
-        let removed = inner.store.unblock(&peer) | inner.store.remove(&peer);
-        inner.node.apply_trust(&inner.store, unix_seconds());
+        let (node, store) = inner.easy.parts_mut();
+        let removed = store.unblock(&peer) | store.remove(&peer);
+        node.apply_trust(store, unix_seconds());
         i32::from(removed)
     })
 }
@@ -946,9 +970,272 @@ pub unsafe extern "C" fn im_trust_caps(node: *const ImNode, peer: *const u8) -> 
     };
     with(node, |inner| {
         inner
-            .store
+            .easy
+            .trust()
             .get(&peer)
             .map_or(0, |entry| i32::from(entry.caps().bits()))
+    })
+}
+
+// Simple mode (IM-0044). The same node, with the simple facade on top: a
+// status for the home screen, contacts with labels, saved state and the
+// backup reminder. Routing is on after `im_easy_new`.
+
+fn easy_code(error: &EasyError) -> i32 {
+    match error {
+        EasyError::Address(_) | EasyError::OwnAddress | EasyError::Label => ERR_ARGUMENT,
+        EasyError::ContactLimit => ERR_LIMIT,
+        EasyError::Blocked => ERR_STATE,
+        EasyError::State(_) => ERR_ARGUMENT,
+        EasyError::Node(error) => code(error),
+    }
+}
+
+const SETTING_RELAYING: u32 = 1;
+const SETTING_BRIDGE: u32 = 2;
+const SETTING_EXPERT: u32 = 4;
+
+/// Creates a node for the simple mode with routing on. `state` is what
+/// `im_easy_save` returned, or NULL with length 0 for a fresh start. A damaged
+/// state is refused with IM_ERR_ARGUMENT; start fresh then.
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_new(
+    seed: *const u8,
+    seed_len: usize,
+    state: *const u8,
+    state_len: usize,
+    out: *mut *mut ImNode,
+) -> i32 {
+    guarded(ERR_PANIC, || {
+        if out.is_null() || seed_len != 32 {
+            return ERR_ARGUMENT;
+        }
+        let (Some(seed), Some(state)) = (unsafe { bytes(seed, seed_len) }, unsafe {
+            bytes(state, state_len)
+        }) else {
+            return ERR_ARGUMENT;
+        };
+        let mut array = [0u8; 32];
+        array.copy_from_slice(seed);
+        let Ok(identity) = IdentityKey::from_seed(&array) else {
+            return ERR_ARGUMENT;
+        };
+        let easy = if state.is_empty() {
+            Easy::start(identity, Settings::default()).map_err(|e| code(&e))
+        } else {
+            Easy::restore(identity, state).map_err(|e| easy_code(&e))
+        };
+        let easy = match easy {
+            Ok(easy) => easy,
+            Err(error) => return error,
+        };
+        let handle = Box::new(ImNode {
+            inner: Mutex::new(Inner {
+                easy,
+                next_channel: 0,
+                by_handle: HashMap::new(),
+                by_channel: HashMap::new(),
+                datagrams: VecDeque::new(),
+                pending: VecDeque::new(),
+                started: Instant::now(),
+                gateway: None,
+                socks: None,
+            }),
+        });
+        unsafe { *out = Box::into_raw(handle) };
+        OK
+    })
+}
+
+/// 0 not connected, 1 nearby, 2 mesh, 3 mesh with an internet bridge.
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_status(node: *const ImNode) -> i32 {
+    with(node, |inner| match inner.easy.status() {
+        Status::NotConnected => 0,
+        Status::Nearby => 1,
+        Status::Mesh => 2,
+        Status::MeshWithInternet => 3,
+    })
+}
+
+/// Writes the user's own address as `<address>.indie` (no terminator) and
+/// returns its length.
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_address(node: *const ImNode, out: *mut u8, len: usize) -> i32 {
+    with(node, |inner| copy_text(&inner.easy.my_address(), out, len))
+}
+
+fn copy_text(text: &str, out: *mut u8, len: usize) -> i32 {
+    if out.is_null() || len < text.len() {
+        return ERR_TOO_LARGE;
+    }
+    unsafe { ptr::copy_nonoverlapping(text.as_ptr(), out, text.len()) };
+    text.len() as i32
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_add_contact(
+    node: *mut ImNode,
+    address: *const c_char,
+    label: *const c_char,
+) -> i32 {
+    let (Some(address), Some(label)) = (unsafe { text(address) }, unsafe { text(label) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        inner
+            .easy
+            .add_contact(address, label)
+            .map_or_else(|e| easy_code(&e), |_| OK)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_block(node: *mut ImNode, address: *const c_char) -> i32 {
+    let Some(address) = (unsafe { text(address) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        inner
+            .easy
+            .block(address)
+            .map_or_else(|e| easy_code(&e), |()| OK)
+    })
+}
+
+/// 1 when a block was removed, 0 when there was none.
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_unblock(node: *mut ImNode, address: *const c_char) -> i32 {
+    let Some(address) = (unsafe { text(address) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        inner
+            .easy
+            .unblock(address)
+            .map_or_else(|e| easy_code(&e), i32::from)
+    })
+}
+
+/// 1 when the contact was removed, 0 when there was none.
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_remove_contact(node: *mut ImNode, address: *const c_char) -> i32 {
+    let Some(address) = (unsafe { text(address) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        inner
+            .easy
+            .remove_contact(address)
+            .map_or_else(|e| easy_code(&e), i32::from)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_contact_count(node: *const ImNode) -> i32 {
+    with(node, |inner| inner.easy.contacts().len() as i32)
+}
+
+/// Contact `index` of the list sorted by label. The address is written as
+/// `<address>.indie` and the label as UTF-8, both without terminator; their
+/// lengths go to `address_len` and `label_len` (in: capacity, out: length).
+/// `flags` gets 1 when blocked and 2 when connected now.
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_contact(
+    node: *const ImNode,
+    index: u32,
+    address: *mut u8,
+    address_len: *mut usize,
+    label: *mut u8,
+    label_len: *mut usize,
+    flags: *mut u32,
+) -> i32 {
+    if address_len.is_null() || label_len.is_null() || flags.is_null() {
+        return ERR_ARGUMENT;
+    }
+    with(node, |inner| {
+        let contacts = inner.easy.contacts();
+        let Some(contact) = contacts.get(index as usize) else {
+            return ERR_NO_PEER;
+        };
+        let host = host_text(&contact.address);
+        let (address_capacity, label_capacity) = unsafe { (*address_len, *label_len) };
+        let (a, l) = (host.len(), contact.label.len());
+        unsafe {
+            *address_len = a;
+            *label_len = l;
+            *flags = u32::from(contact.blocked) | (u32::from(contact.online) << 1);
+        }
+        if address_capacity < a || label_capacity < l || address.is_null() || label.is_null() {
+            return ERR_TOO_LARGE;
+        }
+        unsafe {
+            ptr::copy_nonoverlapping(host.as_ptr(), address, a);
+            ptr::copy_nonoverlapping(contact.label.as_ptr(), label, l);
+        }
+        OK
+    })
+}
+
+/// Writes the state to keep (settings, contacts, reminder) and returns its
+/// length. With `out` NULL and `len` 0 it returns the length only.
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_save(node: *const ImNode, out: *mut u8, len: usize) -> i32 {
+    with(node, |inner| {
+        let state = inner.easy.save();
+        if out.is_null() && len == 0 {
+            return state.len() as i32;
+        }
+        if out.is_null() || len < state.len() {
+            return ERR_TOO_LARGE;
+        }
+        unsafe { ptr::copy_nonoverlapping(state.as_ptr(), out, state.len()) };
+        state.len() as i32
+    })
+}
+
+/// The switches as a mask: 1 relaying, 2 internet bridge, 4 expert mode.
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_settings(node: *const ImNode) -> i32 {
+    with(node, |inner| {
+        let s = inner.easy.settings();
+        (u32::from(s.relaying) * SETTING_RELAYING
+            | u32::from(s.internet_bridge) * SETTING_BRIDGE
+            | u32::from(s.expert) * SETTING_EXPERT) as i32
+    })
+}
+
+/// Sets the internet bridge (bit 2) and expert mode (bit 4) from `mask`.
+/// Relaying is chosen when the node starts and is not changed here.
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_set_settings(node: *mut ImNode, mask: u32) -> i32 {
+    with(node, |inner| {
+        inner.easy.set_internet_bridge(mask & SETTING_BRIDGE != 0);
+        inner.easy.set_expert(mask & SETTING_EXPERT != 0);
+        OK
+    })
+}
+
+/// 1 when the screen should offer the backup now (`now_ms` is any
+/// monotonic clock the caller keeps, also across restarts).
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_backup_due(node: *const ImNode, now_ms: u64) -> i32 {
+    with(node, |inner| i32::from(inner.easy.backup.due(now_ms)))
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_backup_shown(node: *mut ImNode, now_ms: u64) -> i32 {
+    with(node, |inner| {
+        inner.easy.backup.mark_shown(now_ms);
+        OK
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn im_easy_backup_made(node: *mut ImNode) -> i32 {
+    with(node, |inner| {
+        inner.easy.backup.mark_made();
+        OK
     })
 }
 
@@ -1382,6 +1669,136 @@ mod tests {
             );
             assert_eq!(back, seed);
             assert!(im_backup_shares_combine(picked.as_ptr(), each * 2, back.as_mut_ptr()) < 0);
+        }
+    }
+
+    #[test]
+    fn the_simple_mode_works_through_the_abi() {
+        use std::ffi::CString;
+        unsafe {
+            let mut node = ptr::null_mut();
+            assert_eq!(
+                im_easy_new([1u8; 32].as_ptr(), 32, ptr::null(), 0, &mut node),
+                OK
+            );
+            assert_eq!(im_easy_status(node), 0);
+            assert_eq!(im_easy_settings(node), 3);
+            let mut address = [0u8; 128];
+            let n = im_easy_address(node, address.as_mut_ptr(), address.len());
+            assert_eq!(n, 62);
+            assert!(address[..n as usize].ends_with(b".indie"));
+
+            let mut other = ptr::null_mut();
+            assert_eq!(
+                im_easy_new([2u8; 32].as_ptr(), 32, ptr::null(), 0, &mut other),
+                OK
+            );
+            let mut other_address = [0u8; 128];
+            let m = im_easy_address(other, other_address.as_mut_ptr(), other_address.len());
+            let other_text = CString::new(&other_address[..m as usize]).unwrap();
+            let label = CString::new("Berit").unwrap();
+            assert_eq!(
+                im_easy_add_contact(node, other_text.as_ptr(), label.as_ptr()),
+                OK
+            );
+            assert_eq!(
+                im_easy_add_contact(node, c"nonsense".as_ptr(), label.as_ptr()),
+                ERR_ARGUMENT
+            );
+            assert_eq!(im_easy_contact_count(node), 1);
+
+            let (mut a, mut l) = ([0u8; 128], [0u8; 64]);
+            let (mut a_len, mut l_len, mut flags) = (a.len(), l.len(), 0u32);
+            assert_eq!(
+                im_easy_contact(
+                    node,
+                    0,
+                    a.as_mut_ptr(),
+                    &mut a_len,
+                    l.as_mut_ptr(),
+                    &mut l_len,
+                    &mut flags
+                ),
+                OK
+            );
+            assert_eq!(&a[..a_len], &other_address[..m as usize]);
+            assert_eq!(&l[..l_len], b"Berit");
+            assert_eq!(flags, 0);
+            let mut tiny = 2usize;
+            assert_eq!(
+                im_easy_contact(
+                    node,
+                    0,
+                    a.as_mut_ptr(),
+                    &mut tiny,
+                    l.as_mut_ptr(),
+                    &mut l_len,
+                    &mut flags
+                ),
+                ERR_TOO_LARGE
+            );
+            assert_eq!(
+                im_easy_contact(
+                    node,
+                    5,
+                    a.as_mut_ptr(),
+                    &mut a_len,
+                    l.as_mut_ptr(),
+                    &mut l_len,
+                    &mut flags
+                ),
+                ERR_NO_PEER
+            );
+
+            assert_eq!(im_easy_backup_due(node, 0), 1);
+            assert_eq!(im_easy_backup_shown(node, 1000), OK);
+            assert_eq!(im_easy_backup_due(node, 2000), 0);
+            assert_eq!(im_easy_set_settings(node, 4), OK);
+            assert_eq!(im_easy_settings(node), 5);
+
+            let size = im_easy_save(node, ptr::null_mut(), 0);
+            assert!(size > 0);
+            let mut state = vec![0u8; size as usize];
+            assert_eq!(im_easy_save(node, state.as_mut_ptr(), state.len()), size);
+            assert_eq!(im_easy_save(node, state.as_mut_ptr(), 3), ERR_TOO_LARGE);
+            im_node_free(node);
+
+            let mut again = ptr::null_mut();
+            assert_eq!(
+                im_easy_new(
+                    [1u8; 32].as_ptr(),
+                    32,
+                    state.as_ptr(),
+                    state.len(),
+                    &mut again
+                ),
+                OK
+            );
+            assert_eq!(im_easy_contact_count(again), 1);
+            assert_eq!(im_easy_settings(again), 5);
+            assert_eq!(im_easy_backup_due(again, 2000), 0);
+            assert_eq!(im_easy_block(again, other_text.as_ptr()), OK);
+            assert_eq!(
+                im_easy_add_contact(again, other_text.as_ptr(), label.as_ptr()),
+                ERR_STATE
+            );
+            assert_eq!(im_easy_unblock(again, other_text.as_ptr()), 1);
+            assert_eq!(im_easy_remove_contact(again, other_text.as_ptr()), 0);
+            state[0] = b'X';
+            let mut bad = ptr::null_mut();
+            assert_eq!(
+                im_easy_new(
+                    [1u8; 32].as_ptr(),
+                    32,
+                    state.as_ptr(),
+                    state.len(),
+                    &mut bad
+                ),
+                ERR_ARGUMENT
+            );
+            assert!(bad.is_null());
+            im_node_free(again);
+            im_node_free(other);
         }
     }
 

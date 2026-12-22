@@ -161,6 +161,48 @@ int32_t im_backup_shares_split(const uint8_t *seed, uint32_t threshold, uint32_t
                                uint8_t *out, size_t len);
 int32_t im_backup_shares_combine(const uint8_t *shares, size_t len, uint8_t *seed_out);
 
+/* Simple mode (IM-0044). The same node with the facade on top: a status for
+ * the home screen, contacts with labels, saved state, the backup reminder.
+ * im_easy_new turns routing on; pass the bytes of im_easy_save as state, or
+ * NULL and 0 for a fresh start. A damaged state gives IM_ERR_ARGUMENT. The
+ * node is used with all im_node_* and im_channel_* functions. Addresses are
+ * `<address>.indie` or the bare 56 characters, labels UTF-8 of at most 64
+ * characters, both as NUL terminated strings on input. */
+#define IM_STATUS_NOT_CONNECTED 0
+#define IM_STATUS_NEARBY 1
+#define IM_STATUS_MESH 2
+#define IM_STATUS_MESH_INTERNET 3
+#define IM_SETTING_RELAYING 1
+#define IM_SETTING_INTERNET_BRIDGE 2
+#define IM_SETTING_EXPERT 4
+#define IM_CONTACT_BLOCKED 1
+#define IM_CONTACT_ONLINE 2
+int32_t im_easy_new(const uint8_t *seed, size_t seed_len, const uint8_t *state, size_t state_len,
+                    ImNode **out);
+int32_t im_easy_status(const ImNode *node);
+/* Writes `<address>.indie`, no terminator; returns the length. */
+int32_t im_easy_address(const ImNode *node, uint8_t *out, size_t len);
+int32_t im_easy_add_contact(ImNode *node, const char *address, const char *label);
+int32_t im_easy_block(ImNode *node, const char *address);
+/* 1 when something was removed, 0 when not. */
+int32_t im_easy_unblock(ImNode *node, const char *address);
+int32_t im_easy_remove_contact(ImNode *node, const char *address);
+int32_t im_easy_contact_count(const ImNode *node);
+/* Contact `index`, sorted by label. address_len and label_len hold the buffer
+ * capacities on entry and the lengths on return; IM_ERR_TOO_LARGE means a
+ * buffer was too small (the lengths are set). flags: IM_CONTACT_*. */
+int32_t im_easy_contact(const ImNode *node, uint32_t index, uint8_t *address, size_t *address_len,
+                        uint8_t *label, size_t *label_len, uint32_t *flags);
+/* The state to keep next to the identity. out NULL and len 0 returns the size. */
+int32_t im_easy_save(const ImNode *node, uint8_t *out, size_t len);
+int32_t im_easy_settings(const ImNode *node);
+/* Sets the internet bridge and expert bits; relaying is fixed at start. */
+int32_t im_easy_set_settings(ImNode *node, uint32_t mask);
+/* 1 when the backup should be offered now; now_ms is the caller's clock. */
+int32_t im_easy_backup_due(const ImNode *node, uint64_t now_ms);
+int32_t im_easy_backup_shown(ImNode *node, uint64_t now_ms);
+int32_t im_easy_backup_made(ImNode *node);
+
 #ifdef __cplusplus
 }
 #endif

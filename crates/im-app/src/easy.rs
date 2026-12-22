@@ -216,6 +216,26 @@ impl Easy {
         })
     }
 
+    /// Like `start`, without routing: for embedders that turn routing on
+    /// themselves (the C interface of the expert mode).
+    pub fn bare(identity: IdentityKey) -> Result<Self, Error> {
+        let local = identity.peer_id().map_err(|_| Error::InvalidConfig)?;
+        Ok(Self {
+            limits: Limits::default(),
+            node: Node::new(identity, Config::default())?,
+            trust: TrustStore::new(local),
+            labels: HashMap::new(),
+            settings: Settings::default(),
+            backup: BackupReminder::default(),
+        })
+    }
+
+    /// The node and the trust store at once, for callers that pass the store
+    /// to node functions.
+    pub fn parts_mut(&mut self) -> (&mut Node, &mut TrustStore<MAX_CONTACTS>) {
+        (&mut self.node, &mut self.trust)
+    }
+
     pub fn node(&self) -> &Node {
         &self.node
     }

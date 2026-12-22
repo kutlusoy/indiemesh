@@ -68,5 +68,5 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [ ] G5. Android expert screens: state, limits, manual links, trust editor, raw backup formats, log, SOCKS5 and gateway.
 - [ ] G6. Backup reminder logic (once after first use, then at intervals until done, then never).
 - [-] G7. Usability test with five people (needs real people and devices).
-- [ ] G8. C ABI: facade calls for the other platform wrappers.
+- [x] G8. C ABI: `im_easy_*` (new with saved state, status, address, contacts, block, save, settings, backup reminder) over the same `ImNode`; header and test updated. `im_node_new` keeps its behaviour (no routing until asked).
 
