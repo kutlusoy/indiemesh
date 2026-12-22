@@ -2,6 +2,7 @@ use im_desktop::{
     cli,
     control::{self, Control},
     model::App,
+    service::{self, Scope, Systemd},
     store::{self, Store},
     text::{Lang, Text},
     VERSION,
@@ -21,6 +22,9 @@ usage: indiemesh [--data-dir DIR] <command>
   backup                   print the recovery code (keep it secret)
   backup done              mark the backup as made
   stop                     stop a running node
+  service install|uninstall|start|stop|status [--system]
+                           run the node in the background (Linux, systemd);
+                           --system for the whole machine, needs sudo
   --version, --help
 ";
 
@@ -50,6 +54,9 @@ fn main() -> ExitCode {
                 Ok(dir) => dir,
                 Err(e) => return fail(&e.to_string()),
             };
+            if let ["service", verb, rest @ ..] = refs.as_slice() {
+                return service_command(verb, rest, dir);
+            }
             if refs == ["run"] {
                 run(dir, text)
             } else {
@@ -154,5 +161,67 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             Err(e) => fail(&e),
         },
         _ => usage(),
+    }
+}
+
+fn service_command(verb: &str, rest: &[&str], dir: PathBuf) -> ExitCode {
+    if !cfg!(target_os = "linux") {
+        return fail("services are only supported on Linux in this version");
+    }
+    let system = match rest {
+        [] => false,
+        ["--system"] => true,
+        _ => return usage(),
+    };
+    let scope = if system { Scope::System } else { Scope::User };
+    let Some(mut svc) = (if system {
+        Systemd::system()
+    } else {
+        Systemd::user()
+    }) else {
+        return fail("cannot find the service folder: HOME is not set");
+    };
+    let data = if system {
+        PathBuf::from(service::SYSTEM_DATA)
+    } else {
+        dir
+    };
+    let result = match verb {
+        "install" => std::env::current_exe()
+            .map_err(service::ServiceError::Io)
+            .and_then(|exe| svc.install(&exe, &data)),
+        "uninstall" => svc.uninstall(),
+        "start" => svc.start(),
+        "stop" => svc.stop(),
+        "status" => {
+            let state = if !svc.is_installed() {
+                "not installed"
+            } else if svc.is_running() {
+                "running"
+            } else {
+                "installed, not running"
+            };
+            println!("{state}");
+            return ExitCode::SUCCESS;
+        }
+        _ => return usage(),
+    };
+    match result {
+        Ok(()) => {
+            match (verb, scope) {
+                ("install", Scope::User) => println!(
+                    "Installed and started. To keep it running without a login: loginctl enable-linger $USER"
+                ),
+                ("install", Scope::System) => println!(
+                    "Installed and started. Data is in {}; use `sudo indiemesh --data-dir {} status`.",
+                    service::SYSTEM_DATA,
+                    service::SYSTEM_DATA
+                ),
+                ("uninstall", _) => println!("Removed. Your data and your identity were kept."),
+                _ => {}
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => fail(&e.to_string()),
     }
 }

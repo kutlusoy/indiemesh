@@ -5,6 +5,7 @@
 pub mod cli;
 pub mod control;
 pub mod model;
+pub mod service;
 pub mod store;
 pub mod text;
 
