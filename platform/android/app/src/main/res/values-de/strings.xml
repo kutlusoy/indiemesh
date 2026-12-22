@@ -51,4 +51,12 @@
     <string name="simple_expert_on" formatted="false">Einschalten</string>
     <string name="simple_expert_cancel" formatted="false">Abbrechen</string>
     <string name="simple_version" formatted="false">Version {version}</string>
+    <string name="simple_contact_title" formatted="false">Kontakte</string>
+    <string name="simple_dialog_back" formatted="false">Zurück</string>
+    <string name="simple_dialog_save" formatted="false">Speichern</string>
+    <string name="simple_restore_code" formatted="false">Wiederherstellungscode</string>
+    <string name="simple_restore_start" formatted="false">Wiederherstellen</string>
+    <string name="simple_settings_background" formatted="false">Im Hintergrund weiterlaufen</string>
+    <string name="simple_settings_background_failed" formatted="false">Die Hintergrund-Einstellung ließ sich nicht ändern. Versuche es noch einmal.</string>
+    <string name="simple_error_no_node" formatted="false">IndieMesh konnte nicht starten. Schließe andere IndieMesh-Fenster und versuche es erneut.</string>
 </resources>

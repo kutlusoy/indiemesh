@@ -48,5 +48,13 @@
   "simple.expert.confirm": "You get full control. Wrong settings can make the app work worse.",
   "simple.expert.on": "Turn on",
   "simple.expert.cancel": "Cancel",
-  "simple.version": "Version {version}"
+  "simple.version": "Version {version}",
+  "simple.contact.title": "Contacts",
+  "simple.dialog.back": "Back",
+  "simple.dialog.save": "Save",
+  "simple.restore.code": "Recovery code",
+  "simple.restore.start": "Restore",
+  "simple.settings.background": "Keep running in the background",
+  "simple.settings.background.failed": "Could not change the background setting. Try again.",
+  "simple.error.no_node": "IndieMesh could not start. Close other IndieMesh windows and try again."
 }

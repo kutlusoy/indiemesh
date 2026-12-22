@@ -51,4 +51,12 @@
     <string name="simple_expert_on" formatted="false">Turn on</string>
     <string name="simple_expert_cancel" formatted="false">Cancel</string>
     <string name="simple_version" formatted="false">Version {version}</string>
+    <string name="simple_contact_title" formatted="false">Contacts</string>
+    <string name="simple_dialog_back" formatted="false">Back</string>
+    <string name="simple_dialog_save" formatted="false">Save</string>
+    <string name="simple_restore_code" formatted="false">Recovery code</string>
+    <string name="simple_restore_start" formatted="false">Restore</string>
+    <string name="simple_settings_background" formatted="false">Keep running in the background</string>
+    <string name="simple_settings_background_failed" formatted="false">Could not change the background setting. Try again.</string>
+    <string name="simple_error_no_node" formatted="false">IndieMesh could not start. Close other IndieMesh windows and try again.</string>
 </resources>

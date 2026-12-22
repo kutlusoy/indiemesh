@@ -148,10 +148,12 @@ fn note(note: &Note) -> String {
 fn home(app: &App) -> String {
     let home = app.home();
     let mut out = format!(
-        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\n",
+        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nbridge\t{}\nexpert\t{}\n",
         home.status_key,
         home.my_address,
-        u8::from(home.offer_backup)
+        u8::from(home.offer_backup),
+        u8::from(app.easy().settings().internet_bridge),
+        u8::from(app.easy().settings().expert)
     );
     for row in home.contacts {
         let flags = u8::from(row.blocked) | (u8::from(row.online) << 1);

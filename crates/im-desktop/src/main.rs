@@ -1,7 +1,9 @@
 #[cfg(not(windows))]
 use im_desktop::service::{self, Scope, Systemd};
 use im_desktop::{
-    cli, control, daemon, store,
+    cli, control, daemon,
+    model::App,
+    store::{self, Store},
     text::{Lang, Text},
     VERSION,
 };
@@ -20,6 +22,7 @@ usage: indiemesh [--data-dir DIR] <command>
   backup                   print the recovery code (keep it secret)
   backup done              mark the backup as made
   stop                     stop a running node
+  restore CODE             use the account of a recovery code (node must be stopped)
   service install|uninstall|start|stop|status [--system]
                            run the node in the background (Linux: systemd,
                            --system for the whole machine, needs sudo;
@@ -150,6 +153,23 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             Err(e) => fail(&e),
         },
         ["backup", "done"] => note(&["backup-done"]),
+        ["restore", code] => {
+            if control::request(dir, &["version"]).is_ok() {
+                return fail("stop the running node first (`indiemesh stop`)");
+            }
+            let store = match Store::open(dir) {
+                Ok(s) => s,
+                Err(e) => return fail(&e.to_string()),
+            };
+            let note = App::restore(&store, code);
+            let message = text.get(note.key).to_owned();
+            if note.ok {
+                println!("{message}");
+                ExitCode::SUCCESS
+            } else {
+                fail(&message)
+            }
+        }
         ["stop"] => match ask(dir, &["quit"]) {
             Ok(_) => ExitCode::SUCCESS,
             Err(e) => fail(&e),

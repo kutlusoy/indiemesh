@@ -48,5 +48,13 @@
   "simple.expert.confirm": "Du bekommst volle Kontrolle. Falsche Einstellungen können die App verschlechtern.",
   "simple.expert.on": "Einschalten",
   "simple.expert.cancel": "Abbrechen",
-  "simple.version": "Version {version}"
+  "simple.version": "Version {version}",
+  "simple.contact.title": "Kontakte",
+  "simple.dialog.back": "Zurück",
+  "simple.dialog.save": "Speichern",
+  "simple.restore.code": "Wiederherstellungscode",
+  "simple.restore.start": "Wiederherstellen",
+  "simple.settings.background": "Im Hintergrund weiterlaufen",
+  "simple.settings.background.failed": "Die Hintergrund-Einstellung ließ sich nicht ändern. Versuche es noch einmal.",
+  "simple.error.no_node": "IndieMesh konnte nicht starten. Schließe andere IndieMesh-Fenster und versuche es erneut."
 }
