@@ -55,6 +55,6 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - Findings from tests that expose a defect are fixed in the same item, with a test.
 - [x] F0. Freeze plan written (IM-0043): meaning, version carriers, inventory, conditions, steps.
 - [ ] F1. Done: application frames, gateway, routed application packet, address, backup formats, reliable transport packets, open datagram handshake with Retry. Open: reliable and fragmented profile of the datagram handshake with the stream record layer, groups and multipath (IM-0029, IM-0030), the stateless sequence of the routed session packets.
-- [ ] F2. A small independent implementation (another language) of the announcement codec and the open handshake, run against the vectors.
+- [~] F2. Independent check in Python (`tools/conformance/check.py`, runs in CI): routing announcements incl. signature and work, application frames, gateway requests, address, transport packets, first handshake message. Open: the complete Noise handshake and the record layer in a second language.
 - [ ] F3. Decide the open points of IM-0043 section 6 (compact announcement, application frame header, transport extensions) and update the specifications.
 - [ ] F4. Write the deprecation rule and tag protocol version 1.0 with its review state (needs E3 for the state "reviewed").
