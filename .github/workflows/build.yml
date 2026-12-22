@@ -118,5 +118,5 @@ jobs:
       - run: |
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
-          cargo build --workspace --release --locked --target riscv32imac-unknown-none-elf
+          cargo build --workspace --exclude im-app --release --locked --target riscv32imac-unknown-none-elf
           cargo build -p im-pq --features conservative --release --locked --target riscv32imac-unknown-none-elf

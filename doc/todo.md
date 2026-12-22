@@ -31,7 +31,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 ## D. Platforms and interfaces
 
 - [ ] D1. C ABI version 1 for the node interface (IM-0037 section 7): open, listen, connect, channels, datagrams, routing, gateway client; header and a C test.
-- [ ] D2. Conformance runner in CI: vectors from B2 executed for every crate that has a codec; RISC-V `no_std` build checks for `im-core`, `im-session` and `im-route`.
+- [x] D2. The vectors run in the workspace test job of CI on Linux, macOS and Windows (`crates/im-route/tests/vectors.rs`). The bare-metal job builds every crate except `im-app` (a std crate; its build for RISC-V failed since the chat example and broke the job, now excluded).
 - [-] D3. iOS wrapper, Android on-device checks, radio adapters (BLE, ESP-NOW, LoRa): need devices.
 
 ## E. Documents
