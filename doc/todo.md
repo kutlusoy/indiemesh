@@ -115,6 +115,6 @@ The goal is an offline internet for any program; the chain tip sync over radio i
 - [x] L3. Topics: signed messages, duplicate suppression, bounded fanout flooding, validation callback (IM-0051 section 6, wire frame kind 5); lazy gossip is not built.
 - [x] L4. Scenario test (`im-app` node tests, module `radio`): ten nodes, one hub, one gateway; the tip reaches everyone, also without the gateway; and with some nodes behind a simulated radio hop (needs K1b, L1, L3).
 - [x] L5. Example applications (`crates/im-app/examples/minichain.rs` and `webpage.rs`, both tested) on L1 to L3: a chain like program and a web page over the bridge.
-- [ ] L6. Names: petnames and signed name suggestions for services (IM-0051 section 9).
+- [x] L6. Names (IM-0051 section 9; the simple mode UI for suggestions is open): petnames and signed name suggestions for services (IM-0051 section 9).
 - [ ] L7. Deferred delivery (store and forward) for offline receivers.
 

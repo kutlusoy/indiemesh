@@ -175,12 +175,14 @@ fn a_local_program_uses_a_service_of_another_node_through_expose_and_dial() {
     let mut b = App::open(Store::open(&db).unwrap(), Lang::En).unwrap();
     let mut nb = Net::start(&db, &mut b, LOCAL, None).unwrap();
     assert!(!nb.dial(&mut b, "junk", "test/echo/1", "1234").ok);
+    // The name of a contact works like its address.
+    assert!(b.add_contact(&address, "Berit").ok);
     assert!(!nb.dial(&mut b, &address, "test/echo/1", "0").ok);
     let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let port = free.local_addr().unwrap().port();
     drop(free);
     assert!(
-        nb.dial(&mut b, &address, "test/echo/1", &port.to_string())
+        nb.dial(&mut b, "Berit", "test/echo/1", &port.to_string())
             .ok
     );
     assert!(nb.connect(&mut b, &format!("127.0.0.1:{tcp}")).ok);

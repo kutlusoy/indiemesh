@@ -264,9 +264,17 @@ impl Dialer for Net {
     }
 
     fn dial(&mut self, app: &mut App, address: &str, name: &str, port: &str) -> Note {
-        let parsed = match parse_host(address.trim().as_bytes()) {
+        // A petname of a contact stands for the address they were saved with.
+        let petname = app
+            .home()
+            .contacts
+            .into_iter()
+            .find(|row| !row.blocked && row.name == address.trim())
+            .map(|row| row.address);
+        let text = petname.as_deref().unwrap_or(address).trim().to_owned();
+        let parsed = match parse_host(text.as_bytes()) {
             Ok(host) => Ok(host.address),
-            Err(_) => Address::decode(address.trim().as_bytes()),
+            Err(_) => Address::decode(text.as_bytes()),
         };
         let port: Option<u16> = port.parse().ok().filter(|p| *p != 0);
         let (Ok(peer), Some(port)) = (parsed.and_then(|a| a.to_peer_id()), port) else {
