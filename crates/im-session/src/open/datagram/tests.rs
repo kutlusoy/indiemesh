@@ -180,7 +180,7 @@ fn corrupted_handshake_messages_are_discarded_and_the_genuine_one_still_works() 
             let mut copy = f.third;
             let at = (xorshift(&mut rng) as usize) % copy.len();
             copy[at] ^= 1 << (xorshift(&mut rng) % 8);
-            let len = if xorshift(&mut rng) % 4 == 0 {
+            let len = if xorshift(&mut rng).is_multiple_of(4) {
                 (xorshift(&mut rng) as usize) % (copy.len() + 1)
             } else {
                 copy.len()
