@@ -56,5 +56,5 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [x] F0. Freeze plan written (IM-0043): meaning, version carriers, inventory, conditions, steps.
 - [ ] F1. Done: application frames, gateway, routed application packet, address, backup formats, reliable transport packets, open datagram handshake with Retry. Open: reliable and fragmented profile of the datagram handshake with the stream record layer, groups and multipath (IM-0029, IM-0030), the stateless sequence of the routed session packets.
 - [~] F2. Independent check in Python (`tools/conformance/check.py`, runs in CI): routing announcements incl. signature and work, application frames, gateway requests, address, transport packets, first handshake message. Open: the complete Noise handshake and the record layer in a second language.
-- [ ] F3. Decide the open points of IM-0043 section 6 (compact announcement, application frame header, transport extensions) and update the specifications.
+- [x] F3. Open points decided in IM-0043 section 6 (strict decoding rule, compact announcement and route privacy out of scope for 1.0, frame header and transport unchanged); IM-0034 updated.
 - [ ] F4. Write the deprecation rule and tag protocol version 1.0 with its review state (needs E3 for the state "reviewed").
