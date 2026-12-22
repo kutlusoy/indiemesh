@@ -180,7 +180,7 @@ jobs:
           cache-disabled: true
       - name: Build JNI libraries
         run: sh platform/android/build-native.sh
-      - name: Assemble debug, unsigned release and instrumentation APKs
+      - name: Assemble debug, release and instrumentation APKs
         working-directory: platform/android
         run: gradle --no-daemon :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
       - name: Verify APK identities, signatures and native alignment
@@ -189,7 +189,7 @@ jobs:
         run: |
           tools="$ANDROID_HOME/build-tools/36.0.0"
           debug="app/build/outputs/apk/debug/app-debug.apk"
-          release="app/build/outputs/apk/release/app-release-unsigned.apk"
+          release="app/build/outputs/apk/release/app-release.apk"
           "$tools/aapt" dump badging "$debug" > debug-badging.txt
           "$tools/aapt" dump badging "$release" > release-badging.txt
           grep -F "package: name='com.kutlusoy.indiemesh.debug'" debug-badging.txt
@@ -201,10 +201,12 @@ jobs:
           "$tools/zipalign" -c -P 16 -v 4 "$debug"
           "$tools/zipalign" -c -P 16 -v 4 "$release"
           "$tools/apksigner" verify --print-certs "$debug"
-          if "$tools/apksigner" verify "$release"; then
-            echo "CI release APK must be unsigned" >&2
-            exit 1
-          fi
+          # CI has no release key: both APKs carry the public test key.
+          test_cert="$(keytool -list -v -keystore app/test-signing/indiemesh-test.jks -storepass indiemeshtest | sed -n 's/^[[:space:]]*SHA256: *//p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')"
+          for apk in "$debug" "$release"; do
+            cert="$("$tools/apksigner" verify --print-certs "$apk" | sed -n 's/^.*certificate SHA-256 digest: *//p' | head -1)"
+            [ "$cert" = "$test_cert" ] || { echo "$apk is not signed with the public test key" >&2; exit 1; }
+          done
       - name: Install emulator and enable acceleration
         shell: bash
         run: |

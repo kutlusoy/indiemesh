@@ -24,13 +24,36 @@ android {
         }
     }
 
+    // The public test key (platform/android/app/test-signing) signs debug
+    // builds and every release that has no release key. The release key comes
+    // only from the environment of the release workflow and is never in Git.
+    signingConfigs {
+        testkey {
+            storeFile file("test-signing/indiemesh-test.jks")
+            storePassword "indiemeshtest"
+            keyAlias "indiemeshtest"
+            keyPassword "indiemeshtest"
+        }
+        def releaseKeystore = System.getenv("INDIEMESH_KEYSTORE")
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv("INDIEMESH_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("INDIEMESH_KEY_ALIAS")
+                keyPassword System.getenv("INDIEMESH_KEY_PASSWORD") ?: System.getenv("INDIEMESH_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
     buildTypes {
         debug {
+            signingConfig signingConfigs.testkey
             applicationIdSuffix ".debug"
             versionNameSuffix "-debug"
             resValue "string", "app_name", "IndieMesh (Debug)"
         }
         release {
+            signingConfig signingConfigs.findByName("release") ?: signingConfigs.testkey
             resValue "string", "app_name", "IndieMesh"
         }
     }

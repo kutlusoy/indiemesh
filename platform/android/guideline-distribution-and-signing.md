@@ -8,7 +8,7 @@ Status: draft. The Android app is experimental and unaudited. Registration does 
 | --- | --- | --- |
 | Application ID | `com.kutlusoy.indiemesh` | `com.kutlusoy.indiemesh.debug` |
 | Launcher and notification name | IndieMesh | IndieMesh (Debug) |
-| Signing | Maintainer-owned release key | Local Android debug key |
+| Signing | Maintainer-owned release key (public test key if the release workflow has none) | Public test key |
 | Intended distribution | GitHub, direct APK, proposed F-Droid and Google Play | Development and CI |
 | Registration | Required for intended public distribution | Only if this variant is distributed and requires registration |
 
@@ -18,9 +18,9 @@ IndieMesh Lite is not a separate Android application at present.
 
 ## 2. Build
 
-Follow the [Android README](README.md) to build the native libraries and both APKs. CI builds both and checks the package names and labels in the compiled manifest. It also runs a debug instrumentation test in a disposable emulator. It verifies the debug signature and requires the release APK to be unsigned. CI uploads no APK; only the release workflow produces files. A debug APK built by hand uses the local debug key, which may change, so updates may require uninstalling the previous debug build, which deletes its private data. Never use a public or CI-generated debug key to register the release ID.
+Follow the [Android README](README.md) to build the native libraries and both APKs. CI builds both and checks the package names and labels in the compiled manifest. It also runs a debug instrumentation test in a disposable emulator. It requires that the debug and the release APK carry the public test key. CI uploads no APK; only the release workflow produces files. Debug builds use the same public test key, so a debug build can be updated in place. Never use a public or CI-generated debug key to register the release ID.
 
-The Gradle release output is unsigned by design. Signing happens either on a trusted maintainer machine (section 4) or in the manual release workflow with the key held as protected secrets (section 7). No release key, password or verification challenge belongs in Git or in the routine `CI` workflow, which never sees the key.
+Gradle signs the release with the release key when the environment variables of section 7 are set and with the public test key `app/test-signing/indiemesh-test.jks` otherwise (never unsigned). The test key is public by design: its password is in `build.gradle`, so it proves nothing. Signing with the real key happens either on a trusted maintainer machine (section 4) or in the release workflow with the key held as protected secrets (section 7). No release key, password or verification challenge belongs in Git or in the routine `CI` workflow, which never sees the key.
 
 ## 3. Generate and protect the release key
 
@@ -84,7 +84,7 @@ See the [official package registration API guide](https://developer.android.com/
 - Update the version code monotonically for each public release. The current development value is 1. The application does not implement self-updates.
 - Before a Play submission, prepare accurate privacy disclosures, foreground service declarations, current target API checks and device tests. A developer verification registration alone is not Play approval.
 
-## 7. Release checklist
+## 8. Release checklist
 
 - [ ] Developer identity and release package registered.
 - [ ] Release key created offline, backed up securely and fingerprint published.
@@ -103,18 +103,20 @@ See the [official package registration API guide](https://developer.android.com/
 - [Android developer verification](https://developer.android.com/developer-verification)
 - [Elektron Net Mobile distribution guideline](https://github.com/kutlusoy/elektron-net-mobile/blob/main/doc-elektron/guideline-distribution-and-signing.md)
 
-## 7. Signing in the release workflow (optional)
+## 7. Signing in the release workflow
 
-The workflow `Release (all platforms)` can sign the APK so that the draft release carries the final file. It is started by hand only and uses an environment so that the key is available to approved runs only.
+Pushing a tag `v<version>` starts the workflow `Release (all platforms)` (IM-0045), which builds the signed Android APK and, with the release key, the app bundle. The key is held in an environment so that only approved runs can use it.
 
-1. In the repository settings create the environment `android-release` and add **required reviewers** (the maintainer). Optionally restrict it to the branch used for releases.
+1. In the repository settings create the environment `android-release` and add **required reviewers** (the maintainer). Optionally restrict it to release tags.
 2. Add these as **environment secrets** (not repository secrets):
    - `ANDROID_KEYSTORE_BASE64`: the keystore from section 3, encoded with `base64 -w0 indiemesh-release.p12`
    - `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` (omit if it equals the store password)
 3. Add the environment **variable** `ANDROID_CERT_SHA256` with the fingerprint recorded in section 3. The workflow fails if the signing certificate differs, so a wrong or replaced key never reaches a release.
-4. Start the workflow. The job waits for approval, aligns (16 KiB), signs with `apksigner`, verifies, checks application ID and version, rejects a registration challenge file, and prints the certificate fingerprint in the job summary. The keystore is written to a temporary file that is deleted at the end of the step.
+4. Push the tag. The job waits for approval; Gradle then signs the APK (`assembleRelease`) and the bundle (`bundleRelease`) with the release key (zipalign for 16 KiB is part of the Android build). The workflow verifies the signature, checks application ID and version, rejects a registration challenge file and prints the certificate fingerprint in the job summary. The keystore is written to a temporary file on the runner.
 
-Without the secrets the workflow attaches `IndieMesh-<version>-unsigned.apk` and says so. A pull request or a fork cannot reach the secrets: the workflow has no pull request trigger.
+The same key serves **Google**: its fingerprint is what the developer verification of section 5 registers for `com.kutlusoy.indiemesh`, and it is the upload key for a Google Play listing (with Play App Signing, Google keeps the app signing key and this key proves the uploads; upload the `.aab`).
+
+**Without the secrets** the workflow signs with the public test key (`app/test-signing/indiemesh-test.jks`, the same key that signs debug builds and CI builds), names the file `IndieMesh-<version>-testkey.apk`, publishes the release as a pre-release and says so in its notes. Such a file installs and runs for testing, but it is not the project's release key: do not distribute it as the release and never register its certificate with Google. A pull request or a fork cannot reach the secrets: the workflow only starts from tags and by hand.
 
 Risk to accept: anyone who can approve a run or edit the workflow on the release branch can use the key. Keep the offline backup of section 3 either way, and keep the proof APK for the developer verification of section 5 as a separate local build.
 

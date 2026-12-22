@@ -10,6 +10,7 @@
 *.keystore
 *.p12
 *.pfx
+!/platform/android/app/test-signing/indiemesh-test.jks
 
 /platform/android/emulator.log
 /platform/android/*-smoke.txt
