@@ -10,7 +10,7 @@ use im_app::{
 };
 use im_core::{
     identity::{IdentityKey, PeerId},
-    trust::TrustStore,
+    trust::{Caps, TrustStore},
 };
 use std::{
     collections::{HashMap, VecDeque},
@@ -55,6 +55,8 @@ pub struct ImEvent {
 }
 
 const _: () = assert!(std::mem::size_of::<ImEvent>() == 88);
+const _: () = assert!(im_backup::file::FILE_LEN == 91);
+const _: () = assert!(im_backup::code::TEXT_LEN == 64 && im_backup::shares::TEXT_LEN == 64);
 
 struct Inner {
     node: Node,
@@ -500,6 +502,7 @@ pub unsafe extern "C" fn im_node_poll(
         let list = inner
             .node
             .poll(Duration::from_millis(u64::from(timeout_ms)));
+        let _ = inner.store.advance(unix_seconds());
         let now_ms = inner.started.elapsed().as_millis() as u64;
         let Inner {
             node,
@@ -869,6 +872,273 @@ pub unsafe extern "C" fn im_node_socks_start(
     })
 }
 
+fn unix_seconds() -> u64 {
+    std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs())
+}
+
+fn trust_code(error: im_core::trust::TrustError) -> i32 {
+    use im_core::trust::TrustError as T;
+    match error {
+        T::Capacity => ERR_LIMIT,
+        T::Blocked => ERR_STATE,
+        _ => ERR_ARGUMENT,
+    }
+}
+
+/// Records that the user verified `peer` out of band and grants it `caps`
+/// (IM-0035). Trust is a local preference and never a permission to join.
+#[no_mangle]
+pub unsafe extern "C" fn im_trust_verify(node: *mut ImNode, peer: *const u8, caps: u32) -> i32 {
+    let (Some(peer), Some(caps)) = (
+        unsafe { peer_of(peer) },
+        u8::try_from(caps).ok().and_then(Caps::from_bits),
+    ) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        let _ = inner.store.advance(unix_seconds());
+        match inner.store.trust_verified(peer, caps) {
+            Ok(()) => {
+                inner.node.apply_trust(&inner.store, unix_seconds());
+                OK
+            }
+            Err(error) => trust_code(error),
+        }
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn im_trust_block(node: *mut ImNode, peer: *const u8) -> i32 {
+    let Some(peer) = (unsafe { peer_of(peer) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| match inner.store.block(peer) {
+        Ok(()) => {
+            inner.node.apply_trust(&inner.store, unix_seconds());
+            OK
+        }
+        Err(error) => trust_code(error),
+    })
+}
+
+/// Removes a block, a verified entry or an introduced entry. Returns 1 when
+/// something was removed, 0 when not.
+#[no_mangle]
+pub unsafe extern "C" fn im_trust_forget(node: *mut ImNode, peer: *const u8) -> i32 {
+    let Some(peer) = (unsafe { peer_of(peer) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        let removed = inner.store.unblock(&peer) | inner.store.remove(&peer);
+        inner.node.apply_trust(&inner.store, unix_seconds());
+        i32::from(removed)
+    })
+}
+
+/// The capabilities granted to `peer` (0 when none, also when blocked), or
+/// a negative error.
+#[no_mangle]
+pub unsafe extern "C" fn im_trust_caps(node: *const ImNode, peer: *const u8) -> i32 {
+    let Some(peer) = (unsafe { peer_of(peer) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        inner
+            .store
+            .get(&peer)
+            .map_or(0, |entry| i32::from(entry.caps().bits()))
+    })
+}
+
+fn entropy(out: &mut [u8]) -> Result<(), im_backup::EntropyError> {
+    getrandom::fill(out).map_err(|_| im_backup::EntropyError)
+}
+
+fn backup_code(error: im_backup::Error) -> i32 {
+    use im_backup::Error as E;
+    match error {
+        E::Entropy => ERR_IO,
+        E::Authentication | E::Checksum => ERR_CLOSED,
+        _ => ERR_ARGUMENT,
+    }
+}
+
+unsafe fn seed_of(seed: *const u8) -> Option<[u8; 32]> {
+    let bytes = unsafe { bytes(seed, 32) }?;
+    let mut array = [0u8; 32];
+    array.copy_from_slice(bytes);
+    Some(array)
+}
+
+/// Writes the recovery code (IM-0039): `IM_BACKUP_CODE_LEN` ASCII octets.
+#[no_mangle]
+pub unsafe extern "C" fn im_backup_code_encode(seed: *const u8, out: *mut u8, len: usize) -> i32 {
+    guarded(ERR_PANIC, || {
+        let Some(seed) = (unsafe { seed_of(seed) }) else {
+            return ERR_ARGUMENT;
+        };
+        let seed = zeroize::Zeroizing::new(seed);
+        let text = im_backup::code::encode(&seed);
+        if out.is_null() || len < text.len() {
+            return ERR_ARGUMENT;
+        }
+        unsafe { ptr::copy_nonoverlapping(text.as_ptr(), out, text.len()) };
+        text.len() as i32
+    })
+}
+
+/// Reads a recovery code, with or without spaces and in any case, and
+/// writes the 32 octet seed. IM_ERR_CLOSED means a typing error.
+#[no_mangle]
+pub unsafe extern "C" fn im_backup_code_decode(
+    text: *const u8,
+    len: usize,
+    seed_out: *mut u8,
+) -> i32 {
+    guarded(ERR_PANIC, || {
+        let Some(text) = (unsafe { bytes(text, len) }) else {
+            return ERR_ARGUMENT;
+        };
+        if seed_out.is_null() {
+            return ERR_ARGUMENT;
+        }
+        match im_backup::code::decode(text) {
+            Ok(seed) => {
+                unsafe { ptr::copy_nonoverlapping(seed.as_ptr(), seed_out, 32) };
+                32
+            }
+            Err(error) => backup_code(error),
+        }
+    })
+}
+
+/// Writes the password protected backup file (`IM_BACKUP_FILE_LEN` octets).
+#[no_mangle]
+pub unsafe extern "C" fn im_backup_file_export(
+    seed: *const u8,
+    password: *const u8,
+    password_len: usize,
+    out: *mut u8,
+    len: usize,
+) -> i32 {
+    guarded(ERR_PANIC, || {
+        let (Some(seed), Some(password)) = (unsafe { seed_of(seed) }, unsafe {
+            bytes(password, password_len)
+        }) else {
+            return ERR_ARGUMENT;
+        };
+        let seed = zeroize::Zeroizing::new(seed);
+        if out.is_null() || len < im_backup::file::FILE_LEN {
+            return ERR_ARGUMENT;
+        }
+        match im_backup::file::export(&seed, password, im_backup::file::Params::DEFAULT, entropy) {
+            Ok(file) => {
+                unsafe { ptr::copy_nonoverlapping(file.as_ptr(), out, file.len()) };
+                file.len() as i32
+            }
+            Err(error) => backup_code(error),
+        }
+    })
+}
+
+/// Reads a backup file and writes the seed. A wrong password and a damaged
+/// file both give IM_ERR_CLOSED.
+#[no_mangle]
+pub unsafe extern "C" fn im_backup_file_import(
+    file: *const u8,
+    file_len: usize,
+    password: *const u8,
+    password_len: usize,
+    seed_out: *mut u8,
+) -> i32 {
+    guarded(ERR_PANIC, || {
+        let (Some(file), Some(password)) = (unsafe { bytes(file, file_len) }, unsafe {
+            bytes(password, password_len)
+        }) else {
+            return ERR_ARGUMENT;
+        };
+        if seed_out.is_null() {
+            return ERR_ARGUMENT;
+        }
+        match im_backup::file::import(file, password) {
+            Ok(seed) => {
+                unsafe { ptr::copy_nonoverlapping(seed.as_ptr(), seed_out, 32) };
+                32
+            }
+            Err(error) => backup_code(error),
+        }
+    })
+}
+
+/// Splits the seed into `count` shares, any `threshold` of which restore it.
+/// Share `i` is written at `out + i * IM_BACKUP_SHARE_LEN`.
+#[no_mangle]
+pub unsafe extern "C" fn im_backup_shares_split(
+    seed: *const u8,
+    threshold: u32,
+    count: u32,
+    out: *mut u8,
+    len: usize,
+) -> i32 {
+    guarded(ERR_PANIC, || {
+        let Some(seed) = (unsafe { seed_of(seed) }) else {
+            return ERR_ARGUMENT;
+        };
+        let seed = zeroize::Zeroizing::new(seed);
+        let (Ok(threshold), Ok(count)) = (u8::try_from(threshold), u8::try_from(count)) else {
+            return ERR_ARGUMENT;
+        };
+        let each = im_backup::shares::TEXT_LEN;
+        if out.is_null() || len < usize::from(count) * each {
+            return ERR_ARGUMENT;
+        }
+        match im_backup::shares::split(&seed, threshold, count, entropy) {
+            Ok(shares) => {
+                for (i, share) in shares.iter().enumerate() {
+                    let text = share.encode();
+                    unsafe { ptr::copy_nonoverlapping(text.as_ptr(), out.add(i * each), each) };
+                }
+                i32::from(count)
+            }
+            Err(error) => backup_code(error),
+        }
+    })
+}
+
+/// Combines shares written back to back, `IM_BACKUP_SHARE_LEN` octets each.
+#[no_mangle]
+pub unsafe extern "C" fn im_backup_shares_combine(
+    shares: *const u8,
+    len: usize,
+    seed_out: *mut u8,
+) -> i32 {
+    guarded(ERR_PANIC, || {
+        let each = im_backup::shares::TEXT_LEN;
+        let Some(text) = (unsafe { bytes(shares, len) }) else {
+            return ERR_ARGUMENT;
+        };
+        if seed_out.is_null() || len == 0 || !len.is_multiple_of(each) || len / each > 255 {
+            return ERR_ARGUMENT;
+        }
+        let mut parsed = Vec::new();
+        for chunk in text.chunks(each) {
+            match im_backup::shares::Share::decode(chunk) {
+                Ok(share) => parsed.push(share),
+                Err(error) => return backup_code(error),
+            }
+        }
+        match im_backup::shares::combine(&parsed) {
+            Ok(seed) => {
+                unsafe { ptr::copy_nonoverlapping(seed.as_ptr(), seed_out, 32) };
+                32
+            }
+            Err(error) => backup_code(error),
+        }
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -1015,6 +1285,103 @@ mod tests {
             assert_eq!(code, Some(2), "connection not allowed expected");
             im_node_free(u.0);
             im_node_free(g.0);
+        }
+    }
+
+    #[test]
+    fn trust_and_backup_round_trip() {
+        unsafe {
+            let mut node = ptr::null_mut();
+            assert_eq!(im_node_new([1u8; 32].as_ptr(), 32, &mut node), OK);
+            let mut other = ptr::null_mut();
+            assert_eq!(im_node_new([2u8; 32].as_ptr(), 32, &mut other), OK);
+            let mut peer = [0u8; PEER_ID_LEN];
+            assert_eq!(
+                im_node_peer_id(other, peer.as_mut_ptr(), peer.len()),
+                PEER_ID_LEN as i32
+            );
+            assert_eq!(im_trust_caps(node, peer.as_ptr()), 0);
+            assert_eq!(im_trust_verify(node, peer.as_ptr(), 4), OK);
+            assert_eq!(im_trust_caps(node, peer.as_ptr()), 4);
+            assert_eq!(im_trust_verify(node, peer.as_ptr(), 99), ERR_ARGUMENT);
+            assert_eq!(im_trust_block(node, peer.as_ptr()), OK);
+            assert_eq!(im_trust_caps(node, peer.as_ptr()), 0);
+            assert_eq!(im_trust_verify(node, peer.as_ptr(), 1), ERR_STATE);
+            assert_eq!(im_trust_forget(node, peer.as_ptr()), 1);
+            assert_eq!(im_trust_forget(node, peer.as_ptr()), 0);
+            im_node_free(node);
+            im_node_free(other);
+
+            let seed = [7u8; 32];
+            let mut code = [0u8; 64];
+            assert_eq!(
+                im_backup_code_encode(seed.as_ptr(), code.as_mut_ptr(), code.len()),
+                64
+            );
+            let mut back = [0u8; 32];
+            assert_eq!(
+                im_backup_code_decode(code.as_ptr(), code.len(), back.as_mut_ptr()),
+                32
+            );
+            assert_eq!(back, seed);
+            code[3] = if code[3] == b'a' { b'b' } else { b'a' };
+            assert_eq!(
+                im_backup_code_decode(code.as_ptr(), code.len(), back.as_mut_ptr()),
+                ERR_CLOSED
+            );
+
+            let mut file = vec![0u8; im_backup::file::FILE_LEN];
+            let pw = b"correct horse";
+            assert_eq!(
+                im_backup_file_export(
+                    seed.as_ptr(),
+                    pw.as_ptr(),
+                    pw.len(),
+                    file.as_mut_ptr(),
+                    file.len()
+                ),
+                file.len() as i32
+            );
+            let mut back = [0u8; 32];
+            assert_eq!(
+                im_backup_file_import(
+                    file.as_ptr(),
+                    file.len(),
+                    pw.as_ptr(),
+                    pw.len(),
+                    back.as_mut_ptr()
+                ),
+                32
+            );
+            assert_eq!(back, seed);
+            assert_eq!(
+                im_backup_file_import(
+                    file.as_ptr(),
+                    file.len(),
+                    b"wrong".as_ptr(),
+                    5,
+                    back.as_mut_ptr()
+                ),
+                ERR_CLOSED
+            );
+
+            let each = im_backup::shares::TEXT_LEN;
+            let mut shares = vec![0u8; 5 * each];
+            assert_eq!(
+                im_backup_shares_split(seed.as_ptr(), 3, 5, shares.as_mut_ptr(), shares.len()),
+                5
+            );
+            let mut picked = Vec::new();
+            for i in [4usize, 0, 2] {
+                picked.extend_from_slice(&shares[i * each..(i + 1) * each]);
+            }
+            let mut back = [0u8; 32];
+            assert_eq!(
+                im_backup_shares_combine(picked.as_ptr(), picked.len(), back.as_mut_ptr()),
+                32
+            );
+            assert_eq!(back, seed);
+            assert!(im_backup_shares_combine(picked.as_ptr(), each * 2, back.as_mut_ptr()) < 0);
         }
     }
 

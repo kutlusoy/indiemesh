@@ -34,7 +34,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 - [x] D1. C ABI version 1 (`im-capi`, `indiemesh.h`) for links, listeners, channels and datagrams with a C test in CI. Open: routing, gateway and SOCKS, trust store and backup functions in the ABI (tracked as D4); migration of the `im-mobile` functions onto it.
 - [x] D2. The vectors run in the workspace test job of CI on Linux, macOS and Windows (`crates/im-route/tests/vectors.rs`). The bare-metal job builds every crate except `im-app` (a std crate; its build for RISC-V failed since the chat example and broke the job, now excluded).
-- [ ] D4. Extend the C ABI. Done: routing (`enable_routing`, `connect_routed`, `accept_routed`, `send_routed`, `has_route`), gateway operation and the SOCKS proxy with automatic gateway choice. Open: trust store, backup and recovery (`im-backup`), the identity from the system keystore on Android and iOS; Kotlin and Swift wrappers over it.
+- [x] D4. C ABI extended: routing, gateway operation, SOCKS proxy with automatic gateway choice, local trust (`im_trust_*`), identity backup (recovery code, password file, shares). Not in the ABI: keystore access on Android and iOS and the Kotlin and Swift wrappers (part of D3, needs devices).
 - [-] D3. iOS wrapper, Android on-device checks, radio adapters (BLE, ESP-NOW, LoRa): need devices.
 
 ## E. Documents

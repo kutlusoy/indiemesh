@@ -58,6 +58,15 @@ extern "C" {
 #define IM_ROUTE_GATEWAY 2u
 #define IM_DEST_LEN 16
 
+#define IM_CAP_MESSAGE 1u
+#define IM_CAP_RELAY 2u
+#define IM_CAP_GATEWAY 4u
+#define IM_CAP_INTRODUCE 8u
+
+#define IM_BACKUP_CODE_LEN 64
+#define IM_BACKUP_FILE_LEN 91
+#define IM_BACKUP_SHARE_LEN 64
+
 typedef struct ImNode ImNode;
 
 typedef struct ImEvent {
@@ -128,6 +137,29 @@ int32_t im_node_gateway_start(ImNode *node);
 /* Starts a SOCKS5 proxy on a loopback address; connections go through a
  * gateway the node selects and replaces on failure. Driven by im_node_poll. */
 int32_t im_node_socks_start(ImNode *node, const char *bind_address, uint16_t *port_out);
+
+/* Local trust (IM-0035): a preference for routing and gateway choice, never
+ * a permission to join the network. caps is a mask of IM_CAP_*. */
+int32_t im_trust_verify(ImNode *node, const uint8_t *peer, uint32_t caps);
+int32_t im_trust_block(ImNode *node, const uint8_t *peer);
+/* 1 when an entry was removed, 0 when none existed. */
+int32_t im_trust_forget(ImNode *node, const uint8_t *peer);
+/* The granted caps mask, 0 for unknown and blocked peers. */
+int32_t im_trust_caps(const ImNode *node, const uint8_t *peer);
+
+/* Identity backup (IM-0039). These functions need no node. Buffers that
+ * hold a seed are the caller's to wipe. IM_ERR_CLOSED means a typing error,
+ * a wrong password or a damaged file. */
+int32_t im_backup_code_encode(const uint8_t *seed, uint8_t *out, size_t len);
+int32_t im_backup_code_decode(const uint8_t *text, size_t len, uint8_t *seed_out);
+int32_t im_backup_file_export(const uint8_t *seed, const uint8_t *password, size_t password_len,
+                              uint8_t *out, size_t len);
+int32_t im_backup_file_import(const uint8_t *file, size_t file_len, const uint8_t *password,
+                              size_t password_len, uint8_t *seed_out);
+/* Share i is written at out + i * IM_BACKUP_SHARE_LEN. Returns count. */
+int32_t im_backup_shares_split(const uint8_t *seed, uint32_t threshold, uint32_t count,
+                               uint8_t *out, size_t len);
+int32_t im_backup_shares_combine(const uint8_t *shares, size_t len, uint8_t *seed_out);
 
 #ifdef __cplusplus
 }
