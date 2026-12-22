@@ -14,9 +14,10 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 - [x] B1. Simulator adversaries: lying neighbours (low metrics), black holes, partition and merge, replayed announcements, announcement and data flooding from several neighbours. Assertions on delivery, bounds and recovery time.
 - [x] B2. Conformance vectors for routing frames (`doc/vectors.md`) and randomized corruption tests for the routing, application, gateway and SOCKS decoders. Open: handshake transcripts, record and fragment vectors, coverage guided fuzzing (tracked as B5).
-- [ ] B3. Proof of work for announcements of unknown destinations under table pressure (IM-0035 section 5), optional, with difficulty rising with table fill.
+- [x] B3. Proof of work design for announcements (IM-0034 section 8.1): work travels with the announcement, routers rank by work and never threshold. Implementation is tracked as B7 and waits for the wire format decision.
 - [x] B4. Multipath stage 1 (IM-0034 section 5.1): sessions and handshakes move to the next candidate hop when the best one stalls. Open: using several paths at once (stage 2, not planned until a deployment needs it).
 
+- [ ] B7. Implement announcement work (version 2 announcement or extension), eviction ranked by work, simulator adversary that floods identities with and without work. Needs a decision on the wire format, together with its freeze.
 - [ ] B5. Vectors for Noise handshake transcripts (fixed ephemeral keys in test builds), records, fragments and groups; `cargo-fuzz` targets for the decoders.
 
 - [x] B6. Per neighbour share of the 16 pending routed handshake slots, so one neighbour cannot hold them all.
