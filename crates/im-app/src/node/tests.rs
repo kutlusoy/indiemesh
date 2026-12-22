@@ -1409,7 +1409,7 @@ mod radio {
                         idle = false;
                         frames += 1;
                         let spent = c.load(Ordering::SeqCst);
-                        if n > MTU || frames % loss_every == 0 || spent + n > budget {
+                        if n > MTU || frames.is_multiple_of(loss_every) || spent + n > budget {
                             l.fetch_add(1, Ordering::SeqCst);
                             continue;
                         }
@@ -1492,7 +1492,7 @@ mod radio {
             && n[2].has_route(&a)));
         // The radio hop sets the size of what a routed datagram may carry.
         assert!(nodes[0].max_routed_payload(&c).unwrap() < MTU);
-        assert_eq!(medium.lost.load(Ordering::SeqCst) > 0, true);
+        assert!(medium.lost.load(Ordering::SeqCst) > 0);
     }
 
     #[test]
