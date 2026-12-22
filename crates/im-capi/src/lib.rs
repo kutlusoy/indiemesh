@@ -1199,9 +1199,17 @@ pub unsafe extern "C" fn im_easy_save(node: *const ImNode, out: *mut u8, len: us
 pub unsafe extern "C" fn im_easy_settings(node: *const ImNode) -> i32 {
     with(node, |inner| {
         let s = inner.easy.settings();
-        (u32::from(s.relaying) * SETTING_RELAYING
-            | u32::from(s.internet_bridge) * SETTING_BRIDGE
-            | u32::from(s.expert) * SETTING_EXPERT) as i32
+        let mut mask = 0;
+        for (on, bit) in [
+            (s.relaying, SETTING_RELAYING),
+            (s.internet_bridge, SETTING_BRIDGE),
+            (s.expert, SETTING_EXPERT),
+        ] {
+            if on {
+                mask |= bit;
+            }
+        }
+        mask as i32
     })
 }
 
