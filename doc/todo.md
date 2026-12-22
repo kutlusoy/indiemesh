@@ -63,7 +63,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 - [~] G1. Facade `im-app::easy` (`Easy::start`, `status`, contacts, block, `BackupReminder`, expert flag, `node_mut` as the expert door) with tests over loopback TCP. Open: the Mesh and MeshWithInternet states are not yet tested (need announcements over several hops), a persisted state (contacts, labels, reminder) and the facade in the C ABI (G8).
 - [x] G2. `Limits` (validated, defaults of the node) and the saved state (`Easy::save`, `Easy::restore`: settings, limits, contacts with labels and blocks, backup reminder; strict format `IMST` 1). The platform stores the file.
-- [ ] G3. String catalogue (English and German) and a script that rejects technical terms in user-facing text and missing translations.
+- [x] G3. String catalogue `i18n/en.json` and `de.json` (50 keys for the simple screens), `tools/strings.py check` (same keys and placeholders, no technical term in `simple.*`, no long dash; in CI) and the Android resource files generated from it (`strings.py android`, up to date check in CI). Other platforms read the same JSON.
 - [ ] G4. Android simple screens: welcome, home with QR code, add contact, contact, backup and restore, settings with three switches. Replace the current test form (kept as expert screen).
 - [ ] G5. Android expert screens: state, limits, manual links, trust editor, raw backup formats, log, SOCKS5 and gateway.
 - [ ] G6. Backup reminder logic (once after first use, then at intervals until done, then never).

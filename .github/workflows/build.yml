@@ -134,5 +134,7 @@ jobs:
           persist-credentials: false
       - run: |
           python3 tools/version.py check
+          python3 tools/strings.py check
+          python3 tools/strings.py android --check
           python3 -m pip install cryptography
           python3 tools/conformance/check.py
