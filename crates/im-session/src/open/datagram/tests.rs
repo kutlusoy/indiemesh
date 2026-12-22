@@ -1,5 +1,6 @@
 use super::*;
 use crate::EntropyError;
+use alloc::{vec, vec::Vec};
 
 fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
     getrandom::fill(out).map_err(|_| EntropyError)
@@ -156,4 +157,94 @@ fn cookie_retransmission_is_the_same_first_message() {
     let packet = initiator.with_cookie(&prefix);
     assert_eq!(&packet[..prefix.len()], &prefix);
     assert_eq!(&packet[prefix.len()..], &first);
+}
+
+fn xorshift(state: &mut u64) -> u64 {
+    *state ^= *state << 13;
+    *state ^= *state >> 7;
+    *state ^= *state << 17;
+    *state
+}
+
+/// Every handshake message that a stranger can send, corrupted at random,
+/// is discarded without ending the handshake or panicking, and the genuine
+/// message still goes through afterwards (IM-0036 section 9, item 6).
+#[test]
+fn corrupted_handshake_messages_are_discarded_and_the_genuine_one_still_works() {
+    let (a, b) = (id(1), id(2));
+    let mut rng = 0x5EED_0036_u64;
+    for _ in 0..40 {
+        let f = flights(&a, &b, Mode::Datagram, None);
+        let mut responder = f.responder;
+        for _ in 0..25 {
+            let mut copy = f.third;
+            let at = (xorshift(&mut rng) as usize) % copy.len();
+            copy[at] ^= 1 << (xorshift(&mut rng) % 8);
+            let len = if xorshift(&mut rng) % 4 == 0 {
+                (xorshift(&mut rng) as usize) % (copy.len() + 1)
+            } else {
+                copy.len()
+            };
+            match responder.receive_flight(&copy[..len]) {
+                Flight::Discard(next, _) => responder = next,
+                _ => panic!("a corrupted message 3 must be discarded"),
+            }
+        }
+        let Flight::Accepted(mut waiting) = responder.receive_flight(&f.third) else {
+            panic!("genuine message 3 must be accepted")
+        };
+        for _ in 0..25 {
+            let mut copy = f.proof;
+            let at = (xorshift(&mut rng) as usize) % copy.len();
+            copy[at] ^= 1 << (xorshift(&mut rng) % 8);
+            match waiting.receive_flight(&copy) {
+                Flight::Discard(next, _) => waiting = next,
+                _ => panic!("a corrupted proof must be discarded"),
+            }
+            // Wrong lengths and random octets as well.
+            let junk: Vec<u8> = (0..(xorshift(&mut rng) % 200))
+                .map(|_| xorshift(&mut rng) as u8)
+                .collect();
+            if let Flight::Discard(next, _) = waiting.receive_flight(&junk) {
+                waiting = next;
+            } else {
+                panic!("junk must be discarded");
+            }
+        }
+        assert!(matches!(
+            waiting.receive_flight(&f.proof),
+            Flight::Accepted(_)
+        ));
+    }
+}
+
+#[test]
+fn a_retry_is_never_longer_than_the_smallest_first_message() {
+    use crate::open::cookie::{parse_retry, CookieGate, RETRY_LEN};
+    let gate = CookieGate::new([3; 32]);
+    assert!(RETRY_LEN < crate::FIRST_LEN);
+    for length in [0usize, 1, 4, 16, 17, 255] {
+        let address = vec![0xAB; length];
+        let retry = gate.retry(&address, 1_000_000);
+        assert_eq!(retry.len(), RETRY_LEN);
+        assert!(retry.len() <= crate::FIRST_LEN);
+        let prefix = parse_retry(&retry).unwrap();
+        assert!(gate.verify(&address, 1_000_000, &prefix));
+        // Another address, a distant time or a flipped octet do not verify.
+        assert!(!gate.verify(&[0xCD; 3], 1_000_000, &prefix));
+        assert!(!gate.verify(&address, 1_000_000 + 3 * 60_000, &prefix));
+        let mut wrong = prefix;
+        wrong[5] ^= 1;
+        assert!(!gate.verify(&address, 1_000_000, &wrong));
+    }
+    let mut rng = 0xC00C1E_u64;
+    for _ in 0..2_000 {
+        let junk: Vec<u8> = (0..(xorshift(&mut rng) % 40))
+            .map(|_| xorshift(&mut rng) as u8)
+            .collect();
+        let _ = parse_retry(&junk);
+        assert!(
+            !gate.verify(&[1, 2, 3], 5, &junk) || junk.len() == crate::open::cookie::PREFIX_LEN
+        );
+    }
 }
