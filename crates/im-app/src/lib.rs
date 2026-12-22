@@ -10,6 +10,8 @@ mod node;
 mod routed;
 mod served;
 pub mod socks;
+#[cfg(test)]
+mod vectors;
 
 pub use frame::{FrameError, MAX_BODY};
 pub use im_route::{router::RouterConfig, wire::DestId};

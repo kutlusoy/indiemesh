@@ -52,7 +52,7 @@ pub enum Status {
 }
 
 impl Status {
-    fn code(self) -> u8 {
+    pub(crate) fn code(self) -> u8 {
         match self {
             Self::Ok => 0,
             Self::Denied => 1,
@@ -63,7 +63,7 @@ impl Status {
         }
     }
 
-    fn from_code(code: u8) -> Option<Self> {
+    pub(crate) fn from_code(code: u8) -> Option<Self> {
         Some(match code {
             0 => Self::Ok,
             1 => Self::Denied,
@@ -130,7 +130,7 @@ fn valid_host(host: &str) -> bool {
 }
 
 /// Parses a request. `Ok(None)` means more bytes are needed.
-fn parse_request(buf: &[u8]) -> Result<Option<(Target, usize)>, Status> {
+pub(crate) fn parse_request(buf: &[u8]) -> Result<Option<(Target, usize)>, Status> {
     if buf.len() < 3 {
         return Ok(None);
     }

@@ -47,3 +47,27 @@ The same test file runs the fragmented profile with the same seeds and the same 
 | fragment_record | `0000000000000001f82ecb757ee8591a4f8d1336f200a7b5ac9786faef1216f67a3c578a461cb70d9bf4b339` |
 | fragment_record | `0000000000000002f63ebb4ec38f487c284b00a3c07064e883cbd57bef7b32b12b19197d38e75d93d4e0c9cf` |
 | fragment_record | `00000000000000034e8c308a7a22a7513cd7669ad252dcc0cdcea1b96597e00bc983a269ed751f80ca03` |
+
+## Application layer (IM-0037, IM-0041)
+
+`crates/im-app/src/vectors.rs` pins the channel frames inside a session, the gateway request and status octets and the routed application packet. A frame is the kind (1 octet), the channel (4 octets, big endian) and the body. The service identifier is the first 16 octets of SHA-256 over `IndieMesh/IM-0037/v1/service:` and the service name. Mode codes: message 1, stream 2. Rejection reasons: no service 1, busy 2, refused 3. A routed packet is a kind octet followed by the body: 0 application datagram, 1 to 3 the three handshake messages, 4 and 5 the proof records, 6 session data; the handshake bodies are the octets of the open handshake vectors above.
+
+| Name | Octets (hex) |
+| --- | --- |
+| Service identifier of `chat/1` | `fbe6265ea27a7db86fd4aee381216cbc` |
+| Open: channel 1, service `chat/1`, stream mode, window 16384 | `0100000001fbe6265ea27a7db86fd4aee381216cbc0200004000` |
+| Accept: channel 1, window 16384 | `020000000100004000` |
+| Reject: channel 1, reason busy | `030000000102` |
+| Data: channel 1, `hello` | `040000000168656c6c6f` |
+| Credit: channel 1, 4096 | `050000000100001000` |
+| Fin: channel 1 | `0600000001` |
+| Reset: channel 1 | `0700000001` |
+| Datagram: service `chat/1`, `ping` | `0800000000fbe6265ea27a7db86fd4aee381216cbc70696e67` |
+| Route frame: `route` | `0900000000726f757465` |
+| Gateway CONNECT 93.184.216.34:443 | `0101015db8d82201bb` |
+| Gateway CONNECT [2001:db8::1]:80 | `01010220010db80000000000000000000000010050` |
+| Gateway CONNECT `example.org`:443 | `0101030b6578616d706c652e6f726701bb` |
+| Gateway status ok | `00` |
+| Gateway status denied | `01` |
+| Gateway status timeout | `05` |
+| Routed application packet `datagram` | `00646174616772616d` |
