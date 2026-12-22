@@ -145,16 +145,7 @@ fn invalid_local_settings_do_not_send_or_consume_admission() {
     let mut tx = [0; 16];
     let mut rx = [0; 16];
     assert!(matches!(
-        UdpReliableLink::accept(
-            &admission,
-            right,
-            &a,
-            expected,
-            config,
-            WAIT,
-            &mut tx,
-            &mut rx,
-        ),
+        UdpReliableLink::accept(&admission, right, &a, expected, config, WAIT, &mut tx, &mut rx,),
         Err(UdpError::Reliable(ReliableError::InvalidConfig))
     ));
 
