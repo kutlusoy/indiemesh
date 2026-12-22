@@ -14,3 +14,6 @@ getrandom = "0.4"
 [[bin]]
 name = "indiemesh"
 path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"

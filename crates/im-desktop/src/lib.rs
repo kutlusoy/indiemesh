@@ -4,9 +4,12 @@
 
 pub mod cli;
 pub mod control;
+pub mod daemon;
 pub mod model;
 pub mod service;
 pub mod store;
 pub mod text;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
+#[cfg(windows)]
+pub mod winservice;

@@ -1,13 +1,11 @@
+#[cfg(not(windows))]
+use im_desktop::service::{self, Scope, Systemd};
 use im_desktop::{
-    cli,
-    control::{self, Control},
-    model::App,
-    service::{self, Scope, Systemd},
-    store::{self, Store},
+    cli, control, daemon, store,
     text::{Lang, Text},
     VERSION,
 };
-use std::{path::PathBuf, process::ExitCode, time::Duration};
+use std::{path::PathBuf, process::ExitCode};
 
 const HELP: &str = "indiemesh: a node of the IndieMesh network
 
@@ -23,8 +21,9 @@ usage: indiemesh [--data-dir DIR] <command>
   backup done              mark the backup as made
   stop                     stop a running node
   service install|uninstall|start|stop|status [--system]
-                           run the node in the background (Linux, systemd);
-                           --system for the whole machine, needs sudo
+                           run the node in the background (Linux: systemd,
+                           --system for the whole machine, needs sudo;
+                           Windows: a service, needs an administrator prompt)
   --version, --help
 ";
 
@@ -57,8 +56,8 @@ fn main() -> ExitCode {
             if let ["service", verb, rest @ ..] = refs.as_slice() {
                 return service_command(verb, rest, dir);
             }
-            if refs == ["run"] {
-                run(dir, text)
+            if refs == ["run"] || refs == ["run", "--service"] {
+                run(dir, text, refs.len() == 2)
             } else {
                 client(&dir, &text, &refs)
             }
@@ -76,24 +75,19 @@ fn fail(message: &str) -> ExitCode {
     ExitCode::FAILURE
 }
 
-fn run(dir: PathBuf, text: Text) -> ExitCode {
-    let lang = text.lang();
-    let go = || -> std::io::Result<()> {
-        let mut app = App::open(Store::open(&dir)?, lang)?;
-        let mut control = Control::bind(&dir)?;
-        println!(
-            "indiemesh {VERSION} running, address {}",
-            app.home().my_address
-        );
-        while !control.quit_requested() {
-            app.tick(Duration::from_millis(20));
-            if !control.serve_once(&mut app)? {
-                std::thread::sleep(Duration::from_millis(20));
-            }
-        }
-        Ok(())
-    };
-    match go() {
+fn run(dir: PathBuf, text: Text, service: bool) -> ExitCode {
+    #[cfg(windows)]
+    if service {
+        return match im_desktop::winservice::dispatch(dir) {
+            Ok(()) => ExitCode::SUCCESS,
+            Err(e) => fail(&e.to_string()),
+        };
+    }
+    if service {
+        return fail("--service is only for the Windows service");
+    }
+    let stop = std::sync::atomic::AtomicBool::new(false);
+    match daemon::run(&dir, text.lang(), &stop, true) {
         Ok(()) => ExitCode::SUCCESS,
         Err(e) => fail(&e.to_string()),
     }
@@ -164,9 +158,65 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
     }
 }
 
+#[cfg(windows)]
+fn service_command(verb: &str, rest: &[&str], _dir: PathBuf) -> ExitCode {
+    use im_desktop::winservice as w;
+    if !rest.is_empty() {
+        return usage();
+    }
+    let data = match w::data_dir() {
+        Ok(d) => d,
+        Err(e) => return fail(&e.to_string()),
+    };
+    let result = match verb {
+        "install" => std::env::current_exe().and_then(|exe| w::install(&exe, &data)),
+        "uninstall" => w::uninstall(),
+        "start" => w::start(),
+        "stop" => w::stop(),
+        "status" => {
+            println!(
+                "{}",
+                match w::is_running() {
+                    Ok(None) => "not installed",
+                    Ok(Some(true)) => "running",
+                    Ok(Some(false)) => "installed, not running",
+                    Err(e) => return fail(&e.to_string()),
+                }
+            );
+            return ExitCode::SUCCESS;
+        }
+        _ => return usage(),
+    };
+    match result {
+        Ok(()) => {
+            match verb {
+                "install" => println!(
+                    "Installed and started. Data is in {}; use `indiemesh --data-dir \"{}\" status` from an administrator prompt.",
+                    data.display(),
+                    data.display()
+                ),
+                "uninstall" => println!("Removed. Your data and your identity were kept."),
+                _ => {}
+            }
+            ExitCode::SUCCESS
+        }
+        Err(e) => {
+            let hint = if e.kind() == std::io::ErrorKind::PermissionDenied
+                || e.to_string().contains("os error 5")
+            {
+                " (run it from an administrator prompt)"
+            } else {
+                ""
+            };
+            fail(&format!("{e}{hint}"))
+        }
+    }
+}
+
+#[cfg(not(windows))]
 fn service_command(verb: &str, rest: &[&str], dir: PathBuf) -> ExitCode {
     if !cfg!(target_os = "linux") {
-        return fail("services are only supported on Linux in this version");
+        return fail("services are not supported on this system");
     }
     let system = match rest {
         [] => false,
