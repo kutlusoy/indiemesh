@@ -3,8 +3,15 @@
 
 #![allow(clippy::missing_safety_doc)]
 
-use im_app::{ChannelId, Config, Error, Event, Mode, Node, ServiceId};
-use im_core::identity::{IdentityKey, PeerId};
+use im_app::{
+    gateway::{client::Client, Config as GatewayConfig, Gateway},
+    socks::{Config as SocksConfig, Proxy},
+    ChannelId, Config, DestId, Error, Event, Mode, Node, RouterConfig, ServiceId,
+};
+use im_core::{
+    identity::{IdentityKey, PeerId},
+    trust::TrustStore,
+};
 use std::{
     collections::{HashMap, VecDeque},
     ffi::{c_char, CStr},
@@ -12,7 +19,7 @@ use std::{
     panic::{catch_unwind, AssertUnwindSafe},
     ptr, slice,
     sync::Mutex,
-    time::Duration,
+    time::{Duration, Instant},
 };
 
 pub const ABI_VERSION: u32 = 1;
@@ -57,6 +64,17 @@ struct Inner {
     datagrams: VecDeque<Vec<u8>>,
     /// Events the caller's buffer had no room for yet.
     pending: VecDeque<Event>,
+    started: Instant,
+    gateway: Option<Gateway>,
+    socks: Option<Socks>,
+    /// Local trust: empty, so the gateway client uses announced gateways.
+    store: TrustStore<64>,
+}
+
+struct Socks {
+    proxy: Proxy,
+    client: Client,
+    faults_seen: u64,
 }
 
 pub struct ImNode {
@@ -168,6 +186,7 @@ pub unsafe extern "C" fn im_node_new(
         let Ok(node) = Node::new(identity, Config::default()) else {
             return ERR_ARGUMENT;
         };
+        let local = node.peer_id();
         let handle = Box::new(ImNode {
             inner: Mutex::new(Inner {
                 node,
@@ -176,6 +195,10 @@ pub unsafe extern "C" fn im_node_new(
                 by_channel: HashMap::new(),
                 datagrams: VecDeque::new(),
                 pending: VecDeque::new(),
+                started: Instant::now(),
+                gateway: None,
+                socks: None,
+                store: TrustStore::new(local),
             }),
         });
         unsafe { *out = Box::into_raw(handle) };
@@ -441,7 +464,21 @@ fn fill(inner: &mut Inner, event: Event, out: &mut ImEvent) -> bool {
             out.kind = 10;
             peer = Some(from);
         }
-        Event::RoutedFailed(_) | Event::Routed { .. } => return false,
+        Event::RoutedFailed(dest) => {
+            out.kind = 12;
+            out.service = *dest.as_bytes();
+            peer = None;
+        }
+        Event::Routed { source, payload } => {
+            if inner.datagrams.len() >= DATAGRAM_QUEUE {
+                return false;
+            }
+            out.kind = 11;
+            out.service = *source.as_bytes();
+            out.data_len = payload.len() as u32;
+            inner.datagrams.push_back(payload);
+            peer = None;
+        }
     }
     if let Some(peer) = peer {
         out.peer.copy_from_slice(peer.as_bytes());
@@ -463,6 +500,28 @@ pub unsafe extern "C" fn im_node_poll(
         let list = inner
             .node
             .poll(Duration::from_millis(u64::from(timeout_ms)));
+        let now_ms = inner.started.elapsed().as_millis() as u64;
+        let Inner {
+            node,
+            gateway,
+            socks,
+            store,
+            ..
+        } = &mut *inner;
+        if let Some(gateway) = gateway {
+            gateway.poll(node, &list);
+        }
+        if let Some(socks) = socks {
+            socks.client.drive(
+                node,
+                &list,
+                store,
+                now_ms,
+                &mut socks.proxy,
+                &mut socks.faults_seen,
+            );
+            socks.proxy.poll(node, &list);
+        }
         inner.pending.extend(list);
         // A caller that polls with a tiny buffer and never catches up must not
         // make the queue grow: hints go first, requests and ends stay.
@@ -675,9 +734,147 @@ pub unsafe extern "C" fn im_peer_close(node: *mut ImNode, peer: *const u8) -> i3
     })
 }
 
+/// Routing flags for `im_node_enable_routing`.
+const ROUTE_FORWARD: u32 = 1;
+const ROUTE_GATEWAY: u32 = 2;
+
+#[no_mangle]
+pub unsafe extern "C" fn im_node_enable_routing(node: *mut ImNode, flags: u32) -> i32 {
+    with(node, |inner| {
+        let config = RouterConfig {
+            forwarding: flags & ROUTE_FORWARD != 0,
+            gateway: flags & ROUTE_GATEWAY != 0,
+            ..RouterConfig::host()
+        };
+        inner
+            .node
+            .enable_routing(config)
+            .map_or_else(|e| code(&e), |()| OK)
+    })
+}
+
+#[no_mangle]
+pub unsafe extern "C" fn im_node_dest_id(node: *const ImNode, out: *mut u8, len: usize) -> i32 {
+    if out.is_null() || len < SERVICE_LEN {
+        return ERR_ARGUMENT;
+    }
+    with(node, |inner| {
+        let id = inner.node.dest_id();
+        unsafe { ptr::copy_nonoverlapping(id.as_bytes().as_ptr(), out, SERVICE_LEN) };
+        SERVICE_LEN as i32
+    })
+}
+
+unsafe fn dest_of(dest: *const u8) -> Option<DestId> {
+    let bytes = unsafe { bytes(dest, SERVICE_LEN) }?;
+    let mut id = [0u8; SERVICE_LEN];
+    id.copy_from_slice(bytes);
+    Some(DestId::from_bytes(id))
+}
+
+/// 1 when a route to the destination exists, 0 when not.
+#[no_mangle]
+pub unsafe extern "C" fn im_node_has_route(node: *const ImNode, dest: *const u8) -> i32 {
+    let Some(dest) = (unsafe { dest_of(dest) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| i32::from(inner.node.has_route(&dest)))
+}
+
+/// Starts an end-to-end session to `dest`; the result is an
+/// IM_EVENT_CONNECTED or IM_EVENT_ROUTED_FAILED event.
+#[no_mangle]
+pub unsafe extern "C" fn im_node_connect_routed(node: *mut ImNode, dest: *const u8) -> i32 {
+    let Some(dest) = (unsafe { dest_of(dest) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        inner
+            .node
+            .connect_routed(dest, None)
+            .map_or_else(|e| code(&e), |()| OK)
+    })
+}
+
+/// Accepts end-to-end sessions from any identity.
+#[no_mangle]
+pub unsafe extern "C" fn im_node_accept_routed(node: *mut ImNode) -> i32 {
+    with(node, |inner| {
+        inner.node.accept_routed(|_| true);
+        OK
+    })
+}
+
+/// Best effort datagram to a destination; the source is not authenticated.
+#[no_mangle]
+pub unsafe extern "C" fn im_node_send_routed(
+    node: *mut ImNode,
+    dest: *const u8,
+    data: *const u8,
+    len: usize,
+) -> i32 {
+    let (Some(dest), Some(data)) = (unsafe { dest_of(dest) }, unsafe { bytes(data, len) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        inner
+            .node
+            .send_routed(&dest, data)
+            .map_or_else(|e| code(&e), |()| OK)
+    })
+}
+
+/// Offers the node as an application gateway (IM-0041) with the default
+/// policy: ports 80 and 443, no private destinations, any client.
+#[no_mangle]
+pub unsafe extern "C" fn im_node_gateway_start(node: *mut ImNode) -> i32 {
+    with(node, |inner| {
+        if inner.gateway.is_some() {
+            return ERR_STATE;
+        }
+        inner.gateway = Some(Gateway::new(GatewayConfig::default(), |_| true));
+        OK
+    })
+}
+
+/// Starts a SOCKS5 proxy on a loopback address that sends connections
+/// through a gateway the node picks and replaces when it fails.
+#[no_mangle]
+pub unsafe extern "C" fn im_node_socks_start(
+    node: *mut ImNode,
+    bind_address: *const c_char,
+    port_out: *mut u16,
+) -> i32 {
+    let Some(address) = (unsafe { text(bind_address) }).and_then(resolve) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        if inner.socks.is_some() {
+            return ERR_STATE;
+        }
+        let Ok(proxy) = Proxy::bind(address, SocksConfig::default()) else {
+            return ERR_IO;
+        };
+        if !port_out.is_null() {
+            if let Ok(bound) = proxy.local_addr() {
+                unsafe { *port_out = bound.port() };
+            }
+        }
+        inner.socks = Some(Socks {
+            proxy,
+            client: Client::new(),
+            faults_seen: 0,
+        });
+        OK
+    })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    const IM_ROUTE_FORWARD: u32 = ROUTE_FORWARD;
+    const IM_ROUTE_GATEWAY: u32 = ROUTE_GATEWAY;
 
     struct Handle(*mut ImNode);
     unsafe impl Send for Handle {}
@@ -745,6 +942,79 @@ mod tests {
             assert_eq!(seen.len(), 3, "{seen:?}");
             im_node_free(c.0);
             im_node_free(s.0);
+        }
+    }
+
+    #[test]
+    fn a_socks_request_reaches_the_gateway_through_the_abi() {
+        use std::io::{Read, Write};
+        unsafe {
+            let (mut gate, mut user) = (ptr::null_mut(), ptr::null_mut());
+            assert_eq!(im_node_new([3u8; 32].as_ptr(), 32, &mut gate), OK);
+            assert_eq!(im_node_new([4u8; 32].as_ptr(), 32, &mut user), OK);
+            let mut port = 0u16;
+            assert_eq!(
+                im_node_serve_udp(gate, c"127.0.0.1:0".as_ptr(), 4, &mut port),
+                OK
+            );
+            assert_eq!(
+                im_node_enable_routing(gate, IM_ROUTE_FORWARD | IM_ROUTE_GATEWAY),
+                OK
+            );
+            assert_eq!(im_node_accept_routed(gate), OK);
+            assert_eq!(im_node_gateway_start(gate), OK);
+            assert_eq!(im_node_gateway_start(gate), ERR_STATE);
+            assert_eq!(im_node_enable_routing(user, IM_ROUTE_FORWARD), OK);
+            let mut socks_port = 0u16;
+            assert_eq!(
+                im_node_socks_start(user, c"127.0.0.1:0".as_ptr(), &mut socks_port),
+                OK
+            );
+            let address = std::ffi::CString::new(format!("127.0.0.1:{port}")).unwrap();
+            let (g, u) = (Handle(gate), Handle(user));
+            let stop = std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false));
+            let run = |handle: Handle, stop: std::sync::Arc<std::sync::atomic::AtomicBool>| {
+                std::thread::spawn(move || {
+                    let handle = handle;
+                    let mut events = [empty(), empty(), empty(), empty()];
+                    while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                        im_node_poll(handle.0, 5, events.as_mut_ptr(), 4);
+                    }
+                    handle
+                })
+            };
+            let gate_thread = run(g, stop.clone());
+            assert_eq!(im_node_connect_udp(u.0, address.as_ptr(), 3000), OK);
+            let user_thread = run(u, stop.clone());
+            // The proxy answers once a gateway was found, a session opened
+            // and the gateway judged the request. Loopback is not allowed.
+            let mut reply = [0u8; 12];
+            let mut code = None;
+            for _ in 0..40 {
+                let mut stream = std::net::TcpStream::connect(("127.0.0.1", socks_port)).unwrap();
+                stream
+                    .set_read_timeout(Some(Duration::from_millis(1500)))
+                    .unwrap();
+                stream.write_all(&[5, 1, 0]).unwrap();
+                let mut method = [0u8; 2];
+                stream.read_exact(&mut method).unwrap();
+                stream
+                    .write_all(&[5, 1, 0, 1, 127, 0, 0, 1, 0x1F, 0x90])
+                    .unwrap();
+                if stream.read_exact(&mut reply[..10]).is_ok() {
+                    // 3 means no gateway yet; keep trying until one answers.
+                    if reply[1] != 3 {
+                        code = Some(reply[1]);
+                        break;
+                    }
+                }
+                std::thread::sleep(Duration::from_millis(250));
+            }
+            stop.store(true, std::sync::atomic::Ordering::Relaxed);
+            let (g, u) = (gate_thread.join().unwrap(), user_thread.join().unwrap());
+            assert_eq!(code, Some(2), "connection not allowed expected");
+            im_node_free(u.0);
+            im_node_free(g.0);
         }
     }
 

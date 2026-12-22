@@ -48,6 +48,15 @@ extern "C" {
 #define IM_EVENT_DATAGRAM 8
 #define IM_EVENT_PEER_CLOSED 9
 #define IM_EVENT_CONNECTED 10
+/* Routed datagram: service holds the 16 octet source destination (not
+ * authenticated), the payload is read with im_node_datagram_read. */
+#define IM_EVENT_ROUTED 11
+/* connect_routed gave up: service holds the destination. */
+#define IM_EVENT_ROUTED_FAILED 12
+
+#define IM_ROUTE_FORWARD 1u
+#define IM_ROUTE_GATEWAY 2u
+#define IM_DEST_LEN 16
 
 typedef struct ImNode ImNode;
 
@@ -101,6 +110,24 @@ int32_t im_channel_reset(ImNode *node, uint64_t channel);
 int32_t im_send_datagram(ImNode *node, const uint8_t *peer, const char *service,
                          const uint8_t *data, size_t len);
 int32_t im_peer_close(ImNode *node, const uint8_t *peer);
+
+/* Routing (IM-0034). Flags are IM_ROUTE_*: forward traffic for others, and
+ * announce the gateway capability. */
+int32_t im_node_enable_routing(ImNode *node, uint32_t flags);
+int32_t im_node_dest_id(const ImNode *node, uint8_t *out, size_t len);
+/* 1 when a route exists, 0 when not. */
+int32_t im_node_has_route(const ImNode *node, const uint8_t *dest);
+/* The result arrives as IM_EVENT_CONNECTED or IM_EVENT_ROUTED_FAILED. */
+int32_t im_node_connect_routed(ImNode *node, const uint8_t *dest);
+int32_t im_node_accept_routed(ImNode *node);
+int32_t im_node_send_routed(ImNode *node, const uint8_t *dest, const uint8_t *data, size_t len);
+
+/* Offers the node as an application gateway with the default policy (ports
+ * 80 and 443, no private destinations, any client). Driven by im_node_poll. */
+int32_t im_node_gateway_start(ImNode *node);
+/* Starts a SOCKS5 proxy on a loopback address; connections go through a
+ * gateway the node selects and replaces on failure. Driven by im_node_poll. */
+int32_t im_node_socks_start(ImNode *node, const char *bind_address, uint16_t *port_out);
 
 #ifdef __cplusplus
 }
