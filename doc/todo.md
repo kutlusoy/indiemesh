@@ -23,7 +23,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 - [x] C1. UDP listener with the reliable transport (`UdpListener` carries `RecordStream` sessions).
 - [x] C2. Pacing and rate estimate in the reliable transport (IM-0040). Open: a wider selective acknowledgement field for long fat paths (tracked as C5).
-- [ ] C3. Open admission with quotas in the mDNS adapter and the TCP route bridge (IM-0035 section 8, item 2).
+- [x] C3. Open admission in the mDNS adapter and the route bridge (`Mdns::poll_open`, `DiscoveredRoutes::observe_open`, `poll_mdns_open`).
 - [x] C4. IM-0036 open point 6: corruption tests for the handshake messages and proof records, Retry length bound. (The open profile already signs the handshake hash; the closed profiles of IM-0005 are unchanged.)
 
 - [ ] C5. Wider selective acknowledgement and window for long fat paths. (The node listener `Node::serve_udp` is done.)

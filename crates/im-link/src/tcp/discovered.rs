@@ -70,6 +70,35 @@ impl<'a, const N: usize> DiscoveredRoutes<'a, N> {
             .observe_trusted(store, advertised, locator, now_ms, lifetime_ms)
     }
 
+    /// Open admission (IM-0035): any well-formed identity is a hint, bounded by
+    /// the cache size and the per identity locator limit; `keep` protects
+    /// identities that a full cache must not displace.
+    pub fn observe_open(
+        &mut self,
+        advertised: &[u8],
+        locator: Endpoint,
+        now_ms: u64,
+        lifetime_ms: u64,
+        keep: &dyn Fn(&PeerId) -> bool,
+    ) -> Result<(), DiscoveryError> {
+        self.cache
+            .observe_open(advertised, locator, now_ms, lifetime_ms, keep)
+    }
+
+    pub fn poll_mdns_open(
+        &mut self,
+        mdns: &Mdns,
+        keep: &dyn Fn(&PeerId) -> bool,
+        now_ms: u64,
+    ) -> Result<usize, Error> {
+        if let Err(error) = self.cache.expire(now_ms) {
+            self.pool.suspend();
+            return Err(Error::Discovery(error));
+        }
+        mdns.poll_open(&mut self.cache, keep, now_ms)
+            .map_err(Error::Mdns)
+    }
+
     pub fn poll_mdns_trusted<const M: usize>(
         &mut self,
         mdns: &Mdns,

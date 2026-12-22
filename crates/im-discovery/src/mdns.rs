@@ -187,6 +187,19 @@ impl Mdns {
         self.poll_into(&mut Trusted { cache, store }, now_ms)
     }
 
+    /// Open admission (IM-0035): any well-formed identity on the local link is
+    /// a hint. The cache bounds, the adapter's scope and `keep` (identities
+    /// that a full cache must not displace, for example trusted ones) are the
+    /// quotas. A hint authorizes nothing.
+    pub fn poll_open<const N: usize>(
+        &self,
+        cache: &mut Discovery<'_, Endpoint, N>,
+        keep: &dyn Fn(&PeerId) -> bool,
+        now_ms: u64,
+    ) -> Result<usize, MdnsError> {
+        self.poll_into(&mut Open { cache, keep }, now_ms)
+    }
+
     fn poll_into<O: Observe>(&self, cache: &mut O, now_ms: u64) -> Result<usize, MdnsError> {
         if cache.local() != self.local {
             return Err(MdnsError::IdentityMismatch);
@@ -303,6 +316,23 @@ impl<const N: usize, const M: usize> Observe for Trusted<'_, '_, '_, N, M> {
     fn observe(&mut self, advertised: &[u8], endpoint: Endpoint, now_ms: u64) -> bool {
         self.cache
             .observe_trusted(self.store, advertised, endpoint, now_ms, HINT_LIFETIME_MS)
+            .is_ok()
+    }
+}
+
+struct Open<'c, 'a, 'k, const N: usize> {
+    cache: &'c mut Discovery<'a, Endpoint, N>,
+    keep: &'k dyn Fn(&PeerId) -> bool,
+}
+
+impl<const N: usize> Observe for Open<'_, '_, '_, N> {
+    fn local(&self) -> PeerId {
+        self.cache.local()
+    }
+
+    fn observe(&mut self, advertised: &[u8], endpoint: Endpoint, now_ms: u64) -> bool {
+        self.cache
+            .observe_open(advertised, endpoint, now_ms, HINT_LIFETIME_MS, self.keep)
             .is_ok()
     }
 }
@@ -436,6 +466,62 @@ mod tests {
                 1234,
                 addresses.iter(),
                 1
+            ),
+            0
+        );
+    }
+
+    #[test]
+    fn open_admission_takes_strangers_within_bounds_and_protects_kept_identities() {
+        let scope = Scope::new(4, Ipv4Addr::new(192, 168, 10, 5), 24).unwrap();
+        let kept = peer(2);
+        let mut book = Discovery::<Endpoint, 3>::new(peer(1), &[], 2, 60000);
+        let addresses = [addr([192, 168, 10, 6], 4), addr([192, 168, 10, 7], 4)];
+        let keep = |p: &PeerId| *p == kept;
+        let observe = |book: &mut Discovery<Endpoint, 3>, id: PeerId, now: u64| {
+            let mut open = Open {
+                cache: book,
+                keep: &keep,
+            };
+            admit(
+                &mut open,
+                scope,
+                Some(b"1"),
+                Some(id.as_bytes()),
+                1234,
+                addresses.iter(),
+                now,
+            )
+        };
+        // A stranger nobody trusts is a hint.
+        assert_eq!(observe(&mut book, kept, 0), 2);
+        // Locators per identity are bounded, the cache is bounded.
+        for (n, seed) in [10u8, 11, 12, 13, 14].into_iter().enumerate() {
+            observe(&mut book, peer(seed), 1 + n as u64);
+        }
+        assert!(
+            book.candidates(kept, 10).count() >= 1,
+            "the kept identity stays"
+        );
+        let strangers = (10u8..15)
+            .filter(|s| book.candidates(peer(*s), 10).count() > 0)
+            .count();
+        assert!(strangers <= 2, "{strangers}");
+        // The local identity and malformed identities are no hints.
+        assert_eq!(observe(&mut book, peer(1), 20), 0);
+        let mut open = Open {
+            cache: &mut book,
+            keep: &keep,
+        };
+        assert_eq!(
+            admit(
+                &mut open,
+                scope,
+                Some(b"1"),
+                Some(&[1, 2, 3]),
+                1234,
+                addresses.iter(),
+                21
             ),
             0
         );
