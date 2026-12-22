@@ -172,6 +172,11 @@ impl Transport {
         })
     }
 
+    /// Consecutive retransmission timeouts without progress.
+    pub fn stalled(&self) -> u32 {
+        self.retries
+    }
+
     pub fn is_dead(&self) -> bool {
         self.dead
     }

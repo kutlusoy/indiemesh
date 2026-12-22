@@ -35,6 +35,8 @@ const DATA: u8 = 6;
 pub(crate) const MTU: usize = 1200;
 pub(crate) const PATH_NEED: usize = MTU + 1;
 /// Handshakes that may be pending at once, as initiator or responder.
+/// Timeouts in a row that make a session try its next candidate path.
+pub(crate) const PATH_SWITCH_STALLS: u32 = 2;
 pub(crate) const MAX_HANDSHAKES: usize = 16;
 /// Pending responder handshakes one neighbour may hold. The source of a
 /// routed frame is not authenticated, so the link it arrived on is the only
@@ -106,6 +108,12 @@ pub(crate) enum Step {
 }
 
 impl Handshake {
+    /// Rank of the path for the next retransmission: every second
+    /// transmission moves on to the next candidate.
+    pub(crate) fn path(&self) -> usize {
+        (self.transmissions.saturating_sub(1) / 2) as usize
+    }
+
     pub(crate) fn initiated(&self) -> bool {
         self.initiated
     }
@@ -318,6 +326,8 @@ pub(crate) struct RoutedLink {
     backlog: VecDeque<Vec<u8>>,
     backlog_bytes: usize,
     proof: Option<([u8; PROOF_RECORD_LEN], u32)>,
+    path: usize,
+    path_stall: u32,
 }
 
 impl RoutedLink {
@@ -336,11 +346,27 @@ impl RoutedLink {
             backlog: VecDeque::new(),
             backlog_bytes: 0,
             proof: proof.map(|proof| (proof, 0)),
+            path: 0,
+            path_stall: 0,
         })
     }
 
     pub(crate) fn dest(&self) -> DestId {
         self.dest
+    }
+
+    /// The rank of the next hop this session sends on. After
+    /// `PATH_SWITCH_STALLS` consecutive timeouts without progress it moves on
+    /// to the next candidate and stays there until that one stalls too.
+    pub(crate) fn path(&mut self) -> usize {
+        let stalled = self.stream.stalled();
+        if stalled == 0 {
+            self.path_stall = 0;
+        } else if stalled >= self.path_stall + PATH_SWITCH_STALLS {
+            self.path = self.path.wrapping_add(1);
+            self.path_stall = stalled;
+        }
+        self.path
     }
 
     pub(crate) fn peer(&self) -> PeerId {

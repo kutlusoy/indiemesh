@@ -589,3 +589,40 @@ fn a_router_survives_random_frames_from_a_neighbour() {
         assert!(a.router.table().len() <= a.router.table().config().max_destinations);
     }
 }
+
+#[test]
+fn data_can_leave_on_the_next_ranked_hop() {
+    let mut a = node(1, config());
+    let mut b = node(2, config());
+    let mut c = node(3, config());
+    let mut d = node(4, config());
+    let (ab, ba) = link(&mut a, &mut b, 100, 1200);
+    let (ac, ca) = link(&mut a, &mut c, 150, 1200);
+    let (bd, db) = link(&mut b, &mut d, 100, 1200);
+    let (cd, dc) = link(&mut c, &mut d, 100, 1200);
+    settle(
+        &mut [&mut a, &mut b, &mut c, &mut d],
+        &[
+            (0, ab, 1, ba),
+            (0, ac, 2, ca),
+            (1, bd, 3, db),
+            (2, cd, 3, dc),
+        ],
+        0,
+    );
+    let dest = d.router.id();
+    assert_eq!(a.router.path_count(&dest, 0), 2);
+    let best = a.router.table().ranked(&dest, 0)[0].neighbour;
+    a.router.send_data_path(&dest, b"x", 0, 0).unwrap();
+    a.router.send_data_path(&dest, b"y", 0, 1).unwrap();
+    a.router.send_data_path(&dest, b"z", 0, 2).unwrap();
+    a.router.poll(&a.key, 0, 8);
+    let mut used = Vec::new();
+    while let Some(Output::Send { to, .. }) = a.router.take_output() {
+        used.push(to);
+    }
+    assert_eq!(used.len(), 3);
+    assert_eq!(used[0], best);
+    assert_ne!(used[1], best);
+    assert_eq!(used[2], best);
+}

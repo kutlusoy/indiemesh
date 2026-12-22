@@ -999,6 +999,65 @@ mod routing {
     }
 
     #[test]
+    fn a_session_is_established_although_the_preferred_relay_stops() {
+        let mut nodes = [1, 2, 3, 4].map(|seed| Node::new(key(seed), Config::default()).unwrap());
+        {
+            let [a, b, c, d] = &mut nodes;
+            connect(a, b);
+            connect(a, c);
+            connect(b, d);
+            connect(c, d);
+        }
+        for node in &mut nodes {
+            node.enable_routing(fast()).unwrap();
+        }
+        // A prefers B as forwarder, so B is the best next hop towards D.
+        let mut store = TrustStore::<8>::new(nodes[0].peer_id());
+        store
+            .trust_verified(nodes[1].peer_id(), Caps::RELAY)
+            .unwrap();
+        nodes[0].apply_trust(&store, 0);
+        nodes[3].accept_routed(|_| true);
+        let dest_d = nodes[3].dest_id();
+        let mut events: [Vec<Event>; 4] = Default::default();
+        for _ in 0..3000 {
+            for (node, log) in nodes.iter_mut().zip(events.iter_mut()) {
+                log.extend(node.poll(Duration::from_millis(3)));
+            }
+            let routing = nodes[0].routing.as_ref().unwrap();
+            if routing.router.path_count(&dest_d, routing.now()) >= 2 {
+                break;
+            }
+        }
+        // B goes silent: its links stay up, but it forwards nothing.
+        {
+            let routing = nodes[0].routing.as_ref().unwrap();
+            let now = routing.now();
+            let ranked = routing.router.table().ranked(&dest_d, now);
+            let b = nodes[1].peer_id();
+            let b_neighbour = nodes[0]
+                .peers
+                .iter()
+                .find(|p| p.id == b)
+                .and_then(|p| p.neighbour);
+            assert!(ranked.len() >= 2, "{ranked:?}");
+            assert_eq!(Some(ranked[0].neighbour), b_neighbour, "{ranked:?}");
+        }
+        nodes[0].connect_routed(dest_d, None).unwrap();
+        let d_peer = nodes[3].peer_id();
+        for _ in 0..4000 {
+            for index in [0, 2, 3] {
+                let log = &mut events[index];
+                log.extend(nodes[index].poll(Duration::from_millis(3)));
+            }
+            if events[0].contains(&Event::Connected(d_peer)) {
+                break;
+            }
+        }
+        assert!(events[0].contains(&Event::Connected(d_peer)));
+    }
+
+    #[test]
     fn a_session_crosses_two_relays() {
         let mut nodes = [1, 2, 3, 4].map(|seed| Node::new(key(seed), Config::default()).unwrap());
         {

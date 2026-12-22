@@ -1098,13 +1098,13 @@ impl Node {
 
     /// Queues packets of an end-to-end session for `dest`. A packet without a
     /// route is lost, and the session's own retransmission repairs it.
-    fn send_mesh(&mut self, dest: &DestId, packets: Vec<Vec<u8>>) {
+    fn send_mesh(&mut self, dest: &DestId, packets: Vec<Vec<u8>>, path: usize) {
         let Some(routing) = &mut self.routing else {
             return;
         };
         let now = routing.now();
         for packet in packets {
-            let _ = routing.router.send_data(dest, &packet, now);
+            let _ = routing.router.send_data_path(dest, &packet, now, path);
         }
     }
 
@@ -1121,7 +1121,7 @@ impl Node {
             if !handshake.tick(now, &mut out) {
                 expired.push(*dest);
             }
-            sends.push((*dest, out));
+            sends.push((*dest, out, handshake.path()));
         }
         for dest in expired {
             if let Some(handshake) = self.handshakes.remove(&dest) {
@@ -1136,11 +1136,12 @@ impl Node {
                 if link.step().is_err() {
                     failed.push(peer.id);
                 }
-                sends.push((link.dest(), link.take_outbox()));
+                let path = link.path();
+                sends.push((link.dest(), link.take_outbox(), path));
             }
         }
-        for (dest, packets) in sends {
-            self.send_mesh(&dest, packets);
+        for (dest, packets, path) in sends {
+            self.send_mesh(&dest, packets, path);
         }
         for id in failed {
             if let Ok(index) = self.index(id) {
@@ -1205,7 +1206,8 @@ impl Node {
         } else {
             return;
         };
-        self.send_mesh(&source, out);
+        let path = self.handshakes.get(&source).map_or(0, |h| h.path());
+        self.send_mesh(&source, out, path);
         match step {
             Step::Pending => {}
             Step::Failed => {
@@ -1382,7 +1384,7 @@ impl Node {
         }
         let (handshake, first) = Handshake::initiate(&self.identity, expected, now)?;
         self.handshakes.insert(dest, handshake);
-        self.send_mesh(&dest, first);
+        self.send_mesh(&dest, first, 0);
         self.route_step();
         Ok(())
     }

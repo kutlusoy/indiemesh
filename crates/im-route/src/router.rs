@@ -444,15 +444,36 @@ impl Router {
         self.outbox.pop_front()
     }
 
-    /// Queues a data frame for `dest`.
+    /// Queues a data frame for `dest` on the best next hop.
     pub fn send_data(&mut self, dest: &DestId, payload: &[u8], now: u64) -> Result<(), SendError> {
+        self.send_data_path(dest, payload, now, 0)
+    }
+
+    /// Number of feasible next hops for `dest`; each is a path for
+    /// `send_data_path`. Only the first hop is chosen here, later routers
+    /// choose their own.
+    pub fn path_count(&self, dest: &DestId, now: u64) -> usize {
+        self.table.ranked(dest, now).len()
+    }
+
+    /// Queues a data frame on the next hop of rank `path`, counted from the
+    /// best; a rank beyond the candidates wraps around.
+    pub fn send_data_path(
+        &mut self,
+        dest: &DestId,
+        payload: &[u8],
+        now: u64,
+        path: usize,
+    ) -> Result<(), SendError> {
         if *dest == self.id {
             return Err(SendError::NoRoute);
         }
-        let hop = self
-            .table
-            .next_hop(dest, None, now)
-            .ok_or(SendError::NoRoute)?;
+        let ranked = self.table.ranked(dest, now);
+        if ranked.is_empty() {
+            return Err(SendError::NoRoute);
+        }
+        let hop = ranked[path % ranked.len()];
+        self.table.next_hop(dest, None, now);
         if DATA_HEADER_LEN + payload.len() > usize::from(hop.path_mtu) {
             return Err(SendError::TooLarge);
         }

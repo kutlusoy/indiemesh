@@ -447,6 +447,23 @@ impl RouteTable {
         found
     }
 
+    /// The usable next hops of `dest`, best first.
+    pub fn ranked(&self, dest: &DestId, now: u64) -> Vec<Candidate> {
+        let mut found: Vec<Candidate> = self
+            .dests
+            .get(dest)
+            .map(|d| {
+                d.candidates
+                    .iter()
+                    .filter(|c| c.expires > now)
+                    .copied()
+                    .collect()
+            })
+            .unwrap_or_default();
+        found.sort_by_key(Candidate::rank);
+        found
+    }
+
     /// The signed announcement stored for a destination.
     pub fn announcement(&self, dest: &DestId) -> Option<&Announcement> {
         self.dests.get(dest).map(|d| &d.announcement)

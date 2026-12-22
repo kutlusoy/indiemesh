@@ -91,6 +91,11 @@ impl RecordStream {
         self.transport.backlog() + fragments <= self.transport.capacity()
     }
 
+    /// Consecutive retransmission timeouts without progress.
+    pub fn stalled(&self) -> u32 {
+        self.transport.stalled()
+    }
+
     pub fn is_dead(&self) -> bool {
         self.transport.is_dead()
     }
