@@ -71,6 +71,7 @@ The same test file runs the fragmented profile with the same seeds and the same 
 | Gateway status denied | `01` |
 | Gateway status timeout | `05` |
 | Routed application packet `datagram` | `00646174616772616d` |
+| Routed session data packet (kind 6) around a record of the octets `00 .. 01 aa bb` | `060000000000000001aabb` |
 
 ## Address format (IM-0038)
 
@@ -150,3 +151,20 @@ Same test file. The exchange is a group creation between the identities of the s
 | group_fragment | `494d5031fad6d55d734ec2aa9b48137f983b316c49010000000000000001000a0004000030313233` |
 | group_fragment | `494d5031fad6d55d734ec2aa9b48137f983b316c49010000000000000001000a0004000134353637` |
 | group_fragment | `494d5031fad6d55d734ec2aa9b48137f983b316c49010000000000000001000a000400023839` |
+
+## In-session reliable profile (IM-0011)
+
+Same test file, same seeds and entropy as the open handshake vectors (counter restarted), reliable profile of the closed datagram handshake. The message is 60 octets (octet `i` is `i`), MTU 64, window 3, so it leaves as fragments of 24, 24 and 12 octets, each sealed as one record. The sender is polled at times 0, 1, 2, ..., the receiver answers each fragment with an acknowledgment (IM-0011 section 2), sealed with the receiver's own sequence numbers, which start at 1.
+
+| Name | Hex |
+| --- | --- |
+| reliable_first | `7494a68d2bd6c875d99598a7b92cc360a4074f683c0aff49cd77070d14803a51` |
+| reliable_second | `7a39a727b09c2677db21fa2e59bb7e613b6898811245f3dd4bb6f15be6ae9000c56c0f9ad0c7f91bff0f956e198655876476648f63b7eac03bb04edae3ebeae27f6affde7747750b0c2d82ed299394f053c2a71d56c67acde40e3ff3a3bb586e18fa7a1e619dc7454a416c49cdadf17633efe2f303489aa97f7cb153690b9cce0aca88b565dc5fa232e3dc7e34fa03f1a586b5952a8adbbad2d7bcee9d9c872e` |
+| reliable_third | `cbcda598cb5d5d760dd49e52e440ada21471eed8eecddb7d27dd9874afbe51a3c89d9d98f7e5a93e53e5a36c906d33499e0362b95d7f4c95404d64fda5590b62be85b972bc6d18255c28d125ae0f0323f9d0e58dc52aef7ea75a94f4721ac531b8daa94afcbedea2f2201d8dc1af944b7e63614fad087acf6eda934c7aacc348` |
+| reliable_confirmation | `f0aacddba3c26c356a69f01f363a2096` |
+| reliable_data | `0000000000000001f82ecb757ee8591a4f8d1300f21ca7b59ca7b6ca75670155f15993b1535003f9412b45c3e37231b36e8997444616221c8f5f463019bb9e60` |
+| reliable_ack | `0000000000000001784eca08ae598539f81cdc55652261c014d8d47ba3af1dde8bd21dd6ca1c07fce741` |
+| reliable_data | `0000000000000002f63ebb4ec38f487c284b0095c06c64e8afe7f957767f6f4ef0b21695face73bfacb0dfe171bef3fa2af393640cbfa7754c6a161e1475765d` |
+| reliable_ack | `0000000000000002eb56de41b9167ea24f2442fd1265a0d1f583a4687d5d0d09d203252c4513f4030838` |
+| reliable_data | `00000000000000034e8c308a7a22a7513cd766acd24edcc0c5c6a622c8ad8b9942199d32a6106725ceb42852773d540fca51faea` |
+| reliable_ack | `0000000000000003ad121bbeccae1ca0ec4fdd53aa478b4f7b896f857ccb746097e047ddbd97d5d05148` |

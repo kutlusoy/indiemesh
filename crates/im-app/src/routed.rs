@@ -28,7 +28,7 @@ const SECOND: u8 = 2;
 const THIRD: u8 = 3;
 const PROOF_INITIATOR: u8 = 4;
 const PROOF_RESPONDER: u8 = 5;
-const DATA: u8 = 6;
+pub(crate) const DATA: u8 = 6;
 
 /// Size of one sealed datagram of a routed session. The routed payload is one
 /// octet longer (the kind), so a path needs `MTU + 1 + 36` octets.
@@ -57,7 +57,7 @@ fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
     getrandom::fill(out).map_err(|_| EntropyError)
 }
 
-fn packet(kind: u8, body: &[u8]) -> Vec<u8> {
+pub(crate) fn packet(kind: u8, body: &[u8]) -> Vec<u8> {
     let mut out = Vec::with_capacity(1 + body.len());
     out.push(kind);
     out.extend_from_slice(body);

@@ -88,6 +88,10 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
         ("gateway_status_denied", vec![Status::Denied.code()]),
         ("gateway_status_timeout", vec![Status::Timeout.code()]),
         ("routed_app_packet", routed::app_packet(b"datagram")),
+        (
+            "routed_data_packet",
+            routed::packet(routed::DATA, &[0, 0, 0, 0, 0, 0, 0, 1, 0xaa, 0xbb]),
+        ),
     ]
 }
 
@@ -118,6 +122,7 @@ const PINNED: &[(&str, &str)] = &[
     ("gateway_status_denied", "01"),
     ("gateway_status_timeout", "05"),
     ("routed_app_packet", "00646174616772616d"),
+    ("routed_data_packet", "060000000000000001aabb"),
 ];
 
 #[test]

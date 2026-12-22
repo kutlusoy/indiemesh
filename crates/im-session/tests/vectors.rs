@@ -356,3 +356,96 @@ fn group_vectors_are_stable() {
         assert_eq!(&hex(bytes), pinned, "{name}");
     }
 }
+
+/// The in-session reliable profile (IM-0011): handshake flights, then a
+/// 60 octet message with MTU 64 (fragments of 24, 24 and 12 octets), the
+/// sealed data records and the acknowledgments, in emission order.
+fn reliable_vectors() -> Vec<(&'static str, Vec<u8>)> {
+    use im_session::{
+        datagram::{Initiator, Responder},
+        fragment::reliable::{Config, ReliableSession, SendStatus},
+    };
+    COUNTER.with(|c| c.set(0));
+    let (a, b) = (key(1), key(2));
+    let (ap, bp) = (a.peer_id().unwrap(), b.peer_id().unwrap());
+    let (initiator, first) = Initiator::start_reliable(&a, bp, entropy).unwrap();
+    let (responder, second) = Responder::accept_reliable(&b, ap, entropy, &first).unwrap();
+    let (waiting, third) = initiator.receive(&second).unwrap();
+    let (right, confirmation) = responder.finish(&third).unwrap();
+    let left = waiting.finish(&confirmation).unwrap();
+    let config = Config {
+        mtu: 64,
+        window: 3,
+        min_interval_ms: 1,
+        retry_ms: 10,
+        send_timeout_ms: 100,
+        receive_timeout_ms: 100,
+        max_attempts: 3,
+    };
+    let (mut a_tx, mut a_rx, mut b_tx, mut b_rx) = ([0; 128], [0; 128], [0; 128], [0; 128]);
+    let mut sender = ReliableSession::new(left, &mut a_tx, &mut a_rx, config).unwrap();
+    let mut receiver = ReliableSession::new(right, &mut b_tx, &mut b_rx, config).unwrap();
+    let message: Vec<u8> = (0..60u8).collect();
+    sender.start(&message, 0).unwrap();
+    let mut out = vec![
+        ("reliable_first", first.to_vec()),
+        ("reliable_second", second.to_vec()),
+        ("reliable_third", third.to_vec()),
+        ("reliable_confirmation", confirmation.to_vec()),
+    ];
+    let mut scratch = [0u8; 64];
+    let mut delivered = None;
+    for now in 0..40u64 {
+        let mut record = [0u8; 64];
+        if let Some(n) = sender.poll(now, &mut scratch, &mut record).unwrap() {
+            out.push(("reliable_data", record[..n].to_vec()));
+            if let im_session::fragment::reliable::Event::Data(
+                im_session::fragment::Progress::Complete { message, .. },
+            ) = receiver.receive(&record[..n], &mut scratch, now).unwrap()
+            {
+                delivered = Some(message.to_vec());
+            }
+        }
+        let mut record = [0u8; 64];
+        if let Some(n) = receiver.poll(now, &mut scratch, &mut record).unwrap() {
+            out.push(("reliable_ack", record[..n].to_vec()));
+            sender.receive(&record[..n], &mut scratch, now).unwrap();
+        }
+        if matches!(sender.status(), SendStatus::Delivered(_)) {
+            break;
+        }
+    }
+    assert_eq!(delivered.as_deref(), Some(&message[..]));
+    out
+}
+
+const PINNED_RELIABLE: &[(&str, &str)] = &[
+    ("reliable_first", "7494a68d2bd6c875d99598a7b92cc360a4074f683c0aff49cd77070d14803a51"),
+    ("reliable_second", "7a39a727b09c2677db21fa2e59bb7e613b6898811245f3dd4bb6f15be6ae9000c56c0f9ad0c7f91bff0f956e198655876476648f63b7eac03bb04edae3ebeae27f6affde7747750b0c2d82ed299394f053c2a71d56c67acde40e3ff3a3bb586e18fa7a1e619dc7454a416c49cdadf17633efe2f303489aa97f7cb153690b9cce0aca88b565dc5fa232e3dc7e34fa03f1a586b5952a8adbbad2d7bcee9d9c872e"),
+    ("reliable_third", "cbcda598cb5d5d760dd49e52e440ada21471eed8eecddb7d27dd9874afbe51a3c89d9d98f7e5a93e53e5a36c906d33499e0362b95d7f4c95404d64fda5590b62be85b972bc6d18255c28d125ae0f0323f9d0e58dc52aef7ea75a94f4721ac531b8daa94afcbedea2f2201d8dc1af944b7e63614fad087acf6eda934c7aacc348"),
+    ("reliable_confirmation", "f0aacddba3c26c356a69f01f363a2096"),
+    ("reliable_data", "0000000000000001f82ecb757ee8591a4f8d1300f21ca7b59ca7b6ca75670155f15993b1535003f9412b45c3e37231b36e8997444616221c8f5f463019bb9e60"),
+    ("reliable_ack", "0000000000000001784eca08ae598539f81cdc55652261c014d8d47ba3af1dde8bd21dd6ca1c07fce741"),
+    ("reliable_data", "0000000000000002f63ebb4ec38f487c284b0095c06c64e8afe7f957767f6f4ef0b21695face73bfacb0dfe171bef3fa2af393640cbfa7754c6a161e1475765d"),
+    ("reliable_ack", "0000000000000002eb56de41b9167ea24f2442fd1265a0d1f583a4687d5d0d09d203252c4513f4030838"),
+    ("reliable_data", "00000000000000034e8c308a7a22a7513cd766acd24edcc0c5c6a622c8ad8b9942199d32a6106725ceb42852773d540fca51faea"),
+    ("reliable_ack", "0000000000000003ad121bbeccae1ca0ec4fdd53aa478b4f7b896f857ccb746097e047ddbd97d5d05148"),
+];
+
+#[test]
+#[ignore]
+fn print_reliable_vectors() {
+    for (name, bytes) in reliable_vectors() {
+        println!("(\"{name}\", \"{}\"),", hex(&bytes));
+    }
+}
+
+#[test]
+fn reliable_vectors_are_stable() {
+    let produced = reliable_vectors();
+    assert_eq!(produced.len(), PINNED_RELIABLE.len());
+    for ((name, bytes), (pinned_name, pinned)) in produced.iter().zip(PINNED_RELIABLE) {
+        assert_eq!(name, pinned_name);
+        assert_eq!(&hex(bytes), pinned, "{name}");
+    }
+}
