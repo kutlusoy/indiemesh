@@ -198,3 +198,59 @@ fn limits_are_validated() {
     assert!(bad(|l| l.work_bits = 40));
     assert!(!bad(|_| {}));
 }
+
+fn settle(nodes: &mut [&mut Easy], done: impl Fn(&[&mut Easy]) -> bool) -> bool {
+    for _ in 0..400 {
+        for node in nodes.iter_mut() {
+            node.poll(Duration::from_millis(5));
+        }
+        if done(nodes) {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn a_far_node_makes_the_status_mesh_without_any_configuration() {
+    let (mut a, mut b, mut c) = (easy(1), easy(2), easy(3));
+    connect(&mut a, &mut b);
+    connect(&mut b, &mut c);
+    assert!(settle(&mut [&mut a, &mut b, &mut c], |n| n[0].status()
+        == Status::Mesh));
+    // The middle node is next to both of them: it has nothing farther away.
+    assert_eq!(b.status(), Status::Nearby);
+}
+
+#[test]
+fn a_gateway_shows_as_internet_only_when_the_bridge_is_allowed() {
+    let fast = RouterConfig {
+        announce_interval_ms: 500,
+        lifetime_s: 10,
+        forward_jitter_ms: 20,
+        ..RouterConfig::host()
+    };
+    let settings = |internet_bridge| Settings {
+        internet_bridge,
+        ..Settings::default()
+    };
+    let mut gateway = Easy::bare(identity(3)).unwrap();
+    gateway
+        .node_mut()
+        .enable_routing(RouterConfig {
+            gateway: true,
+            ..fast
+        })
+        .unwrap();
+    let mut a = Easy::start(identity(1), settings(true)).unwrap();
+    let mut b = Easy::start(identity(2), settings(true)).unwrap();
+    connect(&mut a, &mut b);
+    connect(&mut b, &mut gateway);
+    assert!(settle(&mut [&mut a, &mut b, &mut gateway], |n| n[0]
+        .status()
+        == Status::MeshWithInternet));
+    a.set_internet_bridge(false);
+    assert_eq!(a.status(), Status::Mesh);
+    a.set_internet_bridge(true);
+    assert_eq!(a.status(), Status::MeshWithInternet);
+}

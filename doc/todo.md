@@ -61,7 +61,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 ## G. Usability: simple mode and expert mode (IM-0044)
 
-- [~] G1. Facade `im-app::easy` (`Easy::start`, `status`, contacts, block, `BackupReminder`, expert flag, `node_mut` as the expert door) with tests over loopback TCP. Open: the Mesh and MeshWithInternet states are not yet tested (need announcements over several hops), a persisted state (contacts, labels, reminder) and the facade in the C ABI (G8).
+- [x] G1. Facade `im-app::easy` (`Easy::start`, `status`, contacts, block, `BackupReminder`, expert flag, `node_mut` as the expert door) with tests over loopback TCP, including the Mesh state (a node two hops away) and MeshWithInternet (an announced gateway, only while the bridge is allowed). Persistence is wired in the desktop app (`im-desktop` store); the Android app uses it when G4 lands.
 - [x] G2. `Limits` (validated, defaults of the node) and the saved state (`Easy::save`, `Easy::restore`: settings, limits, contacts with labels and blocks, backup reminder; strict format `IMST` 1). The platform stores the file.
 - [x] G3. String catalogue `i18n/en.json` and `de.json` (50 keys for the simple screens), `tools/strings.py check` (same keys and placeholders, no technical term in `simple.*`, no long dash; in CI) and the Android resource files generated from it (`strings.py android`, up to date check in CI). Other platforms read the same JSON.
 - [ ] G4. Android simple screens: welcome, home with QR code, add contact, contact, backup and restore, settings with three switches. Replace the current test form (kept as expert screen).
