@@ -92,4 +92,5 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [ ] J7. Network glue in the daemon: UDP, multicast DNS discovery, dialing known nodes.
 - [ ] J8. Release: archives with the daemon, the window and the Qt license texts for Windows and Linux (replaces `indie-chat` as the main program).
 - [ ] J9. Identity in the system store (Windows Credential Manager or DPAPI, Secret Service on Linux), file fallback.
+- [x] J0. Workflows cleaned up: three workflows with clear names, duplicate tests removed from the release workflow, Android signing in the release workflow through the protected environment `android-release` (secrets, expected fingerprint, registration challenge rejected); needs the secrets set up by the maintainer and a first real run.
 - [-] J10. Installers (MSI, `.deb`, AppImage), signed builds, usability test on both systems (needs certificates and people).

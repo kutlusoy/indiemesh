@@ -2,8 +2,17 @@ name: Release (all platforms)
 
 # Builds the release of every platform and attaches it to a DRAFT GitHub
 # release. Nothing is published: the maintainer reviews the draft and
-# publishes it by hand. Android is attached unsigned; it is signed on the
-# maintainer's machine (platform/android/guideline-distribution-and-signing.md).
+# publishes it by hand. The tests are not repeated here: "prepare" requires
+# that every check of CI Core and CI Android is green on the commit.
+#
+# Android is signed with the maintainer's release key when the environment
+# "android-release" holds these secrets (see
+# platform/android/guideline-distribution-and-signing.md, section 7):
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# and optionally the variable ANDROID_CERT_SHA256 (the expected fingerprint).
+# Without the secrets the APK is attached unsigned. Protect the environment
+# with required reviewers so that only an approved run can use the key.
 
 on:
   workflow_dispatch:
@@ -87,7 +96,7 @@ jobs:
           IndieMesh ${{ steps.meta.outputs.version }}
 
           - Libraries and desktop programs: ${{ steps.meta.outputs.version }}
-          - Android app: ${{ steps.meta.outputs.android }} (unsigned, sign it before installing)
+          - Android app: ${{ steps.meta.outputs.android }} (signed when the environment android-release holds the key, else unsigned; check the job summary)
 
           Experimental and not independently reviewed (see IM-0043). Every file has a .sha256 next to it.
           NOTES
@@ -122,9 +131,6 @@ jobs:
         run: |
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
           rustup default ${{ env.RUST_VERSION }}
-      - name: Test the interface crates
-        shell: bash
-        run: cargo test -p im-capi -p im-app --release --locked
       - name: Build
         shell: bash
         run: |
@@ -165,6 +171,7 @@ jobs:
     needs: prepare
     runs-on: ubuntu-24.04
     timeout-minutes: 40
+    environment: android-release
     permissions:
       contents: write
     steps:
@@ -197,21 +204,55 @@ jobs:
       - name: Assemble the unsigned release APK
         working-directory: platform/android
         run: gradle --no-daemon :app:assembleRelease
-      - name: Verify and package
+      - name: Verify, sign and package
         shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          ANDROID_KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          ANDROID_KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          EXPECTED_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
         run: |
+          set -euo pipefail
+          version="${{ needs.prepare.outputs.android }}"
           apk=platform/android/app/build/outputs/apk/release/app-release-unsigned.apk
           tools="$ANDROID_HOME/build-tools/36.0.0"
-          "$tools/aapt" dump badging "$apk" | tee badging.txt
-          grep -F "package: name='com.kutlusoy.indiemesh'" badging.txt
-          grep -F "versionName='${{ needs.prepare.outputs.android }}'" badging.txt
-          "$tools/zipalign" -c -P 16 -v 4 "$apk"
-          if "$tools/apksigner" verify "$apk"; then
-            echo "The release APK must be unsigned" >&2
+          if unzip -l "$apk" | grep -q 'assets/adi-registration.properties'; then
+            echo "The release APK must not contain a registration challenge" >&2
             exit 1
           fi
-          out="IndieMesh-${{ needs.prepare.outputs.android }}-unsigned.apk"
-          cp "$apk" "$out"
+          if "$tools/apksigner" verify "$apk" 2>/dev/null; then
+            echo "The Gradle output must be unsigned" >&2
+            exit 1
+          fi
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$ANDROID_KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            ks="$RUNNER_TEMP/release.p12"
+            trap 'rm -f "$ks"' EXIT
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks"
+            "$tools/zipalign" -P 16 -f -v 4 "$apk" aligned.apk
+            export ANDROID_KEY_PASSWORD="${ANDROID_KEY_PASSWORD:-$ANDROID_KEYSTORE_PASSWORD}"
+            out="IndieMesh-$version.apk"
+            "$tools/apksigner" sign --ks "$ks" --ks-key-alias "$KEY_ALIAS" \
+              --ks-pass env:ANDROID_KEYSTORE_PASSWORD --key-pass env:ANDROID_KEY_PASSWORD \
+              --out "$out" aligned.apk
+            rm -f "$ks" aligned.apk
+            "$tools/apksigner" verify --verbose --print-certs "$out" | tee certs.txt
+            fingerprint="$(grep -m1 'certificate SHA-256 digest' certs.txt | sed 's/.*: *//')"
+            if [ -n "${EXPECTED_SHA256:-}" ]; then
+              want="$(printf '%s' "$EXPECTED_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')"
+              [ "$fingerprint" = "$want" ] || { echo "Signing certificate does not match ANDROID_CERT_SHA256" >&2; exit 1; }
+            fi
+            echo "Signed with certificate SHA-256 $fingerprint" | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "No signing secrets in the environment android-release: attaching an unsigned APK." | tee -a "$GITHUB_STEP_SUMMARY"
+            out="IndieMesh-$version-unsigned.apk"
+            "$tools/zipalign" -P 16 -f -v 4 "$apk" "$out"
+          fi
+          "$tools/zipalign" -c -P 16 -v 4 "$out"
+          "$tools/aapt" dump badging "$out" | tee badging.txt
+          grep -F "package: name='com.kutlusoy.indiemesh'" badging.txt
+          grep -F "versionName='$version'" badging.txt
           sha256sum "$out" > "$out.sha256"
           echo "ASSET=$out" >> "$GITHUB_ENV"
       - name: Attach to the draft release
