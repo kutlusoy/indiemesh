@@ -71,3 +71,26 @@ The same test file runs the fragmented profile with the same seeds and the same 
 | Gateway status denied | `01` |
 | Gateway status timeout | `05` |
 | Routed application packet `datagram` | `00646174616772616d` |
+
+## Address format (IM-0038)
+
+`crates/im-core/tests/vectors.rs`. The identities are those of the seeds `01 x 32` (A) and `02 x 32` (B).
+
+| Name | Text |
+| --- | --- |
+| address_a | `rkeohxlubhyzl7ks3mwtzos5olfgocn7dwkbeg7toseadnapn5oh2zib` |
+| address_b | `qe4xodvipulv6vvdkrtmgtd6ztfy3curwtxdpis56yhvxd6jwokmwayb` |
+| host_a | `rkeohxlubhyzl7ks3mwtzos5olfgocn7dwkbeg7toseadnapn5oh2zib.indie` |
+| host_a_service | `chat-1.rkeohxlubhyzl7ks3mwtzos5olfgocn7dwkbeg7toseadnapn5oh2zib.indie` |
+
+## Identity backup (IM-0039)
+
+`crates/im-backup/tests/vectors.rs`. The seed is 32 octets of `42`. The test entropy is the sequence `3, 10, 17, ...` (octet `n` is `7n + 3` modulo 256, counting from 0 across all requests of one run). The password file uses the password `correct horse` and the smallest accepted Argon2id parameters (19 MiB, 2 passes, 1 lane); the parameters are stored in the file. The shares are a 2 of 3 split.
+
+| Name | Value |
+| --- | --- |
+| recovery_code | `qeaueqscijbeeqscijbeeqscijbeeqscijbeeqscijbeeqscijbeeqsqficwuz4n` |
+| password_file | `494d424b010100004c000000000201030a11181f262d343b424950575e656c737a81888f969da4abb2b9c04cfe51e339b3cf4f0d463222fc9f689eef5a8ca5c16102434b22910b924ec3b774acd584020285c3006e8642d118e688` |
+| share_1 | `qibadbmms6pkdkftxk6uit2wlfqgw4tvpqdq4eiyemvc2nb7y3e5bw7cqy5wrxcc` |
+| share_2 | `qibafv6f6pqz7dn3vgtu4wdkoqdbairmh3envzhwqcjjzlvykfhx22yz7k6vobje` |
+| share_3 | `qibagealey6xyz2kkfmeqvl6n4sdseq3acgznn5m4h5phwgf2xco74vzvpfjzefp` |
