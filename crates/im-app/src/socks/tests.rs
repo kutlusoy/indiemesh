@@ -187,9 +187,8 @@ fn a_large_transfer_arrives_intact_and_the_end_is_passed_on() {
     for _ in 0..20_000 {
         if sent < data.len() {
             let end = (sent + 16_384).min(data.len());
-            match program.stream.write(&data[sent..end]) {
-                Ok(n) => sent += n,
-                Err(_) => {}
+            if let Ok(n) = program.stream.write(&data[sent..end]) {
+                sent += n;
             }
         }
         rig.step(&mut [&mut program]);

@@ -849,6 +849,21 @@ impl Node {
             .unwrap_or_default()
     }
 
+    /// The connected peer whose routing identifier is `dest`, if any.
+    pub fn peer_for(&self, dest: &DestId) -> Option<PeerId> {
+        self.peers
+            .iter()
+            .map(|p| p.id)
+            .find(|id| DestId::of(id) == *dest)
+    }
+
+    /// Whether the session to `peer` runs over the mesh and not over a link.
+    pub fn is_routed(&self, peer: PeerId) -> bool {
+        self.peers
+            .iter()
+            .any(|p| p.id == peer && matches!(p.link, Link::Routed(_)))
+    }
+
     /// The routing identifier of this node.
     pub fn dest_id(&self) -> DestId {
         DestId::of(&self.local)
@@ -1090,17 +1105,18 @@ impl Node {
         }
     }
 
-    /// The best gateway the local trust store authorizes: the identity with
-    /// the gateway capability whose route has the lowest metric. Nobody else
-    /// is used as a gateway, whatever its announcement claims.
-    pub fn best_gateway<const N: usize>(
+    /// The gateways the local trust store authorizes that have a route,
+    /// nearest first. Nobody else is listed, whatever its announcement claims.
+    pub fn trusted_gateways<const N: usize>(
         &self,
         store: &TrustStore<N>,
         now: u64,
-    ) -> Option<(PeerId, DestId, u16)> {
-        let routing = self.routing.as_ref()?;
+    ) -> Vec<(PeerId, DestId, u16)> {
+        let Some(routing) = self.routing.as_ref() else {
+            return Vec::new();
+        };
         let at = routing.now();
-        store
+        let mut found: Vec<(PeerId, DestId, u16)> = store
             .entries()
             .map(|entry| entry.peer())
             .filter(|peer| store.authorized(peer, Caps::GATEWAY, now))
@@ -1109,7 +1125,18 @@ impl Node {
                 let best = routing.router.table().best(&dest, at)?;
                 Some((peer, dest, best.metric))
             })
-            .min_by_key(|(_, _, metric)| *metric)
+            .collect();
+        found.sort_by_key(|(peer, dest, metric)| (*metric, *dest, *peer.as_bytes()));
+        found
+    }
+
+    /// The nearest gateway the local trust store authorizes.
+    pub fn best_gateway<const N: usize>(
+        &self,
+        store: &TrustStore<N>,
+        now: u64,
+    ) -> Option<(PeerId, DestId, u16)> {
+        self.trusted_gateways(store, now).into_iter().next()
     }
 
     /// Dials identities that discovery hints at and that are not connected

@@ -74,6 +74,8 @@ pub struct Stats {
     pub refused: u64,
     pub connected: u64,
     pub failed: u64,
+    /// Tunnels that ended without an answer from the gateway.
+    pub gateway_faults: u64,
 }
 
 enum Phase {
@@ -285,6 +287,7 @@ impl Proxy {
                     }
                     Err(_) => {
                         self.stats.failed += 1;
+                        self.stats.gateway_faults += 1;
                         fail(conn, reply::HOST_UNREACHABLE);
                         flush(conn).is_ok()
                     }

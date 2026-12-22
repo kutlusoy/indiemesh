@@ -8,6 +8,8 @@
 //! The mesh provides no anonymity: the gateway sees the destination and the
 //! client identity.
 
+pub mod client;
+
 use crate::{ChannelId, Error, Event, Mode, Node, Reason, ServiceId};
 use im_core::identity::PeerId;
 use std::{

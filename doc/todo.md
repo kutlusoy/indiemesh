@@ -7,7 +7,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 ## A. Applications
 
 - [x] A1. SOCKS5 proxy (`im-app::socks`): CONNECT with no authentication on a loopback listener, IPv4, IPv6 and host names, reply codes mapped from gateway status, bounded connections and buffers, polled together with the node. Test with an echo service through gateway and proxy.
-- [ ] A2. Gateway selection and failover (`im-app::gateway::Client`): trusted gateway first, then nearest announced; opens the routed session when needed; the next candidate is used when one fails, with back-off; failed state is not reused silently.
+- [x] A2. Gateway selection and failover (`im-app::gateway::Client`): trusted gateway first, then nearest announced; opens the routed session when needed; the next candidate is used when one fails, with back-off; failed state is not reused silently.
 - [ ] A3. Router unit tests: forwarding, hop limit, errors, queues and rate limits without the simulator; remove the empty test file.
 
 ## B. Routing
