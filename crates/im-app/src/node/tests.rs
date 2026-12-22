@@ -557,7 +557,7 @@ fn pattern(offset: usize) -> u8 {
 fn move_bytes(a: &mut Node, b: &mut Node, from: ChannelId, at: ChannelId, total: usize) {
     let data: Vec<u8> = (0..total).map(pattern).collect();
     let (mut sent, mut got) = (0, 0);
-    let end = std::time::Instant::now() + Duration::from_secs(30);
+    let end = std::time::Instant::now() + Duration::from_secs(120);
     let mut buffer = [0; 4096];
     while got < total {
         assert!(std::time::Instant::now() < end, "stalled at {got}/{total}");

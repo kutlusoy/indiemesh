@@ -6,6 +6,7 @@ pub mod cli;
 pub mod control;
 pub mod daemon;
 pub mod model;
+#[cfg(not(windows))]
 pub mod service;
 pub mod store;
 pub mod text;

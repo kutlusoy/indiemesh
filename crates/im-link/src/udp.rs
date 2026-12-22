@@ -118,6 +118,10 @@ fn recv(socket: &UdpSocket, output: &mut [u8], until: Instant) -> Result<usize, 
         match socket.recv(output) {
             Ok(n) => return Ok(n),
             Err(error) if error.kind() == io::ErrorKind::Interrupted => continue,
+            // Windows fails a receive that truncates instead of cutting the
+            // datagram; report it as a full buffer, as Unix does.
+            #[cfg(windows)]
+            Err(error) if error.raw_os_error() == Some(10040) => return Ok(output.len()),
             Err(error)
                 if matches!(
                     error.kind(),
