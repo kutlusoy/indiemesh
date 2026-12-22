@@ -484,3 +484,18 @@ fn the_widest_window_survives_loss_duplication_and_reordering() {
         transfer(&mut sim, 1500, 900_000);
     }
 }
+
+#[test]
+fn jitter_beyond_the_packet_spacing_is_not_taken_for_loss() {
+    let path = Path {
+        loss: 0,
+        duplicate: 0,
+        delay_min: 90,
+        delay_max: 110,
+    };
+    let mut config = Config::new(1000);
+    config.window = 256;
+    let mut sim = Sim::with_config(path, 3, config);
+    let end = transfer(&mut sim, 3000, 600_000);
+    assert!(end < 12_000, "took {end} ms");
+}

@@ -29,7 +29,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [x] C4. IM-0036 open point 6: corruption tests for the handshake messages and proof records, Retry length bound. (The open profile already signs the handshake hash; the closed profiles of IM-0005 are unchanged.)
 
 - [x] C5. Selective acknowledgement widened to 256 bits; `Config::window` up to 256 (default 64). Open: reordering tolerance in loss detection (tracked as C6).
-- [ ] C6. Reordering tolerance in the reliable transport: jitter larger than the packet spacing triggers spurious fast retransmits (loss detection by three later acknowledged packets) and collapses the window. Use a time threshold as in RACK.
+- [x] C6. Reordering tolerance in the reliable transport: jitter larger than the packet spacing triggers spurious fast retransmits (loss detection by three later acknowledged packets) and collapses the window. Use a time threshold as in RACK.
 
 ## D. Platforms and interfaces
 

@@ -274,6 +274,15 @@ impl Transport {
         if let Some(out) = self.inflight.iter().find(|o| !o.sacked && !o.lost) {
             at = at.min(out.sent.saturating_add(self.rto));
         }
+        let delay = self.loss_delay();
+        let mut sacked_above = 0;
+        for out in self.inflight.iter().rev() {
+            if out.sacked {
+                sacked_above += 1;
+            } else if !out.lost && !out.fast && sacked_above >= DUPLICATE_THRESHOLD {
+                at = at.min(out.sent.saturating_add(delay));
+            }
+        }
         if self.peer_window == 0 && self.inflight.is_empty() && !self.queue.is_empty() {
             at = at.min(self.probe_at);
         }
@@ -399,7 +408,7 @@ impl Transport {
         if progress {
             self.retries = 0;
         }
-        self.detect_loss();
+        self.detect_loss(now);
     }
 
     fn sample(&mut self, rtt: u64) {
@@ -415,7 +424,9 @@ impl Transport {
             }
         }
         let srtt = self.srtt.unwrap_or(rtt);
-        self.rto = (srtt + (4 * self.rttvar).max(10))
+        // At least a quarter of the round trip time, so that jitter of that
+        // size does not fire the timer for packets that are only late.
+        self.rto = (srtt + (4 * self.rttvar).max(srtt / 4).max(10))
             .clamp(self.config.min_rto_ms, self.config.max_rto_ms);
     }
 
@@ -432,14 +443,28 @@ impl Transport {
         self.cwnd = self.cwnd.min(self.config.window);
     }
 
-    /// Selective acknowledgements show a hole once enough later packets arrived.
-    fn detect_loss(&mut self) {
+    /// How long a packet must have been out before later acknowledgements
+    /// may call it lost: the round trip time plus a quarter of it, so that
+    /// reordering within that spread is not taken for loss (as in RACK).
+    /// Without a round trip sample the count alone decides.
+    fn loss_delay(&self) -> u64 {
+        self.srtt.map_or(0, |srtt| srtt + (srtt / 4).max(1))
+    }
+
+    /// Selective acknowledgements show a hole once enough later packets
+    /// arrived and the packet had time to be reordered.
+    fn detect_loss(&mut self, now: u64) {
+        let delay = self.loss_delay();
         let mut sacked_above = 0;
         let mut found = false;
         for out in self.inflight.iter_mut().rev() {
             if out.sacked {
                 sacked_above += 1;
-            } else if !out.lost && !out.fast && sacked_above >= DUPLICATE_THRESHOLD {
+            } else if !out.lost
+                && !out.fast
+                && sacked_above >= DUPLICATE_THRESHOLD
+                && now.saturating_sub(out.sent) >= delay
+            {
                 out.lost = true;
                 out.fast = true;
                 found = true;
@@ -494,6 +519,7 @@ impl Transport {
             return None;
         }
         self.on_time(now);
+        self.detect_loss(now);
         if self.dead {
             return None;
         }
