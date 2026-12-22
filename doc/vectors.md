@@ -19,7 +19,7 @@ Every decoder of untrusted input is run by tests against random and corrupted oc
 
 ## Not covered yet
 
-Noise handshake transcripts (they need fixed ephemeral keys in the test build), record encodings and the fragment and group messages of IM-0010 and IM-0029.
+The group and multipath messages of IM-0029 and IM-0030.
 
 ## Open handshake (IM-0036)
 
@@ -33,3 +33,17 @@ Noise handshake transcripts (they need fixed ephemeral keys in the test build), 
 | initiator_proof | `4ea8987bd577d9eba18c6685759ebe3ee12133b8181cc366bd02320b39c05f3414f8b56b84d8024e72f0d8bcfbc6ecef5047c42671ec5608cc4545a782d13fe76e252a56319cd6cb19a5f458186855d2cde5af4cbe82b6f0e97b704a4ad8d66ae457d7794f029b9217ae3e737e260b2359943026bb3b` |
 | responder_proof | `99f03977f57af6676233fca3e84e676e04b92ce4aead8989b34122abb54ddb20451234707d29d40fbf5140d9176dff1b0971fb104c247972684f53f5b2e9c99f55ea4a7f19ada14037c58b4a9b0d3e8419d3c8592022f9cb20559c825f2185fd2cdbed29c938383942004fa9d9e6763f010c4196addd` |
 | record | `c74aa801119a0a33e0a983b630c33de126fd61c52c90` |
+
+## Fragmented datagram profile (IM-0009, IM-0010)
+
+The same test file runs the fragmented profile with the same seeds and the same entropy stream (counter restarted): the three handshake flights, the confirmation and the sealed fragments of the message `0123456789` sent with an MTU of 44, which leaves four octets of payload per fragment and gives three records. The plaintext layout of a fragment is pinned separately by the golden vector in `fragment/tests.rs`.
+
+| Message | Hex |
+| --- | --- |
+| fragment_first | `7494a68d2bd6c875d99598a7b92cc360a4074f683c0aff49cd77070d14803a51` |
+| fragment_second | `7a39a727b09c2677db21fa2e59bb7e613b6898811245f3dd4bb6f15be6ae9000c56c0f9ad0c7f91bff0f956e198655876476648f63b7eac03bb04edae3ebeae216154326648c223779921064aa22cdbf72b5a2185d6a0e19a9207b875d7ac3f6dd5b58fffc05b9c130b8a2edb095d263ac370168575b488bbfa939b915c09b2edd21f1ad58bce39b395943ba5c6f2dfc5e4670a2d98e8b8e4685177547919154` |
+| fragment_third | `cbcda598cb5d5d760dd49e52e440ada21471eed8eecddb7d27dd9874afbe51a3a8ffd4fcba191d2a8f6e2310b89b6e2d5906a3ac2af3a3546d50635663bc9f7eef99152907e8147f08bd65087ca6711ecc21edde223f12e535d64490b25a057b4c088cf0cfc6f6e3e241ed4315a00d4d9f2d50fb5db76abc1b7f4379df8a9360` |
+| fragment_confirmation | `f0aacddba3c26c356a69f01f363a2096` |
+| fragment_record | `0000000000000001f82ecb757ee8591a4f8d1336f200a7b5ac9786faef1216f67a3c578a461cb70d9bf4b339` |
+| fragment_record | `0000000000000002f63ebb4ec38f487c284b00a3c07064e883cbd57bef7b32b12b19197d38e75d93d4e0c9cf` |
+| fragment_record | `00000000000000034e8c308a7a22a7513cd7669ad252dcc0cdcea1b96597e00bc983a269ed751f80ca03` |
