@@ -108,9 +108,11 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 ## L. Programs on the mesh (IM-0051)
 
+Main case: mesh only sync of a higher tip, also over radio. Order: K1b, L1, L3, L2, L4, L5.
+
 - [ ] L1. Service announcements: signed records with hashed service ids, bounded and expiring, so a node can list who offers `chain/1`.
 - [ ] L2. Local bridge: `indiemesh expose <service> <host:port>` and `indiemesh dial <address>.indie <service> <port>`, so unchanged TCP programs (chain nodes) use the mesh.
 - [ ] L3. Topics: bounded gossip with duplicate suppression, signed messages, validation callback.
-- [ ] L4. Scenario test: ten nodes, one hub, one gateway; the tip reaches everyone, also without the gateway.
+- [ ] L4. Scenario test: ten nodes, one hub, one gateway; the tip reaches everyone, also without the gateway; and with some nodes behind a simulated radio hop (needs K1b, L1, L3).
 - [ ] L5. Example chain like application on L1 to L3.
 
