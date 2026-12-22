@@ -10,11 +10,11 @@ use std::{
 const WAIT: Duration = Duration::from_secs(2);
 const TICK: Duration = Duration::from_millis(3);
 
-fn key(seed: u8) -> IdentityKey {
+pub(crate) fn key(seed: u8) -> IdentityKey {
     IdentityKey::from_seed(&[seed; 32]).unwrap()
 }
 
-fn join(a: &mut Node, b: &mut Node) {
+pub(crate) fn join(a: &mut Node, b: &mut Node) {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let address = listener.local_addr().unwrap();
     let left = TcpStream::connect_timeout(&address, WAIT).unwrap();
@@ -27,7 +27,7 @@ fn join(a: &mut Node, b: &mut Node) {
 }
 
 /// A TCP service on loopback that sends back what it receives.
-fn echo_server() -> SocketAddr {
+pub(crate) fn echo_server() -> SocketAddr {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let address = listener.local_addr().unwrap();
     thread::spawn(move || {
@@ -46,12 +46,12 @@ fn echo_server() -> SocketAddr {
     address
 }
 
-fn closed_port() -> SocketAddr {
+pub(crate) fn closed_port() -> SocketAddr {
     let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     listener.local_addr().unwrap()
 }
 
-fn open_policy() -> Config {
+pub(crate) fn open_policy() -> Config {
     Config {
         policy: Policy {
             ports: Vec::new(),
@@ -151,7 +151,7 @@ impl Rig {
     }
 }
 
-fn pattern(len: usize) -> Vec<u8> {
+pub(crate) fn pattern(len: usize) -> Vec<u8> {
     (0..len).map(|i| (i * 13 % 251) as u8).collect()
 }
 

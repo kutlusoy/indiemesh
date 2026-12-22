@@ -1,0 +1,44 @@
+# IndieMesh: Work list
+
+Status of the work that remains after IM-0032 to IM-0041. Items are done in order, one commit each. An item is done when its tests pass, `cargo fmt`, `clippy -D warnings` are clean, the documents it touches are current and the commit is pushed to `init`. Nothing here is asked about before it is started; a question is asked only when the item cannot be decided from the documents (IM-0035 principles, IM-0032 decisions).
+
+Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside decision.
+
+## A. Applications
+
+- [x] A1. SOCKS5 proxy (`im-app::socks`): CONNECT with no authentication on a loopback listener, IPv4, IPv6 and host names, reply codes mapped from gateway status, bounded connections and buffers, polled together with the node. Test with an echo service through gateway and proxy.
+- [ ] A2. Gateway selection and failover (`im-app::gateway::Client`): trusted gateway first, then nearest announced; opens the routed session when needed; the next candidate is used when one fails, with back-off; failed state is not reused silently.
+- [ ] A3. Router unit tests: forwarding, hop limit, errors, queues and rate limits without the simulator; remove the empty test file.
+
+## B. Routing
+
+- [ ] B1. Simulator adversaries: lying neighbours (low metrics), black holes, partition and merge, replayed announcements, announcement and data flooding from several neighbours. Assertions on delivery, bounds and recovery time.
+- [ ] B2. Conformance vectors and fuzzing: published vectors for announcements, data frames, handshake packets and gateway requests in `doc/`, checked by tests; randomized corruption tests for every decoder (no panic, no unbounded allocation).
+- [ ] B3. Proof of work for announcements of unknown destinations under table pressure (IM-0035 section 5), optional, with difficulty rising with table fill.
+- [ ] B4. Multipath over routes: several next hops per destination used by one session, path selection from observations, failover without loss of the stream. Design first (extend IM-0034), then build on `RouteTable` candidates.
+
+## C. Links
+
+- [ ] C1. UDP listener with the reliable transport (`UdpListener` carries `RecordStream` sessions).
+- [ ] C2. Pacing and bandwidth estimate in the reliable transport (IM-0040 open limitation).
+- [ ] C3. Open admission with quotas in the mDNS adapter and the TCP route bridge (IM-0035 section 8, item 2).
+- [ ] C4. Bind the closed-profile proofs to the handshake hash (IM-0036 open point).
+
+## D. Platforms and interfaces
+
+- [ ] D1. C ABI version 1 for the node interface (IM-0037 section 7): open, listen, connect, channels, datagrams, routing, gateway client; header and a C test.
+- [ ] D2. Conformance runner in CI: vectors from B2 executed for every crate that has a codec; RISC-V `no_std` build checks for `im-core`, `im-session` and `im-route`.
+- [-] D3. iOS wrapper, Android on-device checks, radio adapters (BLE, ESP-NOW, LoRa): need devices.
+
+## E. Documents
+
+- [ ] E1. Anonymity layer design (`.anon`, IM-0038 reserved): threat model, relation to IM-0034 routing, what is not promised.
+- [ ] E2. Keep README, IM-0032 status and the security review current after each item above.
+- [-] E3. Independent security review and audit.
+
+## Rules
+
+- English in the repository, no marketing wording, no promises beyond what tests show.
+- Every new bound is configurable and tested at its limit.
+- A feature that is off by default (gateway, forwarding for others) stays off by default.
+- Findings from tests that expose a defect are fixed in the same item, with a test.

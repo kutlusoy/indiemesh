@@ -8,6 +8,7 @@ pub mod gateway;
 mod link;
 mod node;
 mod routed;
+pub mod socks;
 
 pub use frame::{FrameError, MAX_BODY};
 pub use im_route::{router::RouterConfig, wire::DestId};
