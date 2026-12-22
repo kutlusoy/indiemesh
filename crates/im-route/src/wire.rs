@@ -15,6 +15,13 @@ const VERSION: u8 = 2;
 pub const MAX_WORK_BITS: u8 = 24;
 const KIND_ANNOUNCE: u8 = 1;
 const KIND_SERVICES: u8 = 4;
+const KIND_TOPIC: u8 = 5;
+const TOPIC_LABEL: &[u8] = b"IndieMesh/IM-0051/v1/topic:";
+/// Octets of a topic identifier.
+pub const TOPIC_LEN: usize = 16;
+/// Largest payload of a topic message. A tip (height and block hash) fits,
+/// and the frame still fits a 172 octet radio link.
+pub const MAX_TOPIC_PAYLOAD: usize = 40;
 const SERVICES_LABEL: &[u8] = b"IndieMesh/IM-0051/v1/services:";
 /// Octets of a service identifier (IM-0037).
 pub const SERVICE_LEN: usize = 16;
@@ -46,6 +53,8 @@ pub enum WireError {
     WorkTooHigh,
     /// A service record lists more services than `MAX_SERVICES`.
     TooManyServices,
+    /// A topic payload longer than `MAX_TOPIC_PAYLOAD`.
+    PayloadTooLarge,
 }
 
 /// Sixteen octet routing handle of an identity.
@@ -384,6 +393,130 @@ impl ServiceRecord {
     }
 }
 
+/// A signed message on a topic (IM-0051 section 6). The publisher's own
+/// key signs it, so relays and subscribers can check who published it and
+/// that it was not changed; the hop limit is the only unsigned field.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct TopicMessage {
+    pub publisher: [u8; PEER_ID_LEN],
+    pub topic: [u8; TOPIC_LEN],
+    pub sequence: u32,
+    pub len: u8,
+    pub payload: [u8; MAX_TOPIC_PAYLOAD],
+    pub signature: [u8; SIGNATURE_LEN],
+}
+
+impl TopicMessage {
+    pub fn frame_len(payload: usize) -> usize {
+        HEADER_LEN + 2 + PEER_ID_LEN + TOPIC_LEN + 4 + 1 + payload + SIGNATURE_LEN
+    }
+
+    pub fn sign(
+        identity: &IdentityKey,
+        topic: [u8; TOPIC_LEN],
+        sequence: u32,
+        payload: &[u8],
+    ) -> Result<Self, WireError> {
+        if payload.len() > MAX_TOPIC_PAYLOAD {
+            return Err(WireError::PayloadTooLarge);
+        }
+        let peer = identity.peer_id().map_err(|_| WireError::InvalidIdentity)?;
+        let mut data = [0; MAX_TOPIC_PAYLOAD];
+        data[..payload.len()].copy_from_slice(payload);
+        let mut message = Self {
+            publisher: *peer.as_bytes(),
+            topic,
+            sequence,
+            len: payload.len() as u8,
+            payload: data,
+            signature: [0; SIGNATURE_LEN],
+        };
+        message.signature = identity.sign(&message.signed_bytes());
+        Ok(message)
+    }
+
+    pub fn payload(&self) -> &[u8] {
+        &self.payload[..usize::from(self.len)]
+    }
+
+    pub fn publisher_id(&self) -> DestId {
+        DestId::of_bytes(&self.publisher)
+    }
+
+    /// Identifies the message for duplicate suppression: the start of its
+    /// signature, which differs for every publisher, topic, sequence and payload.
+    pub fn id(&self) -> [u8; 16] {
+        let mut id = [0; 16];
+        id.copy_from_slice(&self.signature[..16]);
+        id
+    }
+
+    fn signed_bytes(&self) -> Vec<u8> {
+        let mut out =
+            Vec::with_capacity(TOPIC_LABEL.len() + 2 + PEER_ID_LEN + 21 + MAX_TOPIC_PAYLOAD);
+        out.extend_from_slice(TOPIC_LABEL);
+        out.extend_from_slice(&[VERSION, KIND_TOPIC]);
+        out.extend_from_slice(&self.publisher);
+        out.extend_from_slice(&self.topic);
+        out.extend_from_slice(&self.sequence.to_be_bytes());
+        out.push(self.len);
+        out.extend_from_slice(self.payload());
+        out
+    }
+
+    pub fn verify(&self) -> Result<(), WireError> {
+        let peer = PeerId::decode(&self.publisher).map_err(|_| WireError::InvalidIdentity)?;
+        peer.verify(&self.signed_bytes(), &self.signature)
+            .map_err(|_| WireError::InvalidSignature)
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, WireError> {
+        let fixed = 2 + PEER_ID_LEN + TOPIC_LEN + 4 + 1;
+        if body.len() < fixed + SIGNATURE_LEN {
+            return Err(WireError::Truncated);
+        }
+        if body[0] != VERSION {
+            return Err(WireError::UnsupportedVersion);
+        }
+        if body[1] != KIND_TOPIC {
+            return Err(WireError::UnknownKind);
+        }
+        let mut at = 2;
+        let mut publisher = [0; PEER_ID_LEN];
+        publisher.copy_from_slice(&body[at..at + PEER_ID_LEN]);
+        at += PEER_ID_LEN;
+        let mut topic = [0; TOPIC_LEN];
+        topic.copy_from_slice(&body[at..at + TOPIC_LEN]);
+        at += TOPIC_LEN;
+        let sequence = u32::from_be_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]);
+        at += 4;
+        let len = usize::from(body[at]);
+        at += 1;
+        if len > MAX_TOPIC_PAYLOAD {
+            return Err(WireError::PayloadTooLarge);
+        }
+        if body.len() < at + len + SIGNATURE_LEN {
+            return Err(WireError::Truncated);
+        }
+        if body.len() > at + len + SIGNATURE_LEN {
+            return Err(WireError::TrailingBytes);
+        }
+        let mut payload = [0; MAX_TOPIC_PAYLOAD];
+        payload[..len].copy_from_slice(&body[at..at + len]);
+        at += len;
+        let mut signature = [0; SIGNATURE_LEN];
+        signature.copy_from_slice(&body[at..]);
+        Ok(Self {
+            publisher,
+            topic,
+            sequence,
+            len: len as u8,
+            payload,
+            signature,
+        })
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Frame<'a> {
     Data {
@@ -403,6 +536,10 @@ pub enum Frame<'a> {
     Services {
         hop_limit: u8,
         record: ServiceRecord,
+    },
+    Topic {
+        hop_limit: u8,
+        message: TopicMessage,
     },
 }
 
@@ -431,6 +568,18 @@ pub fn encode_services(hop_limit: u8, record: &ServiceRecord) -> Vec<u8> {
     let mut out = Vec::with_capacity(ServiceRecord::frame_len(usize::from(record.count)));
     out.extend_from_slice(&[KIND_SERVICES, hop_limit, 0, 0]);
     record.encode_body(&mut out);
+    out
+}
+
+pub fn encode_topic(hop_limit: u8, message: &TopicMessage) -> Vec<u8> {
+    let mut out = Vec::with_capacity(TopicMessage::frame_len(message.payload().len()));
+    out.extend_from_slice(&[KIND_TOPIC, hop_limit, 0, 0, VERSION, KIND_TOPIC]);
+    out.extend_from_slice(&message.publisher);
+    out.extend_from_slice(&message.topic);
+    out.extend_from_slice(&message.sequence.to_be_bytes());
+    out.push(message.len);
+    out.extend_from_slice(message.payload());
+    out.extend_from_slice(&message.signature);
     out
 }
 
@@ -486,6 +635,10 @@ pub fn decode(frame: &[u8]) -> Result<Frame<'_>, WireError> {
         KIND_SERVICES => Ok(Frame::Services {
             hop_limit,
             record: ServiceRecord::decode_body(&frame[HEADER_LEN..])?,
+        }),
+        KIND_TOPIC => Ok(Frame::Topic {
+            hop_limit,
+            message: TopicMessage::decode_body(&frame[HEADER_LEN..])?,
         }),
         _ => Err(WireError::UnknownKind),
     }

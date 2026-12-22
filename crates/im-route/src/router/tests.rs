@@ -744,3 +744,196 @@ mod services {
         assert_eq!(b.router.directory_len(), 0);
     }
 }
+
+mod topics {
+    use super::*;
+    use crate::wire::{TopicMessage, MAX_TOPIC_PAYLOAD};
+
+    const TIP: [u8; 16] = [3; 16];
+
+    fn topic_events(node: &mut Node) -> Vec<TopicMessage> {
+        drain(node)
+            .into_iter()
+            .filter_map(|o| match o {
+                Output::Topic { message } => Some(message),
+                _ => None,
+            })
+            .collect()
+    }
+
+    /// Runs settle but keeps the topic outputs of each node.
+    fn run(nodes: &mut [&mut Node], links: &Links, now: u64) -> Vec<Vec<TopicMessage>> {
+        let mut heard = vec![Vec::new(); nodes.len()];
+        for _ in 0..64 {
+            let mut moved = false;
+            for i in 0..nodes.len() {
+                nodes[i].router.poll(&nodes[i].key, now, 64);
+                while let Some(out) = nodes[i].router.take_output() {
+                    match out {
+                        Output::Topic { message } => heard[i].push(message),
+                        Output::Send { to, frame } => {
+                            for &(x, xid, y, yid) in links {
+                                let target = if x == i && xid == to {
+                                    Some((y, yid))
+                                } else if y == i && yid == to {
+                                    Some((x, xid))
+                                } else {
+                                    None
+                                };
+                                if let Some((j, from)) = target {
+                                    nodes[j].router.receive(from, &frame, now);
+                                    moved = true;
+                                }
+                            }
+                        }
+                        Output::Deliver { .. } => {}
+                    }
+                }
+            }
+            if !moved {
+                break;
+            }
+        }
+        heard
+    }
+
+    type Trio = (
+        Node,
+        Node,
+        Node,
+        Vec<(usize, NeighbourId, usize, NeighbourId)>,
+    );
+
+    fn chain() -> Trio {
+        let (mut a, mut b, mut c) = (node(1, config()), node(2, config()), node(3, config()));
+        let (ab, ba) = link(&mut a, &mut b, 100, 1200);
+        let (bc, cb) = link(&mut b, &mut c, 100, 1200);
+        (a, b, c, vec![(0, ab, 1, ba), (1, bc, 2, cb)])
+    }
+
+    #[test]
+    fn a_message_reaches_subscribers_across_a_relay_once() {
+        let (mut a, mut b, mut c, links) = chain();
+        c.router.set_topics(&[TIP]);
+        a.router.publish(&a.key, TIP, b"height 7").unwrap();
+        let heard = run(&mut [&mut a, &mut b, &mut c], &links, 0);
+        assert!(heard[0].is_empty() && heard[1].is_empty());
+        assert_eq!(heard[2].len(), 1);
+        assert_eq!(heard[2][0].payload(), b"height 7");
+        assert_eq!(heard[2][0].publisher_id(), a.router.id());
+        // The relay forwarded without being subscribed and counted nothing as accepted.
+        assert_eq!(b.router.stats().topics_accepted, 0);
+        // Sending the same frame again is a duplicate.
+        let again = heard[2][0];
+        let frame = wire::encode_topic(8, &again);
+        c.router.receive(links[1].3, &frame, 0);
+        assert!(topic_events(&mut c).is_empty());
+        assert_eq!(c.router.stats().topics_duplicate, 1);
+    }
+
+    #[test]
+    fn other_topics_are_passed_on_but_not_delivered() {
+        let (mut a, mut b, mut c, links) = chain();
+        b.router.set_topics(&[[9; 16]]);
+        c.router.set_topics(&[[8; 16]]);
+        a.router.publish(&a.key, TIP, b"x").unwrap();
+        let heard = run(&mut [&mut a, &mut b, &mut c], &links, 0);
+        assert!(heard.iter().all(Vec::is_empty));
+        assert_eq!(c.router.stats().topics_accepted, 0);
+    }
+
+    #[test]
+    fn the_check_can_stop_delivery_and_forwarding() {
+        let (mut a, mut b, mut c, links) = chain();
+        b.router.set_topics(&[TIP]);
+        b.router
+            .set_topic_check(Some(Box::new(|m| m.payload() != b"bad")));
+        c.router.set_topics(&[TIP]);
+        a.router.publish(&a.key, TIP, b"good").unwrap();
+        let heard = run(&mut [&mut a, &mut b, &mut c], &links, 0);
+        assert_eq!((heard[1].len(), heard[2].len()), (1, 1));
+        a.router.publish(&a.key, TIP, b"bad").unwrap();
+        let heard = run(&mut [&mut a, &mut b, &mut c], &links, 1_000);
+        assert!(heard[1].is_empty() && heard[2].is_empty());
+        assert_eq!(b.router.stats().topics_invalid, 1);
+    }
+
+    #[test]
+    fn forged_messages_are_dropped_and_do_not_poison_the_cache() {
+        let (mut a, mut b, mut c, links) = chain();
+        c.router.set_topics(&[TIP]);
+        let real = TopicMessage::sign(&a.key, TIP, 5, b"real").unwrap();
+        let mut forged = real;
+        forged.payload[0] ^= 1;
+        b.router
+            .receive(links[0].3, &wire::encode_topic(8, &forged), 0);
+        assert_eq!(b.router.stats().bad_signatures, 1);
+        b.router
+            .receive(links[0].3, &wire::encode_topic(8, &real), 0);
+        let heard = run(&mut [&mut a, &mut b, &mut c], &links, 0);
+        assert_eq!(heard[2].len(), 1);
+        assert_eq!(heard[2][0].payload(), b"real");
+    }
+
+    #[test]
+    fn size_hop_limit_and_fanout_bounds_hold() {
+        let big = [0u8; MAX_TOPIC_PAYLOAD + 1];
+        let mut a = node(1, config());
+        let mut b = node(2, config());
+        link(&mut a, &mut b, 100, 1200);
+        assert_eq!(
+            a.router.publish(&a.key, TIP, &big),
+            Err(SendError::TooLarge)
+        );
+        assert!(a
+            .router
+            .publish(&a.key, TIP, &big[..MAX_TOPIC_PAYLOAD])
+            .is_ok());
+        // Hop limit 1 is heard but not passed on.
+        let message = TopicMessage::sign(&a.key, TIP, 9, b"x").unwrap();
+        let mut hub = node(
+            7,
+            RouterConfig {
+                topic_fanout: 2,
+                ..config()
+            },
+        );
+        let from = hub.router.add_neighbour(100, 1200, 0).unwrap();
+        for _ in 0..5 {
+            hub.router.add_neighbour(100, 1200, 0).unwrap();
+        }
+        hub.router
+            .receive(from, &wire::encode_topic(1, &message), 0);
+        hub.router.poll(&hub.key, 0, 64);
+        let sent_one = drain(&mut hub)
+            .iter()
+            .filter(|o| matches!(o, Output::Send { frame, .. } if frame[0] == 5))
+            .count();
+        assert_eq!(sent_one, 0);
+        let other = TopicMessage::sign(&a.key, TIP, 10, b"y").unwrap();
+        hub.router.receive(from, &wire::encode_topic(5, &other), 0);
+        hub.router.poll(&hub.key, 0, 64);
+        let sent = drain(&mut hub)
+            .iter()
+            .filter(|o| matches!(o, Output::Send { frame, .. } if frame[0] == 5))
+            .count();
+        assert_eq!(sent, 2);
+    }
+
+    #[test]
+    fn the_duplicate_cache_is_bounded() {
+        let mut a = node(
+            1,
+            RouterConfig {
+                max_topic_seen: 3,
+                ..config()
+            },
+        );
+        let mut b = node(2, config());
+        link(&mut a, &mut b, 100, 1200);
+        for n in 0..10u8 {
+            a.router.publish(&a.key, TIP, &[n]).unwrap();
+        }
+        assert!(a.router.topic_seen_len() <= 3);
+    }
+}

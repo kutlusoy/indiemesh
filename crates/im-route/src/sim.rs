@@ -82,6 +82,8 @@ pub struct Sim {
     /// Nodes that rewrite the metric of every announcement they send to 1.
     pub liars: alloc::collections::BTreeSet<usize>,
     pub swallowed: u64,
+    /// Topic messages delivered to subscribers: (node, payload).
+    pub heard: Vec<(usize, Vec<u8>)>,
 }
 
 impl Sim {
@@ -117,6 +119,7 @@ impl Sim {
             black_holes: alloc::collections::BTreeSet::new(),
             liars: alloc::collections::BTreeSet::new(),
             swallowed: 0,
+            heard: Vec::new(),
         }
     }
 
@@ -197,6 +200,7 @@ impl Sim {
                     source,
                     payload,
                 }),
+                Output::Topic { message } => self.heard.push((node, message.payload().to_vec())),
                 Output::Send { to, frame } => {
                     let Some((peer, from, spec)) = self.peer_of(node, to) else {
                         continue;
@@ -223,7 +227,7 @@ impl Sim {
                     match wire::decode(&frame) {
                         Ok(Frame::Announce { .. }) => self.traffic.announcements += 1,
                         Ok(Frame::Error { .. }) => self.traffic.errors += 1,
-                        Ok(Frame::Services { .. }) => {}
+                        Ok(Frame::Services { .. } | Frame::Topic { .. }) => {}
                         Ok(Frame::Data { payload, .. }) => {
                             self.traffic.data += 1;
                             if payload.len() >= 8 {
@@ -275,6 +279,21 @@ impl Sim {
         while self.now < end {
             self.step();
         }
+    }
+
+    /// Publishes `payload` on `topic` from `node`.
+    pub fn publish(&mut self, node: usize, topic: [u8; 16], payload: &[u8]) -> bool {
+        self.routers[node]
+            .publish(&self.keys[node], topic, payload)
+            .is_ok()
+    }
+
+    /// How many times `node` heard exactly `payload`.
+    pub fn heard_count(&self, node: usize, payload: &[u8]) -> usize {
+        self.heard
+            .iter()
+            .filter(|(n, p)| *n == node && p == payload)
+            .count()
     }
 
     pub fn id(&self, node: usize) -> DestId {

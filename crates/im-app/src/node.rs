@@ -2,7 +2,7 @@ use crate::frame::{self, Frame, MAX_BODY};
 use crate::link::{Link, LinkFailure};
 use crate::routed::{self, Handshake, RoutedLink, Step};
 use crate::served::ServedLink;
-use crate::{Mode, Reason, ServiceId};
+use crate::{Mode, Reason, ServiceId, TopicId};
 use im_core::{
     address::Address,
     identity::{IdentityKey, PeerId},
@@ -53,6 +53,8 @@ impl Default for Config {
 
 #[derive(Debug)]
 pub enum Error {
+    /// A topic message was too large or no neighbour could take it.
+    TopicNotSent,
     Link(LinkError),
     Udp(UdpError),
     InvalidConfig,
@@ -158,6 +160,20 @@ pub enum Event {
         source: DestId,
         payload: Vec<u8>,
     },
+    /// A signed message on a subscribed topic (`subscribe`). The publisher's
+    /// key signed it, so `publisher` is authentic; the message may still be
+    /// old, because relays do not know the time.
+    Topic(TopicMessage),
+}
+
+/// A verified message of a topic (IM-0051 section 6).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TopicMessage {
+    pub topic: TopicId,
+    pub publisher: PeerId,
+    /// Counts up per publisher; a number the application has seen is stale.
+    pub sequence: u32,
+    pub payload: Vec<u8>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -1054,6 +1070,48 @@ impl Node {
         })
     }
 
+    /// Hears the messages of these topics (`Event::Topic`). Replaces the
+    /// earlier list. Every node passes topic messages on, subscribed or not.
+    pub fn subscribe(&mut self, topics: &[TopicId]) -> Result<(), Error> {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        let list: Vec<[u8; crate::SERVICE_LEN]> = topics.iter().map(|t| *t.as_bytes()).collect();
+        routing.router.set_topics(&list);
+        Ok(())
+    }
+
+    /// Checks messages of subscribed topics before they are delivered and
+    /// passed on (return false to drop). Without one all verified messages pass.
+    pub fn set_topic_check<F>(&mut self, mut check: F) -> Result<(), Error>
+    where
+        F: FnMut(&TopicMessage) -> bool + Send + 'static,
+    {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        routing.router.set_topic_check(Some(Box::new(move |m| {
+            let Ok(publisher) = PeerId::decode(&m.publisher) else {
+                return false;
+            };
+            check(&TopicMessage {
+                topic: TopicId::from_bytes(m.topic),
+                publisher,
+                sequence: m.sequence,
+                payload: m.payload().to_vec(),
+            })
+        })));
+        Ok(())
+    }
+
+    /// Publishes a signed message of at most 40 octets (a tip, a hash, a
+    /// pointer: bulk data goes over a channel) to the neighbours.
+    pub fn publish(&mut self, topic: TopicId, payload: &[u8]) -> Result<(), Error> {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        routing
+            .router
+            .publish(&self.identity, *topic.as_bytes(), payload)
+            .map_err(|_| Error::TopicNotSent)?;
+        self.pump_routed();
+        Ok(())
+    }
+
     /// Reachable identities that offer `service`, nearest first.
     pub fn providers(&self, service: ServiceId) -> Vec<Provider> {
         let Some(routing) = &self.routing else {
@@ -1142,6 +1200,16 @@ impl Node {
                     via,
                     payload,
                 } => self.on_routed(source, via, &payload),
+                Output::Topic { message } => {
+                    if let Ok(publisher) = PeerId::decode(&message.publisher) {
+                        self.push_event(Event::Topic(TopicMessage {
+                            topic: TopicId::from_bytes(message.topic),
+                            publisher,
+                            sequence: message.sequence,
+                            payload: message.payload().to_vec(),
+                        }));
+                    }
+                }
                 Output::Send { to, frame } => {
                     let Some(index) = self.peers.iter().position(|p| p.neighbour == Some(to))
                     else {

@@ -821,6 +821,39 @@ mod routing {
     }
 
     #[test]
+    fn a_topic_message_is_signed_delivered_and_checked() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let tip = TopicId::from_name("chain/1/tip");
+        nodes[2].subscribe(&[tip]).unwrap();
+        nodes[1]
+            .set_topic_check(|m| m.payload != b"bad".as_slice())
+            .unwrap();
+        nodes[1].subscribe(&[tip]).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let publisher = nodes[0].peer_id();
+        nodes[0].publish(tip, b"height 100").unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let heard = |e: &Vec<Event>, payload: &[u8]| {
+            e.iter().any(|e| {
+                matches!(e, Event::Topic(m) if m.topic == tip
+                    && m.publisher == publisher
+                    && m.payload == payload)
+            })
+        };
+        assert!(heard(&events[1], b"height 100"));
+        assert!(heard(&events[2], b"height 100"));
+        assert!(!heard(&events[0], b"height 100"));
+        nodes[0].publish(tip, b"bad").unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(!heard(&events[1], b"bad") && !heard(&events[2], b"bad"));
+        assert!(matches!(
+            nodes[0].publish(tip, &[0u8; 41]),
+            Err(Error::TopicNotSent)
+        ));
+    }
+
+    #[test]
     fn traffic_flows_both_ways() {
         let mut nodes = line(fast());
         let mut events: [Vec<Event>; 3] = Default::default();

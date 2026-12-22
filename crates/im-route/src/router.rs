@@ -7,11 +7,13 @@ use crate::{
     table::{self, NeighbourId, Reject, RouteTable},
     wire::{
         self, Announcement, DestId, Frame, ServiceRecord, DATA_HEADER_LEN, FLAG_FORWARDING,
-        FLAG_GATEWAY, MAX_SERVICES, SERVICE_LEN,
+        FLAG_GATEWAY, MAX_SERVICES, SERVICE_LEN, TOPIC_LEN,
     },
+    TopicMessage,
 };
 use alloc::{
-    collections::{BTreeMap, VecDeque},
+    boxed::Box,
+    collections::{BTreeMap, BTreeSet, VecDeque},
     vec::Vec,
 };
 use im_core::identity::{IdentityKey, PeerId};
@@ -41,6 +43,11 @@ pub struct RouterConfig {
     pub max_pending: usize,
     /// Service records kept (IM-0051); zero keeps none and forwards none.
     pub max_service_records: usize,
+    /// Topic messages remembered for duplicate suppression.
+    pub max_topic_seen: usize,
+    /// Neighbours a topic message is passed on to (the others hear it from
+    /// someone else); zero turns topic forwarding off.
+    pub topic_fanout: usize,
     pub table: table::Config,
 }
 
@@ -61,6 +68,8 @@ impl RouterConfig {
             max_neighbours: 32,
             max_pending: 16_384,
             max_service_records: 512,
+            max_topic_seen: 4_096,
+            topic_fanout: 8,
             table: table::Config::host(),
         }
     }
@@ -73,6 +82,8 @@ impl RouterConfig {
             max_neighbours: 4,
             max_pending: 512,
             max_service_records: 32,
+            max_topic_seen: 256,
+            topic_fanout: 3,
             table: table::Config::lite(),
             ..Self::host()
         }
@@ -110,6 +121,8 @@ pub enum Output {
         via: NeighbourId,
         payload: Vec<u8>,
     },
+    /// A verified message on a topic this node subscribed to (IM-0051).
+    Topic { message: TopicMessage },
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -136,6 +149,9 @@ pub struct Stats {
     pub errors_sent: u64,
     pub services_accepted: u64,
     pub services_rejected: u64,
+    pub topics_accepted: u64,
+    pub topics_duplicate: u64,
+    pub topics_invalid: u64,
 }
 
 struct Neighbour {
@@ -149,6 +165,10 @@ struct Queue {
     from: Option<NeighbourId>,
     frames: VecDeque<(NeighbourId, Vec<u8>)>,
 }
+
+/// The application's check of a message on a topic it subscribed to; it
+/// decides whether the message is delivered and passed on.
+pub type TopicCheck = Box<dyn FnMut(&TopicMessage) -> bool + Send>;
 
 pub struct Router {
     peer: PeerId,
@@ -169,6 +189,11 @@ pub struct Router {
     services_dirty: bool,
     service_sequence: u32,
     next_services: u64,
+    topics: Vec<[u8; TOPIC_LEN]>,
+    topic_check: Option<TopicCheck>,
+    topic_seen: BTreeSet<[u8; 16]>,
+    topic_order: VecDeque<[u8; 16]>,
+    topic_sequence: u32,
     /// Milli-tokens of signature verification.
     credit: u64,
     credit_at: u64,
@@ -209,6 +234,11 @@ impl Router {
             services_dirty: false,
             service_sequence: sequence,
             next_services: now,
+            topics: Vec::new(),
+            topic_check: None,
+            topic_seen: BTreeSet::new(),
+            topic_order: VecDeque::new(),
+            topic_sequence: sequence,
             credit: u64::from(config.verify_per_second) * 1_000,
             credit_at: now,
             rng: seed | 1,
@@ -246,6 +276,124 @@ impl Router {
             self.services = list;
             self.services_dirty = true;
             self.next_services = 0;
+        }
+    }
+
+    /// Topics this node wants to hear (IM-0051 section 6). Every node passes
+    /// topic messages on, subscribed or not; only subscribed topics are
+    /// delivered and checked.
+    pub fn set_topics(&mut self, topics: &[[u8; TOPIC_LEN]]) {
+        self.topics = topics.to_vec();
+        self.topics.sort_unstable();
+        self.topics.dedup();
+    }
+
+    pub fn topics(&self) -> &[[u8; TOPIC_LEN]] {
+        &self.topics
+    }
+
+    /// Sets the check applied to messages of subscribed topics before they
+    /// are delivered and passed on. Without one every verified message passes.
+    pub fn set_topic_check(&mut self, check: Option<TopicCheck>) {
+        self.topic_check = check;
+    }
+
+    /// Signs and sends a message to the neighbours. The own subscribers are
+    /// not told: the publisher knows what it published.
+    pub fn publish(
+        &mut self,
+        identity: &IdentityKey,
+        topic: [u8; TOPIC_LEN],
+        payload: &[u8],
+    ) -> Result<(), SendError> {
+        self.topic_sequence = self.topic_sequence.wrapping_add(1);
+        let message = TopicMessage::sign(identity, topic, self.topic_sequence, payload)
+            .map_err(|_| SendError::TooLarge)?;
+        self.remember_topic(message.id());
+        let frame = wire::encode_topic(self.config.hop_limit, &message);
+        let targets: Vec<NeighbourId> = self
+            .neighbours
+            .iter()
+            .filter(|n| frame.len() <= usize::from(n.mtu))
+            .map(|n| n.id)
+            .collect();
+        if targets.is_empty() {
+            return Err(SendError::NoRoute);
+        }
+        for to in targets {
+            if !self.enqueue(None, to, frame.clone()) {
+                return Err(SendError::QueueFull);
+            }
+        }
+        Ok(())
+    }
+
+    pub fn topic_seen_len(&self) -> usize {
+        self.topic_seen.len()
+    }
+
+    fn remember_topic(&mut self, id: [u8; 16]) {
+        if self.config.max_topic_seen == 0 {
+            return;
+        }
+        if self.topic_seen.insert(id) {
+            self.topic_order.push_back(id);
+            while self.topic_order.len() > self.config.max_topic_seen {
+                if let Some(old) = self.topic_order.pop_front() {
+                    self.topic_seen.remove(&old);
+                }
+            }
+        }
+    }
+
+    fn on_topic(&mut self, from: NeighbourId, hop_limit: u8, message: TopicMessage) {
+        if hop_limit == 0 || message.publisher == *self.peer.as_bytes() {
+            return;
+        }
+        if self.topic_seen.contains(&message.id()) {
+            self.stats.topics_duplicate += 1;
+            return;
+        }
+        if self.credit < 1_000 {
+            self.stats.over_verify_budget += 1;
+            return;
+        }
+        self.credit -= 1_000;
+        self.stats.signatures_verified += 1;
+        if message.verify().is_err() {
+            self.stats.bad_signatures += 1;
+            return;
+        }
+        self.remember_topic(message.id());
+        if self.topics.binary_search(&message.topic).is_ok() {
+            let allowed = match &mut self.topic_check {
+                Some(check) => check(&message),
+                None => true,
+            };
+            if !allowed {
+                self.stats.topics_invalid += 1;
+                return;
+            }
+            self.stats.topics_accepted += 1;
+            self.outbox.push_back(Output::Topic { message });
+        }
+        if !self.config.forwarding || hop_limit <= 1 || self.config.topic_fanout == 0 {
+            return;
+        }
+        let frame = wire::encode_topic(hop_limit - 1, &message);
+        let mut targets: Vec<NeighbourId> = self
+            .neighbours
+            .iter()
+            .filter(|n| n.id != from && frame.len() <= usize::from(n.mtu))
+            .map(|n| n.id)
+            .collect();
+        // A random subset when there are more neighbours than the fanout.
+        while targets.len() > self.config.topic_fanout {
+            let drop = self.random(targets.len() as u64) as usize;
+            targets.swap_remove(drop);
+        }
+        for to in targets {
+            self.enqueue(Some(from), to, frame.clone());
         }
     }
 
@@ -689,6 +837,7 @@ impl Router {
                 payload,
             }) => self.on_data(from, hop_limit, destination, source, payload, frame, now),
             Ok(Frame::Error { destination }) => self.table.remove_route(&destination, from),
+            Ok(Frame::Topic { hop_limit, message }) => self.on_topic(from, hop_limit, message),
             Ok(Frame::Services { hop_limit, record }) => {
                 self.on_services(from, hop_limit, record, now)
             }

@@ -41,6 +41,13 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
                 &wire::ServiceRecord::sign(&a, 7, 90, &[[1; 16], [2; 16]]).unwrap(),
             ),
         ),
+        (
+            "topic",
+            wire::encode_topic(
+                30,
+                &wire::TopicMessage::sign(&a, [3; 16], 9, b"height 100").unwrap(),
+            ),
+        ),
     ]
 }
 
@@ -52,6 +59,7 @@ const PINNED: &[(&str, &str)] = &[
     ("data", "001f00002b12cb01bc0d5ee1a3b92ce5f6ee396c4ed23fd6359db2962819c4e3d8fa6596766563746f72"),
     ("error", "030100002b12cb01bc0d5ee1a3b92ce5f6ee396c"),
     ("services", "041e000002040024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a020101010101010101010101010101010102020202020202020202020202020202a81419838ca8101049f2f51e03560a03be30aed01b25fa73d65fee19cd501ae4dfdb2c1fc110604baca25607d1b6d6e535924f0a3aae77202834f8955943400500"),
+    ("topic", "051e000002050024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c03030303030303030303030303030303000000090a68656967687420313030e0f4ffd1015f2a50a9f790ac262581b8a62404afa40ddc847ad221e2a264a1a38cb7008dd033a5112719b2734d30c6a7b6134307bd32cdb74b005e28e98d5c01"),
 ];
 
 #[test]
@@ -98,6 +106,14 @@ fn decoders_accept_the_published_octets() {
             record.offered().len()
         ),
         (30, 7, 90, 2)
+    );
+    let Ok(Frame::Topic { message, .. }) = wire::decode(&get("topic")) else {
+        panic!()
+    };
+    message.verify().unwrap();
+    assert_eq!(
+        (message.sequence, message.payload()),
+        (9, &b"height 100"[..])
     );
     worked.verify().unwrap();
     assert!(worked.work() >= 12);

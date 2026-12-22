@@ -53,6 +53,10 @@ extern "C" {
 #define IM_EVENT_ROUTED 11
 /* connect_routed gave up: service holds the destination. */
 #define IM_EVENT_ROUTED_FAILED 12
+/* Message on a subscribed topic (IM-0051): service holds the 16 octet topic
+ * id, peer the authentic publisher, the payload is read with
+ * im_node_datagram_read. */
+#define IM_EVENT_TOPIC 13
 
 #define IM_ROUTE_FORWARD 1u
 #define IM_ROUTE_GATEWAY 2u
@@ -131,6 +135,10 @@ int32_t im_node_has_route(const ImNode *node, const uint8_t *dest);
 /* Publishes the services this node offers (IM-0051): names, one per line, at
  * most four; an empty string withdraws them. Only hashes go on the mesh. */
 int32_t im_node_offer_services(ImNode *node, const char *names);
+/* Topics: names, one per line, at most 16; replaces the earlier list. */
+int32_t im_node_subscribe(ImNode *node, const char *names);
+/* Signed message of at most 40 octets to the neighbours. */
+int32_t im_node_publish(ImNode *node, const char *topic, const uint8_t *data, size_t len);
 /* Reachable providers of a service, nearest first, as 19 octet records: the
  * 16 octet destination, the relays on the way (1 octet) and the route metric
  * (2 octets, big endian). Returns how many were written. */

@@ -7,7 +7,7 @@ use im_app::{
     easy::{host_text, Easy, EasyError, Settings, Status},
     gateway::{client::Client, Config as GatewayConfig, Gateway},
     socks::{Config as SocksConfig, Proxy},
-    ChannelId, DestId, Error, Event, Mode, RouterConfig, ServiceId,
+    ChannelId, DestId, Error, Event, Mode, RouterConfig, ServiceId, TopicId,
 };
 use im_core::{
     identity::{IdentityKey, PeerId},
@@ -115,6 +115,7 @@ fn code(error: &Error) -> i32 {
         Error::TooLarge | Error::BufferTooSmall | Error::EmptyMessage => ERR_TOO_LARGE,
         Error::InvalidConfig | Error::DuplicatePeer | Error::SelfConnection => ERR_ARGUMENT,
         Error::NotSent => ERR_WOULD_BLOCK,
+        Error::TopicNotSent => ERR_TOO_LARGE,
         Error::Link(_) | Error::Udp(_) | Error::ChannelIdsExhausted => ERR_IO,
     }
 }
@@ -477,6 +478,16 @@ fn fill(inner: &mut Inner, event: Event, out: &mut ImEvent) -> bool {
             out.service = *dest.as_bytes();
             peer = None;
         }
+        Event::Topic(message) => {
+            if inner.datagrams.len() >= DATAGRAM_QUEUE {
+                return false;
+            }
+            out.kind = 13;
+            out.service = *message.topic.as_bytes();
+            out.data_len = message.payload.len() as u32;
+            inner.datagrams.push_back(message.payload);
+            peer = Some(message.publisher);
+        }
         Event::Routed { source, payload } => {
             if inner.datagrams.len() >= DATAGRAM_QUEUE {
                 return false;
@@ -829,6 +840,50 @@ pub unsafe extern "C" fn im_node_offer_services(node: *mut ImNode, names: *const
             .easy
             .node_mut()
             .offer_services(&list)
+            .map_or_else(|e| code(&e), |()| OK)
+    })
+}
+
+/// Subscribes to topics (IM-0051): names, one per line, at most 16; replaces
+/// the earlier list. Messages arrive as IM_EVENT_TOPIC.
+#[no_mangle]
+pub unsafe extern "C" fn im_node_subscribe(node: *mut ImNode, names: *const c_char) -> i32 {
+    let Some(names) = (unsafe { text(names) }) else {
+        return ERR_ARGUMENT;
+    };
+    let list: Vec<TopicId> = names
+        .lines()
+        .filter(|line| !line.is_empty())
+        .map(TopicId::from_name)
+        .collect();
+    if list.len() > 16 {
+        return ERR_ARGUMENT;
+    }
+    with(node, |inner| {
+        inner
+            .easy
+            .node_mut()
+            .subscribe(&list)
+            .map_or_else(|e| code(&e), |()| OK)
+    })
+}
+
+/// Publishes a signed message of at most 40 octets on a topic.
+#[no_mangle]
+pub unsafe extern "C" fn im_node_publish(
+    node: *mut ImNode,
+    topic: *const c_char,
+    data: *const u8,
+    len: usize,
+) -> i32 {
+    let (Some(name), Some(data)) = (unsafe { text(topic) }, unsafe { bytes(data, len) }) else {
+        return ERR_ARGUMENT;
+    };
+    with(node, |inner| {
+        inner
+            .easy
+            .node_mut()
+            .publish(TopicId::from_name(name), data)
             .map_or_else(|e| code(&e), |()| OK)
     })
 }
@@ -1616,6 +1671,30 @@ mod tests {
                 im_node_providers(node, c"chain/1".as_ptr(), out.as_mut_ptr(), out.len()),
                 0
             );
+            im_node_free(node);
+        }
+    }
+
+    #[test]
+    fn topics_are_checked_through_the_abi() {
+        unsafe {
+            let mut node = ptr::null_mut();
+            assert_eq!(im_node_new([6u8; 32].as_ptr(), 32, &mut node), OK);
+            assert_eq!(im_node_subscribe(node, ptr::null()), ERR_ARGUMENT);
+            assert_eq!(
+                im_node_publish(node, c"t".as_ptr(), ptr::null(), 1),
+                ERR_ARGUMENT
+            );
+            assert_eq!(im_node_subscribe(node, c"t".as_ptr()), ERR_STATE);
+            assert_eq!(im_node_enable_routing(node, IM_ROUTE_FORWARD), OK);
+            assert_eq!(im_node_subscribe(node, c"t\nu".as_ptr()), OK);
+            let big = [0u8; 41];
+            assert_eq!(
+                im_node_publish(node, c"t".as_ptr(), big.as_ptr(), big.len()),
+                ERR_TOO_LARGE
+            );
+            // No neighbour yet: nothing to send to.
+            assert_ne!(im_node_publish(node, c"t".as_ptr(), big.as_ptr(), 8), OK);
             im_node_free(node);
         }
     }

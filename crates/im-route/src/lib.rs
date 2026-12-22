@@ -17,4 +17,4 @@ pub mod sim;
 
 pub use router::{Output, Router, RouterConfig, SendError};
 pub use table::{NeighbourId, RouteTable};
-pub use wire::{Announcement, DestId, ServiceRecord};
+pub use wire::{Announcement, DestId, ServiceRecord, TopicMessage};

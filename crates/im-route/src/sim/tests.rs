@@ -574,3 +574,32 @@ fn identities_with_work_survive_a_flood_of_free_identities() {
     assert!(sim.routers[1].table().len() <= 48);
     assert_eq!(known(&sim), 30, "worked identities were displaced");
 }
+
+#[test]
+fn a_topic_message_reaches_every_subscriber_of_a_grid_once() {
+    let topic = [4u8; 16];
+    let mut sim = Sim::grid(5, 5, config(), 11);
+    sim.run(15_000);
+    for node in 0..25 {
+        sim.routers[node].set_topics(&[topic]);
+    }
+    assert!(sim.publish(0, topic, b"tip 100"));
+    sim.run(3_000);
+    for node in 1..25 {
+        assert_eq!(sim.heard_count(node, b"tip 100"), 1, "node {node}");
+    }
+    assert_eq!(sim.heard_count(0, b"tip 100"), 0);
+}
+
+#[test]
+fn every_message_of_a_series_crosses_a_line() {
+    let topic = [5u8; 16];
+    let mut sim = Sim::line(8, config(), 12);
+    sim.run(15_000);
+    sim.routers[7].set_topics(&[topic]);
+    for round in 0..3u8 {
+        assert!(sim.publish(0, topic, &[round]));
+        sim.run(1_000);
+    }
+    assert_eq!(sim.heard.iter().filter(|(n, _)| *n == 7).count(), 3);
+}

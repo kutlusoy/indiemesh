@@ -16,7 +16,7 @@ mod vectors;
 
 pub use frame::{FrameError, MAX_BODY};
 pub use im_route::{router::RouterConfig, wire::DestId};
-pub use node::{ChannelId, Config, Error, Event, Node, Provider};
+pub use node::{ChannelId, Config, Error, Event, Node, Provider, TopicMessage};
 
 use sha2::{Digest, Sha256};
 
@@ -30,6 +30,29 @@ impl ServiceId {
     pub fn from_name(name: &str) -> Self {
         let mut hash = Sha256::new();
         hash.update(b"IndieMesh/IM-0037/v1/service:");
+        hash.update(name.as_bytes());
+        let mut id = [0; SERVICE_LEN];
+        id.copy_from_slice(&hash.finalize()[..SERVICE_LEN]);
+        Self(id)
+    }
+
+    pub fn from_bytes(bytes: [u8; SERVICE_LEN]) -> Self {
+        Self(bytes)
+    }
+
+    pub fn as_bytes(&self) -> &[u8; SERVICE_LEN] {
+        &self.0
+    }
+}
+
+/// Sixteen octet topic identifier, derived from a readable name.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct TopicId([u8; SERVICE_LEN]);
+
+impl TopicId {
+    pub fn from_name(name: &str) -> Self {
+        let mut hash = Sha256::new();
+        hash.update(b"IndieMesh/IM-0051/v1/topic-id:");
         hash.update(name.as_bytes());
         let mut id = [0; SERVICE_LEN];
         id.copy_from_slice(&hash.finalize()[..SERVICE_LEN]);
