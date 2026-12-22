@@ -61,7 +61,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 ## G. Usability: simple mode and expert mode (IM-0044)
 
-- [ ] G1. `im-app` facade for the simple mode: `start`, `status`, contacts, block, backup reminder state; idempotent, default policy, no configuration needed; test in the simulator.
+- [~] G1. Facade `im-app::easy` (`Easy::start`, `status`, contacts, block, `BackupReminder`, expert flag, `node_mut` as the expert door) with tests over loopback TCP. Open: the Mesh and MeshWithInternet states are not yet tested (need announcements over several hops), a persisted state (contacts, labels, reminder) and the facade in the C ABI (G8).
 - [ ] G2. Typed settings model with defaults and validation, shared by the facade and the expert screens; `set_expert`.
 - [ ] G3. String catalogue (English and German) and a script that rejects technical terms in user-facing text and missing translations.
 - [ ] G4. Android simple screens: welcome, home with QR code, add contact, contact, backup and restore, settings with three switches. Replace the current test form (kept as expert screen).
