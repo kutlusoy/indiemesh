@@ -34,6 +34,7 @@ const ERR_PANIC: i32 = -10;
 /// Datagram payloads kept for the application, so a slow reader cannot make
 /// the library grow without bound.
 const DATAGRAM_QUEUE: usize = 256;
+const MAX_PENDING: usize = 1024;
 
 #[repr(C)]
 pub struct ImEvent {
@@ -54,6 +55,8 @@ struct Inner {
     by_handle: HashMap<u64, ChannelId>,
     by_channel: HashMap<ChannelId, u64>,
     datagrams: VecDeque<Vec<u8>>,
+    /// Events the caller's buffer had no room for yet.
+    pending: VecDeque<Event>,
 }
 
 pub struct ImNode {
@@ -172,6 +175,7 @@ pub unsafe extern "C" fn im_node_new(
                 by_handle: HashMap::new(),
                 by_channel: HashMap::new(),
                 datagrams: VecDeque::new(),
+                pending: VecDeque::new(),
             }),
         });
         unsafe { *out = Box::into_raw(handle) };
@@ -459,13 +463,28 @@ pub unsafe extern "C" fn im_node_poll(
         let list = inner
             .node
             .poll(Duration::from_millis(u64::from(timeout_ms)));
-        let mut written = 0;
-        for event in list {
-            if written >= capacity {
-                // The caller's buffer is full. Events are hints, so dropping
-                // the surplus is safe; the application reads state directly.
-                break;
+        inner.pending.extend(list);
+        // A caller that polls with a tiny buffer and never catches up must not
+        // make the queue grow: hints go first, requests and ends stay.
+        while inner.pending.len() > MAX_PENDING {
+            let hint = inner
+                .pending
+                .iter()
+                .position(|e| matches!(e, Event::Readable(_) | Event::Writable(_)));
+            match hint {
+                Some(index) => {
+                    inner.pending.remove(index);
+                }
+                None => break,
             }
+        }
+        let mut written = 0;
+        // What does not fit stays queued for the next call: an incoming
+        // channel request is not a hint and must not be lost.
+        while written < capacity {
+            let Some(event) = inner.pending.pop_front() else {
+                break;
+            };
             let mut out = ImEvent {
                 kind: 0,
                 channel: 0,
@@ -659,6 +678,75 @@ pub unsafe extern "C" fn im_peer_close(node: *mut ImNode, peer: *const u8) -> i3
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    struct Handle(*mut ImNode);
+    unsafe impl Send for Handle {}
+
+    fn empty() -> ImEvent {
+        ImEvent {
+            kind: 0,
+            channel: 0,
+            peer: [0; PEER_ID_LEN],
+            service: [0; SERVICE_LEN],
+            mode: 0,
+            reason: 0,
+            data_len: 0,
+        }
+    }
+
+    #[test]
+    fn events_that_do_not_fit_stay_queued() {
+        unsafe {
+            let (mut server, mut client) = (ptr::null_mut(), ptr::null_mut());
+            assert_eq!(im_node_new([1u8; 32].as_ptr(), 32, &mut server), OK);
+            assert_eq!(im_node_new([2u8; 32].as_ptr(), 32, &mut client), OK);
+            let mut port = 0u16;
+            assert_eq!(im_node_listen(server, c"svc".as_ptr()), OK);
+            assert_eq!(
+                im_node_serve_udp(server, c"127.0.0.1:0".as_ptr(), 4, &mut port),
+                OK
+            );
+            let mut id = [0u8; PEER_ID_LEN];
+            assert_eq!(
+                im_node_peer_id(server, id.as_mut_ptr(), id.len()),
+                PEER_ID_LEN as i32
+            );
+            let (s, c) = (Handle(server), Handle(client));
+            let address = std::ffi::CString::new(format!("127.0.0.1:{port}")).unwrap();
+            let pump = std::thread::spawn(move || {
+                let s = s;
+                let mut events = [empty()];
+                let mut seen = Vec::new();
+                for _ in 0..600 {
+                    // One slot at a time: nothing may be lost.
+                    let n = im_node_poll(s.0, 5, events.as_mut_ptr(), 1);
+                    if n == 1 && events[0].kind == 1 {
+                        seen.push(events[0].channel);
+                    }
+                    if seen.len() == 3 {
+                        break;
+                    }
+                }
+                (s, seen)
+            });
+            assert_eq!(im_node_connect_udp(c.0, address.as_ptr(), 3000), OK);
+            for _ in 0..3 {
+                let mut channel = 0u64;
+                assert_eq!(
+                    im_channel_open(c.0, id.as_ptr(), c"svc".as_ptr(), 1, &mut channel),
+                    OK
+                );
+            }
+            let mut events = [empty()];
+            for _ in 0..100 {
+                im_node_poll(c.0, 5, events.as_mut_ptr(), 1);
+            }
+            let (s, seen) = pump.join().unwrap();
+            assert_eq!(seen.len(), 3, "{seen:?}");
+            im_node_free(c.0);
+            im_node_free(s.0);
+        }
+    }
 
     #[test]
     fn invalid_arguments_are_refused_without_a_crash() {

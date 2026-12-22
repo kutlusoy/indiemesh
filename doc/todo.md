@@ -19,6 +19,8 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 - [ ] B5. Vectors for Noise handshake transcripts (fixed ephemeral keys in test builds), records, fragments and groups; `cargo-fuzz` targets for the decoders.
 
+- [ ] B6. Per neighbour share of the 16 pending routed handshake slots, so one neighbour cannot hold them all.
+
 ## C. Links
 
 - [x] C1. UDP listener with the reliable transport (`UdpListener` carries `RecordStream` sessions).
@@ -39,7 +41,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 - [x] E1. Anonymity layer design sketch (IM-0042): threat model, building blocks, candidate circuits and hidden services, costs, decisions needed before code, what is not promised.
 - [ ] E2. Keep README, IM-0032 status and the security review current after each item above. Done up to B1 to D1 and E1; the security review (`doc/security-review-2026-12-21.md`) predates routing, gateway and the C ABI and needs a new pass (tracked as E4).
-- [ ] E4. A new internal security review of routing, the routed handshake, the gateway, the SOCKS proxy, the UDP listener and the C ABI, written as a document with findings and fixes.
+- [x] E4. A new internal security review of routing, the routed handshake, the gateway, the SOCKS proxy, the UDP listener and the C ABI, written as a document with findings and fixes (`doc/security-review-2026-12-22.md`). Follow-up: a per neighbour share of the pending routed handshakes (tracked as B6).
 - [-] E3. Independent security review and audit.
 
 ## Rules

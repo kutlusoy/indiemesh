@@ -4,7 +4,8 @@
  * IM_ERR_* code on failure. A node handle is owned by the caller and is freed
  * with im_node_free. Calls on one handle are serialized internally, so a
  * handle may be used from several threads, but a blocking call (connect,
- * poll) holds it. Strings are NUL terminated UTF-8. Buffers are caller owned
+ * poll) holds it. im_node_free must not run while another call uses the
+ * handle. Strings are NUL terminated UTF-8. Buffers are caller owned
  * and always come with a length. The library keeps no callbacks.
  */
 #ifndef INDIEMESH_H
