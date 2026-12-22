@@ -81,3 +81,13 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [x] I1. License decided: MIT (`LICENSE`, `license = "MIT"` in every crate). All dependencies are MIT, Apache-2.0 or BSD compatible. Rule: no AGPL or GPL code is copied into the repository (IM-0046).
 - [x] I2. NoModem evaluated (IM-0046): not useful now, no code taken over; license-safe seam described.
 
+## J. Desktop apps for Windows and Linux (IM-0047)
+
+- [ ] J1. Crate `im-desktop`: `text` (catalogue embedded), `store` (data folder, identity as recovery code, saved state, atomic writes), `model` (screens of IM-0044 as a state machine over `Easy`), tests without a window.
+- [ ] J2. Window with egui behind the feature `gui`: all simple screens, both languages, expert door; builds on Linux, Windows and macOS hosts in CI.
+- [ ] J3. `--headless` mode (node only, log, relay and optional gateway) and `--version`.
+- [ ] J4. Release: desktop app archives in the release workflow (replaces the `indie-chat` archive content as the main program).
+- [ ] J5. Identity in the system store (Windows Credential Manager or DPAPI, Secret Service on Linux), file fallback.
+- [ ] J6. Screenshot test mode, usability test on Windows and Linux (needs people).
+- [-] J7. Installers: MSI, `.deb`, AppImage, notarised macOS app (needs signing certificates held by the maintainer).
+
