@@ -1,4 +1,4 @@
-name: Release
+name: Release (all platforms)
 
 # Builds the release of every platform and attaches it to a DRAFT GitHub
 # release. Nothing is published: the maintainer reviews the draft and
