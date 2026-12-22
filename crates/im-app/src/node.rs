@@ -8,7 +8,7 @@ use im_core::{
 use im_link::{
     admission::Admission,
     tcp::{LinkError, TcpLink},
-    udp::{UdpError, UdpLink},
+    udp::{stream::UdpStreamLink, UdpError, UdpLink},
 };
 use im_session::{open::cookie::CookieGate, EntropyError};
 use std::{
@@ -65,6 +65,8 @@ pub enum Error {
     BufferTooSmall,
     /// The peer is reached over a datagram link, which has no channels.
     Unreliable,
+    /// A datagram was not sent; the link is intact.
+    NotSent,
 }
 
 impl From<LinkError> for Error {
@@ -301,16 +303,21 @@ impl Node {
 
     /// Adds an authenticated link. One link per peer.
     pub fn attach(&mut self, link: TcpLink) -> Result<PeerId, Error> {
-        self.add(Link::Tcp(link))
+        self.add(Link::Tcp(Box::new(link)))
     }
 
     /// Adds an authenticated datagram link. It carries datagrams only.
-    pub fn attach_udp(&mut self, link: UdpLink) -> Result<PeerId, Error> {
-        self.add(Link::Udp(link))
+    pub fn attach_udp_datagrams(&mut self, link: UdpLink) -> Result<PeerId, Error> {
+        self.add(Link::Udp(Box::new(link)))
     }
 
-    /// Open-profile handshake over UDP as initiator. `socket` must be
-    /// connected to the remote address.
+    /// Adds an authenticated reliable UDP link (IM-0040).
+    pub fn attach_udp(&mut self, link: UdpStreamLink) -> Result<PeerId, Error> {
+        self.add(Link::UdpStream(Box::new(link)))
+    }
+
+    /// Open-profile handshake over UDP as initiator, with ordered and
+    /// reliable delivery. `socket` must be connected to the remote address.
     pub fn connect_udp(
         &mut self,
         socket: UdpSocket,
@@ -319,13 +326,51 @@ impl Node {
         timeout: Duration,
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
-        let link = UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?;
+        let link = UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?;
         self.attach_udp(link)
     }
 
     /// Accepts an unknown UDP initiator on a connected socket; `policy`
     /// decides on its identity. The first message is answered with a Retry.
     pub fn accept_udp<F>(
+        &mut self,
+        socket: UdpSocket,
+        policy: F,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<PeerId, Error>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        self.check_capacity()?;
+        let link = UdpStreamLink::accept_open(
+            &self.admission,
+            &self.gate,
+            socket,
+            &self.identity,
+            policy,
+            mtu,
+            timeout,
+        )?;
+        self.attach_udp(link)
+    }
+
+    /// Like `connect_udp`, but datagrams only: no ordering, no retransmission
+    /// and no channels, so nothing waits behind a lost packet.
+    pub fn connect_udp_datagrams(
+        &mut self,
+        socket: UdpSocket,
+        expected: Option<PeerId>,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<PeerId, Error> {
+        self.check_capacity()?;
+        let link = UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?;
+        self.attach_udp_datagrams(link)
+    }
+
+    /// Like `accept_udp`, but datagrams only.
+    pub fn accept_udp_datagrams<F>(
         &mut self,
         socket: UdpSocket,
         policy: F,
@@ -345,7 +390,7 @@ impl Node {
             mtu,
             timeout,
         )?;
-        self.attach_udp(link)
+        self.attach_udp_datagrams(link)
     }
 
     fn add(&mut self, link: Link) -> Result<PeerId, Error> {
@@ -396,7 +441,7 @@ impl Node {
         {
             Ok(()) => Ok(()),
             // One bad or oversized datagram does not end a datagram link.
-            Err(error) if error.is_transient() => Err(error.into()),
+            Err(error) if self.peers[index].link.tolerates(&error) => Err(Error::NotSent),
             Err(error) => {
                 self.drop_peer(index);
                 Err(error.into())
@@ -687,7 +732,7 @@ impl Node {
             match self.peers[index].link.wait_readable(wait) {
                 Ok(true) => {}
                 Ok(false) => return,
-                Err(error) if error.is_transient() => return,
+                Err(error) if self.peers[index].link.tolerates(&error) => return,
                 Err(_) => {
                     self.drop_peer(index);
                     return;
@@ -714,7 +759,9 @@ impl Node {
                     }
                 }
                 // A datagram that does not authenticate is dropped.
-                Err(error) if error.is_transient() => wait = Duration::from_millis(1),
+                Err(error) if self.peers[index].link.tolerates(&error) => {
+                    wait = Duration::from_millis(1)
+                }
                 Err(_) => {
                     self.drop_peer(index);
                     return;
@@ -875,7 +922,7 @@ impl Node {
         // A failed send already removed the peer.
         match self.transmit(index, &frame) {
             Ok(()) => Ok(()),
-            Err(Error::Udp(UdpError::Datagram(_) | UdpError::Timeout)) => Ok(()),
+            Err(Error::NotSent) => Ok(()),
             Err(_) => Err(Violation::Gone),
         }
     }

@@ -1,17 +1,19 @@
 use im_core::identity::PeerId;
 use im_link::{
     tcp::{LinkError, TcpLink},
-    udp::{UdpError, UdpLink},
+    udp::{stream::UdpStreamLink, UdpError, UdpLink},
 };
 use std::time::Duration;
 
 /// What an authenticated link to one peer offers the node.
 pub(crate) enum Link {
     /// Ordered and reliable: carries channels and datagrams.
-    Tcp(TcpLink),
+    Tcp(Box<TcpLink>),
     /// One record per datagram, no ordering and no retransmission: carries
     /// datagrams only.
-    Udp(UdpLink),
+    Udp(Box<UdpLink>),
+    /// Ordered and reliable over UDP (IM-0040): carries channels and datagrams.
+    UdpStream(Box<UdpStreamLink>),
 }
 
 #[derive(Debug)]
@@ -20,26 +22,28 @@ pub enum LinkFailure {
     Udp(UdpError),
 }
 
-impl LinkFailure {
-    /// A single bad datagram does not end a datagram link.
-    pub(crate) fn is_transient(&self) -> bool {
-        matches!(
-            self,
-            Self::Udp(UdpError::Datagram(_) | UdpError::InvalidLength | UdpError::Timeout)
-        )
-    }
-}
-
 impl Link {
     pub(crate) fn peer(&self) -> PeerId {
         match self {
             Self::Tcp(link) => link.peer(),
             Self::Udp(link) => link.peer(),
+            Self::UdpStream(link) => link.peer(),
         }
     }
 
     pub(crate) fn reliable(&self) -> bool {
-        matches!(self, Self::Tcp(_))
+        !matches!(self, Self::Udp(_))
+    }
+
+    /// A single bad datagram does not end a datagram link.
+    pub(crate) fn tolerates(&self, failure: &LinkFailure) -> bool {
+        matches!(self, Self::Udp(_))
+            && matches!(
+                failure,
+                LinkFailure::Udp(
+                    UdpError::Datagram(_) | UdpError::InvalidLength | UdpError::Timeout
+                )
+            )
     }
 
     /// Largest frame the link carries in one record.
@@ -47,13 +51,15 @@ impl Link {
         match self {
             Self::Tcp(_) => im_session::MAX_PLAINTEXT,
             Self::Udp(link) => link.mtu().saturating_sub(im_session::datagram::OVERHEAD),
+            Self::UdpStream(link) => link.max_record(),
         }
     }
 
-    pub(crate) fn wait_readable(&self, timeout: Duration) -> Result<bool, LinkFailure> {
+    pub(crate) fn wait_readable(&mut self, timeout: Duration) -> Result<bool, LinkFailure> {
         match self {
             Self::Tcp(link) => link.wait_readable(timeout).map_err(LinkFailure::Tcp),
             Self::Udp(link) => link.wait_readable(timeout).map_err(LinkFailure::Udp),
+            Self::UdpStream(link) => link.wait_readable(timeout).map_err(LinkFailure::Udp),
         }
     }
 
@@ -61,6 +67,7 @@ impl Link {
         match self {
             Self::Tcp(link) => link.send(frame, timeout).map_err(LinkFailure::Tcp),
             Self::Udp(link) => link.send(frame, timeout).map_err(LinkFailure::Udp),
+            Self::UdpStream(link) => link.send(frame, timeout).map_err(LinkFailure::Udp),
         }
     }
 
@@ -72,12 +79,15 @@ impl Link {
         match self {
             Self::Tcp(link) => link.receive(out, timeout).map_err(LinkFailure::Tcp),
             Self::Udp(link) => link.receive(out, timeout).map_err(LinkFailure::Udp),
+            Self::UdpStream(link) => link.receive(out, timeout).map_err(LinkFailure::Udp),
         }
     }
 
     pub(crate) fn close(&mut self) {
-        if let Self::Tcp(link) = self {
-            link.close();
+        match self {
+            Self::Tcp(link) => link.close(),
+            Self::Udp(_) => {}
+            Self::UdpStream(link) => link.close(Duration::from_millis(500)),
         }
     }
 }

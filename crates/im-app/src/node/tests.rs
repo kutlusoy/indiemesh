@@ -453,7 +453,7 @@ fn credit_above_the_granted_window_closes_the_peer() {
         .contains(&Event::PeerClosed(key(1).peer_id().unwrap())));
 }
 
-fn udp_pair() -> (Node, Node) {
+fn datagram_pair() -> (Node, Node) {
     let mut a = Node::new(key(1), Config::default()).unwrap();
     let mut b = Node::new(key(2), Config::default()).unwrap();
     let left = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -461,16 +461,16 @@ fn udp_pair() -> (Node, Node) {
     left.connect(right.local_addr().unwrap()).unwrap();
     right.connect(left.local_addr().unwrap()).unwrap();
     thread::scope(|scope| {
-        let accepted = scope.spawn(|| b.accept_udp(right, |_| true, 1200, WAIT));
-        a.connect_udp(left, None, 1200, WAIT).unwrap();
+        let accepted = scope.spawn(|| b.accept_udp_datagrams(right, |_| true, 1200, WAIT));
+        a.connect_udp_datagrams(left, None, 1200, WAIT).unwrap();
         accepted.join().unwrap().unwrap();
     });
     (a, b)
 }
 
 #[test]
-fn datagrams_travel_over_a_udp_link() {
-    let (mut a, mut b) = udp_pair();
+fn datagrams_travel_over_a_datagram_link() {
+    let (mut a, mut b) = datagram_pair();
     assert_eq!(a.peers().collect::<Vec<_>>(), vec![b.peer_id()]);
     let service = ServiceId::from_name("ping");
     b.listen(service).unwrap();
@@ -490,8 +490,8 @@ fn datagrams_travel_over_a_udp_link() {
 }
 
 #[test]
-fn a_udp_link_has_no_channels() {
-    let (mut a, b) = udp_pair();
+fn a_datagram_link_has_no_channels() {
+    let (mut a, b) = datagram_pair();
     assert!(matches!(
         a.open(b.peer_id(), ServiceId::from_name("x"), Mode::Stream),
         Err(Error::Unreliable)
@@ -501,8 +501,8 @@ fn a_udp_link_has_no_channels() {
 }
 
 #[test]
-fn an_oversized_datagram_is_refused_and_the_link_stays() {
-    let (mut a, b) = udp_pair();
+fn an_oversized_datagram_is_refused_on_a_datagram_link() {
+    let (mut a, b) = datagram_pair();
     let service = ServiceId::from_name("big");
     assert!(matches!(
         a.send_datagram(b.peer_id(), service, &[0; 1200]),
@@ -512,7 +512,7 @@ fn an_oversized_datagram_is_refused_and_the_link_stays() {
 }
 
 #[test]
-fn garbage_on_a_udp_link_does_not_drop_the_peer() {
+fn garbage_on_a_datagram_link_does_not_drop_the_peer() {
     let a_key = key(1);
     let mut b = Node::new(key(2), Config::default()).unwrap();
     let left = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
@@ -521,7 +521,7 @@ fn garbage_on_a_udp_link_does_not_drop_the_peer() {
     right.connect(left.local_addr().unwrap()).unwrap();
     let noise = left.try_clone().unwrap();
     thread::scope(|scope| {
-        let accepted = scope.spawn(|| b.accept_udp(right, |_| true, 1200, WAIT));
+        let accepted = scope.spawn(|| b.accept_udp_datagrams(right, |_| true, 1200, WAIT));
         let link = UdpLink::initiate_open(left, &a_key, None, 1200, WAIT).unwrap();
         accepted.join().unwrap().unwrap();
         drop(link);
@@ -532,4 +532,103 @@ fn garbage_on_a_udp_link_does_not_drop_the_peer() {
     let events = b.poll(Duration::from_millis(200));
     assert!(events.iter().all(|e| !matches!(e, Event::PeerClosed(_))));
     assert_eq!(b.peers().count(), 1);
+}
+
+fn udp_pair() -> (Node, Node) {
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    let left = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let right = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    left.connect(right.local_addr().unwrap()).unwrap();
+    right.connect(left.local_addr().unwrap()).unwrap();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_udp(right, |_| true, 1200, WAIT));
+        a.connect_udp(left, None, 1200, WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    (a, b)
+}
+
+fn pattern(offset: usize) -> u8 {
+    (offset.wrapping_mul(7) % 251) as u8
+}
+
+/// Moves `total` bytes from `from` to `at` and checks every byte.
+fn move_bytes(a: &mut Node, b: &mut Node, from: ChannelId, at: ChannelId, total: usize) {
+    let data: Vec<u8> = (0..total).map(pattern).collect();
+    let (mut sent, mut got) = (0, 0);
+    let end = std::time::Instant::now() + Duration::from_secs(30);
+    let mut buffer = [0; 4096];
+    while got < total {
+        assert!(std::time::Instant::now() < end, "stalled at {got}/{total}");
+        if sent < total {
+            match a.send(from, &data[sent..(sent + 8192).min(total)]) {
+                Ok(n) => sent += n,
+                Err(Error::WouldBlock) => {}
+                Err(error) => panic!("{error:?}"),
+            }
+        }
+        a.poll(Duration::from_millis(1));
+        b.poll(Duration::from_millis(1));
+        loop {
+            match b.receive(at, &mut buffer) {
+                Ok(n) => {
+                    for (k, byte) in buffer[..n].iter().enumerate() {
+                        assert_eq!(*byte, pattern(got + k), "offset {}", got + k);
+                    }
+                    got += n;
+                }
+                Err(Error::WouldBlock) => break,
+                Err(error) => panic!("{error:?}"),
+            }
+        }
+    }
+}
+
+#[test]
+fn a_stream_channel_works_over_reliable_udp() {
+    let (mut a, mut b) = udp_pair();
+    let (from_a, at_b) = open_channel(&mut a, &mut b, "bulk/udp", Mode::Stream);
+    move_bytes(&mut a, &mut b, from_a, at_b, 3_000_000);
+    // And the other way, on a channel the other side opens.
+    let (from_b, at_a) = open_channel(&mut b, &mut a, "bulk/udp-back", Mode::Stream);
+    move_bytes(&mut b, &mut a, from_b, at_a, 500_000);
+}
+
+#[test]
+fn messages_and_datagrams_work_over_reliable_udp() {
+    let (mut a, mut b) = udp_pair();
+    let (from_a, at_b) = open_channel(&mut a, &mut b, "msg/udp", Mode::Message);
+    for len in [1, 100, 1000, 4000] {
+        let message = vec![len as u8; len];
+        assert_eq!(a.send(from_a, &message).unwrap(), len);
+        settle(&mut a, &mut b);
+        let mut out = vec![0; 8192];
+        assert_eq!(b.receive(at_b, &mut out).unwrap(), len);
+        assert_eq!(&out[..len], &message[..]);
+    }
+    let service = ServiceId::from_name("dgram/udp");
+    b.listen(service).unwrap();
+    a.send_datagram(b.peer_id(), service, b"x").unwrap();
+    let (_, events) = settle(&mut a, &mut b);
+    assert!(events
+        .iter()
+        .any(|e| matches!(e, Event::Datagram { data, .. } if data == b"x")));
+}
+
+#[test]
+fn closing_a_reliable_udp_peer_is_reported_to_the_other_side() {
+    let (mut a, mut b) = udp_pair();
+    a.close_peer(b.peer_id()).unwrap();
+    let mut closed = false;
+    for _ in 0..50 {
+        closed |= b
+            .poll(Duration::from_millis(20))
+            .contains(&Event::PeerClosed(a.peer_id()));
+        if closed {
+            break;
+        }
+    }
+    assert!(closed);
+    assert_eq!(b.peers().count(), 0);
 }

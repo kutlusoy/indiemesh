@@ -12,14 +12,14 @@ const WAIT: Duration = Duration::from_secs(8);
 const MTU: usize = 200;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
-enum Way {
+pub(crate) enum Way {
     ToServer,
     ToClient,
 }
 
 /// Forwards between one client and a server, dropping the datagrams `drop`
 /// selects by direction and position in that direction.
-fn relay<'scope, 'env>(
+pub(crate) fn relay<'scope, 'env>(
     scope: &'scope thread::Scope<'scope, 'env>,
     stop: &'env AtomicBool,
     server: SocketAddr,

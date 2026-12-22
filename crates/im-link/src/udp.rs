@@ -22,6 +22,8 @@ use std::{
 };
 
 pub mod listener;
+pub mod stream;
+pub mod transport;
 
 #[derive(Debug)]
 pub enum UdpError {
@@ -34,6 +36,8 @@ pub enum UdpError {
     InvalidMtu,
     InvalidLength,
     Timeout,
+    /// The peer ended the link, or it timed out.
+    Closed,
     HandshakeBudget,
     Rejected,
 }
@@ -365,7 +369,7 @@ fn unix_ms() -> u64 {
 
 /// Open profile (IM-0036): learns the responder identity, or checks it against
 /// `expected`. The caller applies its policy to the session peer before use.
-fn initiate_open_session(
+pub(super) fn initiate_open_session(
     socket: &UdpSocket,
     local: &IdentityKey,
     expected: Option<PeerId>,
@@ -443,7 +447,7 @@ fn initiate_open_session(
 /// connected peer address verifies. `policy` decides on the authenticated
 /// initiator before this node signs; a refusal ends without a reply.
 #[allow(clippy::too_many_arguments)]
-fn accept_open_session<F>(
+pub(super) fn accept_open_session<F>(
     admission: &Admission,
     gate: &CookieGate,
     socket: &UdpSocket,
@@ -1061,6 +1065,6 @@ impl<'a> UdpReliableLink<'a> {
 }
 
 #[cfg(test)]
-mod lossy_tests;
+pub(crate) mod lossy_tests;
 #[cfg(test)]
 mod tests;
