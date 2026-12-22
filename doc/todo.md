@@ -78,6 +78,6 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 ## I. Licensing and outside components
 
-- [ ] I1. Decide the license of this repository (there is no license file yet) and add `LICENSE` and license fields to the crates. Needed before accepting contributions and before using third-party code. Ali decides.
+- [x] I1. License decided: MIT (`LICENSE`, `license = "MIT"` in every crate). All dependencies are MIT, Apache-2.0 or BSD compatible. Rule: no AGPL or GPL code is copied into the repository (IM-0046).
 - [x] I2. NoModem evaluated (IM-0046): not useful now, no code taken over; license-safe seam described.
 

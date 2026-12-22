@@ -136,7 +136,7 @@ jobs:
           name="indiemesh-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
           mkdir -p "dist/$name"
           cp crates/im-capi/include/indiemesh.h VERSION "dist/$name/"
-          cp README.md "dist/$name/"
+          cp README.md LICENSE "dist/$name/"
           for f in libim_capi.a libim_capi.so libim_capi.dylib im_capi.dll im_capi.dll.lib im_capi.lib; do
             [ -f "target/release/$f" ] && cp "target/release/$f" "dist/$name/"
           done
