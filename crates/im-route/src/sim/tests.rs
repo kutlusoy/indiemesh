@@ -1,0 +1,370 @@
+use super::*;
+use crate::{
+    router::RouterConfig,
+    table::{self, NeighbourId},
+    wire::{self, Announcement},
+};
+use alloc::vec::Vec;
+
+fn config() -> RouterConfig {
+    RouterConfig {
+        announce_interval_ms: 5_000,
+        lifetime_s: 20,
+        forward_jitter_ms: 50,
+        table: table::Config {
+            min_interval_ms: 1_000,
+            ..table::Config::host()
+        },
+        ..RouterConfig::host()
+    }
+}
+
+fn metric(sim: &Sim, from: usize, to: usize) -> Option<u16> {
+    sim.routers[from]
+        .table()
+        .best(&sim.id(to), sim.now)
+        .map(|c| c.metric)
+}
+
+fn assert_bounds(sim: &Sim) {
+    for router in &sim.routers {
+        assert!(router.table().len() <= router.table().config().max_destinations);
+        assert!(router.queued() <= 256);
+    }
+}
+
+#[test]
+fn a_line_converges_with_the_shortest_metrics() {
+    let mut sim = Sim::line(10, config(), 1);
+    sim.run(15_000);
+    for from in 0..10 {
+        for to in 0..10 {
+            if from != to {
+                assert_eq!(
+                    metric(&sim, from, to),
+                    Some(100 * from.abs_diff(to) as u16),
+                    "{from} -> {to}"
+                );
+            }
+        }
+    }
+    assert_bounds(&sim);
+}
+
+#[test]
+fn data_crosses_a_line_hop_by_hop_without_loops() {
+    let mut sim = Sim::line(10, config(), 2);
+    sim.run(15_000);
+    for tag in 0..20u64 {
+        let (from, to) = if tag % 2 == 0 { (0, 9) } else { (9, 0) };
+        assert!(sim.send(from, to, tag, 200));
+    }
+    sim.run(3_000);
+    for tag in 0..20u64 {
+        let to = if tag % 2 == 0 { 9 } else { 0 };
+        assert_eq!(sim.received(to, tag), 1, "frame {tag}");
+    }
+    assert_eq!(sim.loops, 0);
+    let path = sim.path(0);
+    assert_eq!(path, (0..9).collect::<Vec<_>>());
+}
+
+#[test]
+fn a_grid_finds_the_shortest_paths_everywhere() {
+    let mut sim = Sim::grid(6, 6, config(), 3);
+    sim.run(30_000);
+    for from in 0..36 {
+        let dist = sim.distances(from);
+        for (to, hops) in dist.iter().enumerate() {
+            if from != to {
+                assert_eq!(
+                    metric(&sim, from, to),
+                    Some(100 * hops.unwrap() as u16),
+                    "{from} -> {to}"
+                );
+            }
+        }
+    }
+    assert_bounds(&sim);
+}
+
+#[test]
+fn random_networks_deliver_between_all_sampled_pairs() {
+    for seed in 1..=2u64 {
+        let mut sim = Sim::random_graph(40, 4, config(), seed);
+        sim.run(40_000);
+        let verified: u64 = sim
+            .routers
+            .iter()
+            .map(|r| r.stats().signatures_verified)
+            .sum();
+        let _ = verified;
+        let mut tag = 0;
+        let mut pairs = Vec::new();
+        for i in 0..200usize {
+            let from = (i * 7 + seed as usize) % 40;
+            let to = (i * 13 + 5 + seed as usize * 3) % 40;
+            if from != to {
+                assert!(sim.send(from, to, tag, 50), "no route {from} -> {to}");
+                pairs.push((to, tag));
+                tag += 1;
+            }
+        }
+        sim.run(10_000);
+        for (to, tag) in pairs {
+            assert_eq!(sim.received(to, tag), 1, "seed {seed} frame {tag}");
+        }
+        assert_eq!(sim.loops, 0, "seed {seed}");
+        assert_bounds(&sim);
+    }
+}
+
+#[test]
+fn traffic_survives_a_link_failure_without_loops() {
+    // A ring: every pair has two routes.
+    let mut sim = Sim::new(12, config(), 4);
+    let mut links = Vec::new();
+    for i in 0..12 {
+        links.push(sim.link(LinkSpec::new(i, (i + 1) % 12)));
+    }
+    sim.run(20_000);
+    assert!(sim.send(0, 3, 1, 10));
+    sim.run(1_000);
+    assert_eq!(sim.received(3, 1), 1);
+    // Cut the short way while traffic keeps flowing.
+    sim.down(links[1]);
+    let mut tag = 100;
+    for _ in 0..60 {
+        sim.send(0, 3, tag, 10);
+        tag += 1;
+        sim.run(500);
+    }
+    let delivered_after = (100..tag).filter(|t| sim.received(3, *t) == 1).count();
+    assert!(
+        delivered_after >= 50,
+        "only {delivered_after} of 60 arrived"
+    );
+    assert_eq!(sim.loops, 0);
+    // The long way round is used now.
+    assert_eq!(metric(&sim, 0, 3), Some(900));
+}
+
+#[test]
+fn a_node_that_returns_is_found_again() {
+    let mut sim = Sim::line(6, config(), 5);
+    sim.run(12_000);
+    sim.kill(5);
+    sim.run(40_000);
+    assert_eq!(metric(&sim, 0, 5), None);
+    assert!(!sim.send(0, 5, 1, 10));
+    sim.revive(5);
+    sim.run(20_000);
+    assert_eq!(metric(&sim, 0, 5), Some(500));
+    assert!(sim.send(0, 5, 2, 10));
+    sim.run(2_000);
+    assert_eq!(sim.received(5, 2), 1);
+}
+
+#[test]
+fn lossy_links_still_converge_because_announcements_repeat() {
+    // A route lives for twelve announcement intervals, so a few lost
+    // announcements do not break it.
+    let mut cfg = config();
+    cfg.lifetime_s = 60;
+    let mut sim = Sim::new(10, cfg, 6);
+    for i in 1..10 {
+        let mut spec = LinkSpec::new(i - 1, i);
+        spec.loss_permille = 50;
+        sim.link(spec);
+    }
+    sim.run(120_000);
+    for to in 1..10 {
+        assert!(metric(&sim, 0, to).is_some(), "0 -> {to}");
+    }
+}
+
+#[test]
+fn announcement_traffic_stays_proportional() {
+    let nodes = 20;
+    let mut sim = Sim::line(nodes, config(), 7);
+    sim.run(20_000);
+    let before = sim.traffic.announcements;
+    sim.run(60_000);
+    let sent = sim.traffic.announcements - before;
+    // 12 announcement intervals. Each origin crosses each link at most
+    // about twice per interval (once per direction of arrival, plus
+    // improvements); allow some slack.
+    let links = (nodes - 1) as u64;
+    let bound = 12 * links * 2 * nodes as u64 / 2 * 3;
+    assert!(sent <= bound, "{sent} announcement frames, bound {bound}");
+    assert!(sent >= 12 * links, "{sent} announcement frames");
+}
+
+#[test]
+fn a_hop_limit_ends_frames_that_travel_too_far() {
+    let mut cfg = config();
+    cfg.hop_limit = 4;
+    let mut sim = Sim::line(10, cfg, 8);
+    sim.run(20_000);
+    // The announcement flood stops at four hops, so far nodes are unknown.
+    assert!(metric(&sim, 0, 3).is_some());
+    assert_eq!(metric(&sim, 0, 9), None);
+}
+
+fn inject(sim: &mut Sim, node: usize, from: NeighbourId, frame: &[u8]) {
+    let now = sim.now;
+    sim.routers[node].receive(from, frame, now);
+}
+
+#[test]
+fn forged_replayed_and_flooded_announcements_are_contained() {
+    let mut sim = Sim::line(3, config(), 9);
+    sim.run(12_000);
+    let victim = 2;
+    let before = sim.routers[1].table().len();
+    // Neighbour ids of router 1: 1 towards router 0, 2 towards router 2.
+    let from = NeighbourId(2);
+
+    // A forged announcement: the signature belongs to another sequence number.
+    let key = im_core::identity::IdentityKey::from_seed(&[0x77; 32]).unwrap();
+    let mut forged = Announcement::sign(&key, 5, 60, 0).unwrap();
+    forged.sequence = 6;
+    forged.metric = 10;
+    let verified_before = sim.routers[1].stats().signatures_verified;
+    inject(&mut sim, 1, from, &wire::encode_announce(8, &forged));
+    assert_eq!(sim.routers[1].stats().bad_signatures, 1);
+    assert_eq!(sim.routers[1].table().len(), before);
+    assert_eq!(
+        sim.routers[1].stats().signatures_verified,
+        verified_before + 1
+    );
+
+    // A replay of an older announcement of a known destination costs no
+    // signature verification.
+    let old = Announcement::sign(&sim_key(&sim, victim), 0, 60, 0);
+    if let Ok(mut old) = old {
+        old.metric = 10;
+        let verified = sim.routers[1].stats().signatures_verified;
+        inject(&mut sim, 1, from, &wire::encode_announce(8, &old));
+        assert_eq!(sim.routers[1].stats().signatures_verified, verified);
+    }
+
+    // Many cheap identities from one neighbour: the verification budget and
+    // the table share bound the damage, and the real routes stay.
+    let verified = sim.routers[1].stats().signatures_verified;
+    for i in 0..5_000u32 {
+        let mut seed = [0u8; 32];
+        seed[..4].copy_from_slice(&i.to_be_bytes());
+        seed[31] = 0xEE;
+        let key = im_core::identity::IdentityKey::from_seed(&seed).unwrap();
+        let mut ann = Announcement::sign(&key, 1, 60, 0).unwrap();
+        ann.metric = 100;
+        inject(&mut sim, 1, from, &wire::encode_announce(8, &ann));
+    }
+    let stats = sim.routers[1].stats();
+    assert!(
+        stats.signatures_verified - verified <= 200 + 1,
+        "{}",
+        stats.signatures_verified - verified
+    );
+    assert!(stats.over_verify_budget > 4_000);
+    assert!(sim.routers[1].table().len() <= 4096);
+    assert!(metric(&sim, 1, 0).is_some() && metric(&sim, 1, 2).is_some());
+}
+
+fn sim_key(sim: &Sim, node: usize) -> im_core::identity::IdentityKey {
+    let _ = (sim, node);
+    // The test identities derive from the node index and the seed.
+    let mut key_seed = [0u8; 32];
+    key_seed[..8].copy_from_slice(&(node as u64 + 1).to_be_bytes());
+    key_seed[8..16].copy_from_slice(&9u64.to_be_bytes());
+    im_core::identity::IdentityKey::from_seed(&key_seed).unwrap()
+}
+
+#[test]
+fn a_flooding_neighbour_cannot_starve_another_neighbour() {
+    let mut cfg = config();
+    cfg.queue_per_neighbour = 50;
+    cfg.queue_total = 200;
+    let mut sim = Sim::new(4, cfg, 10);
+    // 0 and 1 both send through 2 to 3.
+    sim.link(LinkSpec::new(0, 2));
+    sim.link(LinkSpec::new(1, 2));
+    sim.link(LinkSpec::new(2, 3));
+    sim.budget_per_tick = 1;
+    sim.run(15_000);
+    // Node 0 floods, node 1 sends a few frames in between.
+    let mut flood = 0;
+    for round in 0..50u64 {
+        for _ in 0..20 {
+            sim.send(0, 3, 1_000 + flood, 100);
+            flood += 1;
+        }
+        sim.send(1, 3, round, 100);
+        sim.run(100);
+    }
+    sim.run(20_000);
+    let polite = (0..50u64).filter(|t| sim.received(3, *t) == 1).count();
+    let flooder = (0..flood)
+        .filter(|t| sim.received(3, 1_000 + *t) == 1)
+        .count();
+    assert!(polite >= 45, "polite sender delivered {polite} of 50");
+    assert!(flooder < flood as usize, "the flood was not limited");
+    assert!(sim.routers[2].stats().dropped_queue > 0);
+    assert!(sim.max_queue_seen <= 200);
+    assert_eq!(sim.loops, 0);
+}
+
+#[test]
+fn a_missing_route_is_reported_and_the_neighbour_stops_using_it() {
+    let mut sim = Sim::line(4, config(), 11);
+    sim.run(12_000);
+    // Router 1 loses its route to 3 without telling router 0.
+    let dest = sim.id(3);
+    sim.routers[1]
+        .table_mut()
+        .remove_route(&dest, NeighbourId(2));
+    assert!(sim.send(0, 3, 1, 10));
+    sim.run(2_000);
+    assert_eq!(sim.received(3, 1), 0);
+    assert!(sim.routers[1].stats().errors_sent >= 1);
+    // Router 0 dropped the route that led into the hole.
+    assert_eq!(metric(&sim, 0, 3), None);
+}
+
+#[test]
+fn an_endpoint_does_not_forward_for_others() {
+    let mut sim = Sim::new(3, config(), 12);
+    // Router 1 is an endpoint between 0 and 2.
+    sim.routers[1] = {
+        let key = sim_key(&sim, 1);
+        let mut k = [0u8; 32];
+        k[..8].copy_from_slice(&2u64.to_be_bytes());
+        k[8..16].copy_from_slice(&12u64.to_be_bytes());
+        let _ = key;
+        let key = im_core::identity::IdentityKey::from_seed(&k).unwrap();
+        crate::Router::new(key, 0, RouterConfig::endpoint(), 99, 0).unwrap()
+    };
+    sim.link(LinkSpec::new(0, 1));
+    sim.link(LinkSpec::new(1, 2));
+    sim.run(20_000);
+    // It announces itself but relays no announcements, so 0 and 2 never meet.
+    assert!(metric(&sim, 0, 1).is_some());
+    assert!(metric(&sim, 2, 1).is_some());
+    assert_eq!(metric(&sim, 0, 2), None);
+}
+
+#[test]
+fn simulation_is_deterministic() {
+    let run = || {
+        let mut sim = Sim::random_graph(30, 3, config(), 21);
+        sim.run(30_000);
+        (
+            sim.traffic.announcements,
+            (0..30)
+                .map(|n| sim.routers[n].table().len())
+                .collect::<Vec<_>>(),
+        )
+    };
+    assert_eq!(run(), run());
+}

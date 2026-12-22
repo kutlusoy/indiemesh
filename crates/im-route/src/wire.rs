@@ -1,0 +1,275 @@
+//! Wire formats of IM-0034 sections 3, 4 and 6.
+
+use alloc::vec::Vec;
+use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN, SIGNATURE_LEN};
+use sha2::{Digest, Sha256};
+
+pub const DEST_LEN: usize = 16;
+pub const HEADER_LEN: usize = 4;
+pub const DATA_HEADER_LEN: usize = HEADER_LEN + 2 * DEST_LEN;
+pub const ANNOUNCE_BODY_LEN: usize = 2 + PEER_ID_LEN + 4 + 2 + 2 + SIGNATURE_LEN + 1 + 2 + 2;
+pub const ERROR_LEN: usize = HEADER_LEN + DEST_LEN;
+
+const VERSION: u8 = 1;
+const KIND_ANNOUNCE: u8 = 1;
+const DEST_LABEL: &[u8] = b"IndieMesh/IM-0034/v1/destination:";
+const ANNOUNCE_LABEL: &[u8] = b"IndieMesh/IM-0034/v1/announce:";
+
+/// Announcement flags.
+pub const FLAG_FORWARDING: u16 = 1;
+pub const FLAG_GATEWAY: u16 = 2;
+const KNOWN_FLAGS: u16 = FLAG_FORWARDING | FLAG_GATEWAY;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum WireError {
+    Truncated,
+    TrailingBytes,
+    UnknownKind,
+    /// A kind this version does not implement (path requests).
+    Unsupported,
+    UnsupportedVersion,
+    NonZeroReserved,
+    UnknownFlags,
+    InvalidIdentity,
+    InvalidSignature,
+}
+
+/// Sixteen octet routing handle of an identity.
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash, PartialOrd, Ord)]
+pub struct DestId([u8; DEST_LEN]);
+
+impl DestId {
+    pub fn of(peer: &PeerId) -> Self {
+        Self::of_bytes(peer.as_bytes())
+    }
+
+    pub fn of_bytes(peer: &[u8; PEER_ID_LEN]) -> Self {
+        let mut hash = Sha256::new();
+        hash.update(DEST_LABEL);
+        hash.update(peer);
+        let mut id = [0; DEST_LEN];
+        id.copy_from_slice(&hash.finalize()[..DEST_LEN]);
+        Self(id)
+    }
+
+    pub fn from_bytes(bytes: [u8; DEST_LEN]) -> Self {
+        Self(bytes)
+    }
+
+    pub fn as_bytes(&self) -> &[u8; DEST_LEN] {
+        &self.0
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Announcement {
+    /// The encoded identity. Decoding checks the length only: the key is
+    /// validated when the signature is verified, so frames that fail the
+    /// cheap checks cost no public key operation.
+    pub identity: [u8; PEER_ID_LEN],
+    pub sequence: u32,
+    /// Seconds the information stays valid, counted from receipt.
+    pub lifetime: u16,
+    pub flags: u16,
+    pub signature: [u8; SIGNATURE_LEN],
+    pub hops: u8,
+    pub metric: u16,
+    pub path_mtu: u16,
+}
+
+impl Announcement {
+    /// A fresh announcement of the signer's own identity at distance zero.
+    pub fn sign(
+        identity: &IdentityKey,
+        sequence: u32,
+        lifetime: u16,
+        flags: u16,
+    ) -> Result<Self, WireError> {
+        let peer = identity.peer_id().map_err(|_| WireError::InvalidIdentity)?;
+        let mut announcement = Self {
+            identity: *peer.as_bytes(),
+            sequence,
+            lifetime,
+            flags,
+            signature: [0; SIGNATURE_LEN],
+            hops: 0,
+            metric: 0,
+            path_mtu: u16::MAX,
+        };
+        announcement.signature = identity.sign(&announcement.signed_bytes());
+        Ok(announcement)
+    }
+
+    fn signed_bytes(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(ANNOUNCE_LABEL.len() + 2 + PEER_ID_LEN + 8);
+        out.extend_from_slice(ANNOUNCE_LABEL);
+        out.extend_from_slice(&[VERSION, KIND_ANNOUNCE]);
+        out.extend_from_slice(&self.identity);
+        out.extend_from_slice(&self.sequence.to_be_bytes());
+        out.extend_from_slice(&self.lifetime.to_be_bytes());
+        out.extend_from_slice(&self.flags.to_be_bytes());
+        out
+    }
+
+    /// Checks the signature of the destination's own key. This is the only
+    /// public key operation of the routing layer.
+    pub fn verify(&self) -> Result<(), WireError> {
+        let peer = PeerId::decode(&self.identity).map_err(|_| WireError::InvalidIdentity)?;
+        peer.verify(&self.signed_bytes(), &self.signature)
+            .map_err(|_| WireError::InvalidSignature)
+    }
+
+    pub fn dest(&self) -> DestId {
+        DestId::of_bytes(&self.identity)
+    }
+
+    fn encode_body(&self, out: &mut Vec<u8>) {
+        out.extend_from_slice(&[VERSION, KIND_ANNOUNCE]);
+        out.extend_from_slice(&self.identity);
+        out.extend_from_slice(&self.sequence.to_be_bytes());
+        out.extend_from_slice(&self.lifetime.to_be_bytes());
+        out.extend_from_slice(&self.flags.to_be_bytes());
+        out.extend_from_slice(&self.signature);
+        out.push(self.hops);
+        out.extend_from_slice(&self.metric.to_be_bytes());
+        out.extend_from_slice(&self.path_mtu.to_be_bytes());
+    }
+
+    fn decode_body(body: &[u8]) -> Result<Self, WireError> {
+        if body.len() < ANNOUNCE_BODY_LEN {
+            return Err(WireError::Truncated);
+        }
+        if body.len() > ANNOUNCE_BODY_LEN {
+            return Err(WireError::TrailingBytes);
+        }
+        if body[0] != VERSION {
+            return Err(WireError::UnsupportedVersion);
+        }
+        if body[1] != KIND_ANNOUNCE {
+            return Err(WireError::UnknownKind);
+        }
+        let mut at = 2;
+        let mut identity = [0; PEER_ID_LEN];
+        identity.copy_from_slice(&body[at..at + PEER_ID_LEN]);
+        at += PEER_ID_LEN;
+        let sequence = u32::from_be_bytes([body[at], body[at + 1], body[at + 2], body[at + 3]]);
+        at += 4;
+        let lifetime = u16::from_be_bytes([body[at], body[at + 1]]);
+        at += 2;
+        let flags = u16::from_be_bytes([body[at], body[at + 1]]);
+        at += 2;
+        if flags & !KNOWN_FLAGS != 0 {
+            return Err(WireError::UnknownFlags);
+        }
+        let mut signature = [0; SIGNATURE_LEN];
+        signature.copy_from_slice(&body[at..at + SIGNATURE_LEN]);
+        at += SIGNATURE_LEN;
+        let hops = body[at];
+        let metric = u16::from_be_bytes([body[at + 1], body[at + 2]]);
+        let path_mtu = u16::from_be_bytes([body[at + 3], body[at + 4]]);
+        Ok(Self {
+            identity,
+            sequence,
+            lifetime,
+            flags,
+            signature,
+            hops,
+            metric,
+            path_mtu,
+        })
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Frame<'a> {
+    Data {
+        hop_limit: u8,
+        destination: DestId,
+        source: DestId,
+        payload: &'a [u8],
+    },
+    /// `hop_limit` bounds how far the announcement is flooded.
+    Announce {
+        hop_limit: u8,
+        announcement: Announcement,
+    },
+    /// The destination has no feasible route at the sender of this frame.
+    Error { destination: DestId },
+}
+
+pub fn encode_data(
+    hop_limit: u8,
+    destination: &DestId,
+    source: &DestId,
+    payload: &[u8],
+) -> Vec<u8> {
+    let mut out = Vec::with_capacity(DATA_HEADER_LEN + payload.len());
+    out.extend_from_slice(&[0, hop_limit, 0, 0]);
+    out.extend_from_slice(destination.as_bytes());
+    out.extend_from_slice(source.as_bytes());
+    out.extend_from_slice(payload);
+    out
+}
+
+pub fn encode_announce(hop_limit: u8, announcement: &Announcement) -> Vec<u8> {
+    let mut out = Vec::with_capacity(HEADER_LEN + ANNOUNCE_BODY_LEN);
+    out.extend_from_slice(&[KIND_ANNOUNCE, hop_limit, 0, 0]);
+    announcement.encode_body(&mut out);
+    out
+}
+
+pub fn encode_error(destination: &DestId) -> Vec<u8> {
+    let mut out = Vec::with_capacity(ERROR_LEN);
+    out.extend_from_slice(&[3, 1, 0, 0]);
+    out.extend_from_slice(destination.as_bytes());
+    out
+}
+
+fn dest_at(bytes: &[u8], at: usize) -> DestId {
+    let mut id = [0; DEST_LEN];
+    id.copy_from_slice(&bytes[at..at + DEST_LEN]);
+    DestId(id)
+}
+
+pub fn decode(frame: &[u8]) -> Result<Frame<'_>, WireError> {
+    if frame.len() < HEADER_LEN {
+        return Err(WireError::Truncated);
+    }
+    if frame[2] != 0 || frame[3] != 0 {
+        return Err(WireError::NonZeroReserved);
+    }
+    let hop_limit = frame[1];
+    match frame[0] {
+        0 => {
+            if frame.len() < DATA_HEADER_LEN {
+                return Err(WireError::Truncated);
+            }
+            Ok(Frame::Data {
+                hop_limit,
+                destination: dest_at(frame, HEADER_LEN),
+                source: dest_at(frame, HEADER_LEN + DEST_LEN),
+                payload: &frame[DATA_HEADER_LEN..],
+            })
+        }
+        KIND_ANNOUNCE => Ok(Frame::Announce {
+            hop_limit,
+            announcement: Announcement::decode_body(&frame[HEADER_LEN..])?,
+        }),
+        2 => Err(WireError::Unsupported),
+        3 => {
+            if frame.len() < ERROR_LEN {
+                return Err(WireError::Truncated);
+            }
+            if frame.len() > ERROR_LEN {
+                return Err(WireError::TrailingBytes);
+            }
+            Ok(Frame::Error {
+                destination: dest_at(frame, HEADER_LEN),
+            })
+        }
+        _ => Err(WireError::UnknownKind),
+    }
+}
+
+#[cfg(test)]
+mod tests;

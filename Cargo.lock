@@ -455,6 +455,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-route"
+version = "0.1.0"
+dependencies = [
+ "im-core",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "im-session"
 version = "0.1.0"
 dependencies = [

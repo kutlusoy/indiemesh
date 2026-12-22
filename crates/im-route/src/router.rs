@@ -1,0 +1,580 @@
+//! The forwarding engine of IM-0034: announces the local identity, relays
+//! announcements and data for neighbours and delivers frames addressed to
+//! this node. It owns no sockets and no clock.
+
+use crate::{
+    table::{self, NeighbourId, Reject, RouteTable},
+    wire::{self, Announcement, DestId, Frame, DATA_HEADER_LEN, FLAG_FORWARDING},
+};
+use alloc::{
+    collections::{BTreeMap, VecDeque},
+    vec::Vec,
+};
+use im_core::identity::{IdentityKey, PeerId};
+
+#[derive(Clone, Copy, Debug)]
+pub struct RouterConfig {
+    /// Forward announcements and data for others. Off for endpoints.
+    pub forwarding: bool,
+    pub announce_interval_ms: u64,
+    pub lifetime_s: u16,
+    pub hop_limit: u8,
+    /// Announcements are relayed after a random delay up to this long.
+    pub forward_jitter_ms: u64,
+    pub queue_per_neighbour: usize,
+    pub queue_total: usize,
+    /// Announcements whose signature is verified per second.
+    pub verify_per_second: u32,
+    pub error_interval_ms: u64,
+    pub max_neighbours: usize,
+    pub max_pending: usize,
+    pub table: table::Config,
+}
+
+impl RouterConfig {
+    pub fn host() -> Self {
+        Self {
+            forwarding: true,
+            announce_interval_ms: 20_000,
+            lifetime_s: 90,
+            hop_limit: 32,
+            forward_jitter_ms: 200,
+            queue_per_neighbour: 64,
+            queue_total: 256,
+            verify_per_second: 200,
+            error_interval_ms: 1_000,
+            max_neighbours: 32,
+            max_pending: 16_384,
+            table: table::Config::host(),
+        }
+    }
+
+    pub fn lite() -> Self {
+        Self {
+            queue_per_neighbour: 8,
+            queue_total: 16,
+            verify_per_second: 5,
+            max_neighbours: 4,
+            max_pending: 512,
+            table: table::Config::lite(),
+            ..Self::host()
+        }
+    }
+
+    pub fn endpoint() -> Self {
+        Self {
+            forwarding: false,
+            ..Self::lite()
+        }
+    }
+
+    fn is_valid(&self) -> bool {
+        self.announce_interval_ms > 0
+            && self.lifetime_s > 0
+            && u64::from(self.lifetime_s) * 1_000 > self.announce_interval_ms
+            && self.hop_limit > 0
+            && self.queue_per_neighbour > 0
+            && self.queue_total > 0
+            && self.verify_per_second > 0
+            && self.max_neighbours > 0
+            && self.max_pending > 0
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Output {
+    /// A frame for the link to `to`.
+    Send { to: NeighbourId, frame: Vec<u8> },
+    /// A data frame addressed to this node. `source` is not authenticated
+    /// by the routers on the way.
+    Deliver { source: DestId, payload: Vec<u8> },
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SendError {
+    NoRoute,
+    TooLarge,
+    QueueFull,
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Stats {
+    pub announcements_accepted: u64,
+    pub announcements_rejected: u64,
+    pub signatures_verified: u64,
+    pub bad_signatures: u64,
+    pub over_verify_budget: u64,
+    pub malformed: u64,
+    pub forwarded: u64,
+    pub delivered: u64,
+    pub dropped_queue: u64,
+    pub dropped_hop_limit: u64,
+    pub dropped_no_route: u64,
+    pub dropped_too_large: u64,
+    pub errors_sent: u64,
+}
+
+struct Neighbour {
+    id: NeighbourId,
+    cost: u16,
+    mtu: u16,
+    last_error: Option<u64>,
+}
+
+struct Queue {
+    from: Option<NeighbourId>,
+    frames: VecDeque<(NeighbourId, Vec<u8>)>,
+}
+
+pub struct Router {
+    identity: IdentityKey,
+    peer: PeerId,
+    id: DestId,
+    config: RouterConfig,
+    table: RouteTable,
+    neighbours: Vec<Neighbour>,
+    next_neighbour: u32,
+    sequence: u32,
+    own: Option<Announcement>,
+    next_announce: u64,
+    outbox: VecDeque<Output>,
+    queues: Vec<Queue>,
+    cursor: usize,
+    pending: BTreeMap<(DestId, Option<NeighbourId>), u64>,
+    /// Milli-tokens of signature verification.
+    credit: u64,
+    credit_at: u64,
+    rng: u64,
+    stats: Stats,
+}
+
+impl Router {
+    /// `sequence` must be larger than any sequence number this identity used
+    /// before, also across restarts (IM-0034 section 4).
+    pub fn new(
+        identity: IdentityKey,
+        sequence: u32,
+        config: RouterConfig,
+        seed: u64,
+        now: u64,
+    ) -> Option<Self> {
+        if !config.is_valid() {
+            return None;
+        }
+        let peer = identity.peer_id().ok()?;
+        Some(Self {
+            id: DestId::of(&peer),
+            peer,
+            identity,
+            table: RouteTable::new(config.table)?,
+            config,
+            neighbours: Vec::new(),
+            next_neighbour: 1,
+            sequence,
+            own: None,
+            next_announce: now,
+            outbox: VecDeque::new(),
+            queues: Vec::new(),
+            cursor: 0,
+            pending: BTreeMap::new(),
+            credit: u64::from(config.verify_per_second) * 1_000,
+            credit_at: now,
+            rng: seed | 1,
+            stats: Stats::default(),
+        })
+    }
+
+    pub fn id(&self) -> DestId {
+        self.id
+    }
+
+    pub fn peer(&self) -> PeerId {
+        self.peer
+    }
+
+    pub fn table(&self) -> &RouteTable {
+        &self.table
+    }
+
+    pub fn table_mut(&mut self) -> &mut RouteTable {
+        &mut self.table
+    }
+
+    pub fn stats(&self) -> Stats {
+        self.stats
+    }
+
+    pub fn neighbours(&self) -> usize {
+        self.neighbours.len()
+    }
+
+    pub fn queued(&self) -> usize {
+        self.queues.iter().map(|q| q.frames.len()).sum()
+    }
+
+    pub fn pending_announcements(&self) -> usize {
+        self.pending.len()
+    }
+
+    fn random(&mut self, below: u64) -> u64 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 7;
+        self.rng ^= self.rng << 17;
+        if below == 0 {
+            0
+        } else {
+            self.rng % below
+        }
+    }
+
+    fn neighbour(&self, id: NeighbourId) -> Option<&Neighbour> {
+        self.neighbours.iter().find(|n| n.id == id)
+    }
+
+    /// Adds an authenticated link. `cost` is the metric of the link, `mtu`
+    /// the largest routed frame it carries.
+    pub fn add_neighbour(&mut self, cost: u16, mtu: u16, now: u64) -> Option<NeighbourId> {
+        if self.neighbours.len() >= self.config.max_neighbours {
+            return None;
+        }
+        let id = NeighbourId(self.next_neighbour);
+        self.next_neighbour = self.next_neighbour.wrapping_add(1);
+        self.neighbours.push(Neighbour {
+            id,
+            cost,
+            mtu,
+            last_error: None,
+        });
+        if let Some(own) = self.own {
+            self.send_own(id, own);
+        }
+        if self.config.forwarding {
+            let dests: Vec<DestId> = self.table.routes(now).map(|(d, _, _)| d).collect();
+            for dest in dests {
+                let due = now + self.random(self.config.forward_jitter_ms + 1);
+                self.schedule(dest, Some(id), due);
+            }
+        }
+        Some(id)
+    }
+
+    pub fn remove_neighbour(&mut self, id: NeighbourId) {
+        self.neighbours.retain(|n| n.id != id);
+        self.table.drop_neighbour(id);
+        self.pending.retain(|(_, target), _| *target != Some(id));
+        for queue in &mut self.queues {
+            queue.frames.retain(|(next, _)| *next != id);
+        }
+        self.queues
+            .retain(|q| q.from != Some(id) || !q.frames.is_empty());
+    }
+
+    fn schedule(&mut self, dest: DestId, target: Option<NeighbourId>, due: u64) {
+        if let Some(existing) = self.pending.get_mut(&(dest, target)) {
+            *existing = (*existing).min(due);
+        } else if self.pending.len() < self.config.max_pending {
+            self.pending.insert((dest, target), due);
+        }
+    }
+
+    fn send_own(&mut self, to: NeighbourId, own: Announcement) {
+        let Some(n) = self.neighbour(to) else { return };
+        let mut ann = own;
+        ann.hops = 0;
+        ann.metric = n.cost;
+        ann.path_mtu = n.mtu;
+        let frame = wire::encode_announce(self.config.hop_limit, &ann);
+        self.outbox.push_back(Output::Send { to, frame });
+    }
+
+    fn announce(&mut self) {
+        self.sequence = self.sequence.wrapping_add(1);
+        let flags = if self.config.forwarding {
+            FLAG_FORWARDING
+        } else {
+            0
+        };
+        let Ok(own) =
+            Announcement::sign(&self.identity, self.sequence, self.config.lifetime_s, flags)
+        else {
+            return;
+        };
+        self.own = Some(own);
+        let ids: Vec<NeighbourId> = self.neighbours.iter().map(|n| n.id).collect();
+        for id in ids {
+            self.send_own(id, own);
+        }
+    }
+
+    /// Own announcement and relays are due, queues drain by at most `budget` frames.
+    pub fn poll(&mut self, now: u64, budget: usize) {
+        self.table.expire(now);
+        let elapsed = now.saturating_sub(self.credit_at);
+        self.credit_at = now;
+        let cap = u64::from(self.config.verify_per_second) * 1_000;
+        self.credit = (self.credit + elapsed * u64::from(self.config.verify_per_second)).min(cap);
+        if now >= self.next_announce {
+            self.announce();
+            self.next_announce = now + self.config.announce_interval_ms;
+        }
+        let due: Vec<(DestId, Option<NeighbourId>)> = self
+            .pending
+            .iter()
+            .filter(|(_, at)| **at <= now)
+            .map(|(key, _)| *key)
+            .collect();
+        for (dest, target) in due {
+            self.pending.remove(&(dest, target));
+            self.relay_announcement(dest, target, now);
+        }
+        self.drain(budget);
+    }
+
+    fn relay_announcement(&mut self, dest: DestId, target: Option<NeighbourId>, now: u64) {
+        let Some(best) = self.table.best(&dest, now).copied() else {
+            return;
+        };
+        let Some(stored) = self.table.announcement(&dest).copied() else {
+            return;
+        };
+        if best.hops >= self.config.hop_limit {
+            return;
+        }
+        let hop_limit = self.config.hop_limit - best.hops;
+        let targets: Vec<(NeighbourId, u16, u16)> = self
+            .neighbours
+            .iter()
+            .filter(|n| match target {
+                Some(t) => n.id == t,
+                None => true,
+            })
+            .filter(|n| n.id != best.neighbour)
+            .map(|n| (n.id, n.cost, n.mtu))
+            .collect();
+        for (id, cost, mtu) in targets {
+            let metric = best.metric.saturating_add(cost);
+            if metric == u16::MAX {
+                continue;
+            }
+            let mut ann = stored;
+            ann.hops = best.hops.saturating_add(1);
+            ann.metric = metric;
+            ann.path_mtu = best.path_mtu.min(mtu);
+            self.table.note_advertised(&dest, stored.sequence, metric);
+            let frame = wire::encode_announce(hop_limit, &ann);
+            self.outbox.push_back(Output::Send { to: id, frame });
+        }
+    }
+
+    fn queue_index(&mut self, from: Option<NeighbourId>) -> usize {
+        if let Some(i) = self.queues.iter().position(|q| q.from == from) {
+            return i;
+        }
+        self.queues.push(Queue {
+            from,
+            frames: VecDeque::new(),
+        });
+        self.queues.len() - 1
+    }
+
+    fn enqueue(&mut self, from: Option<NeighbourId>, next: NeighbourId, frame: Vec<u8>) -> bool {
+        if self.queued() >= self.config.queue_total {
+            self.stats.dropped_queue += 1;
+            return false;
+        }
+        let index = self.queue_index(from);
+        if self.queues[index].frames.len() >= self.config.queue_per_neighbour {
+            self.stats.dropped_queue += 1;
+            return false;
+        }
+        self.queues[index].frames.push_back((next, frame));
+        true
+    }
+
+    /// Round robin over the previous hops, so one neighbour cannot starve the others.
+    fn drain(&mut self, budget: usize) {
+        let mut sent = 0;
+        let mut idle = 0;
+        while sent < budget && !self.queues.is_empty() && idle < self.queues.len() {
+            self.cursor %= self.queues.len();
+            match self.queues[self.cursor].frames.pop_front() {
+                Some((to, frame)) => {
+                    self.outbox.push_back(Output::Send { to, frame });
+                    sent += 1;
+                    idle = 0;
+                }
+                None => idle += 1,
+            }
+            self.cursor += 1;
+        }
+        self.queues.retain(|q| !q.frames.is_empty());
+        if self.cursor >= self.queues.len() {
+            self.cursor = 0;
+        }
+    }
+
+    pub fn take_output(&mut self) -> Option<Output> {
+        self.outbox.pop_front()
+    }
+
+    /// Queues a data frame for `dest`.
+    pub fn send_data(&mut self, dest: &DestId, payload: &[u8], now: u64) -> Result<(), SendError> {
+        if *dest == self.id {
+            return Err(SendError::NoRoute);
+        }
+        let hop = self
+            .table
+            .next_hop(dest, None, now)
+            .ok_or(SendError::NoRoute)?;
+        if DATA_HEADER_LEN + payload.len() > usize::from(hop.path_mtu) {
+            return Err(SendError::TooLarge);
+        }
+        let frame = wire::encode_data(self.config.hop_limit, dest, &self.id, payload);
+        if self.enqueue(None, hop.neighbour, frame) {
+            Ok(())
+        } else {
+            Err(SendError::QueueFull)
+        }
+    }
+
+    /// Largest payload `send_data` accepts for `dest`.
+    pub fn max_payload(&self, dest: &DestId, now: u64) -> Option<usize> {
+        let hop = self.table.best(dest, now)?;
+        usize::from(hop.path_mtu).checked_sub(DATA_HEADER_LEN)
+    }
+
+    /// Processes one frame that arrived on the authenticated link `from`.
+    pub fn receive(&mut self, from: NeighbourId, frame: &[u8], now: u64) {
+        if self.neighbour(from).is_none() {
+            return;
+        }
+        match wire::decode(frame) {
+            Err(_) => self.stats.malformed += 1,
+            Ok(Frame::Announce {
+                hop_limit,
+                announcement,
+            }) => self.on_announcement(from, hop_limit, announcement, now),
+            Ok(Frame::Data {
+                hop_limit,
+                destination,
+                source,
+                payload,
+            }) => self.on_data(from, hop_limit, destination, source, payload, frame, now),
+            Ok(Frame::Error { destination }) => self.table.remove_route(&destination, from),
+        }
+    }
+
+    fn on_announcement(
+        &mut self,
+        from: NeighbourId,
+        hop_limit: u8,
+        announcement: Announcement,
+        now: u64,
+    ) {
+        if announcement.dest() == self.id
+            || hop_limit == 0
+            || announcement.hops == u8::MAX
+            || announcement.metric == u16::MAX
+        {
+            return;
+        }
+        // Everything that costs no public key operation comes first.
+        if let Err(reject) = self.table.precheck(from, &announcement, now) {
+            self.stats.announcements_rejected += 1;
+            let _: Reject = reject;
+            return;
+        }
+        // The same signed announcement arrives from every neighbour. It is
+        // verified once and recognised afterwards.
+        if !self.table.is_verified(&announcement) {
+            if self.credit < 1_000 {
+                self.stats.over_verify_budget += 1;
+                return;
+            }
+            self.credit -= 1_000;
+            self.stats.signatures_verified += 1;
+            if announcement.verify().is_err() {
+                self.stats.bad_signatures += 1;
+                return;
+            }
+        }
+        let mtu = self.neighbour(from).map_or(0, |n| n.mtu);
+        match self.table.accept(from, &announcement, mtu, now) {
+            Ok(outcome) => {
+                self.stats.announcements_accepted += 1;
+                if outcome.best_changed && self.config.forwarding {
+                    let due = now + self.random(self.config.forward_jitter_ms + 1);
+                    self.schedule(announcement.dest(), None, due);
+                }
+            }
+            Err(_) => self.stats.announcements_rejected += 1,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    fn on_data(
+        &mut self,
+        from: NeighbourId,
+        hop_limit: u8,
+        destination: DestId,
+        source: DestId,
+        payload: &[u8],
+        frame: &[u8],
+        now: u64,
+    ) {
+        if destination == self.id {
+            self.stats.delivered += 1;
+            self.outbox.push_back(Output::Deliver {
+                source,
+                payload: payload.to_vec(),
+            });
+            return;
+        }
+        if !self.config.forwarding {
+            self.route_error(from, &destination, now);
+            return;
+        }
+        if hop_limit <= 1 {
+            self.stats.dropped_hop_limit += 1;
+            return;
+        }
+        // Never back to the neighbour it came from.
+        let Some(hop) = self.table.next_hop(&destination, Some(from), now) else {
+            self.stats.dropped_no_route += 1;
+            self.route_error(from, &destination, now);
+            return;
+        };
+        let too_large = self
+            .neighbour(hop.neighbour)
+            .is_none_or(|n| frame.len() > usize::from(n.mtu));
+        if too_large {
+            self.stats.dropped_too_large += 1;
+            return;
+        }
+        let mut out = frame.to_vec();
+        out[1] = hop_limit - 1;
+        // Accounted to the previous hop, not to the unauthenticated source.
+        if self.enqueue(Some(from), hop.neighbour, out) {
+            self.stats.forwarded += 1;
+        }
+    }
+
+    fn route_error(&mut self, to: NeighbourId, destination: &DestId, now: u64) {
+        let interval = self.config.error_interval_ms;
+        let Some(n) = self.neighbours.iter_mut().find(|n| n.id == to) else {
+            return;
+        };
+        if n.last_error
+            .is_some_and(|at| now.saturating_sub(at) < interval)
+        {
+            return;
+        }
+        n.last_error = Some(now);
+        self.stats.errors_sent += 1;
+        let frame = wire::encode_error(destination);
+        self.outbox.push_back(Output::Send { to, frame });
+    }
+}
+
+#[cfg(test)]
+mod tests;
