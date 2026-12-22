@@ -839,6 +839,16 @@ impl Node {
         Ok(())
     }
 
+    /// Destinations that announce the gateway capability, nearest first. This
+    /// is what the network claims; `best_gateway` is what the local trust
+    /// store authorizes.
+    pub fn announced_gateways(&self) -> Vec<(DestId, u16)> {
+        self.routing
+            .as_ref()
+            .map(|routing| routing.router.announced_gateways(routing.now()))
+            .unwrap_or_default()
+    }
+
     /// The routing identifier of this node.
     pub fn dest_id(&self) -> DestId {
         DestId::of(&self.local)

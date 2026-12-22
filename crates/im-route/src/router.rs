@@ -4,7 +4,7 @@
 
 use crate::{
     table::{self, NeighbourId, Reject, RouteTable},
-    wire::{self, Announcement, DestId, Frame, DATA_HEADER_LEN, FLAG_FORWARDING},
+    wire::{self, Announcement, DestId, Frame, DATA_HEADER_LEN, FLAG_FORWARDING, FLAG_GATEWAY},
 };
 use alloc::{
     collections::{BTreeMap, VecDeque},
@@ -16,6 +16,9 @@ use im_core::identity::{IdentityKey, PeerId};
 pub struct RouterConfig {
     /// Forward announcements and data for others. Off for endpoints.
     pub forwarding: bool,
+    /// Announce the gateway capability (IM-0032 phase 5). Off by default; the
+    /// flag is a claim, clients decide whom to use.
+    pub gateway: bool,
     pub announce_interval_ms: u64,
     pub lifetime_s: u16,
     pub hop_limit: u8,
@@ -35,6 +38,7 @@ impl RouterConfig {
     pub fn host() -> Self {
         Self {
             forwarding: true,
+            gateway: false,
             announce_interval_ms: 20_000,
             lifetime_s: 90,
             hop_limit: 32,
@@ -295,11 +299,13 @@ impl Router {
 
     fn announce(&mut self, identity: &IdentityKey) {
         self.sequence = self.sequence.wrapping_add(1);
-        let flags = if self.config.forwarding {
-            FLAG_FORWARDING
-        } else {
-            0
-        };
+        let mut flags = 0;
+        if self.config.forwarding {
+            flags |= FLAG_FORWARDING;
+        }
+        if self.config.gateway {
+            flags |= FLAG_GATEWAY;
+        }
         let Ok(own) = Announcement::sign(identity, self.sequence, self.config.lifetime_s, flags)
         else {
             return;
@@ -452,6 +458,20 @@ impl Router {
         } else {
             Err(SendError::QueueFull)
         }
+    }
+
+    /// Destinations that announce the gateway capability, nearest first, with
+    /// the metric of the route. The flag is signed by the announcing identity
+    /// but is only a claim.
+    pub fn announced_gateways(&self, now: u64) -> Vec<(DestId, u16)> {
+        let mut found: Vec<(DestId, u16)> = self
+            .table
+            .routes(now)
+            .filter(|(_, announcement, _)| announcement.flags & FLAG_GATEWAY != 0)
+            .map(|(dest, _, candidate)| (dest, candidate.metric))
+            .collect();
+        found.sort_by_key(|(dest, metric)| (*metric, *dest));
+        found
     }
 
     /// Largest payload `send_data` accepts for `dest`.

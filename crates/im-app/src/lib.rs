@@ -4,6 +4,7 @@
 //! the channel layer (streams, messages, datagrams, credit flow control).
 
 mod frame;
+pub mod gateway;
 mod link;
 mod node;
 mod routed;
