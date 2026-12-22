@@ -1232,7 +1232,14 @@ impl Node {
             }
             Step::Done(session, proof) => {
                 self.handshakes.remove(&source);
-                if let Ok(link) = RoutedLink::new(source, *session, proof) {
+                let room = self
+                    .routing
+                    .as_ref()
+                    .and_then(|r| r.router.max_payload(&source, r.now()))
+                    .unwrap_or(routed::PATH_NEED);
+                if let Ok(link) =
+                    RoutedLink::new(source, *session, proof, routed::session_mtu(room))
+                {
                     if let Ok(peer) = self.add(Link::Routed(Box::new(link))) {
                         self.push_event(Event::Connected(peer));
                     }

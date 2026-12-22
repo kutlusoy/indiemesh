@@ -8,7 +8,7 @@
 
 use im_core::identity::{IdentityKey, PeerId};
 use im_link::udp::{
-    stream::{RecordStream, MIN_MTU},
+    stream::{RecordStream, MIN_CONSTRAINED_MTU, MIN_MTU},
     UdpError,
 };
 use im_route::wire::DestId;
@@ -33,7 +33,14 @@ pub(crate) const DATA: u8 = 6;
 /// Size of one sealed datagram of a routed session. The routed payload is one
 /// octet longer (the kind), so a path needs `MTU + 1 + 36` octets.
 pub(crate) const MTU: usize = 1200;
-pub(crate) const PATH_NEED: usize = MTU + 1;
+/// Smallest routed payload a session still runs on: a radio hop (IM-0050).
+pub(crate) const PATH_NEED: usize = MIN_CONSTRAINED_MTU + 1;
+
+/// The sealed datagram size for a path that carries `room` octets of routed
+/// payload: as large as `MTU` allows, one octet less than the room (the kind).
+pub(crate) fn session_mtu(room: usize) -> usize {
+    MTU.min(room.saturating_sub(1))
+}
 /// Handshakes that may be pending at once, as initiator or responder.
 /// Timeouts in a row that make a session try its next candidate path.
 pub(crate) const PATH_SWITCH_STALLS: u32 = 2;
@@ -52,6 +59,7 @@ const INBOX_CAP: usize = 256;
 const BACKLOG_CAP: usize = 1 << 20;
 
 const _: () = assert!(MTU >= MIN_MTU);
+const _: () = assert!(MIN_CONSTRAINED_MTU < MIN_MTU);
 
 fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
     getrandom::fill(out).map_err(|_| EntropyError)
@@ -335,10 +343,16 @@ impl RoutedLink {
         dest: DestId,
         session: Session,
         proof: Option<[u8; PROOF_RECORD_LEN]>,
+        mtu: usize,
     ) -> Result<Self, UdpError> {
+        let stream = if mtu >= MIN_MTU {
+            RecordStream::new(session, mtu, 0)?
+        } else {
+            RecordStream::constrained(session, mtu, 0)?
+        };
         Ok(Self {
             dest,
-            stream: RecordStream::new(session, MTU, 0)?,
+            stream,
             clock: Instant::now(),
             skew: 0,
             inbox: VecDeque::new(),

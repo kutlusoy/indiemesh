@@ -22,6 +22,9 @@ use std::{
 const DRAIN_LIMIT: usize = 256;
 /// Smallest datagram size for which a record fits into few fragments.
 pub const MIN_MTU: usize = 576;
+/// Smallest datagram size of a constrained path, such as a radio hop
+/// (IM-0050): records are then split into many small fragments.
+pub const MIN_CONSTRAINED_MTU: usize = 96;
 /// First octet of a fragment: more fragments of the same record follow.
 const MORE: u8 = 1;
 const LAST: u8 = 0;
@@ -47,8 +50,8 @@ pub struct RecordStream {
     complete: VecDeque<Vec<u8>>,
 }
 
-fn config(mtu: usize) -> Result<Config, UdpError> {
-    if !(MIN_MTU..=MAX_RECORD).contains(&mtu) {
+fn config(mtu: usize, min: usize) -> Result<Config, UdpError> {
+    if !(min..=MAX_RECORD).contains(&mtu) {
         return Err(UdpError::InvalidMtu);
     }
     Ok(Config::new(mtu - OVERHEAD - DATA_HEADER))
@@ -57,7 +60,17 @@ fn config(mtu: usize) -> Result<Config, UdpError> {
 impl RecordStream {
     /// `mtu` is the size of one sealed datagram.
     pub fn new(session: Session, mtu: usize, now: u64) -> Result<Self, UdpError> {
-        let transport = Transport::new(config(mtu)?, now).map_err(|_| UdpError::InvalidMtu)?;
+        Self::with_min_mtu(session, mtu, MIN_MTU, now)
+    }
+
+    /// Like `new`, for a path whose datagrams are smaller than `MIN_MTU`
+    /// (down to `MIN_CONSTRAINED_MTU`).
+    pub fn constrained(session: Session, mtu: usize, now: u64) -> Result<Self, UdpError> {
+        Self::with_min_mtu(session, mtu, MIN_CONSTRAINED_MTU, now)
+    }
+
+    fn with_min_mtu(session: Session, mtu: usize, min: usize, now: u64) -> Result<Self, UdpError> {
+        let transport = Transport::new(config(mtu, min)?, now).map_err(|_| UdpError::InvalidMtu)?;
         Ok(Self {
             session,
             transport,
@@ -78,7 +91,12 @@ impl RecordStream {
     /// Largest record `queue` takes. Larger than one datagram: a record is
     /// split into fragments and delivered whole.
     pub fn max_record(&self) -> usize {
-        im_session::MAX_PLAINTEXT
+        if self.mtu >= MIN_MTU {
+            return im_session::MAX_PLAINTEXT;
+        }
+        // On a constrained path a record may use a quarter of the send
+        // queue, so one record never fills the whole queue.
+        (self.fragment_len() * (self.transport.capacity() / 4)).min(im_session::MAX_PLAINTEXT)
     }
 
     fn fragment_len(&self) -> usize {
@@ -233,7 +251,7 @@ impl UdpStreamLink {
         mtu: usize,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
-        config(mtu)?;
+        config(mtu, MIN_MTU)?;
         let session = initiate_open_session(
             &socket,
             local,
@@ -259,7 +277,7 @@ impl UdpStreamLink {
     where
         F: FnOnce(PeerId) -> bool,
     {
-        config(mtu)?;
+        config(mtu, MIN_MTU)?;
         let (session, proof) = accept_open_session(
             admission,
             gate,

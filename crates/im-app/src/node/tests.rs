@@ -1517,20 +1517,64 @@ mod radio {
         assert!(medium.lost.load(Ordering::SeqCst) > 0);
     }
 
-    /// Known limit (IM-0050 step K1b): an end to end session needs a path
-    /// that carries 1200 octet records, which a radio hop does not.
     #[test]
-    fn an_end_to_end_session_does_not_yet_fit_over_a_radio_hop() {
-        let (mut nodes, _medium) = line(1_000_000, usize::MAX);
+    fn a_session_and_a_transfer_cross_a_lossy_radio_hop() {
+        let (mut nodes, medium) = line(9, usize::MAX);
         let mut events: [Vec<Event>; 3] = Default::default();
         let (a, c) = (nodes[0].dest_id(), nodes[2].dest_id());
         nodes[2].accept_routed(|_| true);
         assert!(run(&mut nodes, &mut events, 3_000, |n| n[0].has_route(&c)
             && n[2].has_route(&a)));
-        assert!(matches!(
-            nodes[0].connect_routed(c, None),
-            Err(Error::TooLarge)
-        ));
+        nodes[0].connect_routed(c, None).unwrap();
+        let (a_peer, c_peer) = (nodes[0].peer_id(), nodes[2].peer_id());
+        run(&mut nodes, &mut events, 6_000, |n| {
+            n[0].peers().any(|p| p == c_peer) && n[2].peers().any(|p| p == a_peer)
+        });
+        assert!(
+            events[0].contains(&Event::Connected(c_peer)),
+            "{:?}",
+            events[0]
+        );
+        assert!(events[2].contains(&Event::Connected(a_peer)));
+
+        let service = ServiceId::from_name("radio/1");
+        nodes[2].listen(service).unwrap();
+        let from_a = nodes[0].open(c_peer, service, Mode::Stream).unwrap();
+        for _ in 0..3_000 {
+            for (node, log) in nodes.iter_mut().zip(events.iter_mut()) {
+                log.extend(node.poll(Duration::from_millis(1)));
+            }
+            if events[2]
+                .iter()
+                .any(|e| matches!(e, Event::Incoming { .. }))
+            {
+                break;
+            }
+        }
+        let at_c = incoming(&events[2]);
+        nodes[2].accept(at_c).unwrap();
+        let data: Vec<u8> = (0..6_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let (mut sent, mut got) = (0, Vec::new());
+        let mut buffer = vec![0; 4096];
+        for _ in 0..40_000 {
+            if sent < data.len() {
+                if let Ok(n) = nodes[0].send(from_a, &data[sent..(sent + 1_024).min(data.len())]) {
+                    sent += n;
+                }
+            }
+            for (node, log) in nodes.iter_mut().zip(events.iter_mut()) {
+                log.extend(node.poll(Duration::from_millis(1)));
+            }
+            while let Ok(n) = nodes[2].receive(at_c, &mut buffer) {
+                got.extend_from_slice(&buffer[..n]);
+            }
+            if got.len() == data.len() {
+                break;
+            }
+        }
+        assert_eq!(got.len(), data.len());
+        assert!(got == data);
+        assert!(medium.lost.load(Ordering::SeqCst) > 0);
     }
 
     #[test]

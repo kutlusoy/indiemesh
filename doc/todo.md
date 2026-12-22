@@ -99,7 +99,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 - [x] K0. Relaying on by default in every app (`Settings::default`, desktop `relay on|off`, `relay` line in `home`, Qt switch, C ABI bit 1 applies at once; `Node::set_forwarding` switches the router while running). Docs changed from opt-in to on-by-default and switchable (IM-0012, IM-0019, IM-0032, IM-0034, IM-0035, IM-0044).
 - [x] K1. Simulated radio medium (200 octet MTU, loss, airtime budget) under a datagram link; routing and routed datagrams tested across IP and radio hops. Found: end to end sessions do not fit a radio hop (record 1200 octets, see K1b). The `RadioPort` trait moves to K3.
-- [ ] K1b. Session record size follows the path MTU, so sessions cross radio hops.
+- [x] K1b. Session record size follows the path MTU (`routed::session_mtu`, `RecordStream::constrained` from 96 octets): a session and a transfer cross a lossy 200 octet radio hop in the test. Open: a session does not resize if its path later changes to a smaller one.
 - [ ] K2. Compact radio profile: design, sizes, vectors, review notes.
 - [ ] K3. Serial dongle protocol and host driver, tested against a software dongle.
 - [-] K4. ESP32 firmware (ESP-NOW, LoRa) on the `no_std` core: needs hardware.
@@ -108,11 +108,13 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 ## L. Programs on the mesh (IM-0051)
 
-Main case: mesh only sync of a higher tip, also over radio. Order: K1b, L1, L3, L2, L4, L5.
+The goal is an offline internet for any program; the chain tip sync over radio is the first concrete case. Order: L1, L3, L2, L4, L5, then L6 and L7.
 
 - [ ] L1. Service announcements: signed records with hashed service ids, bounded and expiring, so a node can list who offers `chain/1`.
 - [ ] L2. Local bridge: `indiemesh expose <service> <host:port>` and `indiemesh dial <address>.indie <service> <port>`, so unchanged TCP programs (chain nodes) use the mesh.
 - [ ] L3. Topics: bounded gossip with duplicate suppression, signed messages, validation callback.
 - [ ] L4. Scenario test: ten nodes, one hub, one gateway; the tip reaches everyone, also without the gateway; and with some nodes behind a simulated radio hop (needs K1b, L1, L3).
-- [ ] L5. Example chain like application on L1 to L3.
+- [ ] L5. Example applications on L1 to L3: a chain like program and a web page over the bridge.
+- [ ] L6. Names: petnames and signed name suggestions for services (IM-0051 section 6).
+- [ ] L7. Deferred delivery (store and forward) for offline receivers.
 

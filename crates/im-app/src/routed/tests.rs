@@ -99,7 +99,7 @@ impl Duo {
                 }
                 Step::Done(session, proof) => {
                     me.handshake = None;
-                    me.link = Some(RoutedLink::new(remote, *session, proof).unwrap());
+                    me.link = Some(RoutedLink::new(remote, *session, proof, MTU).unwrap());
                 }
             }
         } else if kind == FIRST && !to_a {
