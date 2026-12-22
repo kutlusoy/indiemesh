@@ -4,6 +4,7 @@
 //! the channel layer (streams, messages, datagrams, credit flow control).
 
 mod frame;
+mod link;
 mod node;
 
 pub use frame::{FrameError, MAX_BODY};

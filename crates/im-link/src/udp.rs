@@ -637,6 +637,34 @@ impl UdpLink {
         self.session.peer()
     }
 
+    /// Largest datagram this link sends or accepts.
+    pub fn mtu(&self) -> usize {
+        self.mtu
+    }
+
+    /// Waits until a datagram is queued, without consuming it.
+    pub fn wait_readable(&self, timeout: Duration) -> Result<bool, UdpError> {
+        self.socket
+            .set_read_timeout(Some(timeout.max(Duration::from_millis(1))))?;
+        match self.socket.peek(&mut [0; 1]) {
+            Ok(_) => Ok(true),
+            Err(error)
+                if matches!(
+                    error.kind(),
+                    io::ErrorKind::WouldBlock
+                        | io::ErrorKind::TimedOut
+                        | io::ErrorKind::Interrupted
+                ) =>
+            {
+                Ok(false)
+            }
+            // A zero length datagram or one longer than the buffer is still queued.
+            #[cfg(windows)]
+            Err(error) if error.raw_os_error() == Some(10040) => Ok(true),
+            Err(error) => Err(error.into()),
+        }
+    }
+
     pub fn send(&mut self, plaintext: &[u8], timeout: Duration) -> Result<(), UdpError> {
         let until = deadline(timeout)?;
         let mut packet = [0; MAX_RECORD];

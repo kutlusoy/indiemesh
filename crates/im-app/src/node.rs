@@ -1,4 +1,5 @@
 use crate::frame::{self, Frame, MAX_BODY};
+use crate::link::{Link, LinkFailure};
 use crate::{Mode, Reason, ServiceId};
 use im_core::{
     address::Address,
@@ -7,10 +8,12 @@ use im_core::{
 use im_link::{
     admission::Admission,
     tcp::{LinkError, TcpLink},
+    udp::{UdpError, UdpLink},
 };
+use im_session::{open::cookie::CookieGate, EntropyError};
 use std::{
     collections::{HashMap, HashSet, VecDeque},
-    net::TcpStream,
+    net::{TcpStream, UdpSocket},
     time::Duration,
 };
 
@@ -42,6 +45,7 @@ impl Default for Config {
 #[derive(Debug)]
 pub enum Error {
     Link(LinkError),
+    Udp(UdpError),
     InvalidConfig,
     PeerLimit,
     DuplicatePeer,
@@ -59,12 +63,33 @@ pub enum Error {
     /// Empty messages are not allowed; they would look like the end of the channel.
     EmptyMessage,
     BufferTooSmall,
+    /// The peer is reached over a datagram link, which has no channels.
+    Unreliable,
 }
 
 impl From<LinkError> for Error {
     fn from(error: LinkError) -> Self {
         Self::Link(error)
     }
+}
+
+impl From<UdpError> for Error {
+    fn from(error: UdpError) -> Self {
+        Self::Udp(error)
+    }
+}
+
+impl From<LinkFailure> for Error {
+    fn from(failure: LinkFailure) -> Self {
+        match failure {
+            LinkFailure::Tcp(error) => Self::Link(error),
+            LinkFailure::Udp(error) => Self::Udp(error),
+        }
+    }
+}
+
+fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
+    getrandom::fill(out).map_err(|_| EntropyError)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
@@ -154,7 +179,7 @@ impl Chan {
 
 struct Peer {
     id: PeerId,
-    link: TcpLink,
+    link: Link,
     channels: HashMap<u32, Chan>,
     next_id: u32,
 }
@@ -180,6 +205,7 @@ pub struct Node {
     local: PeerId,
     config: Config,
     admission: Admission,
+    gate: CookieGate,
     peers: Vec<Peer>,
     listeners: HashSet<ServiceId>,
     events: VecDeque<Event>,
@@ -208,6 +234,7 @@ impl Node {
             local,
             config,
             admission: Admission::default(),
+            gate: CookieGate::from_entropy(entropy).map_err(|_| Error::InvalidConfig)?,
             peers: Vec::new(),
             listeners: HashSet::new(),
             events: VecDeque::new(),
@@ -274,6 +301,54 @@ impl Node {
 
     /// Adds an authenticated link. One link per peer.
     pub fn attach(&mut self, link: TcpLink) -> Result<PeerId, Error> {
+        self.add(Link::Tcp(link))
+    }
+
+    /// Adds an authenticated datagram link. It carries datagrams only.
+    pub fn attach_udp(&mut self, link: UdpLink) -> Result<PeerId, Error> {
+        self.add(Link::Udp(link))
+    }
+
+    /// Open-profile handshake over UDP as initiator. `socket` must be
+    /// connected to the remote address.
+    pub fn connect_udp(
+        &mut self,
+        socket: UdpSocket,
+        expected: Option<PeerId>,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<PeerId, Error> {
+        self.check_capacity()?;
+        let link = UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?;
+        self.attach_udp(link)
+    }
+
+    /// Accepts an unknown UDP initiator on a connected socket; `policy`
+    /// decides on its identity. The first message is answered with a Retry.
+    pub fn accept_udp<F>(
+        &mut self,
+        socket: UdpSocket,
+        policy: F,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<PeerId, Error>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        self.check_capacity()?;
+        let link = UdpLink::accept_open(
+            &self.admission,
+            &self.gate,
+            socket,
+            &self.identity,
+            policy,
+            mtu,
+            timeout,
+        )?;
+        self.attach_udp(link)
+    }
+
+    fn add(&mut self, link: Link) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let id = link.peer();
         if id == self.local {
@@ -320,6 +395,8 @@ impl Node {
             .send(&buffer[..n], self.config.io_timeout)
         {
             Ok(()) => Ok(()),
+            // One bad or oversized datagram does not end a datagram link.
+            Err(error) if error.is_transient() => Err(error.into()),
             Err(error) => {
                 self.drop_peer(index);
                 Err(error.into())
@@ -335,6 +412,9 @@ impl Node {
         mode: Mode,
     ) -> Result<ChannelId, Error> {
         let index = self.index(peer)?;
+        if !self.peers[index].link.reliable() {
+            return Err(Error::Unreliable);
+        }
         let entry = &mut self.peers[index];
         if entry.channels.len() >= self.config.max_channels_per_peer {
             return Err(Error::ChannelLimit);
@@ -565,7 +645,13 @@ impl Node {
         data: &[u8],
     ) -> Result<(), Error> {
         let index = self.index(peer)?;
-        if data.len() > MAX_BODY - crate::SERVICE_LEN {
+        let room = MAX_BODY.min(
+            self.peers[index]
+                .link
+                .max_frame()
+                .saturating_sub(frame::HEADER_LEN),
+        );
+        if data.len() > room.saturating_sub(crate::SERVICE_LEN) {
             return Err(Error::TooLarge);
         }
         self.transmit(index, &Frame::Datagram { service, data })
@@ -601,6 +687,7 @@ impl Node {
             match self.peers[index].link.wait_readable(wait) {
                 Ok(true) => {}
                 Ok(false) => return,
+                Err(error) if error.is_transient() => return,
                 Err(_) => {
                     self.drop_peer(index);
                     return;
@@ -626,6 +713,8 @@ impl Node {
                         Err(Violation::Gone) => return,
                     }
                 }
+                // A datagram that does not authenticate is dropped.
+                Err(error) if error.is_transient() => wait = Duration::from_millis(1),
                 Err(_) => {
                     self.drop_peer(index);
                     return;
@@ -637,6 +726,21 @@ impl Node {
     fn handle(&mut self, index: usize, frame: Frame<'_>) -> Result<(), Violation> {
         let peer = self.peers[index].id;
         let id = |channel| ChannelId { peer, id: channel };
+        if !self.peers[index].link.reliable() {
+            match &frame {
+                Frame::Datagram { .. } => {}
+                Frame::Open { channel, .. } => {
+                    return self.answer(
+                        index,
+                        Frame::Reject {
+                            channel: *channel,
+                            reason: Reason::Refused,
+                        },
+                    );
+                }
+                _ => return Ok(()),
+            }
+        }
         match frame {
             Frame::Open {
                 channel,
@@ -769,7 +873,11 @@ impl Node {
 
     fn answer(&mut self, index: usize, frame: Frame<'_>) -> Result<(), Violation> {
         // A failed send already removed the peer.
-        self.transmit(index, &frame).map_err(|_| Violation::Gone)
+        match self.transmit(index, &frame) {
+            Ok(()) => Ok(()),
+            Err(Error::Udp(UdpError::Datagram(_) | UdpError::Timeout)) => Ok(()),
+            Err(_) => Err(Violation::Gone),
+        }
     }
 }
 

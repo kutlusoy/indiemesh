@@ -452,3 +452,84 @@ fn credit_above_the_granted_window_closes_the_peer() {
         .poll(TICK)
         .contains(&Event::PeerClosed(key(1).peer_id().unwrap())));
 }
+
+fn udp_pair() -> (Node, Node) {
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    let left = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let right = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    left.connect(right.local_addr().unwrap()).unwrap();
+    right.connect(left.local_addr().unwrap()).unwrap();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_udp(right, |_| true, 1200, WAIT));
+        a.connect_udp(left, None, 1200, WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    (a, b)
+}
+
+#[test]
+fn datagrams_travel_over_a_udp_link() {
+    let (mut a, mut b) = udp_pair();
+    assert_eq!(a.peers().collect::<Vec<_>>(), vec![b.peer_id()]);
+    let service = ServiceId::from_name("ping");
+    b.listen(service).unwrap();
+    a.send_datagram(b.peer_id(), service, b"hello").unwrap();
+    let (_, events) = settle(&mut a, &mut b);
+    assert!(events.contains(&Event::Datagram {
+        peer: a.peer_id(),
+        service,
+        data: b"hello".to_vec()
+    }));
+    a.listen(service).unwrap();
+    b.send_datagram(a.peer_id(), service, b"back").unwrap();
+    let (events, _) = settle(&mut a, &mut b);
+    assert!(events
+        .iter()
+        .any(|event| matches!(event, Event::Datagram { data, .. } if data == b"back")));
+}
+
+#[test]
+fn a_udp_link_has_no_channels() {
+    let (mut a, b) = udp_pair();
+    assert!(matches!(
+        a.open(b.peer_id(), ServiceId::from_name("x"), Mode::Stream),
+        Err(Error::Unreliable)
+    ));
+    assert_eq!(a.peers().count(), 1);
+    assert_eq!(b.peers().count(), 1);
+}
+
+#[test]
+fn an_oversized_datagram_is_refused_and_the_link_stays() {
+    let (mut a, b) = udp_pair();
+    let service = ServiceId::from_name("big");
+    assert!(matches!(
+        a.send_datagram(b.peer_id(), service, &[0; 1200]),
+        Err(Error::TooLarge)
+    ));
+    assert_eq!(a.peers().count(), 1);
+}
+
+#[test]
+fn garbage_on_a_udp_link_does_not_drop_the_peer() {
+    let a_key = key(1);
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    let left = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let right = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    left.connect(right.local_addr().unwrap()).unwrap();
+    right.connect(left.local_addr().unwrap()).unwrap();
+    let noise = left.try_clone().unwrap();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_udp(right, |_| true, 1200, WAIT));
+        let link = UdpLink::initiate_open(left, &a_key, None, 1200, WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+        drop(link);
+    });
+    for size in [1, 17, 40, 200] {
+        noise.send(&vec![0xAB; size]).unwrap();
+    }
+    let events = b.poll(Duration::from_millis(200));
+    assert!(events.iter().all(|e| !matches!(e, Event::PeerClosed(_))));
+    assert_eq!(b.peers().count(), 1);
+}

@@ -6,13 +6,13 @@ publish = false
 
 [dependencies]
 im-core = { path = "../im-core" }
-im-link = { path = "../im-link", features = ["tcp-transport"] }
+im-link = { path = "../im-link", features = ["tcp-transport", "udp"] }
 im-session = { path = "../im-session" }
+getrandom = "0.4"
 sha2 = { version = "=0.10.9", default-features = false }
 
 [dev-dependencies]
 im-backup = { path = "../im-backup" }
-getrandom = "0.4"
 
 [[example]]
 name = "chat"
