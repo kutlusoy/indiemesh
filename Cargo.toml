@@ -1,5 +1,5 @@
 [workspace]
-members = ["crates/im-core", "crates/im-session", "crates/im-discovery", "crates/im-link", "crates/im-mobile", "crates/im-pq", "crates/im-app", "crates/im-backup", "crates/im-route", "crates/im-capi"]
+members = ["crates/im-core", "crates/im-session", "crates/im-discovery", "crates/im-link", "crates/im-mobile", "crates/im-pq", "crates/im-app", "crates/im-backup", "crates/im-route", "crates/im-capi", "crates/im-desktop"]
 resolver = "2"
 
 # Argon2 is memory hard; unoptimized builds make its tests very slow.

@@ -422,6 +422,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-desktop"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "im-app",
+ "im-backup",
+ "im-core",
+]
+
+[[package]]
 name = "im-discovery"
 version = "0.1.0"
 dependencies = [

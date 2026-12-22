@@ -1,0 +1,124 @@
+use super::*;
+use std::path::PathBuf;
+
+fn dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("im-desktop-model-{name}-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&d);
+    d
+}
+
+fn address_of_other() -> String {
+    let other = Store::open(dir("other")).unwrap();
+    let key = other.identity().unwrap().key;
+    let text = im_core::address::Address::from_peer_id(&key.peer_id().unwrap()).encode();
+    format!("{}.indie", String::from_utf8_lossy(&text))
+}
+
+#[test]
+fn the_first_start_shows_the_welcome_and_later_starts_the_home() {
+    let d = dir("first");
+    let app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    assert!(app.first_start());
+    assert_eq!(app.screen(), Screen::Welcome);
+    drop(app);
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    assert!(!app.first_start());
+    assert_eq!(app.screen(), Screen::Home);
+    app.go(Screen::Settings);
+    assert_eq!(app.screen(), Screen::Settings);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn contacts_survive_a_restart_and_notes_name_catalogue_keys() {
+    let d = dir("contacts");
+    let other = address_of_other();
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::De).unwrap();
+    let note = app.add_contact(&other, "Berit");
+    assert_eq!(
+        note,
+        Note {
+            ok: true,
+            key: "simple.add.done",
+            args: vec![("name", "Berit".into())]
+        }
+    );
+    let args: Vec<(&str, &str)> = note.args.iter().map(|(a, b)| (*a, b.as_str())).collect();
+    assert_eq!(
+        app.text().format(note.key, &args),
+        "Berit wurde hinzugefügt."
+    );
+    assert_eq!(app.add_contact("nonsense", "x").key, "simple.error.address");
+    assert_eq!(app.add_contact(&other, " ").key, "simple.error.name");
+    drop(app);
+
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let home = app.home();
+    assert_eq!(home.contacts.len(), 1);
+    assert_eq!(home.contacts[0].name, "Berit");
+    assert_eq!(home.status_key, "simple.status.not_connected");
+    assert!(home.my_address.ends_with(".indie"));
+    assert!(app.block(&other).ok);
+    assert!(app.home().contacts[0].blocked);
+    assert_eq!(app.add_contact(&other, "Berit").key, "simple.error.blocked");
+    assert!(app.unblock(&other).ok);
+    assert!(app.remove_contact(&other).ok);
+    assert!(app.home().contacts.is_empty());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn every_text_key_a_note_can_name_exists_in_both_languages() {
+    for lang in [Lang::En, Lang::De] {
+        let text = Text::new(lang);
+        for key in [
+            "simple.add.done",
+            "simple.error.address",
+            "simple.error.own_address",
+            "simple.error.name",
+            "simple.error.full",
+            "simple.error.blocked",
+            "simple.error.retry",
+            "simple.restore.wrong",
+            "simple.backup.done",
+            "simple.status.not_connected",
+            "simple.status.nearby",
+            "simple.status.network",
+            "simple.status.internet",
+            "simple.contact.online",
+        ] {
+            assert_ne!(text.get(key), key, "{key} missing for {lang:?}");
+        }
+    }
+}
+
+#[test]
+fn the_backup_is_offered_until_it_is_made() {
+    let d = dir("backup");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    assert!(app.home().offer_backup);
+    app.backup_later();
+    assert!(!app.home().offer_backup);
+    let code = app.recovery_code().unwrap();
+    assert!(im_backup::code::decode(code.as_bytes()).is_ok());
+    assert!(app.backup_done().ok);
+    drop(app);
+    let app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    assert!(!app.home().offer_backup);
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn restoring_a_code_gives_the_same_address_on_a_new_device() {
+    let (a, b) = (dir("device-a"), dir("device-b"));
+    let one = App::open(Store::open(&a).unwrap(), Lang::En).unwrap();
+    let address = one.home().my_address;
+    let code = one.recovery_code().unwrap();
+    drop(one);
+    let store = Store::open(&b).unwrap();
+    assert_eq!(App::restore(&store, "wrong").key, "simple.restore.wrong");
+    assert!(App::restore(&store, &code).ok);
+    let two = App::open(Store::open(&b).unwrap(), Lang::En).unwrap();
+    assert_eq!(two.home().my_address, address);
+    let _ = (std::fs::remove_dir_all(a), std::fs::remove_dir_all(b));
+}

@@ -1,0 +1,9 @@
+//! The desktop apps for Windows and Linux (IM-0047): the part that has no
+//! window. `text` is the catalogue, `store` the files, `model` the screens of
+//! IM-0044 as a state machine over `im_app::easy::Easy`.
+
+pub mod model;
+pub mod store;
+pub mod text;
+
+pub const VERSION: &str = env!("CARGO_PKG_VERSION");

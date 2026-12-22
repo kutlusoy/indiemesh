@@ -83,7 +83,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 ## J. Desktop apps for Windows and Linux (IM-0047)
 
-- [ ] J1. Crate `im-desktop`: `text` (catalogue embedded), `store` (data folder, identity as recovery code, saved state, atomic writes), `model` (screens of IM-0044 as a state machine over `Easy`), tests without a window.
+- [x] J1. Crate `im-desktop`: `text` (catalogue embedded, strict parser, locale), `store` (data folder per OS, identity as recovery code with mode 0600, atomic state file, restore), `model` (welcome, home, contacts, backup offer, restore as a state machine; notes name catalogue keys); 12 tests without a window.
 - [ ] J2. Window with egui behind the feature `gui`: all simple screens, both languages, expert door; builds on Linux, Windows and macOS hosts in CI.
 - [ ] J3. `--headless` mode (node only, log, relay and optional gateway) and `--version`.
 - [ ] J4. Release: desktop app archives in the release workflow (replaces the `indie-chat` archive content as the main program).
