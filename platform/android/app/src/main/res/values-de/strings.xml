@@ -63,4 +63,6 @@
     <string name="simple_error_connect" formatted="false">Diese Adresse ist nicht erreichbar. Prüfe sie und versuche es noch einmal.</string>
     <string name="simple_settings_visible" formatted="false">Von Menschen in der Nähe gefunden werden</string>
     <string name="simple_settings_visible_hint" formatted="false">Zeigt deine Adresse allen in diesem Netzwerk. Standardmäßig aus.</string>
+    <string name="simple_bridge_done" formatted="false">Erledigt.</string>
+    <string name="simple_bridge_failed" formatted="false">Das hat nicht geklappt. Prüfe die Eingabe und versuche es erneut.</string>
 </resources>

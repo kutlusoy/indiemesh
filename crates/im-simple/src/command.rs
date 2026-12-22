@@ -12,6 +12,16 @@ pub trait Dialer {
         false
     }
     fn set_visible(&mut self, _on: bool) {}
+    /// Offers a local TCP service (`host:port`, loopback only) on the mesh
+    /// under `name` (IM-0051 section 7).
+    fn expose(&mut self, _app: &mut App, _name: &str, _target: &str) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// Makes service `name` of the person at `address` appear on a local
+    /// loopback port.
+    fn dial(&mut self, _app: &mut App, _address: &str, _name: &str, _port: &str) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
     /// People seen on the local network: address text and socket.
     fn nearby(&self) -> Vec<(String, String)> {
         Vec::new()
@@ -43,6 +53,8 @@ pub fn run(
         ("unblock", [address]) => note(&app.unblock(address)),
         ("remove", [address]) => note(&app.remove_contact(address)),
         ("connect", [target]) => note(&net.connect(app, target)),
+        ("expose", [name, target]) => note(&net.expose(app, name, target)),
+        ("dial", [address, name, port]) => note(&net.dial(app, address, name, port)),
         ("visible", [on]) if flag(on).is_some() => {
             net.set_visible(flag(on) == Some(true));
             "ok\n".into()

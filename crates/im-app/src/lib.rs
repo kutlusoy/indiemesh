@@ -3,6 +3,7 @@
 //! First slice: an in-process node over direct open-profile TCP links, with
 //! the channel layer (streams, messages, datagrams, credit flow control).
 
+pub mod bridge;
 pub mod easy;
 mod frame;
 pub mod gateway;

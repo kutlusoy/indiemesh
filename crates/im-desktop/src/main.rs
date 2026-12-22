@@ -18,6 +18,8 @@ usage: indiemesh [--data-dir DIR] <command>
   address                  print your address
   connect HOST:PORT        connect to a node (udp:HOST:PORT for UDP)
   nearby                   list people on the local network
+  expose NAME HOST:PORT    offer a local TCP service (loopback) under NAME
+  dial ADDRESS NAME PORT   make NAME of that person appear on 127.0.0.1:PORT
   relay on|off             help others reach each other (on by default)
   visible on|off           announce yourself on the local network (off by default)
   contacts                 list contacts
@@ -147,6 +149,8 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             Err(e) => fail(&e),
         },
         ["connect", target] => note(&["connect", target]),
+        ["expose", name, target] => note(&["expose", name, target]),
+        ["dial", address, name, port] => note(&["dial", address, name, port]),
         ["relay", state @ ("on" | "off")] => {
             note(&["relay", if *state == "on" { "1" } else { "0" }])
         }

@@ -126,3 +126,86 @@ fn remembered_addresses_survive_a_restart() {
     assert_eq!(net.known(), ["b.example:2", "a.example:1"]);
     let _ = fs::remove_dir_all(d);
 }
+
+fn echo() -> SocketAddr {
+    use std::io::{Read, Write};
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            thread::spawn(move || {
+                let mut buf = [0; 4096];
+                while let Ok(n) = stream.read(&mut buf) {
+                    if n == 0 || stream.write_all(&buf[..n]).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    address
+}
+
+#[test]
+fn a_local_program_uses_a_service_of_another_node_through_expose_and_dial() {
+    use std::io::{Read, Write};
+    let (da, db) = (dir("bridge-a"), dir("bridge-b"));
+    let target = echo();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let (tx, rx) = mpsc::channel();
+    let dir_a = da.clone();
+    let server = thread::spawn(move || {
+        let mut a = App::open(Store::open(&dir_a).unwrap(), Lang::En).unwrap();
+        let mut na = Net::start(&dir_a, &mut a, LOCAL, None).unwrap();
+        assert!(na.expose(&mut a, "test/echo/1", &target.to_string()).ok);
+        for bad in ["10.0.0.5:80", "no port", "[::2]:80"] {
+            assert!(!na.expose(&mut a, "x", bad).ok, "{bad}");
+        }
+        assert!(!na.expose(&mut a, "", &target.to_string()).ok);
+        tx.send((na.ports().0, a.home().my_address)).unwrap();
+        while !flag.load(Ordering::Relaxed) {
+            let events = a.tick(Duration::from_millis(2));
+            na.step(&mut a);
+            na.bridge(&mut a, &events);
+        }
+    });
+    let (tcp, address) = rx.recv().unwrap();
+    let mut b = App::open(Store::open(&db).unwrap(), Lang::En).unwrap();
+    let mut nb = Net::start(&db, &mut b, LOCAL, None).unwrap();
+    assert!(!nb.dial(&mut b, "junk", "test/echo/1", "1234").ok);
+    assert!(!nb.dial(&mut b, &address, "test/echo/1", "0").ok);
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    assert!(
+        nb.dial(&mut b, &address, "test/echo/1", &port.to_string())
+            .ok
+    );
+    assert!(nb.connect(&mut b, &format!("127.0.0.1:{tcp}")).ok);
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    stream.set_nonblocking(true).unwrap();
+    let data: Vec<u8> = (0..50_000u32).map(|i| (i % 251) as u8).collect();
+    let (mut sent, mut got) = (0, Vec::new());
+    let end = Instant::now() + Duration::from_secs(20);
+    let mut buf = [0; 8192];
+    while got.len() < data.len() && Instant::now() < end {
+        if sent < data.len() {
+            if let Ok(n) = stream.write(&data[sent..]) {
+                sent += n;
+            }
+        }
+        if let Ok(n) = stream.read(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        let events = b.tick(Duration::from_millis(2));
+        nb.step(&mut b);
+        nb.bridge(&mut b, &events);
+    }
+    stop.store(true, Ordering::Relaxed);
+    server.join().unwrap();
+    assert!(got == data, "got {} of {}", got.len(), data.len());
+    let _ = fs::remove_dir_all(da);
+    let _ = fs::remove_dir_all(db);
+}

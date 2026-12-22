@@ -7,7 +7,14 @@ use crate::{
     model::{App, Note},
     nearby::Nearby,
 };
-use im_core::{address::Address, identity::PeerId};
+use im_app::{
+    bridge::{Config as BridgeConfig, Dial, Expose},
+    Event, Node, ServiceId,
+};
+use im_core::{
+    address::{parse_host, Address},
+    identity::PeerId,
+};
 use std::{
     fs, io,
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket},
@@ -27,6 +34,9 @@ const MAX_UDP_SESSIONS: usize = 64;
 const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const REDIAL_EVERY: Duration = Duration::from_secs(30);
+const BRIDGE_REDIAL: Duration = Duration::from_secs(5);
+const MAX_SERVICE_NAME: usize = 64;
+const MAX_EXPOSED: usize = 4;
 
 pub use im_simple::command::{Dialer, NoNet};
 
@@ -41,6 +51,8 @@ pub struct Net {
     nearby: Nearby,
     tried: Vec<(PeerId, Instant)>,
     last_nearby_dial: Instant,
+    exposed: Vec<Expose>,
+    dialed: Vec<(Dial, Instant)>,
 }
 
 fn read_conf(dir: &Path) -> (Option<u16>, Option<u16>) {
@@ -104,6 +116,8 @@ impl Net {
             nearby: Nearby::start(local),
             tried: Vec::new(),
             last_nearby_dial: Instant::now(),
+            exposed: Vec::new(),
+            dialed: Vec::new(),
         };
         if dir.join(VISIBLE).exists() {
             net.set_visible(true);
@@ -160,6 +174,24 @@ impl Net {
         }
     }
 
+    /// Moves the bytes of the bridges (`expose` and `dial`). Call it after
+    /// every `App::tick` with the events it returned.
+    pub fn bridge(&mut self, app: &mut App, events: &[Event]) {
+        let node = app.easy_mut().node_mut();
+        for expose in &mut self.exposed {
+            expose.poll(node, events);
+        }
+        for (dial, tried) in &mut self.dialed {
+            // A person who is not a direct peer is reached over the mesh.
+            let peer = dial.peer();
+            if !node.peers().any(|p| p == peer) && tried.elapsed() >= BRIDGE_REDIAL {
+                *tried = Instant::now();
+                let _ = node.connect_routed(Node::dest_of(&peer), Some(peer));
+            }
+            dial.poll(node, events);
+        }
+    }
+
     pub fn interfaces(&self) -> usize {
         self.nearby.interfaces()
     }
@@ -200,6 +232,61 @@ impl Dialer for Net {
                 )
             })
             .collect()
+    }
+
+    fn expose(&mut self, app: &mut App, name: &str, target: &str) -> Note {
+        let bad = name.is_empty()
+            || name.len() > MAX_SERVICE_NAME
+            || name.contains(char::is_whitespace)
+            || target.contains(char::is_whitespace);
+        let Some(addr) = (!bad)
+            .then(|| target.to_socket_addrs().ok()?.next())
+            .flatten()
+        else {
+            return Note::failure("simple.bridge.failed");
+        };
+        // Only the own machine: this node is no proxy into the local network.
+        let id = ServiceId::from_name(name);
+        let known = self.exposed.iter().position(|e| e.service() == id);
+        if !addr.ip().is_loopback() || (known.is_none() && self.exposed.len() >= MAX_EXPOSED) {
+            return Note::failure("simple.bridge.failed");
+        }
+        let expose = Expose::new(name, addr, BridgeConfig::default(), |_| true);
+        match known {
+            Some(i) => self.exposed[i] = expose,
+            None => self.exposed.push(expose),
+        }
+        let offered: Vec<ServiceId> = self.exposed.iter().map(Expose::service).collect();
+        let node = app.easy_mut().node_mut();
+        node.accept_routed(|_| true);
+        let _ = node.offer_services(&offered);
+        Note::success("simple.bridge.done")
+    }
+
+    fn dial(&mut self, app: &mut App, address: &str, name: &str, port: &str) -> Note {
+        let parsed = match parse_host(address.trim().as_bytes()) {
+            Ok(host) => Ok(host.address),
+            Err(_) => Address::decode(address.trim().as_bytes()),
+        };
+        let port: Option<u16> = port.parse().ok().filter(|p| *p != 0);
+        let (Ok(peer), Some(port)) = (parsed.and_then(|a| a.to_peer_id()), port) else {
+            return Note::failure("simple.bridge.failed");
+        };
+        if name.is_empty() || name.len() > MAX_SERVICE_NAME || self.dialed.len() >= MAX_EXPOSED {
+            return Note::failure("simple.bridge.failed");
+        }
+        let bind = SocketAddr::from(([127, 0, 0, 1], port));
+        match Dial::bind(bind, peer, name, BridgeConfig::default()) {
+            Ok(dial) => {
+                let _ = app
+                    .easy_mut()
+                    .node_mut()
+                    .connect_routed(Node::dest_of(&peer), Some(peer));
+                self.dialed.push((dial, Instant::now()));
+                Note::success("simple.bridge.done")
+            }
+            Err(_) => Note::failure("simple.bridge.failed"),
+        }
     }
 
     fn connect(&mut self, app: &mut App, target: &str) -> Note {

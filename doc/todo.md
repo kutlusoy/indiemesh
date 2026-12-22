@@ -111,10 +111,10 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 The goal is an offline internet for any program; the chain tip sync over radio is the first concrete case. Order: L1, L3, L2, L4, L5, then L6 and L7.
 
 - [x] L1. Service announcements: signed records with hashed service ids, bounded and expiring, so a node can list who offers `chain/1` (IM-0051 section 5, wire frame kind 4).
-- [ ] L2. Local bridge: `indiemesh expose <service> <host:port>` and `indiemesh dial <address>.indie <service> <port>`, so unchanged TCP programs (chain nodes) use the mesh.
+- [x] L2. Local bridge (IM-0051 section 7): `indiemesh expose <service> <host:port>` and `indiemesh dial <address>.indie <service> <port>`, so unchanged TCP programs (chain nodes) use the mesh.
 - [x] L3. Topics: signed messages, duplicate suppression, bounded fanout flooding, validation callback (IM-0051 section 6, wire frame kind 5); lazy gossip is not built.
 - [ ] L4. Scenario test: ten nodes, one hub, one gateway; the tip reaches everyone, also without the gateway; and with some nodes behind a simulated radio hop (needs K1b, L1, L3).
 - [ ] L5. Example applications on L1 to L3: a chain like program and a web page over the bridge.
-- [ ] L6. Names: petnames and signed name suggestions for services (IM-0051 section 8).
+- [ ] L6. Names: petnames and signed name suggestions for services (IM-0051 section 9).
 - [ ] L7. Deferred delivery (store and forward) for offline receivers.
 

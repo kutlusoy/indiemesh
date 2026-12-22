@@ -60,5 +60,7 @@
   "simple.connect.done": "Verbunden.",
   "simple.error.connect": "Diese Adresse ist nicht erreichbar. Prüfe sie und versuche es noch einmal.",
   "simple.settings.visible": "Von Menschen in der Nähe gefunden werden",
-  "simple.settings.visible.hint": "Zeigt deine Adresse allen in diesem Netzwerk. Standardmäßig aus."
+  "simple.settings.visible.hint": "Zeigt deine Adresse allen in diesem Netzwerk. Standardmäßig aus.",
+  "simple.bridge.done": "Erledigt.",
+  "simple.bridge.failed": "Das hat nicht geklappt. Prüfe die Eingabe und versuche es erneut."
 }

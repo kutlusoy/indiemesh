@@ -174,8 +174,8 @@ impl App {
     }
 
     /// Lets the node work. Call it regularly from the window loop.
-    pub fn tick(&mut self, budget: Duration) {
-        self.easy.poll(budget);
+    pub fn tick(&mut self, budget: Duration) -> Vec<im_app::Event> {
+        self.easy.poll(budget)
     }
 
     fn persist(&self) {

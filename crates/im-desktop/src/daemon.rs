@@ -33,8 +33,9 @@ pub fn run(dir: &Path, lang: Lang, stop: &AtomicBool, announce: bool) -> io::Res
         );
     }
     while !control.quit_requested() && !stop.load(Ordering::Relaxed) {
-        app.tick(Duration::from_millis(20));
+        let events = app.tick(Duration::from_millis(20));
         net.step(&mut app);
+        net.bridge(&mut app, &events);
         if !control.serve_once(&mut app, &mut net)? {
             std::thread::sleep(Duration::from_millis(20));
         }
