@@ -106,6 +106,9 @@ jobs:
           cargo rustc -p im-mobile --features ffi --release --locked --lib --crate-type staticlib
           cc -std=c11 -Wall -Wextra -Werror platform/android/tests/ffi_smoke.c target/release/libim_mobile.a -ldl -lpthread -lm -o target/ffi_smoke
           target/ffi_smoke
+          cargo rustc -p im-capi --release --locked --lib --crate-type staticlib
+          cc -std=c11 -Wall -Wextra -Werror crates/im-capi/tests/smoke.c target/release/libim_capi.a -ldl -lpthread -lm -o target/capi_smoke
+          target/capi_smoke
 
   embedded:
     name: Bare-metal RISC-V
@@ -118,5 +121,5 @@ jobs:
       - run: |
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
-          cargo build --workspace --exclude im-app --release --locked --target riscv32imac-unknown-none-elf
+          cargo build --workspace --exclude im-app --exclude im-capi --release --locked --target riscv32imac-unknown-none-elf
           cargo build -p im-pq --features conservative --release --locked --target riscv32imac-unknown-none-elf

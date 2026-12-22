@@ -403,6 +403,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-capi"
+version = "0.1.0"
+dependencies = [
+ "im-app",
+ "im-core",
+]
+
+[[package]]
 name = "im-core"
 version = "0.1.0"
 dependencies = [

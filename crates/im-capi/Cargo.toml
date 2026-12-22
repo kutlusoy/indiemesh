@@ -1,0 +1,12 @@
+[package]
+name = "im-capi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+im-app = { path = "../im-app" }
+im-core = { path = "../im-core" }
