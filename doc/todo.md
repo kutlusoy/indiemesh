@@ -81,13 +81,15 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [x] I1. License decided: MIT (`LICENSE`, `license = "MIT"` in every crate). All dependencies are MIT, Apache-2.0 or BSD compatible. Rule: no AGPL or GPL code is copied into the repository (IM-0046).
 - [x] I2. NoModem evaluated (IM-0046): not useful now, no code taken over; license-safe seam described.
 
-## J. Desktop apps for Windows and Linux (IM-0047)
+## J. Desktop apps for Windows and Linux (IM-0047, IM-0048)
 
-- [x] J1. Crate `im-desktop`: `text` (catalogue embedded, strict parser, locale), `store` (data folder per OS, identity as recovery code with mode 0600, atomic state file, restore), `model` (welcome, home, contacts, backup offer, restore as a state machine; notes name catalogue keys); 12 tests without a window.
-- [ ] J2. Window with egui behind the feature `gui`: all simple screens, both languages, expert door; builds on Linux, Windows and macOS hosts in CI.
-- [ ] J3. `--headless` mode (node only, log, relay and optional gateway) and `--version`.
-- [ ] J4. Release: desktop app archives in the release workflow (replaces the `indie-chat` archive content as the main program).
-- [ ] J5. Identity in the system store (Windows Credential Manager or DPAPI, Secret Service on Linux), file fallback.
-- [ ] J6. Screenshot test mode, usability test on Windows and Linux (needs people).
-- [-] J7. Installers: MSI, `.deb`, AppImage, notarised macOS app (needs signing certificates held by the maintainer).
-
+- [x] J1. Crate `im-desktop`: `text`, `store`, `model` without a window, 12 tests.
+- [ ] J2. Control channel (IM-0048): server in the daemon, client library, token and port files, tests.
+- [ ] J3. Program `indiemesh`: `run` (daemon with the model, TCP listener) and the command line (`status`, `address`, `contacts`, `connect`, `backup`, `--version`).
+- [ ] J4. Service on Linux: `service install|uninstall|start|stop|status` for systemd user and system units; test in a container.
+- [ ] J5. Service on Windows: service entry point and Service Control Manager registration; checked by compiling for Windows, run by hand.
+- [ ] J6. Qt 6 window `indiemesh-gui` (client of the control channel): all simple screens, both languages, offscreen screenshots in CI; "Run in the background" switch.
+- [ ] J7. Network glue in the daemon: UDP, multicast DNS discovery, dialing known nodes.
+- [ ] J8. Release: archives with the daemon, the window and the Qt license texts for Windows and Linux (replaces `indie-chat` as the main program).
+- [ ] J9. Identity in the system store (Windows Credential Manager or DPAPI, Secret Service on Linux), file fallback.
+- [-] J10. Installers (MSI, `.deb`, AppImage), signed builds, usability test on both systems (needs certificates and people).
