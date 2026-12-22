@@ -94,3 +94,16 @@ The same test file runs the fragmented profile with the same seeds and the same 
 | share_1 | `qibadbmms6pkdkftxk6uit2wlfqgw4tvpqdq4eiyemvc2nb7y3e5bw7cqy5wrxcc` |
 | share_2 | `qibafv6f6pqz7dn3vgtu4wdkoqdbairmh3envzhwqcjjzlvykfhx22yz7k6vobje` |
 | share_3 | `qibagealey6xyz2kkfmeqvl6n4sdseq3acgznn5m4h5phwgf2xco74vzvpfjzefp` |
+
+## Reliable transport packets (IM-0040)
+
+`crates/im-link/tests/vectors.rs` (maximum record 100, pacing off). Packet kinds: DATA 1, ACK 2, PING 3, CLOSE 4. DATA is the kind, the 32 bit sequence number and the record. ACK is the kind, the next expected sequence number (4), the advertised window (2) and a 256 bit selective bitmap (32 octets) in which bit `i` (octet `i / 8`, bit `i % 8` counted from the least significant) marks sequence `next + 1 + i`. The sequence shows two records sent, the first lost, a selective acknowledgement, the cumulative acknowledgement after the first arrives, a keepalive ping and the close.
+
+| Name | Octets (hex) |
+| --- | --- |
+| data_0 | `010000000068656c6c6f` |
+| data_1 | `0100000001776f726c64` |
+| ack_selective | `020000000000400100000000000000000000000000000000000000000000000000000000000000` |
+| ack_cumulative | `020000000200400000000000000000000000000000000000000000000000000000000000000000` |
+| ping | `03` |
+| close | `04` |
