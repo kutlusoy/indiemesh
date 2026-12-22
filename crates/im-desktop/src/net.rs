@@ -1,0 +1,190 @@
+//! Network glue of the daemon (IM-0047 section 7): listens for TCP and UDP
+//! peers, connects to addresses the user gives, and remembers them to
+//! connect again later. Nobody is refused here: the network is open
+//! (IM-0035), contacts only decide what the user sees.
+
+use crate::model::{App, Note};
+use std::{
+    fs, io,
+    net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket},
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+pub const DEFAULT_PORT: u16 = 47474;
+const CONF: &str = "net.conf";
+const KNOWN: &str = "known.txt";
+const MAX_KNOWN: usize = 16;
+const MTU: usize = 1200;
+const MAX_UDP_SESSIONS: usize = 64;
+const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
+const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
+const REDIAL_EVERY: Duration = Duration::from_secs(30);
+
+/// What the control channel can ask of the network side.
+pub trait Dialer {
+    fn connect(&mut self, app: &mut App, target: &str) -> Note;
+}
+
+/// For tests of the control channel that need no network.
+pub struct NoNet;
+
+impl Dialer for NoNet {
+    fn connect(&mut self, _app: &mut App, _target: &str) -> Note {
+        Note::failure("simple.error.connect")
+    }
+}
+
+pub struct Net {
+    dir: PathBuf,
+    tcp: TcpListener,
+    tcp_port: u16,
+    udp_port: u16,
+    known: Vec<String>,
+    next_known: usize,
+    last_redial: Instant,
+}
+
+fn read_conf(dir: &Path) -> (Option<u16>, Option<u16>) {
+    let text = fs::read_to_string(dir.join(CONF)).unwrap_or_default();
+    let get = |name: &str| {
+        text.lines()
+            .find_map(|l| l.strip_prefix(name)?.strip_prefix('='))
+            .and_then(|v| v.trim().parse().ok())
+    };
+    (get("tcp"), get("udp"))
+}
+
+impl Net {
+    /// Binds the listeners. The ports are chosen once (saved ones, then
+    /// `preferred`, then any free port) and written to `net.conf`.
+    pub fn start(
+        dir: &Path,
+        app: &mut App,
+        host: IpAddr,
+        preferred: Option<u16>,
+    ) -> io::Result<Self> {
+        let (saved_tcp, saved_udp) = read_conf(dir);
+        let bind_tcp = |port: u16| TcpListener::bind(SocketAddr::new(host, port));
+        let bind_udp = |port: u16| UdpSocket::bind(SocketAddr::new(host, port));
+        let tcp = [saved_tcp, preferred, Some(0)]
+            .into_iter()
+            .flatten()
+            .find_map(|p| bind_tcp(p).ok())
+            .ok_or_else(|| io::Error::other("no TCP port available"))?;
+        let tcp_port = tcp.local_addr()?.port();
+        let udp = [saved_udp, Some(tcp_port), Some(0)]
+            .into_iter()
+            .flatten()
+            .find_map(|p| bind_udp(p).ok())
+            .ok_or_else(|| io::Error::other("no UDP port available"))?;
+        tcp.set_nonblocking(true)?;
+        let udp_addr = app
+            .easy_mut()
+            .node_mut()
+            .serve_udp(udp, MTU, MAX_UDP_SESSIONS, |_| true)
+            .map_err(|e| io::Error::other(format!("{e:?}")))?;
+        let udp_port = udp_addr.port();
+        fs::write(dir.join(CONF), format!("tcp={tcp_port}\nudp={udp_port}\n"))?;
+        let known = fs::read_to_string(dir.join(KNOWN))
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .take(MAX_KNOWN)
+            .map(str::to_owned)
+            .collect();
+        Ok(Self {
+            dir: dir.to_owned(),
+            tcp,
+            tcp_port,
+            udp_port,
+            known,
+            next_known: 0,
+            last_redial: Instant::now(),
+        })
+    }
+
+    pub fn ports(&self) -> (u16, u16) {
+        (self.tcp_port, self.udp_port)
+    }
+
+    pub fn known(&self) -> &[String] {
+        &self.known
+    }
+
+    /// Accepts waiting TCP peers and, when nobody is connected, tries the
+    /// remembered addresses now and then.
+    pub fn step(&mut self, app: &mut App) {
+        // The handshake runs on this thread: a slow client delays the node
+        // for at most HANDSHAKE_TIMEOUT, one connection per call.
+        if let Ok((stream, _)) = self.tcp.accept() {
+            let _ = stream.set_nonblocking(false);
+            let _ = app
+                .easy_mut()
+                .node_mut()
+                .accept_tcp(stream, |_| true, HANDSHAKE_TIMEOUT);
+        }
+        let alone = app.easy().node().peers().next().is_none();
+        if alone && !self.known.is_empty() && self.last_redial.elapsed() >= REDIAL_EVERY {
+            self.last_redial = Instant::now();
+            let target = self.known[self.next_known % self.known.len()].clone();
+            self.next_known += 1;
+            let _ = dial(app, &target);
+        }
+    }
+
+    fn remember(&mut self, target: &str) {
+        if self.known.iter().any(|k| k == target) {
+            return;
+        }
+        self.known.insert(0, target.to_owned());
+        self.known.truncate(MAX_KNOWN);
+        let _ = fs::write(self.dir.join(KNOWN), self.known.join("\n") + "\n");
+    }
+}
+
+impl Dialer for Net {
+    fn connect(&mut self, app: &mut App, target: &str) -> Note {
+        match dial(app, target) {
+            Ok(()) => {
+                self.remember(target);
+                Note::success("simple.connect.done")
+            }
+            Err(()) => Note::failure("simple.error.connect"),
+        }
+    }
+}
+
+/// `host:port` connects over TCP, `udp:host:port` over UDP.
+fn dial(app: &mut App, target: &str) -> Result<(), ()> {
+    let (udp, text) = match target.strip_prefix("udp:") {
+        Some(rest) => (true, rest),
+        None => (false, target),
+    };
+    if text.len() > 255 || text.contains(char::is_whitespace) {
+        return Err(());
+    }
+    let remote = text.to_socket_addrs().map_err(|_| ())?.next().ok_or(())?;
+    let node = app.easy_mut().node_mut();
+    if udp {
+        let bind: SocketAddr = if remote.is_ipv4() {
+            ([0, 0, 0, 0], 0).into()
+        } else {
+            ([0u16; 8], 0).into()
+        };
+        let socket = UdpSocket::bind(bind).map_err(|_| ())?;
+        socket.connect(remote).map_err(|_| ())?;
+        node.connect_udp(socket, None, MTU, HANDSHAKE_TIMEOUT)
+            .map(|_| ())
+            .map_err(|_| ())
+    } else {
+        let stream = TcpStream::connect_timeout(&remote, DIAL_TIMEOUT).map_err(|_| ())?;
+        node.connect_tcp(stream, None, HANDSHAKE_TIMEOUT)
+            .map(|_| ())
+            .map_err(|_| ())
+    }
+}
+
+#[cfg(test)]
+mod tests;

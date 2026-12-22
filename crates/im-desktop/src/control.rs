@@ -1,7 +1,10 @@
 //! The local control channel (IM-0048): one request line per connection on
 //! 127.0.0.1, guarded by a token file.
 
-use crate::model::{App, Note};
+use crate::{
+    model::{App, Note},
+    net::Dialer,
+};
 use std::{
     fs,
     io::{self, Read, Write},
@@ -67,7 +70,7 @@ impl Control {
     }
 
     /// Serves at most one waiting connection. Returns whether one was served.
-    pub fn serve_once(&mut self, app: &mut App) -> io::Result<bool> {
+    pub fn serve_once(&mut self, app: &mut App, net: &mut dyn Dialer) -> io::Result<bool> {
         let (mut stream, _) = match self.listener.accept() {
             Ok(pair) => pair,
             Err(e) if e.kind() == io::ErrorKind::WouldBlock => return Ok(false),
@@ -77,7 +80,7 @@ impl Control {
         stream.set_read_timeout(Some(TIMEOUT))?;
         stream.set_write_timeout(Some(TIMEOUT))?;
         if let Some(line) = read_line(&mut stream) {
-            if let Some(answer) = self.handle(app, &line) {
+            if let Some(answer) = self.handle(app, net, &line) {
                 let _ = stream.write_all(answer.as_bytes());
             }
         }
@@ -85,7 +88,7 @@ impl Control {
     }
 
     /// The answer to one request line, or None when it is to be dropped.
-    pub fn handle(&mut self, app: &mut App, line: &str) -> Option<String> {
+    pub fn handle(&mut self, app: &mut App, net: &mut dyn Dialer, line: &str) -> Option<String> {
         let mut fields = line.split('\t');
         if !equal(fields.next()?, &self.token) {
             return None;
@@ -99,6 +102,7 @@ impl Control {
             ("block", [address]) => note(&app.block(address)),
             ("unblock", [address]) => note(&app.unblock(address)),
             ("remove", [address]) => note(&app.remove_contact(address)),
+            ("connect", [target]) => note(&net.connect(app, target)),
             ("recovery-code", []) => match app.recovery_code() {
                 Ok(code) => format!("ok\t{code}\n"),
                 Err(_) => err("simple.error.retry"),

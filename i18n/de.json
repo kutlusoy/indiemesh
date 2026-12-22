@@ -56,5 +56,7 @@
   "simple.restore.start": "Wiederherstellen",
   "simple.settings.background": "Im Hintergrund weiterlaufen",
   "simple.settings.background.failed": "Die Hintergrund-Einstellung ließ sich nicht ändern. Versuche es noch einmal.",
-  "simple.error.no_node": "IndieMesh konnte nicht starten. Schließe andere IndieMesh-Fenster und versuche es erneut."
+  "simple.error.no_node": "IndieMesh konnte nicht starten. Schließe andere IndieMesh-Fenster und versuche es erneut.",
+  "simple.connect.done": "Verbunden.",
+  "simple.error.connect": "Diese Adresse ist nicht erreichbar. Prüfe sie und versuche es noch einmal."
 }

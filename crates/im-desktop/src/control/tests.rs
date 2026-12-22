@@ -1,5 +1,5 @@
 use super::*;
-use crate::{store::Store, text::Lang};
+use crate::{net::NoNet, store::Store, text::Lang};
 use std::{path::PathBuf, sync::mpsc, thread};
 
 fn dir(name: &str) -> PathBuf {
@@ -26,7 +26,7 @@ fn session(name: &str, client: impl FnOnce(PathBuf) + Send + 'static) {
         tx.send(()).unwrap();
     });
     while rx.try_recv().is_err() {
-        control.serve_once(&mut app).unwrap();
+        control.serve_once(&mut app, &mut NoNet).unwrap();
         thread::sleep(Duration::from_millis(2));
     }
     handle.join().unwrap();
@@ -65,6 +65,10 @@ fn the_commands_work_over_the_channel() {
         assert_eq!(
             request(&d, &["settings", "2", "0"]).unwrap(),
             "err\tsimple.error.retry\n"
+        );
+        assert_eq!(
+            request(&d, &["connect", "127.0.0.1:1"]).unwrap(),
+            "err\tsimple.error.connect\n"
         );
         assert_eq!(request(&d, &["nope"]).unwrap(), "err\tsimple.error.retry\n");
         assert_eq!(
@@ -129,11 +133,11 @@ fn quit_is_remembered_and_the_files_are_private() {
     assert!(!control.quit_requested());
     assert_eq!(
         control
-            .handle(&mut app, &format!("{token}\tquit"))
+            .handle(&mut app, &mut NoNet, &format!("{token}\tquit"))
             .as_deref(),
         Some("ok\n")
     );
     assert!(control.quit_requested());
-    assert_eq!(control.handle(&mut app, "bad\tquit"), None);
+    assert_eq!(control.handle(&mut app, &mut NoNet, "bad\tquit"), None);
     let _ = fs::remove_dir_all(d);
 }

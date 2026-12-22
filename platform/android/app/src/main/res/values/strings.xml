@@ -59,4 +59,6 @@
     <string name="simple_settings_background" formatted="false">Keep running in the background</string>
     <string name="simple_settings_background_failed" formatted="false">Could not change the background setting. Try again.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh could not start. Close other IndieMesh windows and try again.</string>
+    <string name="simple_connect_done" formatted="false">Connected.</string>
+    <string name="simple_error_connect" formatted="false">Could not reach that address. Check it and try again.</string>
 </resources>

@@ -16,6 +16,7 @@ usage: indiemesh [--data-dir DIR] <command>
   run                      run the node in the foreground
   status                   show the state of a running node
   address                  print your address
+  connect HOST:PORT        connect to a node (udp:HOST:PORT for UDP)
   contacts                 list contacts
   contacts add ADDRESS NAME
   contacts block|unblock|remove ADDRESS
@@ -140,6 +141,7 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             }
             Err(e) => fail(&e),
         },
+        ["connect", target] => note(&["connect", target]),
         ["contacts", "add", address, name] => note(&["add", address, name]),
         ["contacts", verb @ ("block" | "unblock" | "remove"), address] => note(&[verb, address]),
         ["backup"] => match ask(dir, &["recovery-code"]) {

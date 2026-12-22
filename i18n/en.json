@@ -56,5 +56,7 @@
   "simple.restore.start": "Restore",
   "simple.settings.background": "Keep running in the background",
   "simple.settings.background.failed": "Could not change the background setting. Try again.",
-  "simple.error.no_node": "IndieMesh could not start. Close other IndieMesh windows and try again."
+  "simple.error.no_node": "IndieMesh could not start. Close other IndieMesh windows and try again.",
+  "simple.connect.done": "Connected.",
+  "simple.error.connect": "Could not reach that address. Check it and try again."
 }

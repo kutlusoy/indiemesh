@@ -32,6 +32,14 @@ pub struct Note {
 }
 
 impl Note {
+    pub fn success(key: &'static str) -> Self {
+        Self::ok(key)
+    }
+
+    pub fn failure(key: &'static str) -> Self {
+        Self::error(key)
+    }
+
     fn ok(key: &'static str) -> Self {
         Self {
             ok: true,
