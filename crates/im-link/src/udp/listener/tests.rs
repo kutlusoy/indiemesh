@@ -38,7 +38,7 @@ fn config() -> Config {
 fn listener(config: Config) -> UdpListener {
     let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
     let gate = CookieGate::from_entropy(entropy).unwrap();
-    UdpListener::new(socket, key(9), gate, config).unwrap()
+    UdpListener::new(socket, gate, config).unwrap()
 }
 
 fn run<R>(
@@ -65,7 +65,7 @@ fn run<R>(
                     listener.send(peer, &data).unwrap();
                 }
                 for event in listener
-                    .poll(Duration::from_millis(10), |peer, _| policy(peer))
+                    .poll(&key(9), Duration::from_millis(10), |peer, _| policy(peer))
                     .unwrap()
                 {
                     event_tx.send(event).unwrap();
@@ -356,7 +356,7 @@ mod reliable {
                 let mut backlog: Vec<(PeerId, Vec<u8>)> = Vec::new();
                 while !stop.load(Ordering::Relaxed) {
                     for event in listener
-                        .poll(Duration::from_millis(5), |_, _| true)
+                        .poll(&key(9), Duration::from_millis(5), |_, _| true)
                         .unwrap()
                     {
                         if let Event::Record { peer, data } = event {
@@ -442,7 +442,10 @@ mod reliable {
             let mut expired = false;
             let mut accepted = false;
             for _ in 0..200 {
-                for event in l.poll(Duration::from_millis(10), |_, _| true).unwrap() {
+                for event in l
+                    .poll(&key(9), Duration::from_millis(10), |_, _| true)
+                    .unwrap()
+                {
                     match event {
                         Event::Accepted { .. } => accepted = true,
                         Event::Expired { .. } => expired = true,

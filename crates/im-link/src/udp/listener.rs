@@ -44,6 +44,9 @@ pub struct Config {
     /// Both sides must agree; the handshake is the same. The caller polls at
     /// least every 100 ms so retransmission timers run.
     pub reliable: bool,
+    /// Records delivered per session and `poll` in reliable mode. What the
+    /// caller does not read stays in the transport and closes the window.
+    pub max_records_per_poll: usize,
 }
 
 impl Default for Config {
@@ -56,6 +59,7 @@ impl Default for Config {
             idle_timeout: Duration::from_secs(120),
             max_datagrams_per_poll: 64,
             reliable: false,
+            max_records_per_poll: 16,
         }
     }
 }
@@ -113,7 +117,6 @@ enum Entry {
 
 pub struct UdpListener {
     socket: UdpSocket,
-    identity: IdentityKey,
     gate: CookieGate,
     config: Config,
     entries: HashMap<SocketAddr, Entry>,
@@ -123,24 +126,19 @@ pub struct UdpListener {
 }
 
 impl UdpListener {
-    pub fn new(
-        socket: UdpSocket,
-        identity: IdentityKey,
-        gate: CookieGate,
-        config: Config,
-    ) -> Result<Self, UdpError> {
+    pub fn new(socket: UdpSocket, gate: CookieGate, config: Config) -> Result<Self, UdpError> {
         if config.mtu < PROOF_RECORD_LEN
             || config.mtu > MAX_RECORD
             || config.max_sessions == 0
             || config.max_handshakes == 0
             || config.max_datagrams_per_poll == 0
+            || config.max_records_per_poll == 0
         {
             return Err(UdpError::InvalidMtu);
         }
         socket.set_nonblocking(false)?;
         Ok(Self {
             socket,
-            identity,
             gate,
             config,
             entries: HashMap::new(),
@@ -170,7 +168,12 @@ impl UdpListener {
     /// Receives for about `timeout` and returns what happened. `policy`
     /// decides on each authenticated initiator before this node signs; a
     /// refusal sends no reply.
-    pub fn poll<F>(&mut self, timeout: Duration, mut policy: F) -> Result<Vec<Event>, UdpError>
+    pub fn poll<F>(
+        &mut self,
+        identity: &IdentityKey,
+        timeout: Duration,
+        mut policy: F,
+    ) -> Result<Vec<Event>, UdpError>
     where
         F: FnMut(PeerId, SocketAddr) -> bool,
     {
@@ -202,7 +205,14 @@ impl UdpListener {
             if n > self.config.mtu {
                 continue;
             }
-            self.handle(from, &buffer[..n], Instant::now(), &mut policy, &mut events);
+            self.handle(
+                identity,
+                from,
+                &buffer[..n],
+                Instant::now(),
+                &mut policy,
+                &mut events,
+            );
         }
         self.drive(&mut events);
         self.expire(Instant::now(), &mut events);
@@ -270,6 +280,7 @@ impl UdpListener {
     /// Retransmits, delivers records that became readable and ends dead links.
     fn drive(&mut self, events: &mut Vec<Event>) {
         let now = self.now_ms();
+        let max_records = self.config.max_records_per_poll;
         let socket = &self.socket;
         let mut dead = Vec::new();
         for (address, entry) in self.entries.iter_mut() {
@@ -284,7 +295,7 @@ impl UdpListener {
                 Ok(())
             });
             let mut ended = sent.is_err() || stream.is_dead();
-            loop {
+            for _ in 0..max_records {
                 match stream.pop_record() {
                     Ok(Some(data)) => events.push(Event::Record {
                         peer: active.peer,
@@ -348,6 +359,7 @@ impl UdpListener {
 
     fn handle<F>(
         &mut self,
+        identity: &IdentityKey,
         from: SocketAddr,
         packet: &[u8],
         now: Instant,
@@ -413,16 +425,16 @@ impl UdpListener {
                 }
             }
             Some(Entry::Pending(pending)) => {
-                self.advance(from, pending, packet, now, policy, events);
+                self.advance(identity, from, pending, packet, now, policy, events);
                 return;
             }
             None => {}
         }
-        self.start(from, packet, now);
+        self.start(identity, from, packet, now);
     }
 
     /// First message without state, or with a cookie.
-    fn start(&mut self, from: SocketAddr, packet: &[u8], now: Instant) {
+    fn start(&mut self, identity: &IdentityKey, from: SocketAddr, packet: &[u8], now: Instant) {
         let (address, length) = address_bytes(from);
         let address = &address[..length];
         if packet.len() == FIRST_LEN {
@@ -436,12 +448,9 @@ impl UdpListener {
         {
             return;
         }
-        let Ok((responder, second)) = Responder::accept(
-            &self.identity,
-            Mode::Datagram,
-            entropy,
-            &packet[PREFIX_LEN..],
-        ) else {
+        let Ok((responder, second)) =
+            Responder::accept(identity, Mode::Datagram, entropy, &packet[PREFIX_LEN..])
+        else {
             return;
         };
         // A valid cookie from the address of an old session starts afresh.
@@ -468,8 +477,10 @@ impl UdpListener {
         }
     }
 
+    #[allow(clippy::too_many_arguments)]
     fn advance<F>(
         &mut self,
+        identity: &IdentityKey,
         from: SocketAddr,
         pending: Box<Pending>,
         packet: &[u8],
@@ -521,7 +532,7 @@ impl UdpListener {
                 match waiting.receive_flight(packet) {
                     Flight::Accepted(authenticated) => {
                         self.pending -= 1;
-                        self.finish(from, authenticated, now, policy, events);
+                        self.finish(identity, from, authenticated, now, policy, events);
                     }
                     Flight::Discard(previous, _) => {
                         self.entries.insert(from, keep(Stage::Proof(previous)));
@@ -534,6 +545,7 @@ impl UdpListener {
 
     fn finish<F>(
         &mut self,
+        identity: &IdentityKey,
         from: SocketAddr,
         authenticated: im_session::open::datagram::PendingResponder,
         now: Instant,
@@ -548,7 +560,7 @@ impl UdpListener {
         if !room || !policy(peer, from) {
             return;
         }
-        let Ok((session, proof)) = authenticated.admit(&self.identity) else {
+        let Ok((session, proof)) = authenticated.admit(identity) else {
             return;
         };
         let carrier = if self.config.reliable {

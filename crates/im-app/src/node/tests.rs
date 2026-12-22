@@ -633,6 +633,94 @@ fn closing_a_reliable_udp_peer_is_reported_to_the_other_side() {
     assert_eq!(b.peers().count(), 0);
 }
 
+mod served {
+    use super::*;
+    use std::sync::atomic::{AtomicBool, Ordering};
+
+    /// A server node on one socket and `clients` nodes that connect to it.
+    fn server_with(
+        clients: u8,
+        policy: impl Fn(PeerId) -> bool + Send + 'static,
+    ) -> (Node, Vec<Node>) {
+        let mut server = Node::new(key(100), Config::default()).unwrap();
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = server.serve_udp(socket, 1200, 8, policy).unwrap();
+        let stop = AtomicBool::new(false);
+        let mut nodes: Vec<Node> = (1..=clients)
+            .map(|seed| Node::new(key(seed), Config::default()).unwrap())
+            .collect();
+        thread::scope(|scope| {
+            let server_ref = &mut server;
+            let stop = &stop;
+            let serving = scope.spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    server_ref.poll(Duration::from_millis(5));
+                }
+            });
+            for node in &mut nodes {
+                let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+                socket.connect(address).unwrap();
+                let _ = node.connect_udp(socket, None, 1200, WAIT);
+            }
+            // Give the server a moment to take the last one in.
+            thread::sleep(Duration::from_millis(100));
+            stop.store(true, Ordering::Relaxed);
+            serving.join().unwrap();
+        });
+        (server, nodes)
+    }
+
+    #[test]
+    fn many_initiators_share_one_socket_and_each_is_a_peer() {
+        let (mut server, mut clients) = server_with(3, |_| true);
+        let events = server.poll(Duration::from_millis(20));
+        assert_eq!(server.peers().count(), 3, "{events:?}");
+        for client in &clients {
+            assert!(server.peers().any(|p| p == client.peer_id()));
+        }
+        // Each one runs a stream channel of its own over the shared socket.
+        for client in clients.iter_mut() {
+            let name = format!("served/{:?}", client.peer_id().as_bytes()[8]);
+            let (from, at) = open_channel(client, &mut server, &name, Mode::Stream);
+            move_bytes(client, &mut server, from, at, 400_000);
+        }
+        let (from, at) = open_channel(&mut server, &mut clients[1], "served/back", Mode::Stream);
+        move_bytes(&mut server, &mut clients[1], from, at, 200_000);
+    }
+
+    #[test]
+    fn the_policy_decides_and_a_refusal_leaves_nothing() {
+        let refused = key(2).peer_id().unwrap();
+        let (mut server, clients) = server_with(2, move |peer| peer != refused);
+        server.poll(Duration::from_millis(20));
+        assert_eq!(server.peers().count(), 1);
+        assert!(server.peers().all(|p| p == clients[0].peer_id()));
+    }
+
+    #[test]
+    fn an_ended_session_is_reported_and_the_slot_is_free() {
+        let (mut server, mut clients) = server_with(1, |_| true);
+        server.poll(Duration::from_millis(20));
+        assert_eq!(server.peers().count(), 1);
+        let client = clients.remove(0);
+        server.close_peer(client.peer_id()).unwrap();
+        let events = server.poll(Duration::from_millis(50));
+        assert!(events.contains(&Event::PeerClosed(client.peer_id())));
+        assert_eq!(server.peers().count(), 0);
+    }
+
+    #[test]
+    fn a_second_server_is_refused_and_the_address_is_known() {
+        let mut node = Node::new(key(7), Config::default()).unwrap();
+        assert_eq!(node.udp_addr(), None);
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        let address = node.serve_udp(socket, 1200, 4, |_| true).unwrap();
+        assert_eq!(node.udp_addr(), Some(address));
+        let again = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        assert!(node.serve_udp(again, 1200, 4, |_| true).is_err());
+    }
+}
+
 mod routing {
     use super::*;
 

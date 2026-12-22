@@ -26,7 +26,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - [ ] C3. Open admission with quotas in the mDNS adapter and the TCP route bridge (IM-0035 section 8, item 2).
 - [ ] C4. Bind the closed-profile proofs to the handshake hash (IM-0036 open point).
 
-- [ ] C5. Wider selective acknowledgement and window for long fat paths; `Node` listener (`listen_udp`) that serves many UDP peers on one socket through `UdpListener`, reliable mode, with the open policy of IM-0036.
+- [ ] C5. Wider selective acknowledgement and window for long fat paths. (The node listener `Node::serve_udp` is done.)
 
 ## D. Platforms and interfaces
 

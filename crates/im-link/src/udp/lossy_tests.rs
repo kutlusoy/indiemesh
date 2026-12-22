@@ -136,7 +136,6 @@ fn a_listener_recovers_from_each_single_loss() {
         let gate = CookieGate::from_entropy(entropy).unwrap();
         let mut listener = listener::UdpListener::new(
             socket,
-            key(9),
             gate,
             listener::Config {
                 mtu: MTU,
@@ -152,7 +151,7 @@ fn a_listener_recovers_from_each_single_loss() {
             scope.spawn(|| {
                 while !stop.load(Ordering::Relaxed) {
                     for event in listener
-                        .poll(Duration::from_millis(5), |_, _| true)
+                        .poll(&key(9), Duration::from_millis(5), |_, _| true)
                         .unwrap()
                     {
                         match event {

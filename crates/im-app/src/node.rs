@@ -1,6 +1,7 @@
 use crate::frame::{self, Frame, MAX_BODY};
 use crate::link::{Link, LinkFailure};
 use crate::routed::{self, Handshake, RoutedLink, Step};
+use crate::served::ServedLink;
 use crate::{Mode, Reason, ServiceId};
 use im_core::{
     address::Address,
@@ -11,7 +12,7 @@ use im_discovery::Discovery;
 use im_link::{
     admission::Admission,
     tcp::{LinkError, TcpLink},
-    udp::{stream::UdpStreamLink, UdpError, UdpLink},
+    udp::{listener, stream::UdpStreamLink, UdpError, UdpLink},
 };
 use im_route::{
     router::{Output, Router, RouterConfig, SendError},
@@ -245,6 +246,12 @@ pub struct Node {
     relay_preferred: HashSet<PeerId>,
     /// Earliest next dial and failures so far, per discovered identity.
     dial_backoff: HashMap<PeerId, (u64, u32)>,
+    udp_server: Option<UdpServer>,
+}
+
+struct UdpServer {
+    listener: listener::UdpListener,
+    policy: Box<dyn Fn(PeerId) -> bool + Send>,
 }
 
 struct Routing {
@@ -292,6 +299,7 @@ impl Node {
             accept_policy: None,
             relay_preferred: HashSet::new(),
             dial_backoff: HashMap::new(),
+            udp_server: None,
         })
     }
 
@@ -498,6 +506,9 @@ impl Node {
 
     fn drop_peer(&mut self, index: usize) {
         let peer = self.peers.remove(index);
+        if let (Link::Served(_), Some(server)) = (&peer.link, &mut self.udp_server) {
+            server.listener.close(peer.id);
+        }
         if let (Some(routing), Some(neighbour)) = (&mut self.routing, peer.neighbour) {
             routing.router.remove_neighbour(neighbour);
         }
@@ -787,6 +798,7 @@ impl Node {
 
     /// Reads from all peers for at most about `timeout` and returns events.
     pub fn poll(&mut self, timeout: Duration) -> Vec<Event> {
+        self.pump_server(timeout.min(Duration::from_millis(10)));
         let slice = (timeout / (self.peers.len().max(1) as u32)).max(Duration::from_millis(1));
         let mut index = 0;
         while index < self.peers.len() {
@@ -796,8 +808,141 @@ impl Node {
                 index += 1;
             }
         }
+        self.flush_server();
         self.route_step();
         self.events.drain(..).collect()
+    }
+
+    /// Serves many UDP initiators on `socket` with the open handshake and
+    /// the reliable transport (IM-0036, IM-0040). Every initiator that
+    /// `policy` accepts becomes a peer, like one from `accept_tcp`, and is
+    /// announced with `Event::Connected`. `mtu` and `max_sessions` bound the
+    /// datagram size and the number of sessions on the socket.
+    pub fn serve_udp<F>(
+        &mut self,
+        socket: UdpSocket,
+        mtu: usize,
+        max_sessions: usize,
+        policy: F,
+    ) -> Result<SocketAddr, Error>
+    where
+        F: Fn(PeerId) -> bool + Send + 'static,
+    {
+        if self.udp_server.is_some() {
+            return Err(Error::InvalidConfig);
+        }
+        let gate = CookieGate::from_entropy(entropy).map_err(|_| Error::InvalidConfig)?;
+        let config = listener::Config {
+            mtu,
+            max_sessions: max_sessions.max(1),
+            reliable: true,
+            ..listener::Config::default()
+        };
+        let listener = listener::UdpListener::new(socket, gate, config)?;
+        let address = listener.local_addr().map_err(|e| Error::Udp(e.into()))?;
+        self.udp_server = Some(UdpServer {
+            listener,
+            policy: Box::new(policy),
+        });
+        Ok(address)
+    }
+
+    /// The address of the UDP server, if one runs.
+    pub fn udp_addr(&self) -> Option<SocketAddr> {
+        self.udp_server
+            .as_ref()
+            .and_then(|server| server.listener.local_addr().ok())
+    }
+
+    fn pump_server(&mut self, wait: Duration) {
+        let Some(server) = self.udp_server.as_mut() else {
+            return;
+        };
+        let full = self.peers.len() >= self.config.max_peers;
+        let served: HashSet<PeerId> = self
+            .peers
+            .iter()
+            .filter(|p| matches!(p.link, Link::Served(_)))
+            .map(|p| p.id)
+            .collect();
+        let policy = &server.policy;
+        let events = server
+            .listener
+            .poll(&self.identity, wait, |peer, _| {
+                (served.contains(&peer) || !full) && policy(peer)
+            })
+            .unwrap_or_default();
+        for event in events {
+            match event {
+                listener::Event::Accepted { peer, .. } => {
+                    if let Some(index) = self
+                        .peers
+                        .iter()
+                        .position(|p| p.id == peer && matches!(p.link, Link::Served(_)))
+                    {
+                        self.drop_peer(index);
+                    }
+                    match self.add(Link::Served(Box::new(ServedLink::new(peer)))) {
+                        Ok(_) => self.push_event(Event::Connected(peer)),
+                        Err(_) => {
+                            if let Some(server) = self.udp_server.as_mut() {
+                                server.listener.close(peer);
+                            }
+                        }
+                    }
+                }
+                listener::Event::Record { peer, data } => {
+                    let link = self.peers.iter_mut().find_map(|p| match &mut p.link {
+                        Link::Served(link) if link.peer() == peer => Some(link),
+                        _ => None,
+                    });
+                    if let Some(link) = link {
+                        if !link.push(data) {
+                            link.end();
+                        }
+                    }
+                }
+                listener::Event::Expired { peer } => {
+                    for peer in self.peers.iter_mut().filter(|p| p.id == peer) {
+                        if let Link::Served(link) = &mut peer.link {
+                            link.end();
+                        }
+                    }
+                }
+                listener::Event::Datagram { .. } => {}
+            }
+        }
+    }
+
+    /// Hands what the served links queued to the server.
+    fn flush_server(&mut self) {
+        let Some(server) = self.udp_server.as_mut() else {
+            return;
+        };
+        let mut ended = Vec::new();
+        for peer in &mut self.peers {
+            let Link::Served(link) = &mut peer.link else {
+                continue;
+            };
+            while let Some(record) = link.pending() {
+                match server.listener.send_record(peer.id, record) {
+                    Ok(()) => link.sent(),
+                    Err(UdpError::Timeout) => break,
+                    Err(_) => {
+                        link.end();
+                        break;
+                    }
+                }
+            }
+            if link.is_closed() && link.pending().is_none() {
+                ended.push(peer.id);
+            }
+        }
+        for id in ended {
+            if let Ok(index) = self.index(id) {
+                self.drop_peer(index);
+            }
+        }
     }
 
     /// Turns on multi-hop routing (IM-0034). Existing and later links become
