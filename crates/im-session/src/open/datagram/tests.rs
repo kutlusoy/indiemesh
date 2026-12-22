@@ -222,7 +222,7 @@ fn corrupted_handshake_messages_are_discarded_and_the_genuine_one_still_works() 
 fn a_retry_is_never_longer_than_the_smallest_first_message() {
     use crate::open::cookie::{parse_retry, CookieGate, RETRY_LEN};
     let gate = CookieGate::new([3; 32]);
-    assert!(RETRY_LEN < crate::FIRST_LEN);
+    const { assert!(RETRY_LEN < crate::FIRST_LEN) };
     for length in [0usize, 1, 4, 16, 17, 255] {
         let address = vec![0xAB; length];
         let retry = gate.retry(&address, 1_000_000);
