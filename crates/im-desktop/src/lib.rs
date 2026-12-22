@@ -2,6 +2,7 @@
 //! window. `text` is the catalogue, `store` the files, `model` the screens of
 //! IM-0044 as a state machine over `im_app::easy::Easy`.
 
+pub mod control;
 pub mod model;
 pub mod store;
 pub mod text;

@@ -84,7 +84,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 ## J. Desktop apps for Windows and Linux (IM-0047, IM-0048)
 
 - [x] J1. Crate `im-desktop`: `text`, `store`, `model` without a window, 12 tests.
-- [ ] J2. Control channel (IM-0048): server in the daemon, client library, token and port files, tests.
+- [x] J2. Control channel (IM-0048): `control` module with server (local port, token file, one line per connection, strict limits) and client `request`; 3 tests incl. wrong token and oversized line. `connect` follows with J7.
 - [ ] J3. Program `indiemesh`: `run` (daemon with the model, TCP listener) and the command line (`status`, `address`, `contacts`, `connect`, `backup`, `--version`).
 - [ ] J4. Service on Linux: `service install|uninstall|start|stop|status` for systemd user and system units; test in a container.
 - [ ] J5. Service on Windows: service entry point and Service Control Manager registration; checked by compiling for Windows, run by hand.
