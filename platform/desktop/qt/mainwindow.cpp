@@ -1,0 +1,415 @@
+#include "mainwindow.h"
+
+#include <QApplication>
+#include <QCheckBox>
+#include <QClipboard>
+#include <QCoreApplication>
+#include <QDir>
+#include <QFileInfo>
+#include <QLabel>
+#include <QLineEdit>
+#include <QListWidget>
+#include <QMessageBox>
+#include <QPlainTextEdit>
+#include <QPushButton>
+#include <QStackedWidget>
+#include <QThread>
+#include <QVBoxLayout>
+
+namespace {
+QLabel *label(bool title = false) {
+    auto *l = new QLabel;
+    l->setWordWrap(true);
+    if (title) {
+        QFont f = l->font();
+        f.setPointSizeF(f.pointSizeF() * 1.5);
+        f.setBold(true);
+        l->setFont(f);
+    }
+    return l;
+}
+
+QWidget *column(std::initializer_list<QWidget *> items) {
+    auto *w = new QWidget;
+    auto *layout = new QVBoxLayout(w);
+    layout->setContentsMargins(24, 24, 24, 24);
+    layout->setSpacing(12);
+    for (QWidget *item : items) layout->addWidget(item);
+    layout->addStretch();
+    return w;
+}
+}  // namespace
+
+MainWindow::MainWindow(const QString &dataDir, const QString &lang)
+    : client_(dataDir), strings_(lang) {
+    setWindowTitle(QStringLiteral("IndieMesh"));
+    resize(460, 640);
+    stack_ = new QStackedWidget;
+    setCentralWidget(stack_);
+    stack_->addWidget(buildWelcome());
+    stack_->addWidget(buildHome());
+    stack_->addWidget(buildAdd());
+    stack_->addWidget(buildContact());
+    stack_->addWidget(buildBackup());
+    stack_->addWidget(buildRestore());
+    stack_->addWidget(buildSettings());
+    applyTexts();
+    connect(&timer_, &QTimer::timeout, this, &MainWindow::refresh);
+    timer_.start(1000);
+}
+
+MainWindow::~MainWindow() {
+    // Only a node that this window started goes away with it.
+    if (ownNode_ && node_.state() != QProcess::NotRunning) {
+        client_.quit();
+        if (!node_.waitForFinished(3000)) node_.kill();
+    }
+}
+
+QString MainWindow::nodeProgram() const {
+    const QString name = QStringLiteral("indiemesh") +
+#ifdef Q_OS_WIN
+                         QStringLiteral(".exe");
+#else
+                         QString();
+#endif
+    const QString beside = QDir(QCoreApplication::applicationDirPath()).filePath(name);
+    return QFileInfo::exists(beside) ? beside : name;
+}
+
+bool MainWindow::ensureNode() {
+    if (client_.running()) return true;
+    node_.setProgram(nodeProgram());
+    node_.setArguments({QStringLiteral("--data-dir"), client_.dataDir(), QStringLiteral("run")});
+    node_.setProcessChannelMode(QProcess::ForwardedChannels);
+    node_.start();
+    ownNode_ = true;
+    for (int i = 0; i < 100; ++i) {
+        if (client_.running()) return true;
+        if (node_.state() == QProcess::NotRunning) break;
+        QCoreApplication::processEvents(QEventLoop::AllEvents, 50);
+        QThread::msleep(50);
+    }
+    return false;
+}
+
+QWidget *MainWindow::buildWelcome() {
+    welcomeTitle_ = label(true);
+    welcomeBody_ = label();
+    start_ = new QPushButton;
+    restoreLink_ = new QPushButton;
+    connect(start_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
+    connect(restoreLink_, &QPushButton::clicked, this, [this] { restoreError_->clear(); showPage(RestorePage); });
+    return column({welcomeTitle_, welcomeBody_, start_, restoreLink_});
+}
+
+QWidget *MainWindow::buildHome() {
+    status_ = label(true);
+    addressLabel_ = label();
+    addressValue_ = label();
+    addressValue_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    copy_ = new QPushButton;
+    backupBanner_ = label();
+    backupNow_ = new QPushButton;
+    contactsTitle_ = label();
+    list_ = new QListWidget;
+    add_ = new QPushButton;
+    settings_ = new QPushButton;
+    connect(copy_, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(last_.address); });
+    connect(add_, &QPushButton::clicked, this, [this] {
+        addAddress_->clear();
+        addName_->clear();
+        addError_->clear();
+        showPage(AddPage);
+    });
+    connect(settings_, &QPushButton::clicked, this, [this] { showPage(SettingsPage); });
+    connect(backupNow_, &QPushButton::clicked, this, [this] {
+        backupCode_->setPlainText(client_.recoveryCode());
+        showPage(BackupPage);
+    });
+    connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
+        if (row >= 0) openContact(row);
+    });
+    return column({status_, addressLabel_, addressValue_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
+                   add_, settings_});
+}
+
+QWidget *MainWindow::buildAdd() {
+    addAddress_ = new QLineEdit;
+    addName_ = new QLineEdit;
+    addError_ = label();
+    addConfirm_ = new QPushButton;
+    addBack_ = new QPushButton;
+    connect(addConfirm_, &QPushButton::clicked, this, [this] {
+        const Note note = client_.add(addAddress_->text().trimmed(), addName_->text().trimmed());
+        if (note.ok) {
+            showPage(HomePage);
+            refresh();
+        } else {
+            showError(addError_, note);
+        }
+    });
+    connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
+    return column({addAddress_, addName_, addError_, addConfirm_, addBack_});
+}
+
+QWidget *MainWindow::buildContact() {
+    contactName_ = label(true);
+    contactAddress_ = label();
+    contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    contactState_ = label();
+    contactBlock_ = new QPushButton;
+    contactRemove_ = new QPushButton;
+    contactBack_ = new QPushButton;
+    connect(contactBlock_, &QPushButton::clicked, this, [this] {
+        if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
+        const Contact c = last_.contacts.at(selected_);
+        if (!c.blocked) {
+            QMessageBox box(this);
+            box.setText(strings_.format(QStringLiteral("simple.contact.block.confirm"), {{QStringLiteral("name"), c.name}}));
+            QPushButton *yes = box.addButton(strings_.get(QStringLiteral("simple.contact.block")), QMessageBox::AcceptRole);
+            box.addButton(strings_.get(QStringLiteral("simple.expert.cancel")), QMessageBox::RejectRole);
+            box.exec();
+            if (box.clickedButton() != yes) return;
+        }
+        notify(client_.simple(c.blocked ? QStringLiteral("unblock") : QStringLiteral("block"), c.address));
+        showPage(HomePage);
+        refresh();
+    });
+    connect(contactRemove_, &QPushButton::clicked, this, [this] {
+        if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
+        client_.simple(QStringLiteral("remove"), last_.contacts.at(selected_).address);
+        showPage(HomePage);
+        refresh();
+    });
+    connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
+    return column({contactName_, contactAddress_, contactState_, contactBlock_, contactRemove_, contactBack_});
+}
+
+QWidget *MainWindow::buildBackup() {
+    backupTitle_ = label(true);
+    backupBody_ = label();
+    backupCode_ = new QPlainTextEdit;
+    backupCode_->setReadOnly(true);
+    backupCode_->setMaximumHeight(90);
+    backupCopy_ = new QPushButton;
+    backupDone_ = new QPushButton;
+    backupLater_ = new QPushButton;
+    connect(backupCopy_, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(backupCode_->toPlainText()); });
+    connect(backupDone_, &QPushButton::clicked, this, [this] {
+        notify(client_.backupDone());
+        backupCode_->clear();
+        showPage(HomePage);
+        refresh();
+    });
+    connect(backupLater_, &QPushButton::clicked, this, [this] {
+        client_.backupLater();
+        backupCode_->clear();
+        showPage(HomePage);
+        refresh();
+    });
+    return column({backupTitle_, backupBody_, backupCode_, backupCopy_, backupDone_, backupLater_});
+}
+
+QWidget *MainWindow::buildRestore() {
+    restoreTitle_ = label(true);
+    restoreCode_ = new QLineEdit;
+    restoreError_ = label();
+    restoreConfirm_ = new QPushButton;
+    restoreBack_ = new QPushButton;
+    connect(restoreConfirm_, &QPushButton::clicked, this, [this] { restoreAccount(); });
+    connect(restoreBack_, &QPushButton::clicked, this, [this] { showPage(Welcome); });
+    return column({restoreTitle_, restoreCode_, restoreError_, restoreConfirm_, restoreBack_});
+}
+
+QWidget *MainWindow::buildSettings() {
+    settingsTitle_ = label(true);
+    bridge_ = new QCheckBox;
+    background_ = new QCheckBox;
+    expert_ = new QCheckBox;
+    expertInfo_ = label();
+    versionLabel_ = label();
+    settingsBack_ = new QPushButton;
+    connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expert_->isChecked()); });
+    connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
+    connect(expert_, &QCheckBox::clicked, this, [this](bool on) {
+        if (on) {
+            QMessageBox box(this);
+            box.setText(strings_.get(QStringLiteral("simple.expert.confirm")));
+            QPushButton *yes = box.addButton(strings_.get(QStringLiteral("simple.expert.on")), QMessageBox::AcceptRole);
+            box.addButton(strings_.get(QStringLiteral("simple.expert.cancel")), QMessageBox::RejectRole);
+            box.exec();
+            if (box.clickedButton() != yes) {
+                expert_->setChecked(false);
+                return;
+            }
+        }
+        client_.setSettings(bridge_->isChecked(), on);
+        expertInfo_->setVisible(on);
+    });
+    connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
+    return column({settingsTitle_, bridge_, background_, expert_, expertInfo_, versionLabel_, settingsBack_});
+}
+
+void MainWindow::applyTexts() {
+    auto t = [this](const char *key) { return strings_.get(QString::fromLatin1(key)); };
+    welcomeTitle_->setText(t("simple.welcome.title"));
+    welcomeBody_->setText(t("simple.welcome.body"));
+    start_->setText(t("simple.welcome.start"));
+    restoreLink_->setText(t("simple.welcome.restore"));
+    addressLabel_->setText(t("simple.home.my_address"));
+    copy_->setText(t("simple.home.copy"));
+    backupBanner_->setText(t("simple.backup.body"));
+    backupNow_->setText(t("simple.backup.title"));
+    contactsTitle_->setText(t("simple.contact.title"));
+    add_->setText(t("simple.home.add"));
+    settings_->setText(t("simple.settings.title"));
+    addAddress_->setPlaceholderText(t("simple.add.paste"));
+    addName_->setPlaceholderText(t("simple.add.name"));
+    addConfirm_->setText(t("simple.home.add"));
+    addBack_->setText(t("simple.dialog.back"));
+    contactBlock_->setText(t("simple.contact.block"));
+    contactRemove_->setText(t("simple.contact.remove"));
+    contactBack_->setText(t("simple.dialog.back"));
+    backupTitle_->setText(t("simple.backup.title"));
+    backupBody_->setText(t("simple.backup.body"));
+    backupCopy_->setText(t("simple.home.copy"));
+    backupDone_->setText(t("simple.backup.done"));
+    backupLater_->setText(t("simple.backup.later"));
+    restoreTitle_->setText(t("simple.restore.title"));
+    restoreCode_->setPlaceholderText(t("simple.restore.code"));
+    restoreConfirm_->setText(t("simple.restore.start"));
+    restoreBack_->setText(t("simple.dialog.back"));
+    settingsTitle_->setText(t("simple.settings.title"));
+    bridge_->setText(t("simple.settings.bridge"));
+    background_->setText(t("simple.settings.background"));
+    expert_->setText(t("simple.settings.expert"));
+    expertInfo_->setText(client_.dataDir());
+    versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
+    settingsBack_->setText(t("simple.dialog.back"));
+    refresh();
+}
+
+void MainWindow::setLanguage(const QString &lang) {
+    strings_ = Strings(lang);
+    applyTexts();
+}
+
+void MainWindow::showPage(Page page) {
+    stack_->setCurrentIndex(page);
+}
+
+MainWindow::Page MainWindow::current() const {
+    return static_cast<Page>(stack_->currentIndex());
+}
+
+QWidget *MainWindow::pageWidget(Page page) const {
+    return stack_->widget(page);
+}
+
+void MainWindow::refresh() {
+    const Home home = client_.home();
+    if (!home.valid) {
+        status_->setText(strings_.get(QStringLiteral("simple.error.no_node")));
+        return;
+    }
+    last_ = home;
+    status_->setText(strings_.get(home.statusKey));
+    addressValue_->setText(home.address);
+    backupBanner_->setVisible(home.backupDue);
+    backupNow_->setVisible(home.backupDue);
+    bridge_->setChecked(home.bridge);
+    expert_->setChecked(home.expert);
+    expertInfo_->setVisible(home.expert);
+    if (current() == HomePage) {
+        const QSignalBlocker block(list_);
+        list_->clear();
+        list_->clear();
+        for (const Contact &c : home.contacts) {
+            const QString state = strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
+                                                        : c.online ? QStringLiteral("simple.contact.online")
+                                                                   : QStringLiteral("simple.contact.offline"));
+            list_->addItem(c.name + QStringLiteral("  (") + state + QLatin1Char(')'));
+        }
+        if (home.contacts.isEmpty()) {
+            auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.home.empty")));
+            item->setFlags(Qt::NoItemFlags);
+            list_->addItem(item);
+        }
+    }
+}
+
+void MainWindow::openContact(int row) {
+    if (row < 0 || row >= last_.contacts.size()) return;
+    selected_ = row;
+    const Contact &c = last_.contacts.at(row);
+    contactName_->setText(c.name);
+    contactAddress_->setText(c.address);
+    contactState_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
+                                                  : c.online ? QStringLiteral("simple.contact.online")
+                                                             : QStringLiteral("simple.contact.offline")));
+    contactBlock_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.unblock") : QStringLiteral("simple.contact.block")));
+    showPage(ContactPage);
+}
+
+void MainWindow::notify(const Note &note) {
+    if (!note.ok) QMessageBox::warning(this, QStringLiteral("IndieMesh"), strings_.format(note.key, note.args));
+}
+
+void MainWindow::showError(QLabel *target, const Note &note) {
+    target->setText(strings_.format(note.key, note.args));
+}
+
+void MainWindow::toggleBackground(bool on) {
+    // The service commands of the node program do the work (doc/im-0047.md).
+    QProcess p;
+    p.start(nodeProgram(), {QStringLiteral("service"), on ? QStringLiteral("install") : QStringLiteral("uninstall")});
+    const bool ok = p.waitForFinished(30000) && p.exitCode() == 0;
+    if (!ok) {
+        background_->setChecked(!on);
+        QMessageBox::warning(this, QStringLiteral("IndieMesh"), strings_.get(QStringLiteral("simple.settings.background.failed")));
+    }
+}
+
+void MainWindow::restoreAccount() {
+    const QString code = restoreCode_->text().trimmed();
+    // The node belongs to the old account: stop ours, restore, start again.
+    if (ownNode_ && client_.running()) {
+        client_.quit();
+        node_.waitForFinished(3000);
+    } else if (client_.running()) {
+        restoreError_->setText(strings_.get(QStringLiteral("simple.error.retry")));
+        return;
+    }
+    QProcess p;
+    p.start(nodeProgram(), {QStringLiteral("--data-dir"), client_.dataDir(), QStringLiteral("restore"), code});
+    const bool ok = p.waitForFinished(10000) && p.exitCode() == 0;
+    if (!ensureNode()) {
+        restoreError_->setText(strings_.get(QStringLiteral("simple.error.no_node")));
+        return;
+    }
+    if (!ok) {
+        restoreError_->setText(strings_.get(QStringLiteral("simple.restore.wrong")));
+        return;
+    }
+    restoreCode_->clear();
+    showPage(HomePage);
+    refresh();
+}
+
+QStringList MainWindow::missingTexts() {
+    QStringList missing;
+    for (int i = 0; i < stack_->count(); ++i) {
+        const auto labels = stack_->widget(i)->findChildren<QLabel *>();
+        for (QLabel *l : labels)
+            if (l->text().startsWith(QLatin1String("simple."))) missing << l->text();
+        const auto buttons = stack_->widget(i)->findChildren<QAbstractButton *>();
+        for (QAbstractButton *b : buttons)
+            if (b->text().startsWith(QLatin1String("simple.")) || b->text().isEmpty()) missing << QStringLiteral("button without text on page %1").arg(i);
+        const auto edits = stack_->widget(i)->findChildren<QLineEdit *>();
+        for (QLineEdit *e : edits)
+            if (e->placeholderText().isEmpty() || e->placeholderText().startsWith(QLatin1String("simple.")))
+                missing << QStringLiteral("line edit without placeholder on page %1").arg(i);
+    }
+    return missing;
+}

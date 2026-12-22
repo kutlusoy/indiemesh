@@ -1,0 +1,77 @@
+#pragma once
+#include <QMainWindow>
+#include <QProcess>
+#include <QTimer>
+
+#include "controlclient.h"
+#include "strings.h"
+
+class QCheckBox;
+class QLabel;
+class QLineEdit;
+class QListWidget;
+class QPlainTextEdit;
+class QPushButton;
+class QStackedWidget;
+
+class MainWindow : public QMainWindow {
+    Q_OBJECT
+public:
+    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage };
+
+    MainWindow(const QString &dataDir, const QString &lang);
+    ~MainWindow() override;
+
+    // Starts a node for this session unless one already runs.
+    bool ensureNode();
+    void setLanguage(const QString &lang);
+    void showPage(Page page);
+    Page current() const;
+    // Texts that still show a raw catalogue key (for the self test).
+    QStringList missingTexts();
+    QWidget *pageWidget(Page page) const;
+
+private slots:
+    void refresh();
+
+private:
+    QWidget *buildWelcome();
+    QWidget *buildHome();
+    QWidget *buildAdd();
+    QWidget *buildContact();
+    QWidget *buildBackup();
+    QWidget *buildRestore();
+    QWidget *buildSettings();
+    void applyTexts();
+    void notify(const Note &note);
+    void showError(QLabel *label, const Note &note);
+    void openContact(int row);
+    void toggleBackground(bool on);
+    void restoreAccount();
+    QString nodeProgram() const;
+
+    ControlClient client_;
+    Strings strings_;
+    QStackedWidget *stack_ = nullptr;
+    QProcess node_;
+    bool ownNode_ = false;
+    QTimer timer_;
+    Home last_;
+    int selected_ = -1;
+
+    QLabel *welcomeTitle_, *welcomeBody_, *status_, *addressLabel_, *addressValue_, *backupBanner_;
+    QPushButton *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
+    QLabel *contactsTitle_;
+    QListWidget *list_;
+    QLineEdit *addAddress_, *addName_, *restoreCode_;
+    QLabel *addError_, *restoreTitle_, *restoreError_;
+    QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
+    QLabel *contactName_, *contactAddress_, *contactState_;
+    QPushButton *contactBlock_, *contactRemove_, *contactBack_;
+    QLabel *backupTitle_, *backupBody_;
+    QPlainTextEdit *backupCode_;
+    QPushButton *backupCopy_, *backupDone_, *backupLater_;
+    QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
+    QCheckBox *bridge_, *expert_, *background_;
+    QPushButton *settingsBack_;
+};
