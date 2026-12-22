@@ -85,7 +85,7 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 
 - [x] J1. Crate `im-desktop`: `text`, `store`, `model` without a window, 12 tests.
 - [x] J2. Control channel (IM-0048): `control` module with server (local port, token file, one line per connection, strict limits) and client `request`; 3 tests incl. wrong token and oversized line. `connect` follows with J7.
-- [ ] J3. Program `indiemesh`: `run` (daemon with the model, TCP listener) and the command line (`status`, `address`, `contacts`, `connect`, `backup`, `--version`).
+- [x] J3. Program `indiemesh`: `run` (daemon with model and control channel), `status`, `address`, `contacts [add|block|unblock|remove]`, `backup [done]`, `stop`, `--data-dir`, `--version`; output in the system language; end to end test with a real daemon process (restart keeps address and contacts).
 - [ ] J4. Service on Linux: `service install|uninstall|start|stop|status` for systemd user and system units; test in a container.
 - [ ] J5. Service on Windows: service entry point and Service Control Manager registration; checked by compiling for Windows, run by hand.
 - [ ] J6. Qt 6 window `indiemesh-gui` (client of the control channel): all simple screens, both languages, offscreen screenshots in CI; "Run in the background" switch.

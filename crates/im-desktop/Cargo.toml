@@ -10,3 +10,7 @@ im-app = { path = "../im-app" }
 im-core = { path = "../im-core" }
 im-backup = { path = "../im-backup" }
 getrandom = "0.4"
+
+[[bin]]
+name = "indiemesh"
+path = "src/main.rs"
