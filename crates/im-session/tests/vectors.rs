@@ -166,3 +166,84 @@ fn fragment_vectors_are_stable() {
         assert_eq!(&hex(bytes), pinned, "{name}");
     }
 }
+
+/// The open datagram handshake (IM-0036 section on UDP) in the plain datagram mode:
+/// stateless Retry, the first message behind the cookie, the three flights,
+/// both proofs and a sealed record.
+fn datagram_vectors() -> Vec<(&'static str, Vec<u8>)> {
+    use im_session::datagram::Flight;
+    use im_session::open::{
+        cookie::{parse_retry, CookieGate},
+        datagram::{Initiator, Mode, Responder},
+    };
+    COUNTER.with(|c| c.set(0));
+    let (a, b) = (key(1), key(2));
+    let gate = CookieGate::new([0x11; 32]);
+    let address = b"192.0.2.1:4000";
+    let now = 1_000_000;
+    let retry = gate.retry(address, now);
+    let prefix = parse_retry(&retry).unwrap();
+    assert!(gate.verify(address, now, &prefix));
+    assert!(!gate.verify(b"192.0.2.2:4000", now, &prefix));
+    let (initiator, first) = Initiator::start(&a, None, Mode::Datagram, entropy).unwrap();
+    let with_cookie = initiator.with_cookie(&prefix);
+    let (responder, second) = Responder::accept(&b, Mode::Datagram, entropy, &first).unwrap();
+    let Flight::Accepted((waiting, third, initiator_proof)) = initiator.receive_flight(&a, &second)
+    else {
+        panic!("second flight")
+    };
+    let Flight::Accepted(await_proof) = responder.receive_flight(&third) else {
+        panic!("third flight")
+    };
+    let Flight::Accepted(pending) = await_proof.receive_flight(&initiator_proof) else {
+        panic!("initiator proof")
+    };
+    let (mut responder_session, responder_proof) = pending.admit(&b).unwrap();
+    let Flight::Accepted(mut initiator_session) = waiting.finish_flight(&responder_proof) else {
+        panic!("responder proof")
+    };
+    let mut record = [0u8; 64];
+    let n = initiator_session
+        .seal(b"vector", 1200, &mut record)
+        .unwrap();
+    let mut plain = [0u8; 64];
+    let m = responder_session.open(&record[..n], &mut plain).unwrap();
+    assert_eq!(&plain[..m], b"vector");
+    vec![
+        ("datagram_retry", retry.to_vec()),
+        ("datagram_first_with_cookie", with_cookie.to_vec()),
+        ("datagram_second", second.to_vec()),
+        ("datagram_third", third.to_vec()),
+        ("datagram_initiator_proof", initiator_proof.to_vec()),
+        ("datagram_responder_proof", responder_proof.to_vec()),
+        ("datagram_record", record[..n].to_vec()),
+    ]
+}
+
+const PINNED_DATAGRAM: &[(&str, &str)] = &[
+    ("datagram_retry", "0100000010ada283168a148c8505a385192c87c0ca"),
+    ("datagram_first_with_cookie", "00000010ada283168a148c8505a385192c87c0ca7494a68d2bd6c875d99598a7b92cc360a4074f683c0aff49cd77070d14803a51"),
+    ("datagram_second", "7a39a727b09c2677db21fa2e59bb7e613b6898811245f3dd4bb6f15be6ae9000c56c0f9ad0c7f91bff0f956e198655876476648f63b7eac03bb04edae3ebeae23ffc3c00566f1e6bb40ffc21d616c85e1721823f0ca882b7313e8d0003a80201"),
+    ("datagram_third", "cbcda598cb5d5d760dd49e52e440ada21471eed8eecddb7d27dd9874afbe51a351136736380d80316334acf4179385255754f119f51b31fcb0f2d1e085b68484"),
+    ("datagram_initiator_proof", "4ea8987bd577d9eba18c6685759ebe3ee12133b8181cc366bd02320b39c05f3414f8b56b84d877dc9de42f2d17f756b8891297faa5f4fa3d7d93be70997a191bc2ada4c23dd31a4ba6b1fd89756cb8ec8d0b45e5b226747e1c4b763e04c7b9231b3eac17ee04969baa9d90c483015c920f8407a37522"),
+    ("datagram_responder_proof", "99f03977f57af6676233fca3e84e676e04b92ce4aead8989b34122abb54ddb20451234707d29e494ee884be734fa4bbbf7c88f38d129f2fa36117b12f444fd62e78b9997a1257549e3a86288fa6a7df8c0ed109242343168aea49231a80d582473f4d0abe7367eb0e40cdbb05293a4c965641a1af9f0"),
+    ("datagram_record", "0000000000000001c74aa801119a74bcc17ce52eec3c1a2708c2fb7bb683"),
+];
+
+#[test]
+#[ignore]
+fn print_datagram_vectors() {
+    for (name, bytes) in datagram_vectors() {
+        println!("(\"{name}\", \"{}\"),", hex(&bytes));
+    }
+}
+
+#[test]
+fn datagram_vectors_are_stable() {
+    let produced = datagram_vectors();
+    assert_eq!(produced.len(), PINNED_DATAGRAM.len());
+    for ((name, bytes), (pinned_name, pinned)) in produced.iter().zip(PINNED_DATAGRAM) {
+        assert_eq!(name, pinned_name);
+        assert_eq!(&hex(bytes), pinned, "{name}");
+    }
+}

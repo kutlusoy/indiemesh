@@ -107,3 +107,17 @@ The same test file runs the fragmented profile with the same seeds and the same 
 | ack_cumulative | `020000000200400000000000000000000000000000000000000000000000000000000000000000` |
 | ping | `03` |
 | close | `04` |
+
+## Open datagram handshake with Retry (IM-0036)
+
+The same test file, same seeds and entropy stream (counter restarted), plain datagram mode. The Retry is for the address text `192.0.2.1:4000` at the time 1 000 000 ms with the cookie secret `11 x 32`. A Retry is the tag 1, the time bucket (4 octets, big endian, time divided by 60 000 ms) and a 16 octet cookie. The first message is repeated behind the 20 octet cookie prefix (the bucket and the cookie). The record is a sealed `vector` with sequence number 1 in the first 8 octets.
+
+| Message | Hex |
+| --- | --- |
+| datagram_retry | `0100000010ada283168a148c8505a385192c87c0ca` |
+| datagram_first_with_cookie | `00000010ada283168a148c8505a385192c87c0ca7494a68d2bd6c875d99598a7b92cc360a4074f683c0aff49cd77070d14803a51` |
+| datagram_second | `7a39a727b09c2677db21fa2e59bb7e613b6898811245f3dd4bb6f15be6ae9000c56c0f9ad0c7f91bff0f956e198655876476648f63b7eac03bb04edae3ebeae23ffc3c00566f1e6bb40ffc21d616c85e1721823f0ca882b7313e8d0003a80201` |
+| datagram_third | `cbcda598cb5d5d760dd49e52e440ada21471eed8eecddb7d27dd9874afbe51a351136736380d80316334acf4179385255754f119f51b31fcb0f2d1e085b68484` |
+| datagram_initiator_proof | `4ea8987bd577d9eba18c6685759ebe3ee12133b8181cc366bd02320b39c05f3414f8b56b84d877dc9de42f2d17f756b8891297faa5f4fa3d7d93be70997a191bc2ada4c23dd31a4ba6b1fd89756cb8ec8d0b45e5b226747e1c4b763e04c7b9231b3eac17ee04969baa9d90c483015c920f8407a37522` |
+| datagram_responder_proof | `99f03977f57af6676233fca3e84e676e04b92ce4aead8989b34122abb54ddb20451234707d29e494ee884be734fa4bbbf7c88f38d129f2fa36117b12f444fd62e78b9997a1257549e3a86288fa6a7df8c0ed109242343168aea49231a80d582473f4d0abe7367eb0e40cdbb05293a4c965641a1af9f0` |
+| datagram_record | `0000000000000001c74aa801119a74bcc17ce52eec3c1a2708c2fb7bb683` |
