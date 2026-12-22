@@ -22,9 +22,11 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 ## C. Links
 
 - [x] C1. UDP listener with the reliable transport (`UdpListener` carries `RecordStream` sessions).
-- [ ] C2. Pacing and bandwidth estimate in the reliable transport (IM-0040 open limitation).
+- [x] C2. Pacing and rate estimate in the reliable transport (IM-0040). Open: a wider selective acknowledgement field for long fat paths (tracked as C5).
 - [ ] C3. Open admission with quotas in the mDNS adapter and the TCP route bridge (IM-0035 section 8, item 2).
 - [ ] C4. Bind the closed-profile proofs to the handshake hash (IM-0036 open point).
+
+- [ ] C5. Wider selective acknowledgement and window for long fat paths; `Node` listener (`listen_udp`) that serves many UDP peers on one socket through `UdpListener`, reliable mode, with the open policy of IM-0036.
 
 ## D. Platforms and interfaces
 

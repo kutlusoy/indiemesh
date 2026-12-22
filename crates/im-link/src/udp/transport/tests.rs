@@ -338,3 +338,117 @@ fn bounds_hold() {
     bad.idle_ms = bad.keepalive_ms;
     assert!(Transport::new(bad, 0).is_err());
 }
+
+/// Packets `a` hands out per millisecond while a long transfer runs.
+fn largest_burst(config: Config) -> usize {
+    let mut sim = Sim::with_config(
+        Path {
+            delay_min: 40,
+            delay_max: 40,
+            ..Path::CLEAN
+        },
+        7,
+        config,
+    );
+    let mut sent = 0;
+    let mut best = 0;
+    let mut buffer = [0; 2048];
+    let mut received = 0;
+    while received < 400 {
+        assert!(sim.now < 60_000, "stalled at {received}");
+        while sent < 400 && sim.a.send(&record(sent, 900)).is_ok() {
+            sent += 1;
+        }
+        // Count what one poll round releases, then let the sim run the round.
+        let mut probe = 0;
+        let mut copy_now = sim.now;
+        let _ = &mut copy_now;
+        let before = sim.to_b.len();
+        sim.step();
+        probe += sim.to_b.len().saturating_sub(before);
+        best = best.max(probe);
+        while sim.b.pop().is_some() {
+            received += 1;
+        }
+        let _ = &mut buffer;
+    }
+    best
+}
+
+#[test]
+fn pacing_spreads_a_window_over_the_round_trip() {
+    let paced = largest_burst(Config::new(1000));
+    let unpaced = largest_burst(Config {
+        pacing: false,
+        ..Config::new(1000)
+    });
+    assert!(paced < unpaced, "paced {paced}, unpaced {unpaced}");
+    // The first window, before a round trip time is known, goes out at once.
+    assert!(paced <= 4, "paced burst {paced}");
+}
+
+#[test]
+fn pacing_costs_little_throughput_on_a_clean_path() {
+    let path = Path {
+        delay_min: 30,
+        delay_max: 30,
+        ..Path::CLEAN
+    };
+    let mut paced = Sim::with_config(path, 3, Config::new(1000));
+    let mut plain = Sim::with_config(
+        path,
+        3,
+        Config {
+            pacing: false,
+            ..Config::new(1000)
+        },
+    );
+    let a = transfer(&mut paced, 1500, 120_000);
+    let b = transfer(&mut plain, 1500, 120_000);
+    assert!(a <= b * 12 / 10 + 50, "paced {a} ms, unpaced {b} ms");
+}
+
+#[test]
+fn the_delivery_rate_follows_what_the_path_carries() {
+    let mut sim = Sim::new(
+        Path {
+            delay_min: 20,
+            delay_max: 20,
+            ..Path::CLEAN
+        },
+        5,
+    );
+    assert_eq!(sim.a.delivery_rate(), None);
+    transfer(&mut sim, 800, 120_000);
+    let rate = sim.a.delivery_rate().unwrap();
+    assert!(rate > 50_000, "{rate}");
+    assert!(sim.a.rtt().unwrap() >= 40);
+    // The window is at most 64 records of about 500 octets per 40 ms.
+    assert!(rate < 64 * 1100 * 1000 / 40 * 2, "{rate}");
+}
+
+#[test]
+fn a_paced_sender_is_woken_at_the_next_slot() {
+    let path = Path {
+        delay_min: 100,
+        delay_max: 100,
+        ..Path::CLEAN
+    };
+    let mut sim = Sim::new(path, 6);
+    transfer(&mut sim, 400, 120_000);
+    // Let the path drain, then queue a burst.
+    for _ in 0..600 {
+        sim.step();
+    }
+    for i in 0..30 {
+        sim.a.send(&record(i, 900)).unwrap();
+    }
+    let mut buffer = [0; 2048];
+    let now = sim.now;
+    assert!(sim.a.poll_transmit(now, &mut buffer).is_some());
+    // The next packet is held back and the transport says when it is due.
+    assert!(sim.a.poll_transmit(now, &mut buffer).is_none());
+    let wait = sim.a.next_timeout(now);
+    assert!((1..=20).contains(&wait), "{wait}");
+    assert!(sim.a.poll_transmit(now + wait, &mut buffer).is_some());
+}

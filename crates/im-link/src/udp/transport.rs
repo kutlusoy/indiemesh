@@ -38,6 +38,9 @@ pub struct Config {
     pub keepalive_ms: u64,
     /// Silence from the peer after which the link is dead.
     pub idle_ms: u64,
+    /// Spread the packets of a window over the round trip time instead of
+    /// sending them back to back.
+    pub pacing: bool,
 }
 
 impl Config {
@@ -54,6 +57,7 @@ impl Config {
             max_retries: 8,
             keepalive_ms: 5_000,
             idle_ms: 30_000,
+            pacing: true,
         }
     }
 
@@ -123,6 +127,10 @@ pub struct Transport {
     dead: bool,
     last_rx: u64,
     last_tx: u64,
+    next_send: u64,
+    rate_start: u64,
+    rate_bytes: u64,
+    rate: Option<u64>,
 }
 
 impl Transport {
@@ -156,11 +164,48 @@ impl Transport {
             dead: false,
             last_rx: now,
             last_tx: now,
+            next_send: now,
+            rate_start: now,
+            rate_bytes: 0,
+            rate: None,
         })
     }
 
     pub fn is_dead(&self) -> bool {
         self.dead
+    }
+
+    /// Smoothed rate at which the peer acknowledged our data, in octets per
+    /// second, once a measurement interval has passed. It is an estimate of
+    /// what the path delivers, not a reservation.
+    pub fn delivery_rate(&self) -> Option<u64> {
+        self.rate
+    }
+
+    /// Smoothed round trip time in milliseconds.
+    pub fn rtt(&self) -> Option<u64> {
+        self.srtt
+    }
+
+    /// Time between two data packets: the round trip time spread over the
+    /// window, twice as fast while the window still grows.
+    fn pace_interval(&self) -> u64 {
+        let Some(srtt) = self.srtt.filter(|_| self.config.pacing) else {
+            return 0;
+        };
+        let gain = if self.cwnd < self.ssthresh { 2 } else { 1 };
+        srtt / (self.cwnd.max(1) as u64 * gain)
+    }
+
+    fn account(&mut self, bytes: usize, now: u64) {
+        self.rate_bytes += bytes as u64;
+        let elapsed = now.saturating_sub(self.rate_start);
+        if elapsed >= self.srtt.unwrap_or(100).max(50) {
+            let sample = self.rate_bytes * 1000 / elapsed;
+            self.rate = Some(self.rate.map_or(sample, |old| (3 * old + sample) / 4));
+            self.rate_start = now;
+            self.rate_bytes = 0;
+        }
     }
 
     /// The peer announced the end; records already delivered can still be taken.
@@ -230,6 +275,10 @@ impl Transport {
         }
         if self.peer_window == 0 && self.inflight.is_empty() && !self.queue.is_empty() {
             at = at.min(self.probe_at);
+        }
+        let waiting = !self.queue.is_empty() || self.inflight.iter().any(|o| o.lost);
+        if waiting && self.next_send > now && self.pipe() < self.cwnd {
+            at = at.min(self.next_send);
         }
         at.saturating_sub(now)
     }
@@ -322,6 +371,7 @@ impl Transport {
             if out.transmissions == 1 && !out.sacked {
                 self.sample(now.saturating_sub(out.sent));
             }
+            self.account(DATA_HEADER + out.data.len(), now);
             self.grow();
         }
         for bit in 0..SACK_SPAN {
@@ -453,7 +503,7 @@ impl Transport {
             return Some(self.write_ack(out));
         }
         let pipe = self.pipe();
-        if pipe < self.cwnd {
+        if pipe < self.cwnd && now >= self.next_send {
             if let Some(index) = self.inflight.iter().position(|o| o.lost) {
                 return Some(self.write_data(index, now, out));
             }
@@ -492,6 +542,7 @@ impl Transport {
     }
 
     fn write_data(&mut self, index: usize, now: u64, out: &mut [u8]) -> usize {
+        self.next_send = now + self.pace_interval();
         let seq = self.base + index as u32;
         let entry = &mut self.inflight[index];
         entry.sent = now;
