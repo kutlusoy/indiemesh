@@ -14,8 +14,9 @@ const CLOSE: u8 = 4;
 
 /// Packet type and sequence number in front of a record.
 pub const DATA_HEADER: usize = 5;
-const ACK_LEN: usize = 1 + 4 + 2 + 8;
-const SACK_SPAN: u32 = 64;
+const SACK_SPAN: u32 = 256;
+const SACK_LEN: usize = SACK_SPAN as usize / 8;
+const ACK_LEN: usize = 1 + 4 + 2 + SACK_LEN;
 const CLOSE_REPEATS: u32 = 3;
 const DUPLICATE_THRESHOLD: usize = 3;
 
@@ -25,7 +26,7 @@ pub struct Config {
     pub max_payload: usize,
     /// Records queued or in flight before `send` reports `WouldBlock`.
     pub send_queue: usize,
-    /// Records the receiver accepts ahead of the next expected one, at most 64.
+    /// Records the receiver accepts ahead of the next expected one, at most 256.
     pub window: usize,
     /// Delivered records the application has not yet taken.
     pub delivered_cap: usize,
@@ -316,9 +317,8 @@ impl Transport {
             Some(&ACK) if packet.len() == ACK_LEN => {
                 let cum = u32::from_be_bytes([packet[1], packet[2], packet[3], packet[4]]);
                 let window = u16::from_be_bytes([packet[5], packet[6]]);
-                let mut bits = [0; 8];
-                bits.copy_from_slice(&packet[7..]);
-                let sack = u64::from_be_bytes(bits);
+                let mut sack = [0; SACK_LEN];
+                sack.copy_from_slice(&packet[7..]);
                 if u64::from(cum) > self.base as u64 + self.inflight.len() as u64 {
                     return Err(Error::Malformed);
                 }
@@ -359,7 +359,7 @@ impl Transport {
         }
     }
 
-    fn on_ack(&mut self, cum: u32, window: usize, sack: u64, now: u64) {
+    fn on_ack(&mut self, cum: u32, window: usize, sack: [u8; SACK_LEN], now: u64) {
         self.peer_window = window.min(self.config.window);
         let mut progress = false;
         while self.base < cum {
@@ -375,7 +375,7 @@ impl Transport {
             self.grow();
         }
         for bit in 0..SACK_SPAN {
-            if sack >> bit & 1 == 0 {
+            if sack[bit as usize / 8] >> (bit % 8) & 1 == 0 {
                 continue;
             }
             let Some(seq) = cum.checked_add(1 + bit) else {
@@ -556,17 +556,17 @@ impl Transport {
     }
 
     fn write_ack(&self, out: &mut [u8]) -> usize {
-        let mut sack = 0u64;
+        let mut sack = [0u8; SACK_LEN];
         for seq in self.ahead.keys() {
             let bit = seq - self.next - 1;
             if bit < SACK_SPAN {
-                sack |= 1 << bit;
+                sack[bit as usize / 8] |= 1 << (bit % 8);
             }
         }
         out[0] = ACK;
         out[1..5].copy_from_slice(&self.next.to_be_bytes());
         out[5..7].copy_from_slice(&(self.advertised() as u16).to_be_bytes());
-        out[7..ACK_LEN].copy_from_slice(&sack.to_be_bytes());
+        out[7..ACK_LEN].copy_from_slice(&sack);
         ACK_LEN
     }
 }

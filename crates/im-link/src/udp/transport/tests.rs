@@ -332,7 +332,7 @@ fn bounds_hold() {
     }
     assert_eq!(t.send(&[0; 10]), Err(Error::WouldBlock));
     let mut bad = Config::new(100);
-    bad.window = 65;
+    bad.window = 257;
     assert!(Transport::new(bad, 0).is_err());
     let mut bad = Config::new(100);
     bad.idle_ms = bad.keepalive_ms;
@@ -451,4 +451,36 @@ fn a_paced_sender_is_woken_at_the_next_slot() {
     let wait = sim.a.next_timeout(now);
     assert!((1..=20).contains(&wait), "{wait}");
     assert!(sim.a.poll_transmit(now + wait, &mut buffer).is_some());
+}
+
+#[test]
+fn a_wide_window_fills_a_long_fat_path() {
+    let path = Path {
+        loss: 0,
+        duplicate: 0,
+        delay_min: 100,
+        delay_max: 100,
+    };
+    let mut config = Config::new(1000);
+    config.window = 256;
+    let mut wide = Sim::with_config(path, 3, config);
+    let wide_end = transfer(&mut wide, 3000, 600_000);
+    let mut narrow = Sim::new(path, 3);
+    let narrow_end = transfer(&mut narrow, 3000, 600_000);
+    assert!(
+        wide_end * 10 < narrow_end * 7,
+        "wide {wide_end} ms, narrow {narrow_end} ms"
+    );
+}
+
+#[test]
+fn the_widest_window_survives_loss_duplication_and_reordering() {
+    let mut config = Config::new(1000);
+    config.window = 256;
+    config.delivered_cap = 512;
+    config.send_queue = 512;
+    for seed in 1..=3 {
+        let mut sim = Sim::with_config(Path::BAD, seed, config);
+        transfer(&mut sim, 1500, 900_000);
+    }
 }
