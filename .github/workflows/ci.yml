@@ -3,6 +3,10 @@ name: CI
 # The only workflow that runs on a push. It checks and builds everything and
 # creates no files for download; the files of a release come from the
 # separate workflow "Release (all platforms)".
+#
+# The jobs run one after the other, the cheap checks first, so they never
+# compete for runners. A failed job does not hide the later ones: they still
+# run.
 
 on:
   push:
@@ -23,11 +27,14 @@ env:
 
 jobs:
   host:
+    needs: embedded
+    if: ${{ !cancelled() }}
     name: Core (${{ matrix.os }})
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         os: [ubuntu-24.04, macos-15, windows-2025]
     steps:
@@ -116,6 +123,8 @@ jobs:
           target/capi_smoke
 
   embedded:
+    needs: conformance
+    if: ${{ !cancelled() }}
     name: Core (bare metal RISC-V)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
@@ -145,6 +154,8 @@ jobs:
           python3 tools/conformance/check.py
 
   android:
+    needs: host
+    if: ${{ !cancelled() }}
     name: Android (build and emulator test)
     runs-on: ubuntu-24.04
     timeout-minutes: 40
@@ -217,6 +228,8 @@ jobs:
         run: bash platform/android/tests/emulator-smoke.sh
 
   qt-linux:
+    needs: android
+    if: ${{ !cancelled() }}
     name: Desktop (Qt window, Linux)
     runs-on: ubuntu-24.04
     timeout-minutes: 30
@@ -247,6 +260,8 @@ jobs:
           build-qt/indiemesh-gui --selftest
 
   qt-windows:
+    needs: qt-linux
+    if: ${{ !cancelled() }}
     name: Desktop (Qt window, Windows)
     runs-on: windows-2025
     timeout-minutes: 40

@@ -6,6 +6,9 @@ name: Release (all platforms)
 # is written into the build on the runner, nothing has to be committed.
 # A tag with a suffix (v0.0.3-rc1) is published as a pre-release.
 #
+# The jobs run one after the other (never side by side), so they do not
+# compete for runners and a failure stops the rest.
+#
 # The workflow can also be started by hand with the version as input.
 #
 # Android is signed with the release key when the environment
@@ -42,7 +45,7 @@ jobs:
   prepare:
     name: "Release: prepare"
     runs-on: ubuntu-24.04
-    timeout-minutes: 120
+    timeout-minutes: 260
     permissions:
       contents: write
       checks: read
@@ -87,7 +90,7 @@ jobs:
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          for attempt in $(seq 1 100); do
+          for attempt in $(seq 1 240); do
             gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs?per_page=100" > checks.json
             others='.check_runs[] | select(.name | startswith("Release:") | not)'
             total="$(jq "[$others] | length" checks.json)"
@@ -133,6 +136,7 @@ jobs:
       contents: write
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - { name: linux-x86_64, os: ubuntu-24.04 }
@@ -194,13 +198,14 @@ jobs:
 
   desktop:
     name: "Release: desktop ${{ matrix.name }}"
-    needs: prepare
+    needs: [prepare, native]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
       contents: write
     strategy:
       fail-fast: false
+      max-parallel: 1
       matrix:
         include:
           - { name: linux-x86_64, os: ubuntu-24.04 }
@@ -284,7 +289,7 @@ jobs:
 
   android:
     name: "Release: android"
-    needs: prepare
+    needs: [prepare, desktop]
     runs-on: ubuntu-24.04
     timeout-minutes: 40
     environment: android-release
