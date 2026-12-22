@@ -136,6 +136,7 @@ jobs:
         run: |
           cargo build -p im-capi --release --locked
           cargo build -p im-app --example chat --release --locked
+          cargo build -p im-desktop --release --locked
       - name: Package
         shell: bash
         run: |
@@ -148,6 +149,9 @@ jobs:
           done
           for f in examples/chat examples/chat.exe; do
             [ -f "target/release/$f" ] && cp "target/release/$f" "dist/$name/indie-chat$(case "$f" in *.exe) echo .exe;; esac)"
+          done
+          for f in indiemesh indiemesh.exe; do
+            [ -f "target/release/$f" ] && cp "target/release/$f" "dist/$name/"
           done
           ls -l "dist/$name"
           cd dist
