@@ -580,8 +580,8 @@ fn a_topic_message_reaches_every_subscriber_of_a_grid_once() {
     let topic = [4u8; 16];
     let mut sim = Sim::grid(5, 5, config(), 11);
     sim.run(15_000);
-    for node in 0..25 {
-        sim.routers[node].set_topics(&[topic]);
+    for router in &mut sim.routers {
+        router.set_topics(&[topic]);
     }
     assert!(sim.publish(0, topic, b"tip 100"));
     sim.run(3_000);
