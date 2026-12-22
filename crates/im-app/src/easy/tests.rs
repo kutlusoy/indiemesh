@@ -120,3 +120,81 @@ fn expert_mode_only_flips_a_flag() {
         .listen(crate::ServiceId::from_name("x"))
         .unwrap();
 }
+
+#[test]
+fn the_state_survives_a_restart() {
+    let mut a = Easy::start_with(
+        identity(1),
+        Settings {
+            relaying: false,
+            internet_bridge: false,
+            expert: true,
+        },
+        Limits {
+            max_peers: 8,
+            max_channels_per_peer: 4,
+            window: 4096,
+            work_bits: 6,
+        },
+    )
+    .unwrap();
+    a.add_contact(&address_of(2), "Berit").unwrap();
+    a.add_contact(&address_of(3), "Ünal").unwrap();
+    a.block(&address_of(4)).unwrap();
+    a.backup.mark_shown(12_345);
+    let saved = a.save();
+    let b = Easy::restore(identity(1), &saved).unwrap();
+    assert_eq!(b.settings(), a.settings());
+    assert_eq!(b.limits(), a.limits());
+    assert_eq!(b.contacts(), a.contacts());
+    assert_eq!(b.backup, a.backup);
+    assert_eq!(b.save(), saved);
+}
+
+#[test]
+fn a_damaged_or_unknown_state_is_refused_whole() {
+    let mut a = easy(1);
+    a.add_contact(&address_of(2), "Berit").unwrap();
+    let saved = a.save();
+    for n in 0..saved.len() {
+        assert!(Easy::restore(identity(1), &saved[..n]).is_err(), "{n}");
+    }
+    let mut longer = saved.clone();
+    longer.push(0);
+    assert!(matches!(
+        Easy::restore(identity(1), &longer),
+        Err(EasyError::State(StateError::Trailing))
+    ));
+    let mut wrong = saved.clone();
+    wrong[0] = b'X';
+    assert!(matches!(
+        Easy::restore(identity(1), &wrong),
+        Err(EasyError::State(StateError::Magic))
+    ));
+    let mut newer = saved.clone();
+    newer[4] = 2;
+    assert!(matches!(
+        Easy::restore(identity(1), &newer),
+        Err(EasyError::State(StateError::Format))
+    ));
+    let mut flags = saved.clone();
+    flags[5] |= 0x80;
+    assert!(Easy::restore(identity(1), &flags).is_err());
+    let mut nonsense = saved;
+    let at = nonsense.len() - 1 - "Berit".len() - 1;
+    nonsense[at] = 7;
+    assert!(Easy::restore(identity(1), &nonsense).is_err());
+}
+
+#[test]
+fn limits_are_validated() {
+    let bad = |f: fn(&mut Limits)| {
+        let mut limits = Limits::default();
+        f(&mut limits);
+        Easy::start_with(identity(1), Settings::default(), limits).is_err()
+    };
+    assert!(bad(|l| l.max_peers = 0));
+    assert!(bad(|l| l.window = 10));
+    assert!(bad(|l| l.work_bits = 40));
+    assert!(!bad(|_| {}));
+}

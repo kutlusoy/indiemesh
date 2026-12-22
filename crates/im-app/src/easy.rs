@@ -5,11 +5,13 @@
 //! `node_mut`.
 
 use crate::{Config, Error, Node, RouterConfig};
+mod state;
 use im_core::{
     address::{parse_host, Address, AddressError},
     identity::{IdentityKey, PeerId},
     trust::{Caps, Level, TrustError, TrustStore},
 };
+pub use state::StateError;
 use std::{
     collections::HashMap,
     time::{Duration, SystemTime, UNIX_EPOCH},
@@ -17,6 +19,7 @@ use std::{
 
 pub const MAX_CONTACTS: usize = 64;
 pub const MAX_LABEL: usize = 64;
+const MAX_LABEL_BYTES: usize = 255;
 const REMINDER_INTERVAL_MS: u64 = 7 * 24 * 3_600_000;
 
 /// What the home screen shows in one line.
@@ -65,6 +68,8 @@ pub enum EasyError {
     ContactLimit,
     /// The person is blocked; unblock first.
     Blocked,
+    /// The saved state is damaged or from a newer version.
+    State(StateError),
     Node(Error),
 }
 
@@ -121,7 +126,44 @@ impl BackupReminder {
     }
 }
 
+/// The limits the expert screens edit. The defaults are those of `Config`
+/// and `RouterConfig`; the simple mode never changes them.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Limits {
+    pub max_peers: u16,
+    pub max_channels_per_peer: u16,
+    /// Receive window per channel in bytes.
+    pub window: u32,
+    /// Leading zero bits asked of announcements this node publishes
+    /// (IM-0034 section 8.1); 0 is free.
+    pub work_bits: u8,
+}
+
+impl Default for Limits {
+    fn default() -> Self {
+        let config = Config::default();
+        Self {
+            max_peers: config.max_peers as u16,
+            max_channels_per_peer: config.max_channels_per_peer as u16,
+            window: config.window,
+            work_bits: 0,
+        }
+    }
+}
+
+impl Limits {
+    pub fn validate(self) -> Result<(), Error> {
+        let valid = self.max_peers >= 1
+            && self.max_channels_per_peer >= 1
+            && self.window >= 1024
+            && self.window <= 1 << 24
+            && self.work_bits <= im_route::wire::MAX_WORK_BITS;
+        valid.then_some(()).ok_or(Error::InvalidConfig)
+    }
+}
+
 pub struct Easy {
+    limits: Limits,
     node: Node,
     trust: TrustStore<MAX_CONTACTS>,
     labels: HashMap<PeerId, String>,
@@ -140,14 +182,32 @@ impl Easy {
     /// `settings.relaying` decides whether this device forwards for others;
     /// it applies from the start and needs a new `Easy` to change.
     pub fn start(identity: IdentityKey, settings: Settings) -> Result<Self, Error> {
+        Self::start_with(identity, settings, Limits::default())
+    }
+
+    pub fn start_with(
+        identity: IdentityKey,
+        settings: Settings,
+        limits: Limits,
+    ) -> Result<Self, Error> {
+        limits.validate()?;
         let local = identity.peer_id().map_err(|_| Error::InvalidConfig)?;
-        let mut node = Node::new(identity, Config::default())?;
-        node.enable_routing(if settings.relaying {
+        let config = Config {
+            max_peers: usize::from(limits.max_peers),
+            max_channels_per_peer: usize::from(limits.max_channels_per_peer),
+            window: limits.window,
+            ..Config::default()
+        };
+        let mut node = Node::new(identity, config)?;
+        let mut router = if settings.relaying {
             RouterConfig::host()
         } else {
             RouterConfig::endpoint()
-        })?;
+        };
+        router.work_bits = limits.work_bits;
+        node.enable_routing(router)?;
         Ok(Self {
+            limits,
             node,
             trust: TrustStore::new(local),
             labels: HashMap::new(),
@@ -167,6 +227,10 @@ impl Easy {
 
     pub fn trust(&self) -> &TrustStore<MAX_CONTACTS> {
         &self.trust
+    }
+
+    pub fn limits(&self) -> Limits {
+        self.limits
     }
 
     pub fn settings(&self) -> Settings {
@@ -204,7 +268,7 @@ impl Easy {
     /// Adds a person by the address text or the full `.indie` name.
     pub fn add_contact(&mut self, text: &str, label: &str) -> Result<Address, EasyError> {
         let label = label.trim();
-        if label.is_empty() || label.chars().count() > MAX_LABEL {
+        if label.is_empty() || label.chars().count() > MAX_LABEL || label.len() > MAX_LABEL_BYTES {
             return Err(EasyError::Label);
         }
         let address = parse_address(text).map_err(EasyError::Address)?;
