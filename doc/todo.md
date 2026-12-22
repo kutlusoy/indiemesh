@@ -55,6 +55,6 @@ Legend: `[x]` done, `[ ]` open, `[-]` blocked on hardware, people or an outside 
 - Findings from tests that expose a defect are fixed in the same item, with a test.
 - [x] F0. Freeze plan written (IM-0043): meaning, version carriers, inventory, conditions, steps.
 - [x] F1. Pinned vectors exist for every format of IM-0043 section 4: routing, open and closed handshakes, Retry, profiles (datagram, fragmented, reliable, record stream), groups, transport packets, application frames, gateway, routed packets, address, backup (`doc/vectors.md`).
-- [~] F2. Independent check in Python (`tools/conformance/check.py`, runs in CI): routing announcements incl. signature and work, application frames, gateway requests, address, transport packets, first handshake message. Open: the complete Noise handshake and the record layer in a second language.
+- [x] F2. Independent check in Python (`tools/conformance/check.py`, runs in CI, shares no code with the crates): routing announcements with signature and work, the complete open handshake (own Noise XX implementation, both proofs and the first record), application frames, gateway requests, address, transport packets, multipath group records.
 - [x] F3. Open points decided in IM-0043 section 6 (strict decoding rule, compact announcement and route privacy out of scope for 1.0, frame header and transport unchanged); IM-0034 updated.
 - [~] F4. Deprecation rule written (IM-0043 section 7). Open: the 1.0 tag, only after F1, F2 and the review state are settled (needs E3 for "reviewed"); the tag is Ali's decision.

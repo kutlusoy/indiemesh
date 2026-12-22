@@ -175,14 +175,131 @@ def check_transport(rows):
     check(rows["ping"] == "03" and rows["close"] == "04", "ping and close")
 
 
-# --- open handshake first message (IM-0036) -----------------------------
+# --- open handshake (IM-0036) -------------------------------------------
+# A from-scratch Noise_XX_25519_ChaChaPoly_SHA256 (Noise revision 34), so the
+# vectors are checked without the snow library used by the Rust crates.
+
+from cryptography.hazmat.primitives import hmac, hashes
+from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PrivateKey
+from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PublicKey
+from cryptography.hazmat.primitives.ciphers.aead import ChaCha20Poly1305
+
+
+def hmac_sha256(key, data):
+    h = hmac.HMAC(key, hashes.SHA256())
+    h.update(data)
+    return h.finalize()
+
+
+def hkdf2(ck, ikm):
+    temp = hmac_sha256(ck, ikm)
+    o1 = hmac_sha256(temp, b"\x01")
+    o2 = hmac_sha256(temp, o1 + b"\x02")
+    return o1, o2
+
+
+def raw_public(priv):
+    return priv.public_key().public_bytes(serialization.Encoding.Raw, serialization.PublicFormat.Raw)
+
+
+def dh(priv, pub):
+    return priv.exchange(X25519PublicKey.from_public_bytes(pub))
+
+
+class Symmetric:
+    NAME = b"Noise_XX_25519_ChaChaPoly_SHA256"
+
+    def __init__(self, prologue):
+        self.h = sha(self.NAME) if len(self.NAME) > 32 else self.NAME.ljust(32, b"\0")
+        self.ck = self.h
+        self.k = None
+        self.n = 0
+        self.mix_hash(prologue)
+
+    def mix_hash(self, data):
+        self.h = sha(self.h, data)
+
+    def mix_key(self, ikm):
+        self.ck, self.k = hkdf2(self.ck, ikm)
+        self.n = 0
+
+    def nonce(self):
+        return b"\0\0\0\0" + struct.pack("<Q", self.n)
+
+    def encrypt_and_hash(self, plain):
+        if self.k is None:
+            out = plain
+        else:
+            out = ChaCha20Poly1305(self.k).encrypt(self.nonce(), plain, self.h)
+            self.n += 1
+        self.mix_hash(out)
+        return out
+
+    def split(self):
+        return hkdf2(self.ck, b"")
+
+
+class Cipher:
+    def __init__(self, key):
+        self.key, self.n = key, 0
+
+    def seal(self, plain):
+        out = ChaCha20Poly1305(self.key).encrypt(b"\0\0\0\0" + struct.pack("<Q", self.n), plain, b"")
+        self.n += 1
+        return out
+
+
+def entropy_block(n):
+    return sha(b"im-session test entropy", struct.pack(">Q", n))
+
+
+def proof_record(cipher, seed, ident, role, h):
+    sig = Ed25519PrivateKey.from_private_bytes(seed).sign(
+        b"IndieMesh/IM-0036/v1/channel-binding:" + bytes([role]) + h)
+    return cipher.seal(ident + sig)
+
 
 def check_handshake(rows):
-    # The test entropy: block n (block 0 is the unused static key, block 1 the ephemeral key): block n = SHA-256("im-session test entropy" || n as u64).
-    block = sha(b"im-session test entropy", struct.pack(">Q", 1))
-    pub = X25519PrivateKey.from_private_bytes(block).public_key().public_bytes(
-        serialization.Encoding.Raw, serialization.PublicFormat.Raw)
-    check(pub.hex() == rows["first"], "first handshake message is the initiator ephemeral key")
+    seed_a, seed_b = bytes([1]) * 32, bytes([2]) * 32
+    ident = {}
+    for name, seed in (("a", seed_a), ("b", seed_b)):
+        pub = raw_public(Ed25519PrivateKey.from_private_bytes(seed))
+        ident[name] = bytes.fromhex("002408011220") + pub
+    check(ident["a"].hex() == find(rows, "Identity of A")[0], "identity of A from the seed")
+    # Entropy blocks, in the order the Noise implementation asks for them:
+    # initiator static (0), initiator ephemeral (1), responder static (2),
+    # responder ephemeral (3).
+    keys = [X25519PrivateKey.from_private_bytes(entropy_block(i)) for i in range(4)]
+    s_i, e_i, s_r, e_r = keys
+    # Both sides hold the same chaining key, key and hash after every message,
+    # so one symmetric state follows the transcript.
+    sym = Symmetric(b"IndieMesh/IM-0036/v1")
+    e_i_pub, e_r_pub, s_i_pub, s_r_pub = (raw_public(k) for k in (e_i, e_r, s_i, s_r))
+    # message 1: e
+    sym.mix_hash(e_i_pub)
+    m1 = e_i_pub + sym.encrypt_and_hash(b"")
+    # message 2: e, ee, s, es
+    sym.mix_hash(e_r_pub)
+    sym.mix_key(dh(e_r, e_i_pub))
+    enc_s_r = sym.encrypt_and_hash(s_r_pub)
+    sym.mix_key(dh(s_r, e_i_pub))
+    m2 = e_r_pub + enc_s_r + sym.encrypt_and_hash(b"")
+    # message 3: s, se
+    enc_s_i = sym.encrypt_and_hash(s_i_pub)
+    sym.mix_key(dh(s_i, e_r_pub))
+    m3 = enc_s_i + sym.encrypt_and_hash(b"")
+    check(m1.hex() == rows["first"], "handshake message 1")
+    check(m2.hex() == rows["second"], "handshake message 2")
+    check(m3.hex() == rows["third"], "handshake message 3")
+    h = sym.h
+    c1, c2 = sym.split()
+    check(proof_record(Cipher(c1), seed_a, ident["a"], 1, h).hex() == rows["initiator_proof"],
+          "initiator proof record")
+    check(proof_record(Cipher(c2), seed_b, ident["b"], 2, h).hex() == rows["responder_proof"],
+          "responder proof record")
+    sender = Cipher(c1)
+    sender.n = 1
+    check(sender.seal(b"vector").hex() == rows["record"], "first application record")
 
 
 def check_groups(rows):
