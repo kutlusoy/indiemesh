@@ -515,6 +515,11 @@ impl Router {
         {
             return;
         }
+        // A route through a neighbour costs at least the link to it. A
+        // neighbour cannot claim to be closer than that.
+        let mut announcement = announcement;
+        let link_cost = self.neighbour(from).map_or(0, |n| n.cost);
+        announcement.metric = announcement.metric.max(link_cost);
         // Everything that costs no public key operation comes first.
         if let Err(reject) = self.table.precheck(from, &announcement, now) {
             self.stats.announcements_rejected += 1;

@@ -360,3 +360,174 @@ fn simulation_is_deterministic() {
     };
     assert_eq!(run(), run());
 }
+
+/// Two disjoint routes from 0 to 3: through 1 and through 2.
+fn diamond(seed: u64) -> Sim {
+    let mut sim = Sim::new(4, config(), seed);
+    sim.link(LinkSpec::new(0, 1));
+    sim.link(LinkSpec::new(1, 3));
+    sim.link(LinkSpec::new(0, 2));
+    sim.link(LinkSpec::new(2, 3));
+    sim.run(20_000);
+    sim
+}
+
+fn delivered(sim: &mut Sim, from: usize, to: usize, first: u64, count: u64) -> u64 {
+    for tag in first..first + count {
+        sim.send(from, to, tag, 20);
+        sim.run(300);
+    }
+    sim.run(2_000);
+    (first..first + count)
+        .filter(|t| sim.received(to, *t) == 1)
+        .count() as u64
+}
+
+#[test]
+fn a_black_hole_is_avoided_by_local_preference_and_ends_when_it_goes_silent() {
+    let mut sim = diamond(21);
+    // Both routes cost the same; the tie goes to one of them.
+    let via = sim.routers[0]
+        .table()
+        .best(&sim.id(3), sim.now)
+        .unwrap()
+        .neighbour;
+    // Make the node that carries the traffic a black hole.
+    let hole = if via == NeighbourId(1) { 1 } else { 2 };
+    let honest = 3 - hole;
+    sim.black_holes.insert(hole);
+    assert_eq!(delivered(&mut sim, 0, 3, 100, 10), 0);
+    assert!(sim.swallowed >= 10);
+    // The sender cannot see it, but its owner can prefer the other neighbour
+    // (IM-0035): traffic recovers without any change in the network.
+    let honest_id = if honest == 1 {
+        NeighbourId(1)
+    } else {
+        NeighbourId(2)
+    };
+    sim.routers[0].set_preferred(honest_id, true);
+    assert_eq!(delivered(&mut sim, 0, 3, 200, 10), 10);
+    assert_eq!(sim.loops, 0);
+    // Without a preference the black hole is also dropped when it stops
+    // announcing: its routes expire and the honest path takes over.
+    sim.routers[0].set_preferred(honest_id, false);
+    sim.kill(hole);
+    sim.run(40_000);
+    assert_eq!(delivered(&mut sim, 0, 3, 300, 10), 10);
+}
+
+#[test]
+fn a_neighbour_cannot_claim_to_be_closer_than_its_link() {
+    let mut sim = Sim::new(3, config(), 22);
+    // 0 - 1 - 2, and node 1 lies about the metric of everything it relays.
+    sim.link(LinkSpec::new(0, 1));
+    sim.link(LinkSpec::new(1, 2));
+    sim.liars.insert(1);
+    sim.run(30_000);
+    // Without the floor 0 would believe in a metric of 1.
+    assert_eq!(metric(&sim, 0, 2), Some(100));
+    assert_eq!(metric(&sim, 0, 1), Some(100));
+    assert!(
+        sim.routers[0]
+            .table()
+            .best(&sim.id(2), sim.now)
+            .unwrap()
+            .metric
+            >= 100
+    );
+}
+
+#[test]
+fn a_lying_neighbour_wins_what_it_claims_but_blocking_it_restores_the_honest_route() {
+    // 0 reaches 3 through 1 (a liar next to it) or through the honest 2 - 4
+    // chain that costs more.
+    let mut sim = Sim::new(5, config(), 23);
+    sim.link(LinkSpec::new(0, 1));
+    sim.link(LinkSpec::new(1, 3));
+    let honest_link = sim.link(LinkSpec::new(0, 2));
+    sim.link(LinkSpec::new(2, 4));
+    sim.link(LinkSpec::new(4, 3));
+    sim.black_holes.insert(1);
+    sim.liars.insert(1);
+    sim.run(30_000);
+    // The lie makes 1 look like the best next hop for 3.
+    assert_eq!(
+        sim.routers[0]
+            .table()
+            .best(&sim.id(3), sim.now)
+            .unwrap()
+            .metric,
+        100
+    );
+    assert_eq!(delivered(&mut sim, 0, 3, 100, 5), 0);
+    // The owner of node 0 blocks the neighbour locally: its link is dropped
+    // and nothing it announced remains.
+    let _ = honest_link;
+    sim.kill(1);
+    sim.run(30_000);
+    assert_eq!(delivered(&mut sim, 0, 3, 200, 5), 5);
+    assert_eq!(metric(&sim, 0, 3), Some(300));
+    assert_eq!(sim.loops, 0);
+}
+
+#[test]
+fn a_partition_heals_and_traffic_resumes_without_loops() {
+    let mut sim = Sim::new(8, config(), 24);
+    let mut links = Vec::new();
+    for i in 1..8 {
+        links.push(sim.link(LinkSpec::new(i - 1, i)));
+    }
+    sim.run(30_000);
+    assert_eq!(delivered(&mut sim, 0, 7, 1, 3), 3);
+    // Cut in the middle: routes across the cut expire, both halves work.
+    sim.down(links[3]);
+    sim.run(60_000);
+    assert_eq!(metric(&sim, 0, 7), None);
+    assert_eq!(metric(&sim, 7, 0), None);
+    assert!(!sim.send(0, 7, 50, 10));
+    assert_eq!(delivered(&mut sim, 0, 3, 60, 3), 3);
+    assert_eq!(delivered(&mut sim, 7, 4, 70, 3), 3);
+    // The halves are rejoined and learn each other again.
+    sim.up(links[3]);
+    sim.run(40_000);
+    assert_eq!(metric(&sim, 0, 7), Some(700));
+    assert_eq!(delivered(&mut sim, 0, 7, 80, 5), 5);
+    assert_eq!(delivered(&mut sim, 7, 0, 90, 5), 5);
+    assert_eq!(sim.loops, 0);
+    assert_bounds(&sim);
+}
+
+#[test]
+fn several_flooding_neighbours_share_one_verification_budget() {
+    let mut sim = Sim::new(4, config(), 25);
+    // 0 is the victim with three neighbours.
+    for n in 1..4 {
+        sim.link(LinkSpec::new(0, n));
+    }
+    sim.run(15_000);
+    let verified = sim.routers[0].stats().signatures_verified;
+    let before = sim.routers[0].table().len();
+    for i in 0..3_000u32 {
+        let mut seed = [0u8; 32];
+        seed[..4].copy_from_slice(&i.to_be_bytes());
+        seed[31] = 0xDD;
+        let key = im_core::identity::IdentityKey::from_seed(&seed).unwrap();
+        let mut ann = Announcement::sign(&key, 1, 60, 0).unwrap();
+        ann.metric = 100;
+        for n in 1..4u32 {
+            inject(&mut sim, 0, NeighbourId(n), &wire::encode_announce(8, &ann));
+        }
+    }
+    let stats = sim.routers[0].stats();
+    assert!(
+        stats.signatures_verified - verified <= 201,
+        "{}",
+        stats.signatures_verified - verified
+    );
+    assert!(sim.routers[0].table().len() <= before + 201);
+    // The real routes are still there and still carry traffic.
+    for n in 1..4 {
+        assert_eq!(metric(&sim, 0, n), Some(100));
+    }
+    assert_eq!(delivered(&mut sim, 1, 3, 1, 3), 3);
+}

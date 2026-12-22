@@ -77,6 +77,11 @@ pub struct Sim {
     pub traffic: Traffic,
     pub budget_per_tick: usize,
     pub max_queue_seen: usize,
+    /// Nodes that accept data frames for others and silently drop them.
+    pub black_holes: alloc::collections::BTreeSet<usize>,
+    /// Nodes that rewrite the metric of every announcement they send to 1.
+    pub liars: alloc::collections::BTreeSet<usize>,
+    pub swallowed: u64,
 }
 
 impl Sim {
@@ -109,6 +114,9 @@ impl Sim {
             traffic: Traffic::default(),
             budget_per_tick: 4,
             max_queue_seen: 0,
+            black_holes: alloc::collections::BTreeSet::new(),
+            liars: alloc::collections::BTreeSet::new(),
+            swallowed: 0,
         }
     }
 
@@ -191,6 +199,25 @@ impl Sim {
                     let Some((peer, from, spec)) = self.peer_of(node, to) else {
                         continue;
                     };
+                    let mut frame = frame;
+                    if self.liars.contains(&node) {
+                        if let Ok(Frame::Announce {
+                            hop_limit,
+                            mut announcement,
+                        }) = wire::decode(&frame)
+                        {
+                            announcement.metric = 1;
+                            frame = wire::encode_announce(hop_limit, &announcement);
+                        }
+                    }
+                    if self.black_holes.contains(&node) {
+                        if let Ok(Frame::Data { source, .. }) = wire::decode(&frame) {
+                            if source != self.routers[node].id() {
+                                self.swallowed += 1;
+                                continue;
+                            }
+                        }
+                    }
                     match wire::decode(&frame) {
                         Ok(Frame::Announce { .. }) => self.traffic.announcements += 1,
                         Ok(Frame::Error { .. }) => self.traffic.errors += 1,
