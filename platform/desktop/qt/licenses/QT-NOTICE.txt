@@ -1,0 +1,14 @@
+IndieMesh uses Qt 6 (https://www.qt.io) for its window.
+
+Qt is used under the GNU Lesser General Public License, version 3
+(LGPL-3.0.txt, which refers to GPL-3.0.txt). The Qt libraries in this
+package are shared libraries (lib/ on Linux, next to the program on
+Windows) that were not modified by IndieMesh. You may replace them with
+another build of the same Qt major version.
+
+The source code of the Qt version shipped here is available from
+https://download.qt.io/official_releases/qt/ (the version is the one named
+in the file lib/QT-VERSION on Linux or the Qt6Core.dll file version on
+Windows). Qt and the Qt logo are trademarks of The Qt Company Ltd.
+
+The IndieMesh program itself is under the MIT license (LICENSE).

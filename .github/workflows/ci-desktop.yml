@@ -15,6 +15,7 @@ concurrency:
 env:
   RUST_VERSION: "1.100.1"
   CARGO_TERM_COLOR: always
+  QT_VERSION: "6.8.3"
 
 jobs:
   qt-linux:
@@ -54,3 +55,39 @@ jobs:
           path: screenshots
           if-no-files-found: error
           retention-days: 7
+
+  qt-windows:
+    name: Qt window (Windows)
+    runs-on: windows-2025
+    timeout-minutes: 40
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Install Qt 6
+        shell: pwsh
+        run: |
+          python -m pip install "aqtinstall>=3.1,<4"
+          python -m aqt install-qt windows desktop ${{ env.QT_VERSION }} win64_msvc2022_64 --outputdir "$env:RUNNER_TEMP\Qt"
+          "QT_DIR=$env:RUNNER_TEMP\Qt\${{ env.QT_VERSION }}\msvc2022_64" >> $env:GITHUB_ENV
+      - name: Build the node program
+        run: cargo build -p im-desktop --locked
+      - name: Build the window
+        shell: pwsh
+        run: |
+          cmake -S platform/desktop/qt -B build-qt "-DCMAKE_PREFIX_PATH=$env:QT_DIR"
+          cmake --build build-qt --config Release --parallel
+      - name: Run it offscreen (every page, both languages, no raw text keys)
+        shell: pwsh
+        env:
+          QT_QPA_PLATFORM: offscreen
+        run: |
+          $env:PATH = "$env:QT_DIR\bin;$PWD\target\debug;$env:PATH"
+          $env:INDIEMESH_DIR = Join-Path $env:RUNNER_TEMP "indiemesh-data"
+          build-qt\Release\indiemesh-gui.exe --selftest
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
