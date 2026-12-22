@@ -1,5 +1,6 @@
 use crate::frame::{self, Frame, MAX_BODY};
 use crate::link::{Link, LinkFailure};
+use crate::routed::{self, Handshake, RoutedLink, Step};
 use crate::{Mode, Reason, ServiceId};
 use im_core::{
     address::Address,
@@ -17,7 +18,7 @@ use im_route::{
 };
 use im_session::{open::cookie::CookieGate, EntropyError};
 use std::{
-    collections::{HashMap, HashSet, VecDeque},
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
     net::{TcpStream, UdpSocket},
     time::{Duration, Instant, SystemTime, UNIX_EPOCH},
 };
@@ -142,6 +143,11 @@ pub enum Event {
         data: Vec<u8>,
     },
     PeerClosed(PeerId),
+    /// An end-to-end session over the mesh is up (`connect_routed` or an
+    /// accepted one). The peer is usable like any other.
+    Connected(PeerId),
+    /// `connect_routed` gave up: no answer, or the identity did not match.
+    RoutedFailed(DestId),
     /// A frame that was routed to this node over one or more hops. The
     /// routers on the way do not authenticate `source`: it is a hint, and
     /// applications must authenticate end to end.
@@ -231,6 +237,8 @@ pub struct Node {
     listeners: HashSet<ServiceId>,
     events: VecDeque<Event>,
     routing: Option<Routing>,
+    handshakes: BTreeMap<DestId, Handshake>,
+    accept_policy: Option<Box<dyn Fn(PeerId) -> bool + Send>>,
 }
 
 struct Routing {
@@ -274,6 +282,8 @@ impl Node {
             listeners: HashSet::new(),
             events: VecDeque::new(),
             routing: None,
+            handshakes: BTreeMap::new(),
+            accept_policy: None,
         })
     }
 
@@ -438,6 +448,8 @@ impl Node {
         }
         let parity = Peer::parity(self.local, id);
         let neighbour = match &mut self.routing {
+            // A session over the mesh is no neighbour: it rides on the router.
+            Some(_) if matches!(link, Link::Routed(_)) => None,
             Some(routing) => {
                 let mtu = link.max_frame().saturating_sub(frame::HEADER_LEN);
                 let mtu = u16::try_from(mtu).unwrap_or(u16::MAX);
@@ -752,7 +764,11 @@ impl Node {
     pub fn close_peer(&mut self, peer: PeerId) -> Result<(), Error> {
         let index = self.index(peer)?;
         self.peers[index].link.close();
-        self.drop_peer(index);
+        // A session over the mesh sends its closing packet through the router.
+        self.route_step();
+        if let Ok(index) = self.index(peer) {
+            self.drop_peer(index);
+        }
         Ok(())
     }
 
@@ -837,7 +853,10 @@ impl Node {
     /// Largest payload `send_routed` accepts for `dest` now.
     pub fn max_routed_payload(&self, dest: &DestId) -> Option<usize> {
         let routing = self.routing.as_ref()?;
-        routing.router.max_payload(dest, routing.now())
+        routing
+            .router
+            .max_payload(dest, routing.now())?
+            .checked_sub(1)
     }
 
     /// Sends `payload` to `dest` over the mesh. Delivery is best effort: the
@@ -847,7 +866,7 @@ impl Node {
         let now = routing.now();
         routing
             .router
-            .send_data(dest, payload, now)
+            .send_data(dest, &routed::app_packet(payload), now)
             .map_err(|error| match error {
                 SendError::NoRoute => Error::NoRoute,
                 SendError::TooLarge => Error::TooLarge,
@@ -857,18 +876,27 @@ impl Node {
         Ok(())
     }
 
-    /// Runs the router and moves its frames to the links.
+    /// Runs the router and the end-to-end sessions on top of it and moves
+    /// their frames to the links.
     fn route_step(&mut self) {
-        let Some(routing) = &mut self.routing else {
+        if self.routing.is_none() {
             return;
-        };
-        let now = routing.now();
-        routing.router.poll(&self.identity, now, 64);
+        }
+        for _ in 0..2 {
+            self.pump_routed();
+            let Some(routing) = &mut self.routing else {
+                return;
+            };
+            let now = routing.now();
+            routing.router.poll(&self.identity, now, 64);
+            self.flush_router();
+        }
+    }
+
+    fn flush_router(&mut self) {
         while let Some(output) = self.routing.as_mut().and_then(|r| r.router.take_output()) {
             match output {
-                Output::Deliver { source, payload } => {
-                    self.push_event(Event::Routed { source, payload })
-                }
+                Output::Deliver { source, payload } => self.on_routed(source, &payload),
                 Output::Send { to, frame } => {
                     let Some(index) = self.peers.iter().position(|p| p.neighbour == Some(to))
                     else {
@@ -879,6 +907,173 @@ impl Node {
                 }
             }
         }
+    }
+
+    /// Queues packets of an end-to-end session for `dest`. A packet without a
+    /// route is lost, and the session's own retransmission repairs it.
+    fn send_mesh(&mut self, dest: &DestId, packets: Vec<Vec<u8>>) {
+        let Some(routing) = &mut self.routing else {
+            return;
+        };
+        let now = routing.now();
+        for packet in packets {
+            let _ = routing.router.send_data(dest, &packet, now);
+        }
+    }
+
+    /// Retransmits handshakes and drives the transports of routed sessions.
+    fn pump_routed(&mut self) {
+        let Some(routing) = &self.routing else {
+            return;
+        };
+        let now = routing.now();
+        let mut expired = Vec::new();
+        let mut sends = Vec::new();
+        for (dest, handshake) in &mut self.handshakes {
+            let mut out = Vec::new();
+            if !handshake.tick(now, &mut out) {
+                expired.push(*dest);
+            }
+            sends.push((*dest, out));
+        }
+        for dest in expired {
+            if let Some(handshake) = self.handshakes.remove(&dest) {
+                if handshake.initiated() {
+                    self.push_event(Event::RoutedFailed(dest));
+                }
+            }
+        }
+        let mut failed = Vec::new();
+        for peer in &mut self.peers {
+            if let Link::Routed(link) = &mut peer.link {
+                if link.step().is_err() {
+                    failed.push(peer.id);
+                }
+                sends.push((link.dest(), link.take_outbox()));
+            }
+        }
+        for (dest, packets) in sends {
+            self.send_mesh(&dest, packets);
+        }
+        for id in failed {
+            if let Ok(index) = self.index(id) {
+                self.drop_peer(index);
+            }
+        }
+    }
+
+    /// A frame for this node arrived over the mesh.
+    fn on_routed(&mut self, source: DestId, payload: &[u8]) {
+        let Some((&kind, body)) = payload.split_first() else {
+            return;
+        };
+        if kind == routed::APP {
+            self.push_event(Event::Routed {
+                source,
+                payload: body.to_vec(),
+            });
+            return;
+        }
+        let existing = self.peers.iter_mut().find_map(|peer| match &mut peer.link {
+            Link::Routed(link) if link.dest() == source => Some(link),
+            _ => None,
+        });
+        if let Some(link) = existing {
+            link.deliver(kind, body);
+            return;
+        }
+        let Some(now) = self.routing.as_ref().map(|r| r.now()) else {
+            return;
+        };
+        let mut out = Vec::new();
+        let step = if let Some(handshake) = self.handshakes.get_mut(&source) {
+            let policy = self.accept_policy.as_deref();
+            let accept = |peer| policy.is_some_and(|accept| accept(peer));
+            let initiated = handshake.initiated();
+            let accept: &dyn Fn(PeerId) -> bool = if initiated { &|_| true } else { &accept };
+            handshake.receive(
+                (kind, body),
+                (&self.identity, &source),
+                accept,
+                now,
+                &mut out,
+            )
+        } else if kind == 1
+            && self.accept_policy.is_some()
+            && self.handshakes.len() < routed::MAX_HANDSHAKES
+            && self.peers.len() < self.config.max_peers
+        {
+            if let Some((handshake, first)) = Handshake::respond(&self.identity, body, now) {
+                self.handshakes.insert(source, handshake);
+                out = first;
+            }
+            Step::Pending
+        } else {
+            return;
+        };
+        self.send_mesh(&source, out);
+        match step {
+            Step::Pending => {}
+            Step::Failed => {
+                if let Some(handshake) = self.handshakes.remove(&source) {
+                    if handshake.initiated() {
+                        self.push_event(Event::RoutedFailed(source));
+                    }
+                }
+            }
+            Step::Done(session, proof) => {
+                self.handshakes.remove(&source);
+                if let Ok(link) = RoutedLink::new(source, *session, proof) {
+                    if let Ok(peer) = self.add(Link::Routed(Box::new(link))) {
+                        self.push_event(Event::Connected(peer));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Opens an end-to-end session to the node at `dest` over the mesh. The
+    /// result arrives as `Event::Connected` or `Event::RoutedFailed`.
+    /// `expected` pins the identity if it is known; the identity must hash
+    /// to `dest` in any case. A route to `dest` must exist.
+    pub fn connect_routed(&mut self, dest: DestId, expected: Option<PeerId>) -> Result<(), Error> {
+        let routing = self.routing.as_ref().ok_or(Error::RoutingOff)?;
+        let now = routing.now();
+        self.check_capacity()?;
+        if dest == self.dest_id() {
+            return Err(Error::SelfConnection);
+        }
+        if self.handshakes.contains_key(&dest)
+            || self.peers.iter().any(|p| DestId::of(&p.id) == dest)
+        {
+            return Err(Error::DuplicatePeer);
+        }
+        if self.handshakes.len() >= routed::MAX_HANDSHAKES {
+            return Err(Error::PeerLimit);
+        }
+        match routing.router.max_payload(&dest, now) {
+            None => return Err(Error::NoRoute),
+            Some(room) if room < routed::PATH_NEED => return Err(Error::TooLarge),
+            Some(_) => {}
+        }
+        let (handshake, first) = Handshake::initiate(&self.identity, expected, now)?;
+        self.handshakes.insert(dest, handshake);
+        self.send_mesh(&dest, first);
+        self.route_step();
+        Ok(())
+    }
+
+    /// Lets other nodes open end-to-end sessions to this one over the mesh.
+    /// `policy` decides on the authenticated initiator before this node signs.
+    pub fn accept_routed<F>(&mut self, policy: F)
+    where
+        F: Fn(PeerId) -> bool + Send + 'static,
+    {
+        self.accept_policy = Some(Box::new(policy));
+    }
+
+    pub fn refuse_routed(&mut self) {
+        self.accept_policy = None;
     }
 
     fn poll_peer(&mut self, index: usize, first: Duration) {

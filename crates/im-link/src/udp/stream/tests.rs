@@ -34,7 +34,7 @@ fn connected(to: SocketAddr) -> UdpSocket {
 /// Keeps driving a link until everything it sent was acknowledged.
 fn drain(link: &mut UdpStreamLink) {
     let until = Instant::now() + WAIT;
-    while link.transport.backlog() > 0 && Instant::now() < until {
+    while link.stream.transport.backlog() > 0 && Instant::now() < until {
         link.pump(Duration::from_millis(20)).unwrap();
     }
 }
@@ -203,7 +203,7 @@ fn a_vanished_peer_is_noticed() {
             quick.max_retries = 3;
             quick.initial_rto_ms = 200;
             quick.max_rto_ms = 400;
-            client.transport = Transport::new(quick, client.now()).unwrap();
+            client.stream.transport = Transport::new(quick, client.now()).unwrap();
             let started = Instant::now();
             let mut result = Ok(());
             while started.elapsed() < Duration::from_secs(5) {

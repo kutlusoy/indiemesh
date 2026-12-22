@@ -1,3 +1,4 @@
+use crate::routed::RoutedLink;
 use im_core::identity::PeerId;
 use im_link::{
     tcp::{LinkError, TcpLink},
@@ -14,6 +15,9 @@ pub(crate) enum Link {
     Udp(Box<UdpLink>),
     /// Ordered and reliable over UDP (IM-0040): carries channels and datagrams.
     UdpStream(Box<UdpStreamLink>),
+    /// Ordered and reliable end to end over routed datagrams (IM-0034).
+    /// Driven by the node, which moves its datagrams through the router.
+    Routed(Box<RoutedLink>),
 }
 
 #[derive(Debug)]
@@ -28,6 +32,7 @@ impl Link {
             Self::Tcp(link) => link.peer(),
             Self::Udp(link) => link.peer(),
             Self::UdpStream(link) => link.peer(),
+            Self::Routed(link) => link.peer(),
         }
     }
 
@@ -49,7 +54,7 @@ impl Link {
     /// Routing metric of the link (IM-0034): lower is better.
     pub(crate) fn cost(&self) -> u16 {
         match self {
-            Self::Tcp(_) | Self::UdpStream(_) => 100,
+            Self::Tcp(_) | Self::UdpStream(_) | Self::Routed(_) => 100,
             Self::Udp(_) => 150,
         }
     }
@@ -60,6 +65,7 @@ impl Link {
             Self::Tcp(_) => im_session::MAX_PLAINTEXT,
             Self::Udp(link) => link.mtu().saturating_sub(im_session::datagram::OVERHEAD),
             Self::UdpStream(link) => link.max_record(),
+            Self::Routed(link) => link.max_record(),
         }
     }
 
@@ -68,6 +74,7 @@ impl Link {
             Self::Tcp(link) => link.wait_readable(timeout).map_err(LinkFailure::Tcp),
             Self::Udp(link) => link.wait_readable(timeout).map_err(LinkFailure::Udp),
             Self::UdpStream(link) => link.wait_readable(timeout).map_err(LinkFailure::Udp),
+            Self::Routed(link) => link.wait_readable().map_err(LinkFailure::Udp),
         }
     }
 
@@ -76,6 +83,7 @@ impl Link {
             Self::Tcp(link) => link.send(frame, timeout).map_err(LinkFailure::Tcp),
             Self::Udp(link) => link.send(frame, timeout).map_err(LinkFailure::Udp),
             Self::UdpStream(link) => link.send(frame, timeout).map_err(LinkFailure::Udp),
+            Self::Routed(link) => link.send(frame).map_err(LinkFailure::Udp),
         }
     }
 
@@ -88,6 +96,7 @@ impl Link {
             Self::Tcp(link) => link.receive(out, timeout).map_err(LinkFailure::Tcp),
             Self::Udp(link) => link.receive(out, timeout).map_err(LinkFailure::Udp),
             Self::UdpStream(link) => link.receive(out, timeout).map_err(LinkFailure::Udp),
+            Self::Routed(link) => link.receive(out).map_err(LinkFailure::Udp),
         }
     }
 
@@ -96,6 +105,7 @@ impl Link {
             Self::Tcp(link) => link.close(),
             Self::Udp(_) => {}
             Self::UdpStream(link) => link.close(Duration::from_millis(500)),
+            Self::Routed(link) => link.close(),
         }
     }
 }

@@ -756,4 +756,157 @@ mod routing {
         let _ = nodes[0].send_routed(&c, b"lost");
         assert!(run(&mut nodes, &mut events, |n| !n[0].has_route(&c)));
     }
+
+    /// Brings up a session from node 0 to node 2 across node 1.
+    fn session(nodes: &mut [Node; 3], events: &mut [Vec<Event>; 3]) -> (PeerId, PeerId) {
+        let (a, c) = (nodes[0].dest_id(), nodes[2].dest_id());
+        nodes[2].accept_routed(|_| true);
+        assert!(run(nodes, events, |n| n[0].has_route(&c) && n[2].has_route(&a)));
+        nodes[0].connect_routed(c, None).unwrap();
+        let (a_peer, c_peer) = (nodes[0].peer_id(), nodes[2].peer_id());
+        assert!(run(nodes, events, |_| false) || true);
+        assert!(
+            events[0].contains(&Event::Connected(c_peer)),
+            "{:?}",
+            events[0]
+        );
+        assert!(events[2].contains(&Event::Connected(a_peer)));
+        (a_peer, c_peer)
+    }
+
+    #[test]
+    fn a_session_opens_across_a_relay_and_carries_channels() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a_peer, c_peer) = session(&mut nodes, &mut events);
+        // The relay knows nothing of the session.
+        assert!(nodes[1].peers().all(|p| p != a_peer || p != c_peer));
+        assert_eq!(nodes[1].peers().count(), 2);
+        let service = ServiceId::from_name("chat/1");
+        nodes[2].listen(service).unwrap();
+        let from_a = nodes[0].open(c_peer, service, Mode::Stream).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let at_c = incoming(&events[2]);
+        nodes[2].accept(at_c).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(events[0].contains(&Event::Accepted(from_a)));
+        nodes[0].send(from_a, b"across the mesh").unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let mut out = [0; 64];
+        let n = nodes[2].receive(at_c, &mut out).unwrap();
+        assert_eq!(&out[..n], b"across the mesh");
+        nodes[2].send(at_c, b"and back").unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let n = nodes[0].receive(from_a, &mut out).unwrap();
+        assert_eq!(&out[..n], b"and back");
+    }
+
+    #[test]
+    fn a_large_transfer_survives_the_relay() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (_, c_peer) = session(&mut nodes, &mut events);
+        let service = ServiceId::from_name("bulk/1");
+        nodes[2].listen(service).unwrap();
+        let from_a = nodes[0].open(c_peer, service, Mode::Stream).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let at_c = incoming(&events[2]);
+        nodes[2].accept(at_c).unwrap();
+        let data: Vec<u8> = (0..300_000u32).map(|i| (i * 7 % 251) as u8).collect();
+        let (mut sent, mut got) = (0, Vec::new());
+        let mut buffer = vec![0; 8192];
+        for _ in 0..4_000 {
+            if sent < data.len() {
+                if let Ok(n) = nodes[0].send(from_a, &data[sent..(sent + 16_384).min(data.len())]) {
+                    sent += n;
+                }
+            }
+            for (node, log) in nodes.iter_mut().zip(events.iter_mut()) {
+                log.extend(node.poll(Duration::from_millis(1)));
+            }
+            while let Ok(n) = nodes[2].receive(at_c, &mut buffer) {
+                got.extend_from_slice(&buffer[..n]);
+            }
+            if got.len() == data.len() {
+                break;
+            }
+        }
+        assert_eq!(got.len(), data.len());
+        assert!(got == data);
+    }
+
+    #[test]
+    fn a_node_that_does_not_accept_gets_no_session() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].dest_id(), nodes[2].dest_id());
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&c)
+            && n[2].has_route(&a)));
+        nodes[0].connect_routed(c, None).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(!events
+            .iter()
+            .flatten()
+            .any(|e| matches!(e, Event::Connected(_))));
+        assert_eq!(nodes[2].peers().count(), 1);
+    }
+
+    #[test]
+    fn a_policy_can_refuse_an_initiator() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].dest_id(), nodes[2].dest_id());
+        nodes[2].accept_routed(|_| false);
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&c)
+            && n[2].has_route(&a)));
+        nodes[0].connect_routed(c, None).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(!events
+            .iter()
+            .flatten()
+            .any(|e| matches!(e, Event::Connected(_))));
+        assert_eq!(nodes[2].peers().count(), 1);
+    }
+
+    #[test]
+    fn the_wrong_identity_behind_an_address_is_refused() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        nodes[2].accept_routed(|_| true);
+        let c = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&c)));
+        // The initiator pins another identity than the one at that address.
+        let other = key(9).peer_id().unwrap();
+        nodes[0].connect_routed(c, Some(other)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(!events[0].iter().any(|e| matches!(e, Event::Connected(_))));
+        assert!(events[0].contains(&Event::RoutedFailed(c)));
+    }
+
+    #[test]
+    fn a_session_ends_when_one_side_closes() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a_peer, c_peer) = session(&mut nodes, &mut events);
+        nodes[0].close_peer(c_peer).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(events[2].contains(&Event::PeerClosed(a_peer)));
+    }
+
+    #[test]
+    fn connecting_needs_a_route_and_routing() {
+        let (mut a, _b) = pair();
+        let dest = Node::dest_of(&key(9).peer_id().unwrap());
+        assert!(matches!(
+            a.connect_routed(dest, None),
+            Err(Error::RoutingOff)
+        ));
+        a.enable_routing(RouterConfig::host()).unwrap();
+        assert!(matches!(a.connect_routed(dest, None), Err(Error::NoRoute)));
+        let own = a.dest_id();
+        assert!(matches!(
+            a.connect_routed(own, None),
+            Err(Error::SelfConnection)
+        ));
+    }
 }

@@ -6,6 +6,7 @@
 mod frame;
 mod link;
 mod node;
+mod routed;
 
 pub use frame::{FrameError, MAX_BODY};
 pub use im_route::{router::RouterConfig, wire::DestId};

@@ -1,0 +1,415 @@
+//! End-to-end sessions over routed datagrams (IM-0034 step 6, IM-0032 phase 4).
+//!
+//! The open handshake of IM-0036 runs between two nodes that reach each other
+//! only through relays. The relays see opaque frames. Afterwards the session
+//! carries the reliable transport of IM-0040, so channels work as on a direct
+//! link. The address is checked: the identity learned in the handshake must
+//! hash to the destination the initiator dialled.
+
+use im_core::identity::{IdentityKey, PeerId};
+use im_link::udp::{
+    stream::{RecordStream, MIN_MTU},
+    UdpError,
+};
+use im_route::wire::DestId;
+use im_session::{
+    datagram::{Flight, Session},
+    open::{
+        datagram::{self as open, AwaitInitiatorProof, AwaitProof, Initiator, Responder},
+        FIRST_LEN, PROOF_RECORD_LEN, SECOND_LEN, THIRD_LEN,
+    },
+    EntropyError,
+};
+use std::{collections::VecDeque, time::Instant};
+
+pub(crate) const APP: u8 = 0;
+const FIRST: u8 = 1;
+const SECOND: u8 = 2;
+const THIRD: u8 = 3;
+const PROOF_INITIATOR: u8 = 4;
+const PROOF_RESPONDER: u8 = 5;
+const DATA: u8 = 6;
+
+/// Size of one sealed datagram of a routed session. The routed payload is one
+/// octet longer (the kind), so a path needs `MTU + 1 + 36` octets.
+pub(crate) const MTU: usize = 1200;
+pub(crate) const PATH_NEED: usize = MTU + 1;
+/// Handshakes that may be pending at once, as initiator or responder.
+pub(crate) const MAX_HANDSHAKES: usize = 16;
+const HANDSHAKE_TIMEOUT_MS: u64 = 20_000;
+const INITIAL_RTO_MS: u64 = 400;
+const MAX_RTO_MS: u64 = 3_000;
+const MAX_TRANSMISSIONS: u32 = 8;
+const MAX_PROOF_REPEATS: u32 = 4;
+const INBOX_CAP: usize = 256;
+/// Records waiting for room in the transport.
+const BACKLOG_CAP: usize = 1 << 20;
+
+const _: () = assert!(MTU >= MIN_MTU);
+
+fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
+    getrandom::fill(out).map_err(|_| EntropyError)
+}
+
+fn packet(kind: u8, body: &[u8]) -> Vec<u8> {
+    let mut out = Vec::with_capacity(1 + body.len());
+    out.push(kind);
+    out.extend_from_slice(body);
+    out
+}
+
+pub(crate) fn app_packet(payload: &[u8]) -> Vec<u8> {
+    packet(APP, payload)
+}
+
+enum Stage {
+    Init1 {
+        state: Initiator,
+        first: [u8; FIRST_LEN],
+    },
+    Init2 {
+        state: AwaitProof,
+        third: [u8; THIRD_LEN],
+        proof: [u8; PROOF_RECORD_LEN],
+    },
+    Resp1 {
+        state: Responder,
+        second: [u8; SECOND_LEN],
+    },
+    Resp2 {
+        state: AwaitInitiatorProof,
+    },
+}
+
+pub(crate) struct Handshake {
+    stage: Option<Stage>,
+    initiated: bool,
+    started: u64,
+    last_tx: u64,
+    rto: u64,
+    transmissions: u32,
+}
+
+pub(crate) enum Step {
+    Pending,
+    /// A session, and for a responder the proof record to repeat on request.
+    Done(Box<Session>, Option<[u8; PROOF_RECORD_LEN]>),
+    Failed,
+}
+
+impl Handshake {
+    pub(crate) fn initiated(&self) -> bool {
+        self.initiated
+    }
+
+    pub(crate) fn initiate(
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        now: u64,
+    ) -> Result<(Self, Vec<Vec<u8>>), UdpError> {
+        let (state, first) = Initiator::start(local, expected, open::Mode::Datagram, entropy)?;
+        Ok((
+            Self {
+                stage: Some(Stage::Init1 { state, first }),
+                initiated: true,
+                started: now,
+                last_tx: now,
+                rto: INITIAL_RTO_MS,
+                transmissions: 1,
+            },
+            vec![packet(FIRST, &first)],
+        ))
+    }
+
+    pub(crate) fn respond(
+        local: &IdentityKey,
+        first: &[u8],
+        now: u64,
+    ) -> Option<(Self, Vec<Vec<u8>>)> {
+        let (state, second) =
+            Responder::accept(local, open::Mode::Datagram, entropy, first).ok()?;
+        Some((
+            Self {
+                stage: Some(Stage::Resp1 { state, second }),
+                initiated: false,
+                started: now,
+                last_tx: now,
+                rto: INITIAL_RTO_MS,
+                transmissions: 1,
+            },
+            vec![packet(SECOND, &second)],
+        ))
+    }
+
+    /// Retransmits what the initiator sent last. False once the handshake
+    /// timed out or ran out of transmissions.
+    pub(crate) fn tick(&mut self, now: u64, out: &mut Vec<Vec<u8>>) -> bool {
+        if now.saturating_sub(self.started) >= HANDSHAKE_TIMEOUT_MS {
+            return false;
+        }
+        if !self.initiated || now.saturating_sub(self.last_tx) < self.rto {
+            return true;
+        }
+        if self.transmissions >= MAX_TRANSMISSIONS {
+            return false;
+        }
+        match &self.stage {
+            Some(Stage::Init1 { first, .. }) => out.push(packet(FIRST, first)),
+            Some(Stage::Init2 { third, proof, .. }) => {
+                out.push(packet(THIRD, third));
+                out.push(packet(PROOF_INITIATOR, proof));
+            }
+            _ => return true,
+        }
+        self.transmissions += 1;
+        self.last_tx = now;
+        self.rto = (self.rto * 2).min(MAX_RTO_MS);
+        true
+    }
+
+    /// `accept` decides on the authenticated initiator before this node signs.
+    pub(crate) fn receive(
+        &mut self,
+        frame: (u8, &[u8]),
+        who: (&IdentityKey, &DestId),
+        accept: &dyn Fn(PeerId) -> bool,
+        now: u64,
+        out: &mut Vec<Vec<u8>>,
+    ) -> Step {
+        let (kind, body) = frame;
+        let (local, dest) = who;
+        let Some(stage) = self.stage.take() else {
+            return Step::Failed;
+        };
+        match (stage, kind) {
+            (Stage::Init1 { state, first }, SECOND) if body.len() == SECOND_LEN => {
+                match state.receive_flight(local, body) {
+                    Flight::Accepted((waiting, third, proof)) => {
+                        out.push(packet(THIRD, &third));
+                        out.push(packet(PROOF_INITIATOR, &proof));
+                        self.last_tx = now;
+                        self.rto = INITIAL_RTO_MS;
+                        self.transmissions = 1;
+                        self.stage = Some(Stage::Init2 {
+                            state: waiting,
+                            third,
+                            proof,
+                        });
+                        Step::Pending
+                    }
+                    Flight::Discard(state, _) => {
+                        self.stage = Some(Stage::Init1 { state, first });
+                        Step::Pending
+                    }
+                    Flight::Fatal(_) => Step::Failed,
+                }
+            }
+            (
+                Stage::Init2 {
+                    state,
+                    third,
+                    proof,
+                },
+                PROOF_RESPONDER,
+            ) if body.len() == PROOF_RECORD_LEN => match state.finish_flight(body) {
+                Flight::Accepted(session) => {
+                    if DestId::of(&session.peer()) == *dest {
+                        Step::Done(Box::new(session), None)
+                    } else {
+                        Step::Failed
+                    }
+                }
+                Flight::Discard(state, _) => {
+                    self.stage = Some(Stage::Init2 {
+                        state,
+                        third,
+                        proof,
+                    });
+                    Step::Pending
+                }
+                Flight::Fatal(_) => Step::Failed,
+            },
+            (Stage::Resp1 { state, second }, FIRST) => {
+                // The initiator repeated its first message: the second was lost.
+                out.push(packet(SECOND, &second));
+                self.stage = Some(Stage::Resp1 { state, second });
+                Step::Pending
+            }
+            (Stage::Resp1 { state, second }, THIRD) if body.len() == THIRD_LEN => {
+                match state.receive_flight(body) {
+                    Flight::Accepted(waiting) => {
+                        self.stage = Some(Stage::Resp2 { state: waiting });
+                        Step::Pending
+                    }
+                    Flight::Discard(state, _) => {
+                        self.stage = Some(Stage::Resp1 { state, second });
+                        Step::Pending
+                    }
+                    Flight::Fatal(_) => Step::Failed,
+                }
+            }
+            (Stage::Resp2 { state }, PROOF_INITIATOR) if body.len() == PROOF_RECORD_LEN => {
+                match state.receive_flight(body) {
+                    Flight::Accepted(pending) => {
+                        let peer = pending.peer();
+                        if DestId::of(&peer) != *dest || !accept(peer) {
+                            return Step::Failed;
+                        }
+                        match pending.admit(local) {
+                            Ok((session, proof)) => {
+                                out.push(packet(PROOF_RESPONDER, &proof));
+                                Step::Done(Box::new(session), Some(proof))
+                            }
+                            Err(_) => Step::Failed,
+                        }
+                    }
+                    Flight::Discard(state, _) => {
+                        self.stage = Some(Stage::Resp2 { state });
+                        Step::Pending
+                    }
+                    Flight::Fatal(_) => Step::Failed,
+                }
+            }
+            // Anything else is a duplicate or out of order: keep waiting.
+            (stage, _) => {
+                self.stage = Some(stage);
+                Step::Pending
+            }
+        }
+    }
+}
+
+/// An established end-to-end session to one destination. It owns no socket:
+/// the node moves its datagrams through the router.
+pub(crate) struct RoutedLink {
+    dest: DestId,
+    stream: RecordStream,
+    clock: Instant,
+    inbox: VecDeque<Vec<u8>>,
+    outbox: Vec<Vec<u8>>,
+    backlog: VecDeque<Vec<u8>>,
+    backlog_bytes: usize,
+    proof: Option<([u8; PROOF_RECORD_LEN], u32)>,
+}
+
+impl RoutedLink {
+    pub(crate) fn new(
+        dest: DestId,
+        session: Session,
+        proof: Option<[u8; PROOF_RECORD_LEN]>,
+    ) -> Result<Self, UdpError> {
+        Ok(Self {
+            dest,
+            stream: RecordStream::new(session, MTU, 0)?,
+            clock: Instant::now(),
+            inbox: VecDeque::new(),
+            outbox: Vec::new(),
+            backlog: VecDeque::new(),
+            backlog_bytes: 0,
+            proof: proof.map(|proof| (proof, 0)),
+        })
+    }
+
+    pub(crate) fn dest(&self) -> DestId {
+        self.dest
+    }
+
+    pub(crate) fn peer(&self) -> PeerId {
+        self.stream.peer()
+    }
+
+    pub(crate) fn max_record(&self) -> usize {
+        self.stream.max_record()
+    }
+
+    fn now(&self) -> u64 {
+        self.clock.elapsed().as_millis().min(u64::MAX as u128) as u64
+    }
+
+    /// A packet from the mesh for this session.
+    pub(crate) fn deliver(&mut self, kind: u8, body: &[u8]) {
+        match kind {
+            DATA => {
+                if self.inbox.len() < INBOX_CAP {
+                    self.inbox.push_back(body.to_vec());
+                }
+            }
+            // The initiator keeps sending its flights: the proof was lost.
+            THIRD | PROOF_INITIATOR | FIRST => {
+                if let Some((proof, repeats)) = &mut self.proof {
+                    if *repeats < MAX_PROOF_REPEATS {
+                        *repeats += 1;
+                        self.outbox.push(packet(PROOF_RESPONDER, proof));
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+
+    /// Moves packets between the mesh and the transport.
+    pub(crate) fn step(&mut self) -> Result<(), UdpError> {
+        let now = self.now();
+        while let Some(datagram) = self.inbox.pop_front() {
+            if self.stream.receive_packet(&datagram, now) {
+                self.proof = None;
+            }
+        }
+        while let Some(record) = self.backlog.front() {
+            match self.stream.queue(record) {
+                Ok(()) => {
+                    self.backlog_bytes -= record.len();
+                    self.backlog.pop_front();
+                }
+                Err(UdpError::Timeout) => break,
+                Err(error) => return Err(error),
+            }
+        }
+        let outbox = &mut self.outbox;
+        self.stream.transmit(now, |datagram| {
+            outbox.push(packet(DATA, datagram));
+            Ok(())
+        })
+    }
+
+    pub(crate) fn take_outbox(&mut self) -> Vec<Vec<u8>> {
+        std::mem::take(&mut self.outbox)
+    }
+
+    pub(crate) fn wait_readable(&mut self) -> Result<bool, UdpError> {
+        self.step()?;
+        self.stream.readable()
+    }
+
+    pub(crate) fn receive(&mut self, out: &mut [u8]) -> Result<usize, UdpError> {
+        self.step()?;
+        match self.stream.pop_record()? {
+            Some(record) => {
+                let target = out.get_mut(..record.len()).ok_or(UdpError::InvalidLength)?;
+                target.copy_from_slice(&record);
+                Ok(record.len())
+            }
+            None => Err(UdpError::Timeout),
+        }
+    }
+
+    /// Queues a record. It waits in a bounded backlog when the transport is
+    /// full; overflowing the backlog ends the link, so nothing is lost silently.
+    pub(crate) fn send(&mut self, record: &[u8]) -> Result<(), UdpError> {
+        if record.len() > self.max_record() {
+            return Err(UdpError::InvalidLength);
+        }
+        if self.backlog_bytes + record.len() > BACKLOG_CAP {
+            return Err(UdpError::Closed);
+        }
+        self.backlog_bytes += record.len();
+        self.backlog.push_back(record.to_vec());
+        self.step()
+    }
+
+    pub(crate) fn close(&mut self) {
+        let _ = self.step();
+        self.stream.close();
+        let _ = self.step();
+    }
+}
