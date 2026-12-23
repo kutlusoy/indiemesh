@@ -6,7 +6,7 @@ Legend: `[ ]` open, `[-]` waits for hardware, people or an outside decision.
 
 ## Done in short
 
-Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable transport, routing with service records and topics, routed sessions and streams, local bridge (`expose`, `dial`), gateway with SOCKS5, backup and recovery, sealed messages and mailboxes, names, beacons, the desktop node (`indiemesh`, Qt window, services), the Android simple screens, vectors with an independent Python check, CI and the release workflow.
+Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable transport, routing with service records and topics, routed sessions and streams, local bridge (`expose`, `dial`), gateway with SOCKS5, backup and recovery, sealed messages and mailboxes, names, beacons, the address book with peer exchange, the compact radio handshake with a radio port and link over software dongles, the desktop node (`indiemesh`, Qt window, services), the Android simple screens, vectors with an independent Python check, CI and the release workflow.
 
 ## Next
 
@@ -26,6 +26,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [-] iOS wrapper and on-device checks (devices).
 - [-] ESP32 firmware (ESP-NOW, LoRa), BLE link on Android, airtime and energy measurements (hardware).
 - [-] Independent security review of routing, the handshake, the sealed messages and the cell layer (people).
+- [-] Android developer verification and the release key: Ali registers `com.kutlusoy.indiemesh` and sets the environment `android-release`, step by step in [the signing guideline](../platform/android/guideline-distribution-and-signing.md) (sections 3, 5 and 7).
 - [-] Usability test with five people; installers and signed builds (people, certificates).
 - [-] The 1.0 tag and publishing releases: Ali's decision, after the review.
 
