@@ -74,4 +74,7 @@ if grep -Fx identity.key <<< "$files"; then
     echo "the identity is in a plain file" >&2
     exit 1
 fi
-cmp -s "$shots/welcome.png" "$shots/home.png" && { echo "the screen did not change" >&2; exit 1; }
+if cmp -s "$shots/welcome.png" "$shots/home.png"; then
+    echo "the screen did not change" >&2
+    exit 1
+fi
