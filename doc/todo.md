@@ -118,3 +118,14 @@ The goal is an offline internet for any program; the chain tip sync over radio i
 - [x] L6. Names (IM-0051 section 9; the simple mode UI for suggestions is open): petnames and signed name suggestions for services (IM-0051 section 9).
 - [x] L7. Deferred delivery (store and forward) for offline receivers (IM-0051 section 10: `im_session::sealed`, `im_app::mail`; no daemon command or screen yet).
 
+
+## M. Refocus (IM-0052)
+
+The review of the plan against the one job (an open, permissionless, small alternative network with `.indie` services, honest anonymity and beacon bootstrap). Decisions are in IM-0052 section 7.
+
+- [x] M0. Review written (IM-0052): the layers that are the protocol, keep and demote list, anonymity analysis, beacon design.
+- [ ] M1. Beacon (IM-0052 section 5): format, vectors, IP multicast and broadcast sender and receiver in `im-discovery`, bounded, tested on loopback; mDNS demoted to an extra source.
+- [ ] M2. Cell layer design (IM-0052 section 4.3): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of the claim "no relay learns both ends"; ship only after an outside review.
+- [ ] M3. Mark the legacy parts (IM-0013 to IM-0016, IM-0021 to IM-0030, `im-pq`) as history and out of the freeze; default build excludes what the open network does not use.
+- [ ] M4. Normative document set for the freeze (IM-0052 section 6).
+- [ ] M5. Finish G4 (QR, Keystore) and stop adding screens; drop "split among friends" from the simple mode.
