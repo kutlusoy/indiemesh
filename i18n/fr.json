@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows et Linux : reste dans la zone de notification et démarre avec vous. Android : une notification montre l'état.",
   "simple.settings.expert.hint": "Affiche les détails techniques et l'état brut.",
   "simple.add.nobody": "Personne à proximité pour le moment.",
-  "simple.home.my_name": "Les autres vous voient comme"
+  "simple.home.my_name": "Les autres vous voient comme",
+  "simple.settings.language": "Langue",
+  "simple.settings.language.system": "Comme le système"
 }

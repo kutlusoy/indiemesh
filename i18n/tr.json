@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows ve Linux: tepside kalır ve sizinle başlar. Android: bildirim durumu gösterir.",
   "simple.settings.expert.hint": "Teknik ayrıntıları ve ham durumu gösterir.",
   "simple.add.nobody": "Şu anda yakında kimse yok.",
-  "simple.home.my_name": "Başkaları sizi şöyle görür"
+  "simple.home.my_name": "Başkaları sizi şöyle görür",
+  "simple.settings.language": "Dil",
+  "simple.settings.language.system": "Sistem varsayılanı"
 }

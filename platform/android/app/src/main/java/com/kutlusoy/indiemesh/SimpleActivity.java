@@ -63,6 +63,10 @@ public final class SimpleActivity extends Activity {
         }
     };
 
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(SimpleText.localized(base));
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Uri link = getIntent().getData();
@@ -741,6 +745,19 @@ public final class SimpleActivity extends Activity {
     private void settings() {
         LinearLayout page = page();
         title(page, t("simple.settings.title"));
+        String chosen = prefs().getString("lang", "");
+        String shown = t("simple.settings.language.system");
+        for (String[] language : SimpleText.LANGUAGES) if (language[0].equals(chosen)) shown = language[1];
+        button(page, t("simple.settings.language") + ": " + shown, v -> {
+            String[] names = new String[SimpleText.LANGUAGES.length + 1];
+            names[0] = t("simple.settings.language.system");
+            for (int i = 0; i < SimpleText.LANGUAGES.length; i++) names[i + 1] = SimpleText.LANGUAGES[i][1];
+            new AlertDialog.Builder(this).setTitle(t("simple.settings.language"))
+                    .setItems(names, (d, which) -> {
+                        prefs().edit().putString("lang", which == 0 ? "" : SimpleText.LANGUAGES[which - 1][0]).apply();
+                        recreate();
+                    }).show();
+        });
         CheckBox relay = check(page, t("simple.settings.relay"));
         text(page, t("simple.settings.relay.hint")).setTextSize(13);
         CheckBox bridge = check(page, t("simple.settings.bridge"));

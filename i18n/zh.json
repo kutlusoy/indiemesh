@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows 和 Linux：驻留托盘并随你启动。Android：通知栏显示状态。",
   "simple.settings.expert.hint": "显示技术细节和原始状态。",
   "simple.add.nobody": "附近暂时没有人。",
-  "simple.home.my_name": "别人看到的你是"
+  "simple.home.my_name": "别人看到的你是",
+  "simple.settings.language": "语言",
+  "simple.settings.language.system": "跟随系统"
 }

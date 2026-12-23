@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows と Linux：トレイに常駐し、一緒に起動します。Android：通知で状態を表示します。",
   "simple.settings.expert.hint": "技術的な詳細と生の状態を表示します。",
   "simple.add.nobody": "今は近くに誰もいません。",
-  "simple.home.my_name": "他の人からはこう見えます"
+  "simple.home.my_name": "他の人からはこう見えます",
+  "simple.settings.language": "言語",
+  "simple.settings.language.system": "システムの設定"
 }

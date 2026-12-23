@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows and Linux: stays in the tray and starts with you. Android: a notification shows the state.",
   "simple.settings.expert.hint": "Shows technical details and the raw status.",
   "simple.add.nobody": "Nobody nearby right now.",
-  "simple.home.my_name": "Others see you as"
+  "simple.home.my_name": "Others see you as",
+  "simple.settings.language": "Language",
+  "simple.settings.language.system": "System default"
 }

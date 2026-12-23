@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows e Linux: resta nella barra e parte con te. Android: una notifica mostra lo stato.",
   "simple.settings.expert.hint": "Mostra dettagli tecnici e lo stato grezzo.",
   "simple.add.nobody": "Nessuno nelle vicinanze al momento.",
-  "simple.home.my_name": "Gli altri ti vedono come"
+  "simple.home.my_name": "Gli altri ti vedono come",
+  "simple.settings.language": "Lingua",
+  "simple.settings.language.system": "Come il sistema"
 }

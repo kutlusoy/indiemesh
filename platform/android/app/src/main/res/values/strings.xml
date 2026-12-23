@@ -111,4 +111,6 @@
     <string name="simple_settings_expert_hint" formatted="false">Shows technical details and the raw status.</string>
     <string name="simple_add_nobody" formatted="false">Nobody nearby right now.</string>
     <string name="simple_home_my_name" formatted="false">Others see you as</string>
+    <string name="simple_settings_language" formatted="false">Language</string>
+    <string name="simple_settings_language_system" formatted="false">System default</string>
 </resources>

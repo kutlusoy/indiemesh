@@ -111,4 +111,6 @@
     <string name="simple_settings_expert_hint" formatted="false">Muestra detalles técnicos y el estado en bruto.</string>
     <string name="simple_add_nobody" formatted="false">Nadie cerca ahora mismo.</string>
     <string name="simple_home_my_name" formatted="false">Los demás te ven como</string>
+    <string name="simple_settings_language" formatted="false">Idioma</string>
+    <string name="simple_settings_language_system" formatted="false">Igual que el sistema</string>
 </resources>

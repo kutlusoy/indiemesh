@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows und Linux: bleibt im Tray und startet mit dir. Android: eine Benachrichtigung zeigt den Zustand.",
   "simple.settings.expert.hint": "Zeigt technische Einzelheiten und den Rohstatus.",
   "simple.add.nobody": "Gerade niemand in der Nähe.",
-  "simple.home.my_name": "Andere sehen dich als"
+  "simple.home.my_name": "Andere sehen dich als",
+  "simple.settings.language": "Sprache",
+  "simple.settings.language.system": "Wie das System"
 }

@@ -111,4 +111,6 @@
     <string name="simple_settings_expert_hint" formatted="false">Показывает технические подробности и сырой статус.</string>
     <string name="simple_add_nobody" formatted="false">Сейчас рядом никого нет.</string>
     <string name="simple_home_my_name" formatted="false">Другие видят вас как</string>
+    <string name="simple_settings_language" formatted="false">Язык</string>
+    <string name="simple_settings_language_system" formatted="false">Как в системе</string>
 </resources>

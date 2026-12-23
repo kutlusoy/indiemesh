@@ -111,4 +111,6 @@
     <string name="simple_settings_expert_hint" formatted="false">技術的な詳細と生の状態を表示します。</string>
     <string name="simple_add_nobody" formatted="false">今は近くに誰もいません。</string>
     <string name="simple_home_my_name" formatted="false">他の人からはこう見えます</string>
+    <string name="simple_settings_language" formatted="false">言語</string>
+    <string name="simple_settings_language_system" formatted="false">システムの設定</string>
 </resources>

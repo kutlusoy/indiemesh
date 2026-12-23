@@ -7,6 +7,8 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QSettings>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
@@ -411,9 +413,17 @@ QWidget *MainWindow::buildSettings() {
         expertInfo_->setVisible(on);
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
+    languageLabel_ = label();
+    language_ = new QComboBox;
+    language_->setAccessibleName(QStringLiteral("language"));
+    connect(language_, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        const QString code = language_->itemData(index).toString();
+        QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).setValue(QStringLiteral("lang"), code);
+        setLanguage(code.isEmpty() ? Strings::systemLanguage() : code);
+    });
     backgroundHint_ = label();
     expertHint_ = label();
-    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, languageLabel_, language_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -471,6 +481,22 @@ void MainWindow::applyTexts() {
     if (trayOpen_) trayOpen_->setText(t("simple.tray.open"));
     if (trayQuit_) trayQuit_->setText(t("simple.tray.quit"));
     nearbyTitle_->setText(t("simple.add.nearby"));
+    languageLabel_->setText(t("simple.settings.language"));
+    {
+        static const QList<QPair<QString, QString>> names = {
+            {QStringLiteral("de"), QStringLiteral("Deutsch")}, {QStringLiteral("en"), QStringLiteral("English")},
+            {QStringLiteral("es"), QStringLiteral("Espa\u00f1ol")}, {QStringLiteral("fr"), QStringLiteral("Fran\u00e7ais")},
+            {QStringLiteral("it"), QStringLiteral("Italiano")}, {QStringLiteral("ja"), QStringLiteral("\u65e5\u672c\u8a9e")},
+            {QStringLiteral("nl"), QStringLiteral("Nederlands")}, {QStringLiteral("pl"), QStringLiteral("Polski")},
+            {QStringLiteral("pt"), QStringLiteral("Portugu\u00eas")}, {QStringLiteral("ru"), QStringLiteral("\u0420\u0443\u0441\u0441\u043a\u0438\u0439")},
+            {QStringLiteral("tr"), QStringLiteral("T\u00fcrk\u00e7e")}, {QStringLiteral("zh"), QStringLiteral("\u4e2d\u6587")}};
+        const QString chosen = QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).value(QStringLiteral("lang")).toString();
+        const QSignalBlocker block(language_);
+        language_->clear();
+        language_->addItem(t("simple.settings.language.system"), QString());
+        for (const auto &n : names) language_->addItem(n.second, n.first);
+        language_->setCurrentIndex(std::max(0, language_->findData(chosen)));
+    }
     expert_->setText(t("simple.settings.expert"));
     expert_->setToolTip(t("simple.settings.expert.hint"));
     expertInfo_->setText(client_.dataDir());

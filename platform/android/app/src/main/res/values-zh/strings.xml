@@ -111,4 +111,6 @@
     <string name="simple_settings_expert_hint" formatted="false">显示技术细节和原始状态。</string>
     <string name="simple_add_nobody" formatted="false">附近暂时没有人。</string>
     <string name="simple_home_my_name" formatted="false">别人看到的你是</string>
+    <string name="simple_settings_language" formatted="false">语言</string>
+    <string name="simple_settings_language_system" formatted="false">跟随系统</string>
 </resources>

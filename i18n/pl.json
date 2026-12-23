@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows i Linux: zostaje w zasobniku i startuje z systemem. Android: powiadomienie pokazuje stan.",
   "simple.settings.expert.hint": "Pokazuje szczegóły techniczne i surowy stan.",
   "simple.add.nobody": "Teraz nikogo w pobliżu.",
-  "simple.home.my_name": "Inni widzą cię jako"
+  "simple.home.my_name": "Inni widzą cię jako",
+  "simple.settings.language": "Język",
+  "simple.settings.language.system": "Jak w systemie"
 }

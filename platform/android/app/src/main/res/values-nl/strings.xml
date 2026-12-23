@@ -111,4 +111,6 @@
     <string name="simple_settings_expert_hint" formatted="false">Toont technische details en de ruwe status.</string>
     <string name="simple_add_nobody" formatted="false">Op dit moment niemand in de buurt.</string>
     <string name="simple_home_my_name" formatted="false">Anderen zien je als</string>
+    <string name="simple_settings_language" formatted="false">Taal</string>
+    <string name="simple_settings_language_system" formatted="false">Zoals het systeem</string>
 </resources>

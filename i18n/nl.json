@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows en Linux: blijft in het systeemvak en start met je mee. Android: een melding toont de status.",
   "simple.settings.expert.hint": "Toont technische details en de ruwe status.",
   "simple.add.nobody": "Op dit moment niemand in de buurt.",
-  "simple.home.my_name": "Anderen zien je als"
+  "simple.home.my_name": "Anderen zien je als",
+  "simple.settings.language": "Taal",
+  "simple.settings.language.system": "Zoals het systeem"
 }

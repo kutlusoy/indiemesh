@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows и Linux: остаётся в трее и запускается вместе с вами. Android: уведомление показывает состояние.",
   "simple.settings.expert.hint": "Показывает технические подробности и сырой статус.",
   "simple.add.nobody": "Сейчас рядом никого нет.",
-  "simple.home.my_name": "Другие видят вас как"
+  "simple.home.my_name": "Другие видят вас как",
+  "simple.settings.language": "Язык",
+  "simple.settings.language.system": "Как в системе"
 }

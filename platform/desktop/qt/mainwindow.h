@@ -9,6 +9,7 @@
 
 class ChatWindow;
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -97,6 +98,8 @@ private:
     QLabel *nearbyTitle_;
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;
+    QLabel *languageLabel_;
+    QComboBox *language_;
     QLabel *roomsTitle_, *roomsNewTitle_, *roomsJoinTitle_, *roomInfo_;
     QListWidget *roomsList_;
     QLineEdit *roomName_, *roomHours_, *roomInvite_;

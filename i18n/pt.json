@@ -108,5 +108,7 @@
   "simple.settings.background.hint": "Windows e Linux: fica na bandeja e arranca consigo. Android: uma notificação mostra o estado.",
   "simple.settings.expert.hint": "Mostra detalhes técnicos e o estado bruto.",
   "simple.add.nobody": "Ninguém por perto neste momento.",
-  "simple.home.my_name": "Os outros veem-no como"
+  "simple.home.my_name": "Os outros veem-no como",
+  "simple.settings.language": "Idioma",
+  "simple.settings.language.system": "Como o sistema"
 }
