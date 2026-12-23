@@ -113,4 +113,8 @@
     <string name="simple_home_my_name" formatted="false">Başkaları sizi şöyle görür</string>
     <string name="simple_settings_language" formatted="false">Dil</string>
     <string name="simple_settings_language_system" formatted="false">Sistem varsayılanı</string>
+    <string name="simple_backup_password" formatted="false">Dosya parolası</string>
+    <string name="simple_restore_file" formatted="false">Yedek dosyasını aç</string>
+    <string name="simple_restore_password" formatted="false">Parola (yalnızca yedek dosyası için)</string>
+    <string name="simple_backup_file_hint" formatted="false">Hatırlayabileceğiniz bir parola seçin. Onsuz dosya işe yaramaz, ikisine sahip olan hesabınızı devralabilir.</string>
 </resources>

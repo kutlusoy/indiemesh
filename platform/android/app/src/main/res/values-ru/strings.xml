@@ -113,4 +113,8 @@
     <string name="simple_home_my_name" formatted="false">Другие видят вас как</string>
     <string name="simple_settings_language" formatted="false">Язык</string>
     <string name="simple_settings_language_system" formatted="false">Как в системе</string>
+    <string name="simple_backup_password" formatted="false">Пароль для файла</string>
+    <string name="simple_restore_file" formatted="false">Открыть файл резервной копии</string>
+    <string name="simple_restore_password" formatted="false">Пароль (только для файла резервной копии)</string>
+    <string name="simple_backup_file_hint" formatted="false">Выберите пароль, который вы запомните. Без него файл бесполезен, а у кого есть и то и другое, тот может занять ваш аккаунт.</string>
 </resources>

@@ -43,6 +43,7 @@ The apps are made for ordinary people. The default is the **simple mode**: nothi
 
 **Common behaviour.**
 
+- **Backup file.** The backup screen can write the account into a file locked with a password (Argon2id with 64 MiB and three passes, ChaCha20-Poly1305: `im-backup`). The file is text, `indiemesh-backup:` and 182 hex digits, so it travels through every channel like the recovery code. Command `backup-file PASSWORD` (answer `file=TEXT`), `indiemesh backup file PASSWORD`. Restore takes the file text with the password after a space (`restore` in the app and `indiemesh restore FILE PASSWORD`); Android and Qt have Open backup file and a password field on the restore screen and write the file through the system file dialog. Not built: splitting among friends (`im_backup::shares` exists).
 - **Language.** All text lives in `i18n/*.json`, one catalogue for all platforms: English, German, Spanish, French, Italian, Turkish, Russian, Portuguese, Polish, Dutch, Chinese and Japanese. Right-to-left scripts such as Arabic need layout work and are not shipped yet. A new language is one file plus one line in each platform list; no sentence is assembled from fragments. `tools/strings.py check` (in CI) requires every key in every language with the same placeholders and rejects the technical terms of the table (English and German only) in `simple.*` keys.
 - **Accessibility:** screen reader labels, large touch targets, no information by colour alone, scalable text.
 - **No tracking:** the apps send nothing to any server of the project; there is none.

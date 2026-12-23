@@ -33,6 +33,11 @@ import java.util.concurrent.Executors;
  */
 public final class SimpleActivity extends Activity {
     private static final int SCAN = 1;
+    private static final int SAVE_FILE = 2;
+    private static final int OPEN_FILE = 3;
+    /** The text of a backup file waiting to be written by the file picker. */
+    private String pendingFile;
+    private EditText restoreCode;
 
     private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SETTINGS, EXPERT }
 
@@ -81,6 +86,25 @@ public final class SimpleActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SAVE_FILE && result == RESULT_OK && data != null && data.getData() != null && pendingFile != null) {
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                out.write(pendingFile.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ask(() -> SimpleHost.get().ask("backup-done"), done -> note(done));
+            } catch (java.io.IOException | RuntimeException e) {
+                note(null);
+            }
+            pendingFile = null;
+        } else if (request == OPEN_FILE && result == RESULT_OK && data != null && data.getData() != null) {
+            try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[1024];
+                int n;
+                while (bytes.size() < 8192 && (n = in.read(chunk)) > 0) bytes.write(chunk, 0, n);
+                if (restoreCode != null) restoreCode.setText(bytes.toString("UTF-8").trim());
+            } catch (java.io.IOException | RuntimeException e) {
+                note(null);
+            }
+        }
         if (request == SCAN && result == RESULT_OK && data != null) {
             pendingLink = data.getStringExtra(ScanActivity.RESULT);
             if (SimpleHost.hasAccount(this)) show(Screen.ADD);
@@ -282,10 +306,21 @@ public final class SimpleActivity extends Activity {
         LinearLayout page = page();
         title(page, t("simple.restore.title"));
         EditText code = field(page, t("simple.restore.code"), true);
+        restoreCode = code;
+        button(page, t("simple.restore.file"), v -> {
+            Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            open.addCategory(Intent.CATEGORY_OPENABLE);
+            open.setType("*/*");
+            startActivityForResult(open, OPEN_FILE);
+        });
+        EditText password = field(page, t("simple.restore.password"), false);
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         TextView message = text(page, "");
         button(page, t("simple.restore.start"), v -> {
             String typed = code.getText().toString();
-            ask(() -> SimpleHost.get().restore(this, typed), answer -> {
+            if (typed.trim().startsWith("indiemesh-backup:")) typed = typed.trim() + " " + password.getText();
+            final String secret = typed;
+            ask(() -> SimpleHost.get().restore(this, secret), answer -> {
                 if (answer.ok) {
                     code.setText("");
                     openAndShowHome();
@@ -721,6 +756,25 @@ public final class SimpleActivity extends Activity {
         code.setTextSize(14);
         Button copy = button(page, t("simple.home.copy"), v -> { });
         Button save = button(page, t("simple.dialog.save"), v -> { });
+        text(page, t("simple.backup.file.hint"));
+        EditText filePassword = field(page, t("simple.backup.password"), false);
+        filePassword.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        button(page, t("simple.backup.file"), v -> {
+            String word = filePassword.getText().toString();
+            if (word.isEmpty()) return;
+            ask(() -> SimpleHost.get().ask("backup-file", word), answer -> {
+                if (answer == null || !answer.ok || !answer.values.containsKey("file")) {
+                    note(answer);
+                    return;
+                }
+                pendingFile = answer.values.get("file");
+                Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                create.addCategory(Intent.CATEGORY_OPENABLE);
+                create.setType("text/plain");
+                create.putExtra(Intent.EXTRA_TITLE, "indiemesh-backup.txt");
+                startActivityForResult(create, SAVE_FILE);
+            });
+        });
         button(page, t("simple.backup.later"), v ->
                 ask(() -> SimpleHost.get().ask("backup-later"), a -> show(Screen.HOME)));
         setContentView(scroll(page));

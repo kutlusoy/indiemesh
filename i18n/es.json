@@ -110,5 +110,9 @@
   "simple.add.nobody": "Nadie cerca ahora mismo.",
   "simple.home.my_name": "Los demás te ven como",
   "simple.settings.language": "Idioma",
-  "simple.settings.language.system": "Igual que el sistema"
+  "simple.settings.language.system": "Igual que el sistema",
+  "simple.backup.password": "Contraseña del archivo",
+  "simple.restore.file": "Abrir archivo de copia",
+  "simple.restore.password": "Contraseña (solo para un archivo de copia)",
+  "simple.backup.file.hint": "Elige una contraseña que recuerdes. Sin ella el archivo no sirve, y quien tenga ambos puede quedarse con tu cuenta."
 }

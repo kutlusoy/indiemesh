@@ -113,4 +113,8 @@
     <string name="simple_home_my_name" formatted="false">Os outros veem-no como</string>
     <string name="simple_settings_language" formatted="false">Idioma</string>
     <string name="simple_settings_language_system" formatted="false">Como o sistema</string>
+    <string name="simple_backup_password" formatted="false">Palavra-passe do ficheiro</string>
+    <string name="simple_restore_file" formatted="false">Abrir ficheiro de cópia</string>
+    <string name="simple_restore_password" formatted="false">Palavra-passe (só para um ficheiro de cópia)</string>
+    <string name="simple_backup_file_hint" formatted="false">Escolha uma palavra-passe de que se lembre. Sem ela o ficheiro é inútil, e quem tiver ambos pode assumir a sua conta.</string>
 </resources>

@@ -96,6 +96,10 @@ pub fn run(
             out
         }
         ("qr", []) => qr(app),
+        ("backup-file", [password]) if !password.is_empty() => match app.backup_file(password) {
+            Ok(file) => format!("ok\tsimple.done\tfile={file}\n"),
+            Err(_) => err("simple.error.retry"),
+        },
         ("recovery-code", []) => match app.recovery_code() {
             Ok(code) => format!("ok\t{code}\n"),
             Err(_) => err("simple.error.retry"),

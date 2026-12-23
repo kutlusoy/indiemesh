@@ -33,7 +33,9 @@ usage: indiemesh [--data-dir DIR] <command>
   backup                   print the recovery code (keep it secret)
   backup done              mark the backup as made
   stop                     stop a running node
-  restore CODE             use the account of a recovery code (node must be stopped)
+  backup file PASSWORD     print a backup file (text) locked with the password
+  restore CODE [PASSWORD]  use the account of a recovery code or a backup file text
+                           (node must be stopped)
   service install|uninstall|start|stop|status [--system]
                            run the node in the background (Linux: systemd,
                            --system for the whole machine, needs sudo;
@@ -264,7 +266,21 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             Err(e) => fail(&e),
         },
         ["backup", "done"] => note(&["backup-done"]),
-        ["restore", code] => {
+        ["backup", "file", password] => match ask(dir, &["backup-file", password]) {
+            Ok(answer) => match answer.trim_end().split_once("file=") {
+                Some((_, file)) => {
+                    println!("{file}");
+                    ExitCode::SUCCESS
+                }
+                None => fail("no backup file"),
+            },
+            Err(e) => fail(&e),
+        },
+        ["restore", code, rest @ ..] => {
+            let code = &std::iter::once(*code)
+                .chain(rest.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" ");
             if control::request(dir, &["version"]).is_ok() {
                 return fail("stop the running node first (`indiemesh stop`)");
             }

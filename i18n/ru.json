@@ -110,5 +110,9 @@
   "simple.add.nobody": "Сейчас рядом никого нет.",
   "simple.home.my_name": "Другие видят вас как",
   "simple.settings.language": "Язык",
-  "simple.settings.language.system": "Как в системе"
+  "simple.settings.language.system": "Как в системе",
+  "simple.backup.password": "Пароль для файла",
+  "simple.restore.file": "Открыть файл резервной копии",
+  "simple.restore.password": "Пароль (только для файла резервной копии)",
+  "simple.backup.file.hint": "Выберите пароль, который вы запомните. Без него файл бесполезен, а у кого есть и то и другое, тот может занять ваш аккаунт."
 }

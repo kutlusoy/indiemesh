@@ -341,6 +341,10 @@ impl App {
     }
 
     /// The recovery code for the backup screen.
+    pub fn backup_file(&self, password: &str) -> io::Result<String> {
+        self.store.backup_file(password)
+    }
+
     pub fn recovery_code(&self) -> io::Result<String> {
         self.store.recovery_code()
     }

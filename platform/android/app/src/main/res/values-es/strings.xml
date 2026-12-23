@@ -113,4 +113,8 @@
     <string name="simple_home_my_name" formatted="false">Los demás te ven como</string>
     <string name="simple_settings_language" formatted="false">Idioma</string>
     <string name="simple_settings_language_system" formatted="false">Igual que el sistema</string>
+    <string name="simple_backup_password" formatted="false">Contraseña del archivo</string>
+    <string name="simple_restore_file" formatted="false">Abrir archivo de copia</string>
+    <string name="simple_restore_password" formatted="false">Contraseña (solo para un archivo de copia)</string>
+    <string name="simple_backup_file_hint" formatted="false">Elige una contraseña que recuerdes. Sin ella el archivo no sirve, y quien tenga ambos puede quedarse con tu cuenta.</string>
 </resources>

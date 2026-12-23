@@ -110,5 +110,9 @@
   "simple.add.nobody": "Şu anda yakında kimse yok.",
   "simple.home.my_name": "Başkaları sizi şöyle görür",
   "simple.settings.language": "Dil",
-  "simple.settings.language.system": "Sistem varsayılanı"
+  "simple.settings.language.system": "Sistem varsayılanı",
+  "simple.backup.password": "Dosya parolası",
+  "simple.restore.file": "Yedek dosyasını aç",
+  "simple.restore.password": "Parola (yalnızca yedek dosyası için)",
+  "simple.backup.file.hint": "Hatırlayabileceğiniz bir parola seçin. Onsuz dosya işe yaramaz, ikisine sahip olan hesabınızı devralabilir."
 }

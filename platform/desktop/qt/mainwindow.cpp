@@ -12,6 +12,8 @@
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDir>
+#include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QImage>
@@ -352,6 +354,33 @@ QWidget *MainWindow::buildBackup() {
     backupCopy_ = new QPushButton;
     backupDone_ = new QPushButton;
     backupLater_ = new QPushButton;
+    backupFileHint_ = label();
+    backupPassword_ = new QLineEdit;
+    backupPassword_->setEchoMode(QLineEdit::Password);
+    backupFile_ = new QPushButton;
+    connect(backupFile_, &QPushButton::clicked, this, [this] {
+        const QString password = backupPassword_->text();
+        if (password.isEmpty()) return;
+        QString answer;
+        if (!client_.request({QStringLiteral("backup-file"), password}, &answer)) return;
+        const int at = answer.indexOf(QStringLiteral("file="));
+        if (at < 0) {
+            notify(ControlClient::parseNote(answer));
+            return;
+        }
+        const QString path = QFileDialog::getSaveFileName(this, strings_.get(QStringLiteral("simple.backup.file")), QStringLiteral("indiemesh-backup.txt"));
+        if (path.isEmpty()) return;
+        QFile out(path);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            notify({false, QStringLiteral("simple.error.retry"), {}});
+            return;
+        }
+        out.write(answer.mid(at + 5).trimmed().toUtf8());
+        out.close();
+        backupPassword_->clear();
+        notify(client_.backupDone());
+        refresh();
+    });
     connect(backupCopy_, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(backupCode_->toPlainText()); });
     connect(backupDone_, &QPushButton::clicked, this, [this] {
         notify(client_.backupDone());
@@ -365,7 +394,7 @@ QWidget *MainWindow::buildBackup() {
         showPage(HomePage);
         refresh();
     });
-    return column({backupTitle_, backupBody_, backupCode_, backupCopy_, backupDone_, backupLater_});
+    return column({backupTitle_, backupBody_, backupCode_, backupCopy_, backupFileHint_, backupPassword_, backupFile_, backupDone_, backupLater_});
 }
 
 QWidget *MainWindow::buildRestore() {
@@ -374,9 +403,18 @@ QWidget *MainWindow::buildRestore() {
     restoreError_ = label();
     restoreConfirm_ = new QPushButton;
     restoreBack_ = new QPushButton;
+    restoreFile_ = new QPushButton;
+    restorePassword_ = new QLineEdit;
+    restorePassword_->setEchoMode(QLineEdit::Password);
+    connect(restoreFile_, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, strings_.get(QStringLiteral("simple.restore.file")));
+        if (path.isEmpty()) return;
+        QFile in(path);
+        if (in.open(QIODevice::ReadOnly)) restoreCode_->setText(QString::fromUtf8(in.read(8192)).trimmed());
+    });
     connect(restoreConfirm_, &QPushButton::clicked, this, [this] { restoreAccount(); });
     connect(restoreBack_, &QPushButton::clicked, this, [this] { showPage(Welcome); });
-    return column({restoreTitle_, restoreCode_, restoreError_, restoreConfirm_, restoreBack_});
+    return column({restoreTitle_, restoreCode_, restoreFile_, restorePassword_, restoreError_, restoreConfirm_, restoreBack_});
 }
 
 QWidget *MainWindow::buildSettings() {
@@ -466,6 +504,11 @@ void MainWindow::applyTexts() {
     backupCopy_->setText(t("simple.home.copy"));
     backupDone_->setText(t("simple.backup.confirm"));
     backupLater_->setText(t("simple.backup.later"));
+    backupFileHint_->setText(t("simple.backup.file.hint"));
+    backupPassword_->setPlaceholderText(t("simple.backup.password"));
+    backupFile_->setText(t("simple.backup.file"));
+    restorePassword_->setPlaceholderText(t("simple.restore.password"));
+    restoreFile_->setText(t("simple.restore.file"));
     restoreTitle_->setText(t("simple.restore.title"));
     restoreCode_->setPlaceholderText(t("simple.restore.code"));
     restoreConfirm_->setText(t("simple.restore.start"));
@@ -675,7 +718,8 @@ void MainWindow::toggleBackground(bool on) {
 }
 
 void MainWindow::restoreAccount() {
-    const QString code = restoreCode_->text().trimmed();
+    QString code = restoreCode_->text().trimmed();
+    if (code.startsWith(QStringLiteral("indiemesh-backup:"))) code += QLatin1Char(' ') + restorePassword_->text();
     // The node belongs to the old account: stop ours, restore, start again.
     if (ownNode_ && client_.running()) {
         client_.quit();
@@ -696,6 +740,7 @@ void MainWindow::restoreAccount() {
         return;
     }
     restoreCode_->clear();
+    restorePassword_->clear();
     showPage(HomePage);
     refresh();
 }

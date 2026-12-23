@@ -110,5 +110,9 @@
   "simple.add.nobody": "Teraz nikogo w pobliżu.",
   "simple.home.my_name": "Inni widzą cię jako",
   "simple.settings.language": "Język",
-  "simple.settings.language.system": "Jak w systemie"
+  "simple.settings.language.system": "Jak w systemie",
+  "simple.backup.password": "Hasło do pliku",
+  "simple.restore.file": "Otwórz plik kopii",
+  "simple.restore.password": "Hasło (tylko dla pliku kopii)",
+  "simple.backup.file.hint": "Wybierz hasło, które zapamiętasz. Bez niego plik jest bezużyteczny, a kto ma jedno i drugie, może przejąć twoje konto."
 }

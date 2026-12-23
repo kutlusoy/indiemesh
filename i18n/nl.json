@@ -110,5 +110,9 @@
   "simple.add.nobody": "Op dit moment niemand in de buurt.",
   "simple.home.my_name": "Anderen zien je als",
   "simple.settings.language": "Taal",
-  "simple.settings.language.system": "Zoals het systeem"
+  "simple.settings.language.system": "Zoals het systeem",
+  "simple.backup.password": "Wachtwoord voor het bestand",
+  "simple.restore.file": "Back-upbestand openen",
+  "simple.restore.password": "Wachtwoord (alleen voor een back-upbestand)",
+  "simple.backup.file.hint": "Kies een wachtwoord dat je kunt onthouden. Zonder is het bestand nutteloos, en wie beide heeft kan je account overnemen."
 }

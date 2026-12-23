@@ -110,5 +110,9 @@
   "simple.add.nobody": "Nobody nearby right now.",
   "simple.home.my_name": "Others see you as",
   "simple.settings.language": "Language",
-  "simple.settings.language.system": "System default"
+  "simple.settings.language.system": "System default",
+  "simple.backup.password": "Password for the file",
+  "simple.restore.file": "Open backup file",
+  "simple.restore.password": "Password (only for a backup file)",
+  "simple.backup.file.hint": "Choose a password you can remember. Without it the file is useless, and anyone who has both can take over your account."
 }

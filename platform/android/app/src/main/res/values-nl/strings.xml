@@ -113,4 +113,8 @@
     <string name="simple_home_my_name" formatted="false">Anderen zien je als</string>
     <string name="simple_settings_language" formatted="false">Taal</string>
     <string name="simple_settings_language_system" formatted="false">Zoals het systeem</string>
+    <string name="simple_backup_password" formatted="false">Wachtwoord voor het bestand</string>
+    <string name="simple_restore_file" formatted="false">Back-upbestand openen</string>
+    <string name="simple_restore_password" formatted="false">Wachtwoord (alleen voor een back-upbestand)</string>
+    <string name="simple_backup_file_hint" formatted="false">Kies een wachtwoord dat je kunt onthouden. Zonder is het bestand nutteloos, en wie beide heeft kan je account overnemen.</string>
 </resources>

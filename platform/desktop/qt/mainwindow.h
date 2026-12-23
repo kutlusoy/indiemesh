@@ -91,6 +91,9 @@ private:
     QLabel *nickLabel_, *nickHint_;
     QLabel *backupTitle_, *backupBody_;
     QPlainTextEdit *backupCode_;
+    QLabel *backupFileHint_;
+    QLineEdit *backupPassword_, *restorePassword_;
+    QPushButton *backupFile_, *restoreFile_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
     QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;

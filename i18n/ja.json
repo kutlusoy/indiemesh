@@ -110,5 +110,9 @@
   "simple.add.nobody": "今は近くに誰もいません。",
   "simple.home.my_name": "他の人からはこう見えます",
   "simple.settings.language": "言語",
-  "simple.settings.language.system": "システムの設定"
+  "simple.settings.language.system": "システムの設定",
+  "simple.backup.password": "ファイルのパスワード",
+  "simple.restore.file": "バックアップファイルを開く",
+  "simple.restore.password": "パスワード（バックアップファイルのみ）",
+  "simple.backup.file.hint": "覚えられるパスワードを選んでください。パスワードがないとファイルは使えず、両方を持つ人はアカウントを使えます。"
 }

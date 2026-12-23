@@ -113,4 +113,8 @@
     <string name="simple_home_my_name" formatted="false">别人看到的你是</string>
     <string name="simple_settings_language" formatted="false">语言</string>
     <string name="simple_settings_language_system" formatted="false">跟随系统</string>
+    <string name="simple_backup_password" formatted="false">文件密码</string>
+    <string name="simple_restore_file" formatted="false">打开备份文件</string>
+    <string name="simple_restore_password" formatted="false">密码（仅用于备份文件）</string>
+    <string name="simple_backup_file_hint" formatted="false">请选择你能记住的密码。没有密码文件无用，同时拥有两者的人可以接管你的账户。</string>
 </resources>

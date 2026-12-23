@@ -113,4 +113,8 @@
     <string name="simple_home_my_name" formatted="false">Andere sehen dich als</string>
     <string name="simple_settings_language" formatted="false">Sprache</string>
     <string name="simple_settings_language_system" formatted="false">Wie das System</string>
+    <string name="simple_backup_password" formatted="false">Passwort für die Datei</string>
+    <string name="simple_restore_file" formatted="false">Sicherungsdatei öffnen</string>
+    <string name="simple_restore_password" formatted="false">Passwort (nur für eine Sicherungsdatei)</string>
+    <string name="simple_backup_file_hint" formatted="false">Wähle ein Passwort, das du dir merken kannst. Ohne es ist die Datei nutzlos, und wer beides hat, kann dein Konto übernehmen.</string>
 </resources>

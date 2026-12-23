@@ -110,5 +110,9 @@
   "simple.add.nobody": "Personne à proximité pour le moment.",
   "simple.home.my_name": "Les autres vous voient comme",
   "simple.settings.language": "Langue",
-  "simple.settings.language.system": "Comme le système"
+  "simple.settings.language.system": "Comme le système",
+  "simple.backup.password": "Mot de passe du fichier",
+  "simple.restore.file": "Ouvrir le fichier de sauvegarde",
+  "simple.restore.password": "Mot de passe (seulement pour un fichier de sauvegarde)",
+  "simple.backup.file.hint": "Choisissez un mot de passe dont vous vous souviendrez. Sans lui le fichier est inutile, et celui qui a les deux peut prendre votre compte."
 }

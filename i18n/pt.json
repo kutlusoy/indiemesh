@@ -110,5 +110,9 @@
   "simple.add.nobody": "Ninguém por perto neste momento.",
   "simple.home.my_name": "Os outros veem-no como",
   "simple.settings.language": "Idioma",
-  "simple.settings.language.system": "Como o sistema"
+  "simple.settings.language.system": "Como o sistema",
+  "simple.backup.password": "Palavra-passe do ficheiro",
+  "simple.restore.file": "Abrir ficheiro de cópia",
+  "simple.restore.password": "Palavra-passe (só para um ficheiro de cópia)",
+  "simple.backup.file.hint": "Escolha uma palavra-passe de que se lembre. Sem ela o ficheiro é inútil, e quem tiver ambos pode assumir a sua conta."
 }

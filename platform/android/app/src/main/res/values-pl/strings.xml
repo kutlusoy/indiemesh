@@ -113,4 +113,8 @@
     <string name="simple_home_my_name" formatted="false">Inni widzą cię jako</string>
     <string name="simple_settings_language" formatted="false">Język</string>
     <string name="simple_settings_language_system" formatted="false">Jak w systemie</string>
+    <string name="simple_backup_password" formatted="false">Hasło do pliku</string>
+    <string name="simple_restore_file" formatted="false">Otwórz plik kopii</string>
+    <string name="simple_restore_password" formatted="false">Hasło (tylko dla pliku kopii)</string>
+    <string name="simple_backup_file_hint" formatted="false">Wybierz hasło, które zapamiętasz. Bez niego plik jest bezużyteczny, a kto ma jedno i drugie, może przejąć twoje konto.</string>
 </resources>

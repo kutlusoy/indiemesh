@@ -110,5 +110,9 @@
   "simple.add.nobody": "附近暂时没有人。",
   "simple.home.my_name": "别人看到的你是",
   "simple.settings.language": "语言",
-  "simple.settings.language.system": "跟随系统"
+  "simple.settings.language.system": "跟随系统",
+  "simple.backup.password": "文件密码",
+  "simple.restore.file": "打开备份文件",
+  "simple.restore.password": "密码（仅用于备份文件）",
+  "simple.backup.file.hint": "请选择你能记住的密码。没有密码文件无用，同时拥有两者的人可以接管你的账户。"
 }
