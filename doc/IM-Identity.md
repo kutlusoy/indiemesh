@@ -44,7 +44,7 @@ The reference implementation uses `ed25519-dalek` with default features disabled
 
 Ed25519 signatures are 64 octets. Verification uses the intended peer's identifier and the library's strict verification API. Identity mismatch, malformed signatures and modified messages MUST fail. The reference signing and verification primitives are not a complete authentication protocol.
 
-The distinct experimental a removed design hybrid identity is not interchangeable with this classical identifier. The initial ordered session profile is specified in [Authenticated Ordered Sessions](links.md#authenticated-ordered-sessions). Session protocols MUST bind a fresh session transcript to both endpoint identities, the roles, the selected protocol version and the negotiated security profile. Authenticating an arbitrary message does not establish a fresh session. The implementation MUST NOT reuse an old signature as a reachability proof or as evidence of a current session.
+The distinct experimental a removed design hybrid identity is not interchangeable with this classical identifier. The initial ordered session profile is specified in [Records](IM-Links.md#3-records). Session protocols MUST bind a fresh session transcript to both endpoint identities, the roles, the selected protocol version and the negotiated security profile. Authenticating an arbitrary message does not establish a fresh session. The implementation MUST NOT reuse an old signature as a reachability proof or as evidence of a current session.
 
 An identity learned from an untrusted source MUST NOT automatically become a trusted identity. Identity continuity requires an authenticated trust mechanism.
 
@@ -77,11 +77,11 @@ The full dependency graph requires recurring advisory review. The initial evalua
 
 ### 1. Scope and goals
 
-This document defines the textual address of an identity and of a service on it, as it appears in links, QR codes, configuration, proxies and application code. It replaces the contact format sketched in [Application Interface](applications.md#application-interface) section 2.
+This document defines the textual address of an identity and of a service on it, as it appears in links, QR codes, configuration, proxies and application code. It replaces the contact format sketched in [Application Interface](IM-Applications.md#application-interface) section 2.
 
 Goals, in order of priority:
 
-1. **No authority.** An address is a function of a public key. Creating, owning and using one needs no registration, server, registry or name system, so nobody can withhold, seize or revoke it ([Open Network Principles](architecture.md#open-network-principles)).
+1. **No authority.** An address is a function of a public key. Creating, owning and using one needs no registration, server, registry or name system, so nobody can withhold, seize or revoke it ([Open Network Principles](IM-Architecture.md#open-network-principles)).
 2. **Self-certifying.** Whoever holds the private key is the owner, and the address proves which key to expect. A forged address for a given key does not exist.
 3. **One DNS label.** The text fits a single 63 character label, so existing software that expects host names (URLs, proxies, TLS server names, configuration files) can carry it.
 4. **Algorithm agility.** A version octet allows other key types, including post-quantum identities, without breaking the format.
@@ -128,7 +128,7 @@ For software that expects a host name, the address is written with the suffix `.
 <service>.<address>.indie
 ```
 
-- `<service>` is an optional label that names the application service ([Application Interface](applications.md#application-interface) section 2), for example `chat-1.<address>.indie`. It consists of 1 to 63 lowercase letters, digits and hyphens, and does not begin or end with a hyphen. The service identifier on the wire is the hash defined in [Application Interface](applications.md#application-interface); the label is only the readable name that is hashed.
+- `<service>` is an optional label that names the application service ([Application Interface](IM-Applications.md#application-interface) section 2), for example `chat-1.<address>.indie`. It consists of 1 to 63 lowercase letters, digits and hyphens, and does not begin or end with a hyphen. The service identifier on the wire is the hash defined in [Application Interface](IM-Applications.md#application-interface); the label is only the readable name that is hashed.
 - The suffix is matched without regard to case. A trailing dot is accepted.
 - At most one service label is allowed. Parsers MUST reject other extra labels.
 - A host in this form never denotes a DNS name. See section 6.
@@ -137,24 +137,24 @@ The URI form `indiemesh:<address>` is the portable link for contacts (QR codes, 
 
 ### 5. Meaning of the suffix and what it does not promise
 
-The suffix `.indie` marks the namespace of self-authenticating mesh addresses. It makes no claim of anonymity. In the current design relays see source and destination identifiers and traffic volume ([Routing Design](routing.md#routing-design) section 6), and an open handshake reveals the identities to the peer ([Open Link Handshake Profile](links.md#open-link-handshake-profile)). An address is a stable pseudonym that anyone who knows it can contact and observe.
+The suffix `.indie` marks the namespace of self-authenticating mesh addresses. It makes no claim of anonymity. In the current design relays see source and destination identifiers and traffic volume ([Routing Design](IM-Routing.md#routing-design) section 6), and an open handshake reveals the identities to the peer ([Open handshake](IM-Links.md#2-open-handshake)). An address is a stable pseudonym that anyone who knows it can contact and observe.
 
 Consequences:
 
 - User interfaces and documentation MUST NOT describe a `.indie` address as anonymous unless the connection runs over an anonymity layer, which is a separate, later design. Describing it as pseudonymous or self-authenticating is accurate.
-- An address that should not be linkable to other activity needs its own key: use an application identity ([Application Interface](applications.md#application-interface) section 2) that shares nothing with the node identity or other identities.
+- An address that should not be linkable to other activity needs its own key: use an application identity ([Application Interface](IM-Applications.md#application-interface) section 2) that shares nothing with the node identity or other identities.
 - The suffix is a constant of this format. If the project later adds a second suffix (for example one reserved for addresses of an anonymity layer, such as `.anon`), the format of the 56 characters does not change.
 
 ### 6. Resolution without DNS
 
 Resolution of an address is local and needs no query to any server:
 
-- The address itself contains the key. The only resolution that remains is finding a path to the destination, which is the job of routing ([Routing Design](routing.md#routing-design)).
-- `.indie` is not a registered top-level domain. Names under it MUST NOT be sent to the DNS. A node that offers a proxy or a local resolver MUST answer `.indie` names itself and MUST fail them if it cannot, never forward them. Applications that resolve names themselves, outside the proxy, would leak the query; the SOCKS5 and virtual interface bindings of [Application Interface](applications.md#application-interface) exist to avoid that.
-- Virtual interface mapping (IM-0032 phase 5): a local resolver MAY return a unique-local IPv6 address derived from the destination identifier of [Routing Design](routing.md#routing-design) for each `.indie` name, with a local table to resolve collisions, so that unmodified programs can open sockets.
+- The address itself contains the key. The only resolution that remains is finding a path to the destination, which is the job of routing ([Routing Design](IM-Routing.md#routing-design)).
+- `.indie` is not a registered top-level domain. Names under it MUST NOT be sent to the DNS. A node that offers a proxy or a local resolver MUST answer `.indie` names itself and MUST fail them if it cannot, never forward them. Applications that resolve names themselves, outside the proxy, would leak the query; the SOCKS5 and virtual interface bindings of [Application Interface](IM-Applications.md#application-interface) exist to avoid that.
+- Virtual interface mapping (IM-0032 phase 5): a local resolver MAY return a unique-local IPv6 address derived from the destination identifier of [Routing Design](IM-Routing.md#routing-design) for each `.indie` name, with a local table to resolve collisions, so that unmodified programs can open sockets.
 - Reaching ordinary internet names is a separate service through a chosen gateway and never involves this format.
 
-This design has no registry, no certificate authority and no domain registrar, so a centralized party has nothing to block, seize or redirect. Others can still block traffic on the physical layer or pressure individual operators; see [Open Network Principles](architecture.md#open-network-principles) section 3.
+This design has no registry, no certificate authority and no domain registrar, so a centralized party has nothing to block, seize or redirect. Others can still block traffic on the physical layer or pressure individual operators; see [Open Network Principles](IM-Architecture.md#open-network-principles) section 3.
 
 ### 7. Security considerations
 
@@ -187,7 +187,7 @@ Still to be added: a fuzz target for `Address::decode` and `parse_host`, and a p
 
 ### 1. Scope
 
-This document defines how an identity becomes known and optionally trusted. It covers the local trust decision, out-of-band exchange, limited introductions and revocation. The public network is open ([Open Network Principles](architecture.md#open-network-principles)): trust described here never gates participation. It raises priority, selects preferred peers and, in closed private deployments, defines who is admitted.
+This document defines how an identity becomes known and optionally trusted. It covers the local trust decision, out-of-band exchange, limited introductions and revocation. The public network is open ([Open Network Principles](IM-Architecture.md#open-network-principles)): trust described here never gates participation. It raises priority, selects preferred peers and, in closed private deployments, defines who is admitted.
 
 ### 2. Principles
 
@@ -230,15 +230,15 @@ Replacement of a compromised or rotated key requires a new identity and a new ou
 
 ### 7. Use by other layers
 
-- Discovery provides the open policy of [Open Network Principles](architecture.md#open-network-principles): any well-formed identity is a hint within per-identity and total bounds, and a full book replaces the hint that expires first except those the caller protects (typically identities in the store). Advertised bytes are matched against the table before any key decoding. After a trust change the platform prunes discovery hints; routes built from pruned hints are retired at their next reconciliation, which closes their links. The store clock is advanced by the platform; introduced entries are judged at that clock.
-- Routing and forwarding use the relay capability as a preference when selecting next hops (`Node::apply_trust`): a preferred neighbour wins routes within a metric credit of 50, gets twice the table quota and two turns in the fair queue, and the destinations of trusted identities are pinned against eviction. Preference never changes the feasibility rule. It is not permission: any neighbour may forward within resource limits ([Routing Design](routing.md#routing-design)). Relaying for third parties remains the node owner's choice.
+- Discovery provides the open policy of [Open Network Principles](IM-Architecture.md#open-network-principles): any well-formed identity is a hint within per-identity and total bounds, and a full book replaces the hint that expires first except those the caller protects (typically identities in the store). Advertised bytes are matched against the table before any key decoding. After a trust change the platform prunes discovery hints; routes built from pruned hints are retired at their next reconciliation, which closes their links. The store clock is advanced by the platform; introduced entries are judged at that clock.
+- Routing and forwarding use the relay capability as a preference when selecting next hops (`Node::apply_trust`): a preferred neighbour wins routes within a metric credit of 50, gets twice the table quota and two turns in the fair queue, and the destinations of trusted identities are pinned against eviction. Preference never changes the feasibility rule. It is not permission: any neighbour may forward within resource limits ([Routing Design](IM-Routing.md#routing-design)). Relaying for third parties remains the node owner's choice.
 - Gateway selection (`Node::best_gateway`, route choice only; no gateway protocol yet) uses the gateway capability. An operator's gateway identity is distributed by invitation or provisioning, never learned from announcements alone.
 
 ### 8. Limits and open work
 
 - The core holds the table in memory. Persistence, protected storage, user interface and fingerprint presentation belong to the platform.
 - No short authentication string pairing over an unauthenticated channel is defined. A future profile MAY derive a human-comparable code from a handshake transcript.
-- Transitive introductions, organization-wide authorities and key succession are not defined; each needs a separate threat analysis. Authorities that could exclude identities from the public network are excluded by [Open Network Principles](architecture.md#open-network-principles).
+- Transitive introductions, organization-wide authorities and key succession are not defined; each needs a separate threat analysis. Authorities that could exclude identities from the public network are excluded by [Open Network Principles](IM-Architecture.md#open-network-principles).
 - Metadata exposure: an invitation discloses a stable identity to whoever sees it.
 - Requirements for distributing the user's own card, presenting a fingerprint and surviving device loss are platform work and remain unvalidated.
 
@@ -255,14 +255,14 @@ Unit tests cover the store clock, raw-byte lookup, discovery admission, pruning 
 
 ### 1. Scope and principles
 
-A node identity is an Ed25519 key derived from a 32 octet seed ([Peer Identity Profile](#peer-identity-profile)). Losing the seed loses the address. [Open Network Principles](architecture.md#open-network-principles) makes that cheap (a new key works at once), but people also want to keep their address, so backup and recovery are part of the design.
+A node identity is an Ed25519 key derived from a 32 octet seed ([Peer Identity Profile](#peer-identity-profile)). Losing the seed loses the address. [Open Network Principles](IM-Architecture.md#open-network-principles) makes that cheap (a new key works at once), but people also want to keep their address, so backup and recovery are part of the design.
 
 Principles:
 
 1. **Optional and local.** Backup is the holder's choice. It needs no server, account, cloud service or network. Nothing is uploaded by the protocol.
 2. **One format on every platform.** An identity saved on Android restores on Linux, iOS, Windows, macOS or a microcontroller. The formats are defined by the core library, not by a platform. Platforms provide the interface and secure storage.
 3. **Several independent methods.** A holder can combine them: a paper code, a protected file, and a split among trusted people.
-4. **Seed only.** A backup contains the seed and nothing else. Contacts, messages and application data are application matters ([Application Interface](applications.md#application-interface)) and are never part of the seed backup.
+4. **Seed only.** A backup contains the seed and nothing else. Contacts, messages and application data are application matters ([Application Interface](IM-Applications.md#application-interface)) and are never part of the seed backup.
 5. **No secret in clear on the wire or in logs.** The library wipes seeds on drop. Callers MUST NOT log, transmit or persist a seed outside these formats.
 
 ### 2. Recovery code
@@ -347,14 +347,14 @@ Interface requirements for all platforms:
 - Show the recovery code only on explicit request, after a clear warning, and never in logs, notifications or clipboard history if the platform lets applications avoid that.
 - After showing a code, ask the holder to enter some of it again to confirm it was written down correctly.
 - Offer the restore flow at first start so that a new device can take over an old identity.
-- Allow generating a new identity without any backup ([Open Network Principles](architecture.md#open-network-principles) principle: key loss is cheap).
+- Allow generating a new identity without any backup ([Open Network Principles](IM-Architecture.md#open-network-principles) principle: key loss is cheap).
 
 ### 7. Security considerations
 
 - **The code and shares are the key.** Whoever sees a recovery code, or `k` shares, owns the identity. Paper is safe against remote attacks and unsafe against theft or fire; a safe and a second copy are the holder's choice.
 - **Password guessing.** The protected file allows unlimited offline guessing. Argon2id raises the cost per guess but a weak password still falls. Applications SHOULD measure and warn.
 - **Randomness.** Salt, nonce and share coefficients come from the platform entropy source. A weak source breaks the method. The library fails if the source reports an error.
-- **Cloning.** A backed-up identity can run on two devices at once. The protocol does not prevent it: both appear as the same identity ([Open Network Principles](architecture.md#open-network-principles)). Holders who restore on a new device SHOULD retire the old one.
+- **Cloning.** A backed-up identity can run on two devices at once. The protocol does not prevent it: both appear as the same identity ([Open Network Principles](IM-Architecture.md#open-network-principles)). Holders who restore on a new device SHOULD retire the old one.
 - **Compromise.** A leaked seed cannot be revoked in the protocol. The holder generates a new identity and informs contacts out of band ([Address Format](#address-format) section 7).
 - **Quantum attackers.** The seed backs the Ed25519 identity of [Peer Identity Profile](#peer-identity-profile). A post-quantum identity would need its own seed handling; the same container formats can carry it with a new type value.
 - **Side channels.** Field arithmetic for the shares is constant time with respect to the secret data. The rest of the library has not been audited and the project has no independent audit.

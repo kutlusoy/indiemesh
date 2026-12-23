@@ -1,4 +1,4 @@
-//! C ABI version 1 of the IndieMesh node interface (applications/interface section 7).
+//! C ABI version 1 of the IndieMesh node interface (IM-Applications: interface).
 //! The header is `include/indiemesh.h`.
 
 #![allow(clippy::missing_safety_doc)]
@@ -819,7 +819,7 @@ pub unsafe extern "C" fn im_node_has_route(node: *const ImNode, dest: *const u8)
     })
 }
 
-/// Publishes the services this node offers (applications/programs): service names, one per
+/// Publishes the services this node offers (IM-Applications: programs): service names, one per
 /// line, at most four; an empty string withdraws them. Only hashes go on the
 /// mesh.
 #[no_mangle]
@@ -844,7 +844,7 @@ pub unsafe extern "C" fn im_node_offer_services(node: *mut ImNode, names: *const
     })
 }
 
-/// Subscribes to topics (applications/programs): names, one per line, at most 16; replaces
+/// Subscribes to topics (IM-Applications: programs): names, one per line, at most 16; replaces
 /// the earlier list. Messages arrive as IM_EVENT_TOPIC.
 #[no_mangle]
 pub unsafe extern "C" fn im_node_subscribe(node: *mut ImNode, names: *const c_char) -> i32 {
@@ -974,7 +974,7 @@ pub unsafe extern "C" fn im_node_send_routed(
     })
 }
 
-/// Offers the node as an application gateway (applications/gateway) with the default
+/// Offers the node as an application gateway (IM-Applications: gateway) with the default
 /// policy: ports 80 and 443, no private destinations, any client.
 #[no_mangle]
 pub unsafe extern "C" fn im_node_gateway_start(node: *mut ImNode) -> i32 {
@@ -1035,7 +1035,7 @@ fn trust_code(error: im_core::trust::TrustError) -> i32 {
 }
 
 /// Records that the user verified `peer` out of band and grants it `caps`
-/// (architecture/principles). Trust is a local preference and never a permission to join.
+/// (IM-Architecture: principles). Trust is a local preference and never a permission to join.
 #[no_mangle]
 pub unsafe extern "C" fn im_trust_verify(node: *mut ImNode, peer: *const u8, caps: u32) -> i32 {
     let (Some(peer), Some(caps)) = (
@@ -1105,7 +1105,7 @@ pub unsafe extern "C" fn im_trust_caps(node: *const ImNode, peer: *const u8) -> 
     })
 }
 
-// Simple mode (clients/simple-mode). The same node, with the simple facade on top: a
+// Simple mode (IM-Clients: simple mode). The same node, with the simple facade on top: a
 // status for the home screen, contacts with labels, saved state and the
 // backup reminder. Routing is on after `im_easy_new`.
 
@@ -1396,7 +1396,7 @@ unsafe fn seed_of(seed: *const u8) -> Option<[u8; 32]> {
     Some(array)
 }
 
-/// Writes the recovery code (identity/backup): `IM_BACKUP_CODE_LEN` ASCII octets.
+/// Writes the recovery code (IM-Identity: backup): `IM_BACKUP_CODE_LEN` ASCII octets.
 #[no_mangle]
 pub unsafe extern "C" fn im_backup_code_encode(seed: *const u8, out: *mut u8, len: usize) -> i32 {
     guarded(ERR_PANIC, || {

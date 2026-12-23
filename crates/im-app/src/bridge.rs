@@ -1,4 +1,4 @@
-//! Local bridge (applications/programs section 7): lets programs that speak TCP use the
+//! Local bridge (IM-Applications: programs): lets programs that speak TCP use the
 //! mesh unchanged. `Expose` offers a local TCP service (a chain node, a web
 //! server) as a mesh service: every channel a remote opens to it becomes a
 //! TCP connection to the local program. `Dial` is the other end: a loopback

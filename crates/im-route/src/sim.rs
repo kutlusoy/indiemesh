@@ -1,4 +1,4 @@
-//! Deterministic network simulator for the routing layer (routing/routing section 10).
+//! Deterministic network simulator for the routing layer (IM-Routing: routing).
 //!
 //! Routers run unchanged. The simulator moves frames between them over links
 //! with delay, loss and a cost, advances time in fixed ticks and records

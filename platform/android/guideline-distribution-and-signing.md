@@ -105,7 +105,7 @@ See the [official package registration API guide](https://developer.android.com/
 
 ## 7. Signing in the release workflow
 
-Pushing a tag `v<version>` starts the workflow `Release (all platforms)` ([Versions and Releases](../../doc/releases.md#versions-and-releases)), which builds the signed Android APK and, with the release key, the app bundle. The key is held in an environment so that only approved runs can use it.
+Pushing a tag `v<version>` starts the workflow `Release (all platforms)` ([Versions and Releases](../../doc/IM-Releases.md#versions-and-releases)), which builds the signed Android APK and, with the release key, the app bundle. The key is held in an environment so that only approved runs can use it.
 
 1. In the repository settings create the environment `android-release` and add **required reviewers** (the maintainer). Optionally restrict it to release tags.
 2. Add these as **environment secrets** (not repository secrets):

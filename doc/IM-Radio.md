@@ -13,9 +13,9 @@ The network must also run where there is no IP network at all: between radios. T
 
 ### 1. Principles
 
-1. **One network, one routing layer.** A radio link is only another kind of link under the routing of [Routing Design](routing.md#routing-design). A message may cross Wi-Fi, LoRa and BLE hops; the end to end session ([Routing Design](routing.md#routing-design) section 1) does not know. No radio specific logic enters `im-core`, `im-route` or `im-session`.
-2. **Open and permissionless** as everywhere ([Open Network Principles](architecture.md#open-network-principles)). No central provisioning, no shared network key. Bluetooth SIG Mesh is not used: its provisioning and network keys assume an owner who admits devices, which is the opposite of the open network. BLE carries ordinary IndieMesh links.
-3. **Relaying is on by default** ([Open Network Principles](architecture.md#open-network-principles) section 4). A radio node that hears neighbours forwards for them within its airtime budget; the owner can switch it off.
+1. **One network, one routing layer.** A radio link is only another kind of link under the routing of [Routing Design](IM-Routing.md#routing-design). A message may cross Wi-Fi, LoRa and BLE hops; the end to end session ([Routing Design](IM-Routing.md#routing-design) section 1) does not know. No radio specific logic enters `im-core`, `im-route` or `im-session`.
+2. **Open and permissionless** as everywhere ([Open Network Principles](IM-Architecture.md#open-network-principles)). No central provisioning, no shared network key. Bluetooth SIG Mesh is not used: its provisioning and network keys assume an owner who admits devices, which is the opposite of the open network. BLE carries ordinary IndieMesh links.
+3. **Relaying is on by default** ([Open Network Principles](IM-Architecture.md#open-network-principles) section 4). A radio node that hears neighbours forwards for them within its airtime budget; the owner can switch it off.
 4. **Airtime is the scarce resource.** Every radio link has a budget (duty cycle, bytes per hour) that the router obeys; excess traffic is queued fairly or dropped, never sent past the legal or physical limit.
 
 ### 2. Link classes
@@ -27,23 +27,23 @@ The network must also run where there is no IP network at all: between radios. T
 | ESP-NOW (ESP32) | up to 250 | about 1 Mbit/s | 100 to 500 m | no pairing needed, broadcast and unicast |
 | LoRa | 51 to 222 depending on spreading factor | 0.3 to 12 kbit/s | km | duty cycle limits (EU 868 MHz: 1 % per sub band) |
 
-The routing frame of [Routing Design](routing.md#routing-design) (129 octets plus record overhead) fits ESP-NOW and LoRa at moderate spreading factors. Slower LoRa settings need the compact profile of section 4.
+The routing frame of [Routing Design](IM-Routing.md#routing-design) (129 octets plus record overhead) fits ESP-NOW and LoRa at moderate spreading factors. Slower LoRa settings need the compact profile of section 4.
 
 ### 3. The radio port
 
 The host side sees every radio through one small interface, in the spirit of IM-0032 section 5:
 
 - `mtu()`, `cost()` (routing metric from the class and current rate), `airtime_budget()` (octets or microseconds still allowed in the current window);
-- `send(frame)`: one bounded frame, no delivery guarantee (a radio link is a datagram link, like UDP; [Reliable transport over datagram links](links.md#reliable-transport-over-datagram-links) gives reliability on top where an application needs it);
+- `send(frame)`: one bounded frame, no delivery guarantee (a radio link is a datagram link, like UDP; [Reliable stream over UDP](IM-Links.md#6-reliable-stream-over-udp) gives reliability on top where an application needs it);
 - `receive(out, deadline)` and a neighbour list (short link addresses seen recently, with signal quality).
 
 `im-app` gets a link variant that wraps a `RadioPort`, treated like `Udp`: unreliable, small MTU, a single lost frame does not end the link. **Dongle model:** most phones and PCs cannot drive LoRa or ESP-NOW directly, so a radio is a small device on USB or BLE that speaks one framed serial protocol (length prefixed, checksummed, with the commands above). One host driver then serves every radio; only the firmware differs per chip. An ESP32 with LoRa can also run the node itself (the `no_std` core builds for bare metal, see CI), then it is its own host.
 
 ### 4. Compact profile (to be designed and reviewed)
 
-The open handshake ([Open Link Handshake Profile](links.md#open-link-handshake-profile)) does not fit a 51 to 222 octet frame at a few kbit/s. For radio links:
+The open handshake ([Open handshake](IM-Links.md#2-open-handshake)) does not fit a 51 to 222 octet frame at a few kbit/s. For radio links:
 
-- **Pre-authenticated neighbours.** Two nodes first meet over any richer path (Wi-Fi, BLE, a contact exchange by QR code) or accept the first key they see (trust on first use, a local decision per [Open Network Principles](architecture.md#open-network-principles)) and cache each other's identity. Later radio sessions use a short handshake against the cached key with ephemeral keys, in the style of Noise IK, sized to fit a few frames.
+- **Pre-authenticated neighbours.** Two nodes first meet over any richer path (Wi-Fi, BLE, a contact exchange by QR code) or accept the first key they see (trust on first use, a local decision per [Open Network Principles](IM-Architecture.md#open-network-principles)) and cache each other's identity. Later radio sessions use a short handshake against the cached key with ephemeral keys, in the style of Noise IK, sized to fit a few frames.
 - **Link addressing.** Neighbours are addressed by a 4 octet short id derived from the peer identifier, local to the link; the full identity is only inside the handshake.
 - **Beacons** are short, unsigned hints that say only "a node is here, short id, capabilities"; they are verified by the handshake, never trusted.
 - **Security level.** The compact profile is classical (X25519, Ed25519) unless a measured post-quantum variant fits; the end to end session on top still uses the full handshake, so the radio hop sees ciphertext only. The reduced level of the radio hop is documented and needs its own review (IM-0032 decision 5).
@@ -51,8 +51,8 @@ The open handshake ([Open Link Handshake Profile](links.md#open-link-handshake-p
 ### 5. Airtime and routing
 
 - Announcement interval and queue depth become **per link class**: on LoRa an announcement every few minutes, on IP every 20 s. The router already suppresses duplicates (Trickle style); radio classes use a stronger suppression factor.
-- The router keeps one budget per radio link and spends it fairly across sources ([Routing Design](routing.md#routing-design) budgets); unicast is preferred over broadcast.
-- Flooding is never used for data ([Routing Design](routing.md#routing-design) section 2).
+- The router keeps one budget per radio link and spends it fairly across sources ([Routing Design](IM-Routing.md#routing-design) budgets); unicast is preferred over broadcast.
+- Flooding is never used for data ([Routing Design](IM-Routing.md#routing-design) section 2).
 - **Regional rules.** The radio driver needs the region (frequency plan, duty cycle, power). Until the owner sets it, a LoRa radio only listens.
 
 ### 6. Roles on devices
@@ -60,8 +60,8 @@ The open handshake ([Open Link Handshake Profile](links.md#open-link-handshake-p
 | Device | Radios | Role |
 | --- | --- | --- |
 | ESP32 with LoRa board | ESP-NOW, LoRa | standalone relay or leaf, solar or battery |
-| Phone | BLE directly, LoRa through a dongle | endpoint and relay while charging ([Simple Mode and Expert Mode](clients.md#simple-mode-and-expert-mode)) |
-| PC, Raspberry Pi | USB dongle | stationary relay, and a gateway when it has internet ([Application gateway](applications.md#application-gateway)) |
+| Phone | BLE directly, LoRa through a dongle | endpoint and relay while charging ([Simple Mode and Expert Mode](IM-Clients.md#simple-mode-and-expert-mode)) |
+| PC, Raspberry Pi | USB dongle | stationary relay, and a gateway when it has internet ([Application gateway](IM-Applications.md#application-gateway)) |
 
 ### 7. Steps
 
@@ -86,14 +86,14 @@ Firmware for the ESP32-S3 (ESP-IDF 6.1.1, C) that uses the chip's Wi-Fi radio as
 
 ### 2. Does it help IndieMesh
 
-The only fit is the uplink of an internet gateway ([Application gateway](applications.md#application-gateway)): a small, cheap node that reaches the internet over a mobile network without a modem chip. Today it does not meet that need, by the project's own statement:
+The only fit is the uplink of an internet gateway ([Application gateway](IM-Applications.md#application-gateway)): a small, cheap node that reaches the internet over a mobile network without a modem chip. Today it does not meet that need, by the project's own statement:
 
 | Point | NoModem today | What a gateway needs |
 | --- | --- | --- |
 | Where it may transmit | A cabled, authorized test lab only; transmission is off by default | Public operator networks |
 | Cells | One cell per build, with tables made for that cell number; 10 MHz band 1 (20 MHz experimental) | Any cell, roaming |
 | Link | Ends after about a minute or 20 uplink packets, then reconnects | Hours |
-| Packet size | MTU 80 octets, UDP payload 52 | At least the routed MTU ([Routing Design](routing.md#routing-design)) |
+| Packet size | MTU 80 octets, UDP payload 52 | At least the routed MTU ([Routing Design](IM-Routing.md#routing-design)) |
 | Speed | 0.4 to 2 s per small packet | Interactive traffic |
 | CPU | The radio owns core 1 | Room for a mesh node |
 
@@ -109,7 +109,7 @@ If it is wanted later, this keeps the licenses apart:
 
 1. NoModem stays unmodified, in its own repository, under AGPL.
 2. An **uplink adapter** is a separate program that links NoModem's `lte_netif`. It is AGPL-3.0-or-later as a whole, lives in its own repository (or directory with its own LICENSE) and offers its source to its users, as the AGPL requires also for network use.
-3. The adapter and IndieMesh talk only over a plain interface that carries no code: an IP link (UDP or TCP sockets, the way the gateway client already uses the internet) or a serial frame protocol. The IndieMesh side needs no change for that, since a gateway only needs "an internet connection" ([Application gateway](applications.md#application-gateway)).
+3. The adapter and IndieMesh talk only over a plain interface that carries no code: an IP link (UDP or TCP sockets, the way the gateway client already uses the internet) or a serial frame protocol. The IndieMesh side needs no change for that, since a gateway only needs "an internet connection" ([Application gateway](IM-Applications.md#application-gateway)).
 4. The wire format and the C interface of IndieMesh stay under IndieMesh's own license; the adapter uses only the published interface.
 
 Whether two programs that exchange data over a socket are separate works is the usual reading of the AGPL, but this is not legal advice; get a legal opinion before shipping a combined image.

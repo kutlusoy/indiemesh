@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Versions of IndieMesh (releases/versions).
+"""Versions of IndieMesh (IM-Releases: versions).
 
 VERSION is the version of the libraries and the desktop programs: every
 crate carries it. platform/android/VERSION is the version of the Android app.

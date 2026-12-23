@@ -1,4 +1,4 @@
-//! Pinned octets of the reliable transport packets (links/reliable-stream, releases/freeze
+//! Pinned octets of the reliable transport packets (IM-Links: reliable stream, IM-Releases: freeze
 //! section 4). The packets are the plaintext of datagram session records.
 
 use im_link::udp::transport::{Config, Transport};
@@ -80,7 +80,7 @@ fn transport_vectors_are_stable() {
     }
 }
 
-/// The record stream of links/reliable-stream over a datagram session: handshake flights, then one record of 1500
+/// The record stream of IM-Links: reliable stream over a datagram session: handshake flights, then one record of 1500
 /// octets sent over MTU 576, which needs three fragments, and the receiver's
 /// acknowledgement.
 fn stream_vectors() -> Vec<(&'static str, Vec<u8>)> {

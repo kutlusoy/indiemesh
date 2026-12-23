@@ -1,4 +1,4 @@
-//! Pinned octets of the address format (identity/address, releases/freeze section 4).
+//! Pinned octets of the address format (IM-Identity: address, IM-Releases: freeze).
 
 use im_core::{address::Address, identity::IdentityKey};
 

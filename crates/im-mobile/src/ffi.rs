@@ -37,7 +37,7 @@ pub unsafe extern "C" fn im_mobile_peer_id(
     .unwrap_or(INTERNAL)
 }
 
-/// The simple mode (clients/android step 2). Returns 0, or -1 for bad arguments,
+/// The simple mode (IM-Clients: android step 2). Returns 0, or -1 for bad arguments,
 /// -2 when the node is not open (or is already open for `open`), -3 when it
 /// could not start.
 ///

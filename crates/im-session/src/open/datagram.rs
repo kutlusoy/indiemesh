@@ -1,4 +1,4 @@
-//! Open handshake over datagrams (links/open-handshake sections 4 to 6).
+//! Open handshake over datagrams (IM-Links: open handshake sections 4 to 6).
 //!
 //! Message 1 is answered by a stateless Retry (see `cookie`) before any state
 //! exists. The identity proofs are the first stateless records (nonce 0).

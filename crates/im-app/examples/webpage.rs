@@ -1,5 +1,5 @@
 //! A web page served by one node and opened by a browser (here a plain TCP
-//! client) behind another (applications/programs section 7). The web server knows nothing
+//! client) behind another (IM-Applications: programs). The web server knows nothing
 //! about the mesh: `Expose` hands it the connections of the mesh service,
 //! and `Dial` makes the service appear on a local port of the other node.
 //!

@@ -1,5 +1,5 @@
 //! Ordered, reliable delivery of records over an unreliable datagram session
-//! (links/reliable-stream). The state machine does no I/O and reads no clock: the caller
+//! (IM-Links: reliable stream). The state machine does no I/O and reads no clock: the caller
 //! passes the time in milliseconds and moves packets in and out.
 
 use std::{

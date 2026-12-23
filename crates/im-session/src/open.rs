@@ -1,4 +1,4 @@
-//! Open link handshake (links/open-handshake): peers need not know each other in advance.
+//! Open link handshake (IM-Links: open handshake): peers need not know each other in advance.
 
 use super::{exact, EntropySource, Resolver, Session, SessionError, TAG_LEN};
 use alloc::boxed::Box;

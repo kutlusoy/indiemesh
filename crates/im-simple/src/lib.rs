@@ -1,8 +1,8 @@
-//! The simple mode of clients/simple-mode without any window or operating system glue,
-//! shared by the desktop app (clients/desktop) and the Android app (clients/android): `text`
+//! The simple mode of IM-Clients: simple mode without any window or operating system glue,
+//! shared by the desktop app (IM-Clients: desktop) and the Android app (IM-Clients: android): `text`
 //! is the catalogue, `store` the files and the identity, `model` the screens
 //! as a state machine over `im_app::easy::Easy`, `command` the one line
-//! commands of clients/control-channel.
+//! commands of IM-Clients: control channel.
 
 pub mod command;
 pub mod model;

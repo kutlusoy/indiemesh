@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent check of the published vectors (doc/vectors.md, releases/freeze F2).
+"""Independent check of the published vectors (doc/IM-Vectors.md, IM-Releases: freeze F2).
 
 This file shares no code with the Rust crates. It reads the vectors from the
 document, decodes and re-encodes them from the specification alone and checks
@@ -16,7 +16,7 @@ from cryptography.hazmat.primitives.asymmetric.ed25519 import Ed25519PublicKey
 from cryptography.hazmat.primitives.asymmetric.x25519 import X25519PrivateKey
 from cryptography.hazmat.primitives import serialization
 
-DOC = Path(__file__).resolve().parents[2] / "doc" / "vectors.md"
+DOC = Path(__file__).resolve().parents[2] / "doc" / "IM-Vectors.md"
 
 
 def load():
@@ -50,7 +50,7 @@ def sha(*parts):
     return h.digest()
 
 
-# --- routing (routing/routing) -------------------------------------------------
+# --- routing (IM-Routing: routing) -------------------------------------------------
 
 def decode_announce(frame):
     kind, hop_limit, r0, r1 = frame[:4]
@@ -107,7 +107,7 @@ def check_routing(rows):
     check(err[0] == 3 and len(err) == 20, "error frame")
 
 
-# --- application layer (applications/interface, applications/gateway) --------------------------------
+# --- application layer (IM-Applications: interface, IM-Applications: gateway) --------------------------------
 
 def service_id(name):
     return sha(b"IndieMesh/IM-0037/v1/service:", name.encode())[:16]
@@ -141,7 +141,7 @@ def check_application(rows):
     check((b"\x00" + b"datagram").hex() == find(rows, "Routed application packet")[0], "routed app packet")
 
 
-# --- address (identity/address) ----------------------------------------------------
+# --- address (IM-Identity: address) ----------------------------------------------------
 
 def address_text(pub):
     version = 1
@@ -158,7 +158,7 @@ def check_address(rows):
     check(rows["host_a_service"] == "chat-1." + text + ".indie", "service form")
 
 
-# --- reliable transport (links/reliable-stream) ----------------------------------------
+# --- reliable transport (IM-Links: reliable stream) ----------------------------------------
 
 def check_transport(rows):
     d0, d1 = (bytes.fromhex(rows[k]) for k in ("data_0", "data_1"))
@@ -175,7 +175,7 @@ def check_transport(rows):
     check(rows["ping"] == "03" and rows["close"] == "04", "ping and close")
 
 
-# --- open handshake (links/open-handshake) -------------------------------------------
+# --- open handshake (IM-Links: open handshake) -------------------------------------------
 # A from-scratch Noise_XX_25519_ChaChaPoly_SHA256 (Noise revision 34), so the
 # vectors are checked without the snow library used by the Rust crates.
 

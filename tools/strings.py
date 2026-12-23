@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Checks the string catalogue (clients/simple-mode section 7 and 9) and writes the
+"""Checks the string catalogue (IM-Clients: simple mode and 9) and writes the
 Android resource files from it.
 
     tools/strings.py check     every language has the same keys and
@@ -18,7 +18,7 @@ I18N = ROOT / "i18n"
 RES = ROOT / "platform/android/app/src/main/res"
 BASE = "en"
 
-# Words the simple mode must not show (clients/simple-mode section 4), per language.
+# Words the simple mode must not show (IM-Clients: simple mode), per language.
 FORBIDDEN = {
     "en": ["peer", "channel", "session", "handshake", "gateway", "announcement",
            "route", "routing", "hop", "suite", "node", "mesh", "private key",

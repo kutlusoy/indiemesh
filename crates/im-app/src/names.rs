@@ -1,4 +1,4 @@
-//! Readable names without a registry (applications/programs section 9). A name is only
+//! Readable names without a registry (IM-Applications: programs). A name is only
 //! ever a suggestion: an identity may sign the name it likes to be called,
 //! anybody who asks that identity gets the signed claim, and the person who
 //! asked decides what to do with it. Nothing here makes a name unique or

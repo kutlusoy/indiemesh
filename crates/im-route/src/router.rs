@@ -1,4 +1,4 @@
-//! The forwarding engine of routing/routing: announces the local identity, relays
+//! The forwarding engine of IM-Routing: routing: announces the local identity, relays
 //! announcements and data for neighbours and delivers frames addressed to
 //! this node. It owns no sockets and no clock.
 
@@ -29,7 +29,7 @@ pub struct RouterConfig {
     pub lifetime_s: u16,
     /// Leading zero bits of work to mine into the own announcements, at most
     /// `wire::MAX_WORK_BITS`. Zero costs nothing and is enough on a network
-    /// whose tables are not full (routing/routing section 8.1).
+    /// whose tables are not full (IM-Routing: routing).
     pub work_bits: u8,
     pub hop_limit: u8,
     /// Announcements are relayed after a random delay up to this long.
@@ -41,7 +41,7 @@ pub struct RouterConfig {
     pub error_interval_ms: u64,
     pub max_neighbours: usize,
     pub max_pending: usize,
-    /// Service records kept (applications/programs); zero keeps none and forwards none.
+    /// Service records kept (IM-Applications: programs); zero keeps none and forwards none.
     pub max_service_records: usize,
     /// Topic messages remembered for duplicate suppression.
     pub max_topic_seen: usize,
@@ -121,7 +121,7 @@ pub enum Output {
         via: NeighbourId,
         payload: Vec<u8>,
     },
-    /// A verified message on a topic this node subscribed to (applications/programs).
+    /// A verified message on a topic this node subscribed to (IM-Applications: programs).
     Topic { message: TopicMessage },
 }
 
@@ -203,7 +203,7 @@ pub struct Router {
 
 impl Router {
     /// `sequence` must be larger than any sequence number this identity used
-    /// before, also across restarts (routing/routing section 4).
+    /// before, also across restarts (IM-Routing: routing).
     pub fn new(
         identity: &IdentityKey,
         sequence: u32,
@@ -279,7 +279,7 @@ impl Router {
         }
     }
 
-    /// Topics this node wants to hear (applications/programs section 6). Every node passes
+    /// Topics this node wants to hear (IM-Applications: programs). Every node passes
     /// topic messages on, subscribed or not; only subscribed topics are
     /// delivered and checked.
     pub fn set_topics(&mut self, topics: &[[u8; TOPIC_LEN]]) {
@@ -492,7 +492,7 @@ impl Router {
         self.config.forwarding = on;
     }
 
-    /// Prefers or stops preferring a neighbour (architecture/principles: trust is a local
+    /// Prefers or stops preferring a neighbour (IM-Architecture: principles: trust is a local
     /// preference). See `RouteTable::set_preferred`.
     pub fn set_preferred(&mut self, id: NeighbourId, preferred: bool) {
         if self.neighbour(id).is_some() {

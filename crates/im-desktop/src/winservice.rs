@@ -1,4 +1,4 @@
-//! The Windows service (clients/desktop section 5): registration with the Service
+//! The Windows service (IM-Clients: desktop): registration with the Service
 //! Control Manager and the service entry point.
 
 use crate::{daemon, text::Lang};

@@ -1,4 +1,4 @@
-//! The directory of services other identities offer (applications/programs section 3):
+//! The directory of services other identities offer (IM-Applications: programs):
 //! signed records of hashed service identifiers, bounded in number, expiring.
 
 use crate::{

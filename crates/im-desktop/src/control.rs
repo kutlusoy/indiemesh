@@ -1,4 +1,4 @@
-//! The local control channel (clients/control-channel): one request line per connection on
+//! The local control channel (IM-Clients: control channel): one request line per connection on
 //! 127.0.0.1, guarded by a token file.
 
 use im_simple::{

@@ -1,4 +1,4 @@
-//! The desktop apps for Windows and Linux (clients/desktop): the part that has no
+//! The desktop apps for Windows and Linux (IM-Clients: desktop): the part that has no
 //! window. The catalogue, the files and the screens as a state machine come
 //! from `im-simple`, which the Android app uses as well.
 

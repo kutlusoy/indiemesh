@@ -13,12 +13,12 @@ pub(crate) enum Link {
     /// One record per datagram, no ordering and no retransmission: carries
     /// datagrams only.
     Udp(Box<UdpLink>),
-    /// Ordered and reliable over UDP (links/reliable-stream): carries channels and datagrams.
+    /// Ordered and reliable over UDP (IM-Links: reliable stream): carries channels and datagrams.
     UdpStream(Box<UdpStreamLink>),
-    /// Ordered and reliable end to end over routed datagrams (routing/routing).
+    /// Ordered and reliable end to end over routed datagrams (IM-Routing: routing).
     /// Driven by the node, which moves its datagrams through the router.
     Routed(Box<RoutedLink>),
-    /// A session of the node's UDP server on a shared socket (links/reliable-stream).
+    /// A session of the node's UDP server on a shared socket (IM-Links: reliable stream).
     Served(Box<ServedLink>),
 }
 
@@ -54,7 +54,7 @@ impl Link {
             )
     }
 
-    /// Routing metric of the link (routing/routing): lower is better.
+    /// Routing metric of the link (IM-Routing: routing): lower is better.
     pub(crate) fn cost(&self) -> u16 {
         match self {
             Self::Tcp(_) | Self::UdpStream(_) | Self::Routed(_) | Self::Served(_) => 100,

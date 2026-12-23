@@ -166,7 +166,7 @@ pub enum Event {
     Topic(TopicMessage),
 }
 
-/// A verified message of a topic (applications/programs section 6).
+/// A verified message of a topic (IM-Applications: programs).
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct TopicMessage {
     pub topic: TopicId,
@@ -397,7 +397,7 @@ impl Node {
         self.add(Link::Udp(Box::new(link)))
     }
 
-    /// Adds an authenticated reliable UDP link (links/reliable-stream).
+    /// Adds an authenticated reliable UDP link (IM-Links: reliable stream).
     pub fn attach_udp(&mut self, link: UdpStreamLink) -> Result<PeerId, Error> {
         self.add(Link::UdpStream(Box::new(link)))
     }
@@ -840,7 +840,7 @@ impl Node {
     }
 
     /// Serves many UDP initiators on `socket` with the open handshake and
-    /// the reliable transport (links/open-handshake, links/reliable-stream). Every initiator that
+    /// the reliable transport (IM-Links: open handshake, IM-Links: reliable stream). Every initiator that
     /// `policy` accepts becomes a peer, like one from `accept_tcp`, and is
     /// announced with `Event::Connected`. `mtu` and `max_sessions` bound the
     /// datagram size and the number of sessions on the socket.
@@ -971,7 +971,7 @@ impl Node {
         }
     }
 
-    /// Turns on multi-hop routing (routing/routing). Existing and later links become
+    /// Turns on multi-hop routing (IM-Routing: routing). Existing and later links become
     /// routing neighbours. Endpoints use `RouterConfig::endpoint()`: they are
     /// reachable but relay nothing.
     pub fn enable_routing(&mut self, config: RouterConfig) -> Result<(), Error> {
@@ -1048,7 +1048,7 @@ impl Node {
             .any(|p| p.id == peer && matches!(p.link, Link::Routed(_)))
     }
 
-    /// Sets the services this node offers on the mesh (applications/programs): at most
+    /// Sets the services this node offers on the mesh (IM-Applications: programs): at most
     /// four, published in a signed record that others see with `providers`.
     /// Only hashed identifiers are published. An empty list withdraws them.
     pub fn offer_services(&mut self, services: &[ServiceId]) -> Result<(), Error> {
@@ -1361,7 +1361,7 @@ impl Node {
         }
     }
 
-    /// Applies the local trust store to routing (architecture/principles: trust is a
+    /// Applies the local trust store to routing (IM-Architecture: principles: trust is a
     /// preference, never permission). Neighbours authorized for the relay
     /// capability are preferred forwarders: they win close calls between
     /// feasible routes, get twice the table quota and two turns in the fair

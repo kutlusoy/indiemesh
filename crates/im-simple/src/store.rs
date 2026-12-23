@@ -1,4 +1,4 @@
-//! The files of the desktop app (clients/desktop section 4): the identity as the
+//! The files of the desktop app (IM-Clients: desktop): the identity as the
 //! recovery code in text form, and the saved state of the simple mode.
 
 use crate::vault::{self, Vault};

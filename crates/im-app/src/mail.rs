@@ -1,4 +1,4 @@
-//! Deferred delivery (applications/programs section 10): a mailbox keeps sealed messages
+//! Deferred delivery (IM-Applications: programs): a mailbox keeps sealed messages
 //! for a receiver that is offline and hands them over when the receiver
 //! asks. Any node may run a mailbox and any node may use any mailbox; no
 //! mailbox is privileged and none is needed for delivery to online peers.

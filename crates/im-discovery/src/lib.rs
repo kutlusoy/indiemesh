@@ -119,7 +119,7 @@ impl<'a, A: Copy + Eq, const N: usize> Discovery<'a, A, N> {
         self.record(peer, locator, now_ms, lifetime_ms, None)
     }
 
-    /// Open admission (architecture/principles): any well-formed identity is a hint, whether
+    /// Open admission (IM-Architecture: principles): any well-formed identity is a hint, whether
     /// or not anybody trusts it. The bounds are what keep this safe: `per_peer`
     /// locators per identity and `N` hints in total. A full book replaces the
     /// hint that expires first, but never one that `keep` protects (for

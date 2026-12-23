@@ -14,7 +14,7 @@ Contents: [Simple Mode and Expert Mode](#simple-mode-and-expert-mode); [Desktop 
 
 The apps are made for ordinary people, not for network specialists. The default is the **simple mode**: nothing to configure, no technical terms, every common task in one or two steps. An **expert mode** gives full control over everything and is reachable from the settings, never required, never in the way. Both modes use the same node, the same protocol and the same keys. The mode is a view and a set of defaults, not a different program.
 
-Simple does not mean weaker. The network stays open and trustless ([Open Network Principles](architecture.md#open-network-principles)), and the simple mode must not hide a risk that the user would want to know about. It decides for the user what the user cannot reasonably judge, and asks only what the user can answer.
+Simple does not mean weaker. The network stays open and trustless ([Open Network Principles](IM-Architecture.md#open-network-principles)), and the simple mode must not hide a risk that the user would want to know about. It decides for the user what the user cannot reasonably judge, and asks only what the user can answer.
 
 ### 2. Principles
 
@@ -30,13 +30,13 @@ Simple does not mean weaker. The network stays open and trustless ([Open Network
 
 | Task | Automatic behaviour |
 | --- | --- |
-| Identity | Created at first start, stored in the platform keystore ([Identity Backup and Recovery](identity.md#identity-backup-and-recovery) section on storage). |
+| Identity | Created at first start, stored in the platform keystore ([Identity Backup and Recovery](IM-Identity.md#identity-backup-and-recovery) section on storage). |
 | Backup | After the first use the app offers a backup once ("Save your account so you can restore it"), with the recovery code and the file as two plain choices. It reminds again after a set number of days until a backup was made, then never again. |
-| Finding people | Beacons ([Scope Review and Refocus](architecture.md#scope-review-and-refocus) section 5) on every link, always on while the app is open; nothing to switch and no identity is shown to bystanders. |
-| Connecting | A person is added by scanning a code, tapping a nearby entry or typing the address, which is a single line ([Address Format](identity.md#address-format)). The app resolves the route itself ([Routing Design](routing.md#routing-design)). |
+| Finding people | Beacons ([Scope Review and Refocus](IM-Architecture.md#scope-review-and-refocus) section 5) on every link, always on while the app is open; nothing to switch and no identity is shown to bystanders. |
+| Connecting | A person is added by scanning a code, tapping a nearby entry or typing the address, which is a single line ([Address Format](IM-Identity.md#address-format)). The app resolves the route itself ([Routing Design](IM-Routing.md#routing-design)). |
 | Internet access | If a gateway is reachable the app may use it for apps that ask for the internet. It prefers gateways the user trusts, then the best measured one. The user sees "Internet via the mesh: on or off". |
 | Battery and data | A fixed, conservative policy (IM-0027 style policy values); nothing to tune. |
-| Routing, relaying | On by default ([Open Network Principles](architecture.md#open-network-principles) section 4), within the node's own limits. A phone relays for others only when it is charging or on a power-saving-free setting, and the user can turn relaying off with one switch ("Help others reach each other"). |
+| Routing, relaying | On by default ([Open Network Principles](IM-Architecture.md#open-network-principles) section 4), within the node's own limits. A phone relays for others only when it is charging or on a power-saving-free setting, and the user can turn relaying off with one switch ("Help others reach each other"). |
 | Updates of settings | None needed. |
 
 ### 4. Words
@@ -45,7 +45,7 @@ Simple does not mean weaker. The network stays open and trustless ([Open Network
 | --- | --- |
 | Identity, key | Your account |
 | Peer ID, address | Your address, a person's address |
-| Trust ([Open Network Principles](architecture.md#open-network-principles) capability) | "Known contact", "Blocked" |
+| Trust ([Open Network Principles](IM-Architecture.md#open-network-principles) capability) | "Known contact", "Blocked" |
 | Gateway | "Internet bridge" |
 | Backup code, file, shares | "Recovery code", "Backup file", "Split among friends" |
 | Session, handshake | not shown |
@@ -68,12 +68,12 @@ The simple mode MUST NOT need more than two taps for: adding a contact, making a
 Switched on in the settings with an explicit confirmation ("You get full control. Wrong settings can make the app work worse."). It adds, without changing the simple screens:
 
 - All of the node's state: neighbours, routes, destinations, quotas, gateway list, link quality per path.
-- All limits and policies as editable fields with their defaults shown and a "restore defaults" action: node limits ([Application Interface](applications.md#application-interface) `Config`), routing limits and work bits ([Routing Design](routing.md#routing-design) section 8), reconnect and path policy, gateway policy ([Application gateway](applications.md#application-gateway)).
+- All limits and policies as editable fields with their defaults shown and a "restore defaults" action: node limits ([Application Interface](IM-Applications.md#application-interface) `Config`), routing limits and work bits ([Routing Design](IM-Routing.md#routing-design) section 8), reconnect and path policy, gateway policy ([Application gateway](IM-Applications.md#application-gateway)).
 - Manual links: add a TCP or UDP address, listen on a port, attach a radio.
-- Trust store editor with capabilities ([Open Network Principles](architecture.md#open-network-principles)), local block and preference lists.
+- Trust store editor with capabilities ([Open Network Principles](IM-Architecture.md#open-network-principles)), local block and preference lists.
 - Export and import of the full state, the raw backup formats, shares with custom thresholds.
 - A log with levels and a copy button.
-- The SOCKS5 proxy and the gateway server, with their policies ([Application gateway](applications.md#application-gateway)).
+- The SOCKS5 proxy and the gateway server, with their policies ([Application gateway](IM-Applications.md#application-gateway)).
 
 Settings made in expert mode persist when the mode is switched off; the simple screens then show the effect only where it matters (for example "Relaying: custom"). Turning expert mode off does not reset anything.
 
@@ -87,7 +87,7 @@ Settings made in expert mode persist when the mode is switched off; the simple s
 
 ### 8. Interface implications
 
-The simple mode needs a handful of operations that today are spread over several calls. A single facade in `im-app` (and in the C ABI, [Application Interface](applications.md#application-interface) section 7) provides them, and expert mode uses the existing fine-grained calls:
+The simple mode needs a handful of operations that today are spread over several calls. A single facade in `im-app` (and in the C ABI, [Application Interface](IM-Applications.md#application-interface) section 7) provides them, and expert mode uses the existing fine-grained calls:
 
 - `start()`: create or load the identity, bring up discovery, routing and (optionally) relaying with the default policy; idempotent.
 - `status()`: one value: not connected, nearby only, mesh, mesh with internet bridge; plus counts for display.
@@ -125,7 +125,7 @@ IndieMesh is not an Android app. It is a network with apps on every operating sy
 
 ```
   Qt window ──┐                         ┌── node (im-app::easy), contacts, state
-  command line ┼── control channel ──── daemon  ── network links ([Routing Design](routing.md#routing-design)..[Application gateway](applications.md#application-gateway))
+  command line ┼── control channel ──── daemon  ── network links ([Routing Design](IM-Routing.md#routing-design)..[Application gateway](IM-Applications.md#application-gateway))
   other tools ─┘   ([Local Control Channel](#local-control-channel), local)      └── runs in a window session, or as a service
 ```
 
@@ -175,11 +175,11 @@ The command line is plain: English or the system language from the catalogue, no
 | User session | `$XDG_DATA_HOME/indiemesh`, else `~/.local/share/indiemesh` | `%APPDATA%\IndieMesh` |
 | System service | `/var/lib/indiemesh` | `%ProgramData%\IndieMesh` |
 
-Files: `identity.key` (the recovery code in text form, [Identity Backup and Recovery](identity.md#identity-backup-and-recovery)), `state.bin` ([Simple Mode and Expert Mode](#simple-mode-and-expert-mode) saved state), `control.token` and `control.port` ([Local Control Channel](#local-control-channel)). On Linux the folder is mode 0700 and the files 0600. **Identity protection.** In the person's own data folder the identity is kept in the secret store of the system and not in `identity.key`: on Windows as `identity.dpapi`, sealed with DPAPI for the Windows account (useless to another account or computer); on Linux in the Secret Service (GNOME Keyring, KWallet) through `secret-tool`, the secret passed on standard input and never in an argument. An existing `identity.key` moves in on the next start and is removed only after it was read back. The marker file `identity.vault` records that the identity lives there: a store that does not answer then stops the start with an error and never leads to a new identity. If there is no secret store (no `secret-tool`, a service without a session, macOS in version 1) the file `identity.key` is used as before. A folder chosen with `--data-dir` or `INDIEMESH_DIR`, a system service, and `INDIEMESH_IDENTITY=file` always use the file. The recovery code ([Identity Backup and Recovery](identity.md#identity-backup-and-recovery)) stays the way to restore after the store is lost. Not verified on real systems: the DPAPI path (cross-checked only) and `secret-tool` (tested against a fake).
+Files: `identity.key` (the recovery code in text form, [Identity Backup and Recovery](IM-Identity.md#identity-backup-and-recovery)), `state.bin` ([Simple Mode and Expert Mode](#simple-mode-and-expert-mode) saved state), `control.token` and `control.port` ([Local Control Channel](#local-control-channel)). On Linux the folder is mode 0700 and the files 0600. **Identity protection.** In the person's own data folder the identity is kept in the secret store of the system and not in `identity.key`: on Windows as `identity.dpapi`, sealed with DPAPI for the Windows account (useless to another account or computer); on Linux in the Secret Service (GNOME Keyring, KWallet) through `secret-tool`, the secret passed on standard input and never in an argument. An existing `identity.key` moves in on the next start and is removed only after it was read back. The marker file `identity.vault` records that the identity lives there: a store that does not answer then stops the start with an error and never leads to a new identity. If there is no secret store (no `secret-tool`, a service without a session, macOS in version 1) the file `identity.key` is used as before. A folder chosen with `--data-dir` or `INDIEMESH_DIR`, a system service, and `INDIEMESH_IDENTITY=file` always use the file. The recovery code ([Identity Backup and Recovery](IM-Identity.md#identity-backup-and-recovery)) stays the way to restore after the store is lost. Not verified on real systems: the DPAPI path (cross-checked only) and `secret-tool` (tested against a fake).
 
 ### 7. Network
 
-The daemon listens on a TCP and a UDP port on all interfaces (default 47474, otherwise a free port, saved in `net.conf`), accepts every node that connects (the network is open, [Open Network Principles](architecture.md#open-network-principles)) and dials addresses the user gives (`indiemesh connect host:port`, `udp:host:port`). Addresses that worked are remembered (`known.txt`, at most 16) and tried again every 30 seconds while the node has no peer. Neighbours are found by beacons ([Scope Review and Refocus](architecture.md#scope-review-and-refocus) section 5, `im-discovery::beacon`): every 5 seconds (every 60 once four neighbours are known) the node sends twelve octets to the broadcast address of every IPv4 interface on UDP port 47475, and reads those of others. A beacon carries no identity, only capability bits and the ports; the node connects over UDP to one heard endpoint every 2 seconds while it has fewer than 8 neighbours, and the handshake tells who is there. There is nothing to switch on or off, and nothing that shows the identity to bystanders. `indiemesh nearby` lists direct neighbours that are not contacts yet. The first start may trigger the system firewall prompt on Windows; the window explains it in one sentence beforehand. Relaying is on by default; the internet bridge server ([Application gateway](applications.md#application-gateway)) is an expert setting. The commands `expose NAME HOST:PORT` and `dial ADDRESS NAME PORT` ([Programs on the Mesh (an offline internet)](applications.md#programs-on-the-mesh-an-offline-internet) section 7) offer a local service on the mesh and make a remote one appear on a local port.
+The daemon listens on a TCP and a UDP port on all interfaces (default 47474, otherwise a free port, saved in `net.conf`), accepts every node that connects (the network is open, [Open Network Principles](IM-Architecture.md#open-network-principles)) and dials addresses the user gives (`indiemesh connect host:port`, `udp:host:port`). Addresses that worked are remembered (`known.txt`, at most 16) and tried again every 30 seconds while the node has no peer. Neighbours are found by beacons ([Scope Review and Refocus](IM-Architecture.md#scope-review-and-refocus) section 5, `im-discovery::beacon`): every 5 seconds (every 60 once four neighbours are known) the node sends twelve octets to the broadcast address of every IPv4 interface on UDP port 47475, and reads those of others. A beacon carries no identity, only capability bits and the ports; the node connects over UDP to one heard endpoint every 2 seconds while it has fewer than 8 neighbours, and the handshake tells who is there. There is nothing to switch on or off, and nothing that shows the identity to bystanders. `indiemesh nearby` lists direct neighbours that are not contacts yet. The first start may trigger the system firewall prompt on Windows; the window explains it in one sentence beforehand. Relaying is on by default; the internet bridge server ([Application gateway](IM-Applications.md#application-gateway)) is an expert setting. The commands `expose NAME HOST:PORT` and `dial ADDRESS NAME PORT` ([Programs on the Mesh (an offline internet)](IM-Applications.md#programs-on-the-mesh-an-offline-internet) section 7) offer a local service on the mesh and make a remote one appear on a local port.
 
 ### 8. Release (Versions and Releases)
 
@@ -220,8 +220,8 @@ A request is a line of fields separated by TAB (`0x09`), ending in LF: the token
 | `add` | address, name | note |
 | `block`, `unblock`, `remove` | address | note |
 | `connect` | `host:port` (TCP) or `udp:host:port` | note |
-| `expose` | service name, loopback `host:port` | note ([Programs on the Mesh (an offline internet)](applications.md#programs-on-the-mesh-an-offline-internet) section 7) |
-| `dial` | address, service name, local port | note ([Programs on the Mesh (an offline internet)](applications.md#programs-on-the-mesh-an-offline-internet) section 7) |
+| `expose` | service name, loopback `host:port` | note ([Programs on the Mesh (an offline internet)](IM-Applications.md#programs-on-the-mesh-an-offline-internet) section 7) |
+| `dial` | address, service name, local port | note ([Programs on the Mesh (an offline internet)](IM-Applications.md#programs-on-the-mesh-an-offline-internet) section 7) |
 | `relay` | `0` or `1` | `ok` |
 | `nearby` | | `ok`, then `nearby<TAB>address` lines (direct neighbours that are not contacts) |
 | `connect` | host:port | note |
@@ -269,7 +269,7 @@ The simple mode has one implementation, the Rust facade `im-app::easy` with its 
 
 1. **Core split (done).** The parts of `im-desktop` that do not touch the operating system (`model`, `text`, `store` without the vault, the command handler of `control`) are in the crate `im-simple` (`text`, `store`, `vault`, `model` and `command`, the one line commands with the `Dialer` trait for the network side) that desktop and Android both use. `im-desktop` keeps the control socket, the network glue, the service and the command line; its behaviour and tests are unchanged.
 2. **Bridge (done).** `im-mobile` (feature `ffi`) gets `im_simple_open(dir, lang)`, `im_simple_request(line, out, len)` and `im_simple_tick(ms)`, the same one line commands and answers as [Local Control Channel](#local-control-channel) (`ok` or `err` plus catalogue keys). The C bridge and `NativeBridge.java` pass them through. Added `im_simple_close`; the answer buffer is `IM_SIMPLE_ANSWER_MAX` (16384). The node is one per process and holds the network glue of `im-desktop` (`Net`, listening on the default port), so the Android build links `im-desktop` as a library; on Android the secret-tool vault is off, the Keystore step comes with step 6. Tests: the C ABI in Rust, as for the other `im_mobile_*` functions, and the Android target compiles (`cargo check --target aarch64-linux-android`).
-3. **Links (done differently).** The existing Android pieces keep their job: `NearbyDiscovery` finds people and hands their address to the bridge, `NodeService` keeps the node alive in the background. The simple node finds neighbours itself with beacons ([Scope Review and Refocus](architecture.md#scope-review-and-refocus) section 5), so `SimpleHost` holds a Wi-Fi multicast lock while it ticks, and the switch "keep running in the background" starts `SimpleService`, a foreground service with a notification that keeps the process (and so the node) alive. `NearbyDiscovery` and `NodeService` stay with the expert screen.
+3. **Links (done differently).** The existing Android pieces keep their job: `NearbyDiscovery` finds people and hands their address to the bridge, `NodeService` keeps the node alive in the background. The simple node finds neighbours itself with beacons ([Scope Review and Refocus](IM-Architecture.md#scope-review-and-refocus) section 5), so `SimpleHost` holds a Wi-Fi multicast lock while it ticks, and the switch "keep running in the background" starts `SimpleService`, a foreground service with a notification that keeps the process (and so the node) alive. `NearbyDiscovery` and `NodeService` stay with the expert screen.
 4. **Screens (first version written, built only by CI)** as plain `Activity` views (no new libraries): welcome, home (status line, own address as text and QR code, contacts), add contact (paste, scan, people nearby), contact, backup (recovery code, share to a password manager or a note, "later"), restore, settings with the three switches. The current test form stays as the expert screen (G5), opened from settings after a confirmation.
 5. **Backup reminder** (G6): the facade already decides when to offer it; the app only shows the answer of the `home` request.
 6. **Key storage.** The recovery code is kept in the app's private storage, protected by the Android Keystore (an AES key that never leaves the device). Android backups of the app are switched off, so the identity is never uploaded by the system; the recovery code is the way back.

@@ -14,12 +14,12 @@ Contents: [Open Network Principles](#open-network-principles); [Scope Review and
 
 The public IndieMesh network is open and permissionless. Anyone can join, relay, offer a service and talk to anyone else without asking anybody. No person, organization or software component can exclude a node from the network as a whole.
 
-"Trustless" here means that no trusted third party is needed for the network to function: no certificate authority, registry, account server, bootstrap server or approval step. It does not mean that nothing is authenticated. An identity is a key pair that anyone can create for free. Cryptography proves that a peer holds a key; whether to believe anything about the person behind it is a local, optional decision ([Peer Trust Model](identity.md#peer-trust-model)).
+"Trustless" here means that no trusted third party is needed for the network to function: no certificate authority, registry, account server, bootstrap server or approval step. It does not mean that nothing is authenticated. An identity is a key pair that anyone can create for free. Cryptography proves that a peer holds a key; whether to believe anything about the person behind it is a local, optional decision ([Peer Trust Model](IM-Identity.md#peer-trust-model)).
 
 ### 2. Requirements
 
 1. **Permissionless participation.** A node needs only a generated key pair and the specification. No registration, certificate, license or approval exists, and none can be added without breaking the protocol.
-2. **No global authority.** The protocol MUST NOT contain a global block list, revocation authority, kill switch, mandatory directory or mandatory internet service (no required DNS name, server address, time server or app store). Self-revocation by a key holder ([Peer Trust Model](identity.md#peer-trust-model)) is allowed because only the holder can issue it.
+2. **No global authority.** The protocol MUST NOT contain a global block list, revocation authority, kill switch, mandatory directory or mandatory internet service (no required DNS name, server address, time server or app store). Self-revocation by a key holder ([Peer Trust Model](IM-Identity.md#peer-trust-model)) is allowed because only the holder can issue it.
 3. **Local freedom only.** Each node decides whom it serves, forwards for or blocks. Such a decision affects only that node and cannot spread as an obligation to others. Voluntary shared lists are an application feature, never part of the protocol.
 4. **Identity-independent fairness.** Identities cost nothing, so limits MUST NOT depend on how trusted or well known an identity is. Defenses use resources that cannot be created for free: bandwidth, airtime, memory and computation, accounted per link and per neighbour.
 5. **Redundancy.** No single transport, gateway, bootstrap path or operator may be required. Several independent ways to find first neighbours MUST exist (local discovery, an exchanged contact, a configured static neighbour, a provisioned list).
@@ -44,7 +44,7 @@ Open participation has an unavoidable price: an attacker is also admitted. The d
 
 ### 4. Trust becomes a preference, not a gate
 
-In the public network the local trust store ([Peer Trust Model](identity.md#peer-trust-model)) does not decide admission. An unknown identity may open sessions, announce destinations and relay, within the resource limits below. Trust raises priority and quotas, selects preferred forwarders and gateways, and is required for sensitive local decisions such as accepting introductions.
+In the public network the local trust store ([Peer Trust Model](IM-Identity.md#peer-trust-model)) does not decide admission. An unknown identity may open sessions, announce destinations and relay, within the resource limits below. Trust raises priority and quotas, selects preferred forwarders and gateways, and is required for sensitive local decisions such as accepting introductions.
 
 Two admission policies exist:
 
@@ -53,7 +53,7 @@ Two admission policies exist:
 | Open | The public network (default) | Unknown identities are admitted within resource limits; trust only raises priority |
 | Closed | Private or provisioned deployments | Only identities authorized by the trust store are admitted |
 
-**Relaying is on by default.** A mesh only exists if its members forward for each other, so every app starts with relaying on, within the node's own budgets ([Routing Design](routing.md#routing-design)) and the device policy (a phone relays on battery only within the limits it sets). The owner can turn it off with one switch at any time ("Help others reach each other"); a node with relaying off still reaches everyone and can be reached. The low level node interface (`im-app::Node`) starts without forwarding until an embedder enables routing; the simple mode (`im-app::easy`), the desktop app, the C interface and the Android app default to on.
+**Relaying is on by default.** A mesh only exists if its members forward for each other, so every app starts with relaying on, within the node's own budgets ([Routing Design](IM-Routing.md#routing-design)) and the device policy (a phone relays on battery only within the limits it sets). The owner can turn it off with one switch at any time ("Help others reach each other"); a node with relaying off still reaches everyone and can be reached. The low level node interface (`im-app::Node`) starts without forwarding until an embedder enables routing; the simple mode (`im-app::easy`), the desktop app, the C interface and the Android app default to on.
 
 Continuity pinning after first contact MAY be offered by platforms. It shows that the same key reappears, not who holds it, and MUST NOT be presented to users as verification.
 
@@ -68,20 +68,20 @@ The earlier closed profiles bound the expected identities of both endpoints in t
 - The application decides after the handshake whether the learned identity is accepted for the requested purpose.
 - Host TLS profiles keep a pinned certificate where the server is known. For open services the server MAY present a self-signed certificate, with authentication by the application proof only.
 
-The profile is specified in [Open Link Handshake Profile](links.md#open-link-handshake-profile) and needs review before implementation.
+The profile is specified in [Open handshake](IM-Links.md#2-open-handshake) and needs review before implementation.
 
 #### 5.2 Stateless defense against unauthenticated work
 
 An open responder performs work for strangers. The first flight MUST therefore be answered cheaply:
 
 - A stateless cookie or retry (as in WireGuard and DTLS) before any key generation or signature.
-- Replies never larger than the request that triggered them, by padding the first flight to the size of the reply. This removes the amplification noted in [Host Handshake Input and Idle Link Handling](links.md#host-handshake-input-and-idle-link-handling).
+- Replies never larger than the request that triggered them, by padding the first flight to the size of the reply. This removes the amplification noted in [UDP links](IM-Links.md#5-udp-links).
 - An adaptive proof of work that rises with load. Verification is stateless and cheap, the cost falls on the initiator.
-- Per-neighbour and per-address fair shares from [Host Handshake Admission and Ordered Record Limits](links.md#host-handshake-admission-and-ordered-record-limits), applied identically to every identity.
+- Per-neighbour and per-address fair shares from [Admission and limits](IM-Links.md#7-admission-and-limits), applied identically to every identity.
 
 #### 5.3 Routing
 
-[Routing Design](routing.md#routing-design) follows this document: any neighbour may be a next hop and any identity may announce a destination, within quotas. Selection prefers measured good behaviour through the local link, and penalties attach to the link or address rather than the identity, because an identity can be replaced at no cost. Proof of work for announcements of unknown identities rises with table pressure.
+[Routing Design](IM-Routing.md#routing-design) follows this document: any neighbour may be a next hop and any identity may announce a destination, within quotas. Selection prefers measured good behaviour through the local link, and penalties attach to the link or address rather than the identity, because an identity can be replaced at no cost. Proof of work for announcements of unknown identities rises with table pressure.
 
 #### 5.4 Discovery
 
@@ -121,14 +121,14 @@ Rules that follow from it, and that every change is measured against:
 
 | Layer | What it is | Where | State |
 | --- | --- | --- | --- |
-| Identity and address | Ed25519 key, `.indie` host name from the key ([Address Format](identity.md#address-format)) | `im-core` | done |
-| Link security | open Noise XX handshake, authenticated records ([Open Link Handshake Profile](links.md#open-link-handshake-profile)) | `im-session` | done |
-| Links | TCP, UDP with reliable transport ([Reliable transport over datagram links](links.md#reliable-transport-over-datagram-links)), radio links through the datagram adapter | `im-link` | IP done, radio simulated only |
-| Routing | signed announcements, routes, forwarding, path MTU, bounds ([Routing Design](routing.md#routing-design)) | `im-route` | done |
+| Identity and address | Ed25519 key, `.indie` host name from the key ([Address Format](IM-Identity.md#address-format)) | `im-core` | done |
+| Link security | open Noise XX handshake, authenticated records ([Open handshake](IM-Links.md#2-open-handshake)) | `im-session` | done |
+| Links | TCP, UDP with reliable transport ([Reliable stream over UDP](IM-Links.md#6-reliable-stream-over-udp)), radio links through the datagram adapter | `im-link` | IP done, radio simulated only |
+| Routing | signed announcements, routes, forwarding, path MTU, bounds ([Routing Design](IM-Routing.md#routing-design)) | `im-route` | done |
 | Services and topics | signed service records (frame 4) and topic messages (frame 5) | `im-route` | done |
 | End to end | routed sessions and stream channels, datagrams | `im-app` | done |
 | Local bridge | `expose` and `dial`: unchanged TCP programs on the mesh | `im-app` | done |
-| Gateway | optional exit to the internet, SOCKS5 on the client side ([Application gateway](applications.md#application-gateway)) | `im-app` | done |
+| Gateway | optional exit to the internet, SOCKS5 on the client side ([Application gateway](IM-Applications.md#application-gateway)) | `im-app` | done |
 
 That is the whole protocol. Everything below this line is an application on the protocol or an optional profile.
 
@@ -138,7 +138,7 @@ The work list grew past the one job. Verdicts, with the reason:
 
 | Part | Verdict | Reason |
 | --- | --- | --- |
-| Open handshake, routing, services, topics, routed sessions, bridge, gateway | **core**, in the freeze ([Wire Format Freeze Plan](releases.md#wire-format-freeze-plan)) | the network itself |
+| Open handshake, routing, services, topics, routed sessions, bridge, gateway | **core**, in the freeze ([Wire Format Freeze Plan](IM-Releases.md#wire-format-freeze-plan)) | the network itself |
 | Announcement work (B7) | keep, default 0 bits, no further work | already built; a knob, not a feature |
 | Sealed messages and mailboxes (L7), names and petnames (L6) | **applications**: stay in `im-app` as optional modules, not in the freeze, no UI work now | useful, but not the protocol |
 | Example programs (L5) | keep as tests of the interface | they prove the bridge and topics work |
@@ -149,7 +149,7 @@ The work list grew past the one job. Verdicts, with the reason:
 
 Not planned: a second routing protocol, a name registry, accounts, any server component, a token or payment layer, a browser version (no raw sockets there).
 
-**Legacy is removed** (Ali, 2026-12-23: everything unnecessary goes). Gone: `im-pq` and the post-quantum TLS profiles, multipath groups and the framing of the first design, the association lifecycle, the scoped discovery and route pool, the Android test form with its Nearby and multipath code, the frame codec and path bookkeeping of `im-core`, mDNS. Their documents are deleted; Git keeps them. Still to go: the closed handshake profile ([Authenticated Ordered Sessions](links.md#authenticated-ordered-sessions)) and the pinned TCP links.
+**Legacy is removed** (Ali, 2026-12-23: everything unnecessary goes). Gone: `im-pq` and the post-quantum TLS profiles, multipath groups and the framing of the first design, the association lifecycle, the scoped discovery and route pool, the Android test form with its Nearby and multipath code, the frame codec and path bookkeeping of `im-core`, mDNS. Their documents are deleted; Git keeps them. Still to go: the closed handshake profile ([Records](IM-Links.md#3-records)) and the pinned TCP links.
 
 ### 4. Anonymity
 
@@ -162,7 +162,7 @@ Anonymity is not a switch. It is a statement about an adversary. The network can
 | The internet and anybody outside the mesh | nothing of the mesh interior, but a gateway sees its clients | yes for the interior; a gateway client is visible to its gateway |
 | A relay | routing ids of source and destination of every frame it forwards, sizes, timing | only with layered encryption (4.3) |
 | A neighbour | the IP address or radio id of the link it shares | no: a neighbour is a neighbour; the link address is the price of a direct link |
-| A service provider | the identity of a client that opens a session | yes if the client uses a fresh identity per purpose (already possible, [Application Interface](applications.md#application-interface) section 2) |
+| A service provider | the identity of a client that opens a session | yes if the client uses a fresh identity per purpose (already possible, [Application Interface](IM-Applications.md#application-interface) section 2) |
 | A client | the identity of the provider (that is the address it dialled) | not hidden, by design: the address is the key |
 | A person with a radio receiver nearby | that a transmitter is there, its timing and volume, its direction | **never**: radio cannot hide that it radiates |
 | Somebody who watches the whole mesh | everything by timing correlation | **never** promised |
@@ -173,14 +173,14 @@ So "complete anonymity" is **not enforceable** and the interface MUST NOT say it
 
 - No account, no registry, no name that ties to a real person; an address is a key, and anybody can make a fresh one in a moment.
 - A service is found by its key, never by an IP address; the application layer never carries a network address.
-- Application identities separate from the node identity ([Application Interface](applications.md#application-interface)).
-- Sealed mailbox messages hide their content from the mailbox ([Programs on the Mesh (an offline internet)](applications.md#programs-on-the-mesh-an-offline-internet) section 10).
+- Application identities separate from the node identity ([Application Interface](IM-Applications.md#application-interface)).
+- Sealed mailbox messages hide their content from the mailbox ([Programs on the Mesh (an offline internet)](IM-Applications.md#programs-on-the-mesh-an-offline-internet) section 10).
 
 This is **pseudonymity**. It must be called that.
 
 #### 4.3 What it takes to hide the ends from relays
 
-A relay sees `source` and `destination` in the routing frame because it must forward by destination. To hide the pair, the sender needs layered encryption over a path of at least two relays it chooses (a "cell" that each relay peels once). That is the onion idea of [Anonymity Layer (design sketch)](anonymity.md#anonymity-layer-design-sketch), and it is the only mechanism that gives the property. The lean form, which I recommend instead of the circuit design of [Anonymity Layer (design sketch)](anonymity.md#anonymity-layer-design-sketch) section 5:
+A relay sees `source` and `destination` in the routing frame because it must forward by destination. To hide the pair, the sender needs layered encryption over a path of at least two relays it chooses (a "cell" that each relay peels once). That is the onion idea of [Anonymity Layer (design sketch)](IM-Anonymity.md#anonymity-layer-design-sketch), and it is the only mechanism that gives the property. The lean form, which I recommend instead of the circuit design of [Anonymity Layer (design sketch)](IM-Anonymity.md#anonymity-layer-design-sketch) section 5:
 
 - **One mechanism, one frame kind** (kind 6, fixed size cell): the sender picks `k` relays (default 2 or 3) from its routing table, wraps the payload in `k` layers keyed to those relays' identities (the keys exist already: the X25519 form of the identity, as used for sealed messages), and sends the cell to the first relay. Each relay removes one layer and learns only the next hop. The last relay delivers to the destination as a normal routed frame or to a local service.
 - **Services and clients meet through service records** (frame 4): a provider that wants to hide its position publishes, instead of its own routing id, the routing id of a **rendezvous relay** that forwards cells to it. A client sends a cell to that relay. This replaces introduction points and a distributed store; it reuses what exists. Its weakness: the relay that the provider chose knows the provider. The provider can pick several and change them.
@@ -190,18 +190,18 @@ A relay sees `source` and `destination` in the routing frame because it must for
 
 **Default policy that I propose:** cells are on by default for sessions across IP links when at least a set number of relays are known, and plain routing is used otherwise, with the state visible. Mailbox and topics are not layered in the first version.
 
-**Costs, stated plainly:** one new frame kind (so before the wire freeze or never), a path choice in the router, a key per relay layer, padding, and a review of the construction by somebody else ([Anonymity Layer (design sketch)](anonymity.md#anonymity-layer-design-sketch) section 7 item 5 stands: a homemade anonymity protocol is not trusted without review). The sealed message and cell construction should be reviewed together. It is a real addition to a protocol that is meant to be small; it should be taken only if anonymity at this level is a goal worth the size.
+**Costs, stated plainly:** one new frame kind (so before the wire freeze or never), a path choice in the router, a key per relay layer, padding, and a review of the construction by somebody else ([Anonymity Layer (design sketch)](IM-Anonymity.md#anonymity-layer-design-sketch) section 7 item 5 stands: a homemade anonymity protocol is not trusted without review). The sealed message and cell construction should be reviewed together. It is a real addition to a protocol that is meant to be small; it should be taken only if anonymity at this level is a goal worth the size.
 
 ### 5. Bootstrap by beacons
 
 A node that is on air or on a cable MUST be able to find neighbours with no list, no server and no setup. One beacon, on every link class:
 
-- **Content (about 16 octets):** magic, version, capability bits (relay, gateway, services present), a 4 octet short id derived from the identity, the port or radio channel to answer on. Unsigned: a beacon is a hint and is verified by the handshake, never trusted ([Radio Mesh (LoRa, ESP-NOW, BLE)](radio.md#radio-mesh-lora-esp-now-ble) section 4). A forged beacon can only make a node attempt a handshake, which the admission limits bound.
+- **Content (about 16 octets):** magic, version, capability bits (relay, gateway, services present), a 4 octet short id derived from the identity, the port or radio channel to answer on. Unsigned: a beacon is a hint and is verified by the handshake, never trusted ([Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble) section 4). A forged beacon can only make a node attempt a handshake, which the admission limits bound.
 - **Rhythm:** a randomised interval (IP: about 5 s while few neighbours are known and slowing to about 60 s when enough are, radio: minutes and per regional duty cycle), with a hard cap per link and per minute on received beacons.
 - **Link classes:**
   - **Cable and Wi-Fi (IP):** a UDP datagram to the link-local multicast group (IPv6 `ff02::`, IPv4 `224.0.0.x`) and to the IPv4 broadcast address of each interface. Cable and any wireless that carries IP use the same code.
   - **Wi-Fi without an access point and BLE:** the platform's own advertising (Wi-Fi Aware or Direct, BLE advertisements) carries the same payload; Android first.
-  - **LoRa, ESP-NOW:** the same payload as a broadcast frame, at the airtime budget of the region ([Radio Mesh (LoRa, ESP-NOW, BLE)](radio.md#radio-mesh-lora-esp-now-ble) section 5).
+  - **LoRa, ESP-NOW:** the same payload as a broadcast frame, at the airtime budget of the region ([Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble) section 5).
 - **mDNS is dropped as the base mechanism.** It needs one more dependency, differs per platform and carries more than needed. The beacon replaces it; platform helpers (NSD on Android) MAY stay as an additional source.
 - **Beyond one link:** a node that has an internet path announces its reachable `ip:port` in its service record as a hint field, so islands joined by the internet can find each other; this is a hint, never a list that anybody maintains. Manual `connect` and the contact link stay for the rest.
 
@@ -211,10 +211,10 @@ Wire form (12 octets): `49 42` magic, `01` version, capability bits (1 relay, 2 
 
 ### 6. Documents
 
-One document per area, no numbers: [architecture](architecture.md) (this one), [identity](identity.md), [links](links.md), [routing](routing.md), [applications](applications.md), [anonymity](anonymity.md), [radio](radio.md), [clients](clients.md), [releases](releases.md), plus [vectors](vectors.md), [todo](todo.md) and the reviews. A document describes what exists and what is planned; it is updated in the same commit as the code it describes.
+One document per area, no numbers: [architecture](IM-Architecture.md) (this one), [identity](IM-Identity.md), [links](IM-Links.md), [routing](IM-Routing.md), [applications](IM-Applications.md), [anonymity](IM-Anonymity.md), [radio](IM-Radio.md), [clients](IM-Clients.md), [releases](IM-Releases.md), plus [vectors](IM-Vectors.md), [todo](todo.md) and the reviews. A document describes what exists and what is planned; it is updated in the same commit as the code it describes.
 
 ### 7. Decisions
 
-1. **Anonymity:** open. Design and prototype the cell layer now, decide to ship it after an outside review, because after the wire freeze a new frame kind is expensive (section 4.3 and [anonymity](anonymity.md)).
+1. **Anonymity:** open. Design and prototype the cell layer now, decide to ship it after an outside review, because after the wire freeze a new frame kind is expensive (section 4.3 and [anonymity](IM-Anonymity.md)).
 2. **Legacy:** decided, deleted (section 3).
 3. **mDNS:** decided, replaced by the beacon (section 5).

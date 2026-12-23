@@ -1,4 +1,4 @@
-//! Bounded route table with the loop-freedom rule of routing/routing section 5.
+//! Bounded route table with the loop-freedom rule of IM-Routing: routing.
 //!
 //! An update is accepted only when its sequence number is newer than the
 //! stored one, or equal with a metric strictly below the feasibility
@@ -378,7 +378,7 @@ impl RouteTable {
 
     /// Frees a slot for an announcement of `work` bits. Under pressure the
     /// entry with the least work goes first, and a newcomer with less work
-    /// than that entry is the one that is refused (routing/routing section 8.1).
+    /// than that entry is the one that is refused (IM-Routing: routing).
     fn make_room(&mut self, from: NeighbourId, work: u8, now: u64) -> Result<(), Reject> {
         let counts = self.counts(now);
         let held = counts.get(&from).copied().unwrap_or(0);

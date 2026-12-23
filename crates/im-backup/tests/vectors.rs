@@ -1,4 +1,4 @@
-//! Pinned octets of the identity backup formats (identity/backup, releases/freeze section 4).
+//! Pinned octets of the identity backup formats (IM-Identity: backup, IM-Releases: freeze).
 //! The entropy is a SHA-256 counter stream used in tests only. The password
 //! file uses the smallest accepted Argon2id parameters so that the test is
 //! fast; the parameters are part of the file.

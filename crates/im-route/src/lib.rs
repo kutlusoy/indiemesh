@@ -1,4 +1,4 @@
-//! Multi-hop routing (routing/routing): signed destination announcements, a
+//! Multi-hop routing (IM-Routing: routing): signed destination announcements, a
 //! loop-free route table and bounded forwarding. The crate does no I/O and
 //! reads no clock; callers pass the time and move frames.
 

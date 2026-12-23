@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Locale;
 import java.util.Map;
 
-/** Owns the simple mode node of this process (clients/android): opens it, keeps it ticking and asks it. */
+/** Owns the simple mode node of this process (IM-Clients: android): opens it, keeps it ticking and asks it. */
 final class SimpleHost {
     /** One answer of the node: ok or err, the note key, its values, and the further lines. */
     static final class Answer {

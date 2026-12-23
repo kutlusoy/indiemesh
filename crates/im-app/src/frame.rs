@@ -1,4 +1,4 @@
-//! Channel frames inside an end-to-end session (applications/interface section 5).
+//! Channel frames inside an end-to-end session (IM-Applications: interface).
 //! The layout is provisional until the first interoperability test.
 
 use crate::{Mode, Reason, ServiceId, SERVICE_LEN};
@@ -51,7 +51,7 @@ pub enum Frame<'a> {
         service: ServiceId,
         data: &'a [u8],
     },
-    /// A routing frame of `im-route` (routing/routing), relayed hop by hop.
+    /// A routing frame of `im-route` (IM-Routing: routing), relayed hop by hop.
     Route {
         data: &'a [u8],
     },

@@ -1,10 +1,10 @@
 # IndieMesh: Routing wire vectors
 
-Conformance vectors for [Routing Design](routing.md#routing-design). They are executed by `crates/im-route/tests/vectors.rs`: the encoders must produce exactly these octets and the decoders must accept them. An independent implementation must do the same. The identities are Ed25519 keys derived from a 32 octet seed whose every octet is 1 (node A) or 2 (node B). Ed25519 signatures are deterministic, so the announcement is fixed.
+Conformance vectors for [Routing Design](IM-Routing.md#routing-design). They are executed by `crates/im-route/tests/vectors.rs`: the encoders must produce exactly these octets and the decoders must accept them. An independent implementation must do the same. The identities are Ed25519 keys derived from a 32 octet seed whose every octet is 1 (node A) or 2 (node B). Ed25519 signatures are deterministic, so the announcement is fixed.
 
 | Name | Octets (hex) |
 | --- | --- |
-| Identity of A ([Peer Identity Profile](identity.md#peer-identity-profile) encoding) | `0024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c` |
+| Identity of A ([Peer Identity Profile](IM-Identity.md#peer-identity-profile) encoding) | `0024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c` |
 | Destination id of A | `4ed23fd6359db2962819c4e3d8fa6596` |
 | Announcement of A (version 2): hop limit 30, sequence 7, lifetime 90 s, flags 3 (forwarding, gateway), nonce 0, hops 2, metric 230, path MTU 1200 | `011e000002010024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a00030000000000000000d390f32623d10926df848312b19b50904ac2131d68a6b50621bd3b733a2fd2ae05947ad12b1bc731f3080f8be9a9ba75aefef80463fea52eabc08e89f70ed9090200e604b0` |
 | The same with work of at least 12 bits mined into the nonce | `011e000002010024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a000100000000000009324349412c96bcdb163061ed24cbb39cb1cf1b8675604be68e646b0384fdbbc9da89215f20ec24f14ce42648169f29fbe4ec64f1e9a539617c8d088c3e85debc050200e604b0` |
@@ -133,7 +133,7 @@ Same test file. The identities are the seeds `01 x 32` and `02 x 32`, the handsh
 
 ## In-session reliable profile (Bounded Reliable Message Delivery)
 
-Same test file, same seeds and entropy as the open handshake vectors (counter restarted), reliable mode of the open datagram handshake (handshake flights not listed). The message is 60 octets (octet `i` is `i`), MTU 64, window 3, so it leaves as fragments of 24, 24 and 12 octets, each sealed as one record. The sender is polled at times 0, 1, 2, ..., the receiver answers each fragment with an acknowledgment ([Bounded Reliable Message Delivery](links.md#bounded-reliable-message-delivery) section 2), sealed with the receiver's own sequence numbers, which start at 1.
+Same test file, same seeds and entropy as the open handshake vectors (counter restarted), reliable mode of the open datagram handshake (handshake flights not listed). The message is 60 octets (octet `i` is `i`), MTU 64, window 3, so it leaves as fragments of 24, 24 and 12 octets, each sealed as one record. The sender is polled at times 0, 1, 2, ..., the receiver answers each fragment with an acknowledgment ([Records](IM-Links.md#3-records) section 2), sealed with the receiver's own sequence numbers, which start at 1.
 
 | Name | Hex |
 | --- | --- |

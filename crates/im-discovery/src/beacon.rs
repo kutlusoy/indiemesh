@@ -1,4 +1,4 @@
-//! Beacons (architecture/scope section 5): a node says "I am here" at regular intervals
+//! Beacons (IM-Architecture: scope): a node says "I am here" at regular intervals
 //! on every link it has, and listens for the same from others. A beacon is
 //! twelve octets, unsigned and anonymous: it carries no identity, only what is
 //! needed to start a handshake. It is a hint; the handshake decides who is
@@ -7,7 +7,7 @@
 //!
 //! The IP carrier is a UDP datagram to the broadcast address of every
 //! interface, so cable and Wi-Fi use the same code. Radio carriers send the
-//! same twelve octets as a broadcast frame (radio/radio).
+//! same twelve octets as a broadcast frame (IM-Radio: radio).
 
 use std::{
     io,

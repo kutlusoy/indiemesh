@@ -1,7 +1,7 @@
-//! Network glue of the daemon (clients/desktop section 7): listens for TCP and UDP
+//! Network glue of the daemon (IM-Clients: desktop): listens for TCP and UDP
 //! peers, connects to addresses the user gives, and remembers them to
 //! connect again later. Nobody is refused here: the network is open
-//! (architecture/principles), contacts only decide what the user sees.
+//! (IM-Architecture: principles), contacts only decide what the user sees.
 
 use crate::model::{App, Note};
 use im_app::{

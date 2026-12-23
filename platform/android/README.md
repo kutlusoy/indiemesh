@@ -1,6 +1,6 @@
 # IndieMesh for Android
 
-The Android app is a thin renderer of the simple mode: the Rust node (`im-simple`, `im-desktop`) runs inside the app and the screens only show its answers ([Android Simple Mode App](../../doc/clients.md#android-simple-mode-app)).
+The Android app is a thin renderer of the simple mode: the Rust node (`im-simple`, `im-desktop`) runs inside the app and the screens only show its answers ([Android Simple Mode App](../../doc/IM-Clients.md#android-simple-mode-app)).
 
 ## Application identity
 
@@ -31,7 +31,7 @@ Set `ANDROID_HOME` or the normal Android SDK configuration for Gradle. The build
 
 ## Use
 
-The launcher opens the simple screens ([Simple Mode and Expert Mode](../../doc/clients.md#simple-mode-and-expert-mode), [Android Simple Mode App](../../doc/clients.md#android-simple-mode-app)): welcome, home, add contact, contact, backup, restore and settings. The node finds neighbours by beacons on the local network ([Scope Review and Refocus](../../doc/architecture.md#scope-review-and-refocus) section 5) and runs in the foreground; the setting "keep running in the background" starts a foreground service with a notification. The expert screen (settings) shows the raw state and offers `connect`, `expose` and `dial`.
+The launcher opens the simple screens ([Simple Mode and Expert Mode](../../doc/IM-Clients.md#simple-mode-and-expert-mode), [Android Simple Mode App](../../doc/IM-Clients.md#android-simple-mode-app)): welcome, home, add contact, contact, backup, restore and settings. The node finds neighbours by beacons on the local network ([Scope Review and Refocus](../../doc/IM-Architecture.md#scope-review-and-refocus) section 5) and runs in the foreground; the setting "keep running in the background" starts a foreground service with a notification. The expert screen (settings) shows the raw state and offers `connect`, `expose` and `dial`.
 
 ## Automated Android validation
 

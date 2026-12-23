@@ -5,7 +5,7 @@
 #include <QStringList>
 #include <QVariantMap>
 
-// Client of the local control channel (doc/clients.md).
+// Client of the local control channel (doc/IM-Clients.md).
 struct Note {
     bool ok = false;
     QString key;

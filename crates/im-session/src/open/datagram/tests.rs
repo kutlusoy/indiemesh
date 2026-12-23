@@ -168,7 +168,7 @@ fn xorshift(state: &mut u64) -> u64 {
 
 /// Every handshake message that a stranger can send, corrupted at random,
 /// is discarded without ending the handshake or panicking, and the genuine
-/// message still goes through afterwards (links/open-handshake section 9, item 6).
+/// message still goes through afterwards (IM-Links: open handshake, item 6).
 #[test]
 fn corrupted_handshake_messages_are_discarded_and_the_genuine_one_still_works() {
     let (a, b) = (id(1), id(2));

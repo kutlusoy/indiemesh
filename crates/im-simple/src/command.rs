@@ -1,4 +1,4 @@
-//! The one line commands and their answers (clients/control-channel section 2), without the
+//! The one line commands and their answers (IM-Clients: control channel), without the
 //! transport: the desktop daemon reaches them through a local socket, the
 //! Android app through a function call.
 
@@ -8,7 +8,7 @@ use crate::model::{App, Note};
 pub trait Dialer {
     fn connect(&mut self, app: &mut App, target: &str) -> Note;
     /// Offers a local TCP service (`host:port`, loopback only) on the mesh
-    /// under `name` (applications/programs section 7).
+    /// under `name` (IM-Applications: programs).
     fn expose(&mut self, _app: &mut App, _name: &str, _target: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }

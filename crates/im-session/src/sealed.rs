@@ -1,4 +1,4 @@
-//! Messages sealed to an identity that may be offline (applications/programs section 10).
+//! Messages sealed to an identity that may be offline (IM-Applications: programs).
 //! One message of the Noise pattern X: the sender's static key is
 //! authenticated, the recipient's static key must be known, and nobody else
 //! can read the payload. The static keys are the X25519 forms of the

@@ -1,4 +1,4 @@
-//! Application gateway (applications/gateway): an authenticated exit from the mesh to
+//! Application gateway (IM-Applications: gateway): an authenticated exit from the mesh to
 //! TCP services on the internet, offered by a node whose operator turned it
 //! on. A client opens a stream channel to the gateway service, names a
 //! destination, and then the gateway relays bytes. DNS is resolved at the

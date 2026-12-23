@@ -24,7 +24,7 @@ import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
 /**
- * The simple screens (clients/simple-mode, clients/android step 4): a renderer of the answers of the node.
+ * The simple screens (IM-Clients: simple mode, IM-Clients: android step 4): a renderer of the answers of the node.
  * It holds no protocol or state logic and writes no sentence of its own.
  */
 public final class SimpleActivity extends Activity {
@@ -482,7 +482,7 @@ public final class SimpleActivity extends Activity {
         });
     }
 
-    /** The expert door (clients/simple-mode section 6): the raw state and the commands of the control channel. */
+    /** The expert door (IM-Clients: simple mode): the raw state and the commands of the control channel. */
     private void expert() {
         LinearLayout page = page();
         title(page, t("simple.settings.expert"));

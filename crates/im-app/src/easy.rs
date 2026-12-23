@@ -1,4 +1,4 @@
-//! The simple mode of the application interface (clients/simple-mode): one value to
+//! The simple mode of the application interface (IM-Clients: simple mode): one value to
 //! start, one status for the screen, and a contact list. Nothing here adds
 //! protocol; it composes `Node`, the trust store and routing with the
 //! default policy. Expert code keeps using `Node` through `node` and
@@ -93,7 +93,7 @@ pub struct Contact {
     pub online: bool,
 }
 
-/// When to offer the backup (clients/simple-mode section 3): after first use, then every
+/// When to offer the backup (IM-Clients: simple mode): after first use, then every
 /// seven days until a backup was made, then never.
 #[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
 pub struct BackupReminder {
@@ -135,7 +135,7 @@ pub struct Limits {
     /// Receive window per channel in bytes.
     pub window: u32,
     /// Leading zero bits asked of announcements this node publishes
-    /// (routing/routing section 8.1); 0 is free.
+    /// (IM-Routing: routing); 0 is free.
     pub work_bits: u8,
 }
 

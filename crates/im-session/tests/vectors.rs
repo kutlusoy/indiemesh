@@ -1,4 +1,4 @@
-//! Conformance vectors for the open handshake (links/open-handshake) with fixed entropy.
+//! Conformance vectors for the open handshake (IM-Links: open handshake) with fixed entropy.
 //! Another implementation that feeds the same ephemeral keys must produce
 //! and accept exactly these octets. The entropy is a SHA-256 counter stream,
 //! used in tests only.
@@ -86,7 +86,7 @@ fn vectors_are_stable() {
     }
 }
 
-/// Two sessions of `mode` from the open datagram handshake (links/open-handshake), with the fixed entropy.
+/// Two sessions of `mode` from the open datagram handshake (IM-Links: open handshake), with the fixed entropy.
 fn open_pair(
     mode: open::datagram::Mode,
 ) -> (im_session::datagram::Session, im_session::datagram::Session) {
@@ -111,7 +111,7 @@ fn open_pair(
     (left, right)
 }
 
-/// The fragmented datagram profile (links/datagram, links/fragmentation): handshake flights, the
+/// The fragmented datagram profile (IM-Links: datagram, IM-Links: fragmentation): handshake flights, the
 /// confirmation and the sealed fragments of a ten octet message sent with a
 /// payload budget that forces three fragments.
 fn fragment_vectors() -> Vec<(&'static str, Vec<u8>)> {
@@ -181,7 +181,7 @@ fn fragment_vectors_are_stable() {
     }
 }
 
-/// The open datagram handshake (links/open-handshake section on UDP) in the plain datagram mode:
+/// The open datagram handshake (IM-Links: open handshake section on UDP) in the plain datagram mode:
 /// stateless Retry, the first message behind the cookie, the three flights,
 /// both proofs and a sealed record.
 fn datagram_vectors() -> Vec<(&'static str, Vec<u8>)> {
@@ -262,7 +262,7 @@ fn datagram_vectors_are_stable() {
     }
 }
 
-/// The in-session reliable profile (links/reliable-messages): handshake flights, then a
+/// The in-session reliable profile (IM-Links: reliable messages): handshake flights, then a
 /// 60 octet message with MTU 64 (fragments of 24, 24 and 12 octets), the
 /// sealed data records and the acknowledgments, in emission order.
 fn reliable_vectors() -> Vec<(&'static str, Vec<u8>)> {

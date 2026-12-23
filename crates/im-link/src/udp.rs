@@ -145,7 +145,7 @@ const MAX_TRANSMISSIONS: usize = 8;
 const MAX_PROOF_REPEATS: usize = 4;
 
 /// Retransmission schedule of one handshake flight: a small fixed number of
-/// transmissions with capped exponential delay (links/open-handshake section 5).
+/// transmissions with capped exponential delay (IM-Links: open handshake).
 struct Backoff {
     rto: Duration,
     sent: usize,
@@ -275,7 +275,7 @@ fn unix_ms() -> u64 {
         .map_or(0, |time| time.as_millis() as u64)
 }
 
-/// Open profile (links/open-handshake): learns the responder identity, or checks it against
+/// Open profile (IM-Links: open handshake): learns the responder identity, or checks it against
 /// `expected`. The caller applies its policy to the session peer before use.
 pub(super) fn initiate_open_session(
     socket: &UdpSocket,
@@ -350,7 +350,7 @@ pub(super) fn initiate_open_session(
     Err(UdpError::HandshakeBudget)
 }
 
-/// Open profile (links/open-handshake). The first message is answered with a stateless
+/// Open profile (IM-Links: open handshake). The first message is answered with a stateless
 /// Retry; no key is generated and no state is kept before the cookie of the
 /// connected peer address verifies. `policy` decides on the authenticated
 /// initiator before this node signs; a refusal ends without a reply.
@@ -455,7 +455,7 @@ pub struct UdpLink {
 }
 
 impl UdpLink {
-    /// Open profile (links/open-handshake): the responder identity is learned or, with
+    /// Open profile (IM-Links: open handshake): the responder identity is learned or, with
     /// `expected`, checked. Apply your own policy to `peer()` before use.
     pub fn initiate_open(
         socket: UdpSocket,
@@ -480,7 +480,7 @@ impl UdpLink {
         })
     }
 
-    /// Open profile (links/open-handshake) with stateless Retry address validation.
+    /// Open profile (IM-Links: open handshake) with stateless Retry address validation.
     #[allow(clippy::too_many_arguments)]
     pub fn accept_open<F>(
         admission: &Admission,
@@ -581,7 +581,7 @@ pub struct UdpMessageLink<'a> {
 }
 
 impl<'a> UdpMessageLink<'a> {
-    /// Open profile (links/open-handshake): learns the responder identity, or checks it
+    /// Open profile (IM-Links: open handshake): learns the responder identity, or checks it
     /// against `expected`.
     pub fn initiate_open(
         socket: UdpSocket,
@@ -610,7 +610,7 @@ impl<'a> UdpMessageLink<'a> {
         })
     }
 
-    /// Open profile (links/open-handshake) with stateless Retry address validation.
+    /// Open profile (IM-Links: open handshake) with stateless Retry address validation.
     #[allow(clippy::too_many_arguments)]
     pub fn accept_open<F>(
         admission: &Admission,
@@ -708,7 +708,7 @@ pub struct UdpReliableLink<'a> {
 }
 
 impl<'a> UdpReliableLink<'a> {
-    /// Open profile (links/open-handshake): learns the responder identity, or checks it
+    /// Open profile (IM-Links: open handshake): learns the responder identity, or checks it
     /// against `expected`.
     pub fn initiate_open(
         socket: UdpSocket,
@@ -737,7 +737,7 @@ impl<'a> UdpReliableLink<'a> {
         })
     }
 
-    /// Open profile (links/open-handshake) with stateless Retry address validation.
+    /// Open profile (IM-Links: open handshake) with stateless Retry address validation.
     #[allow(clippy::too_many_arguments)]
     pub fn accept_open<F>(
         admission: &Admission,

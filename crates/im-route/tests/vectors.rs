@@ -1,4 +1,4 @@
-//! Conformance vectors for the routing wire format (doc/vectors.md).
+//! Conformance vectors for the routing wire format (doc/IM-Vectors.md).
 //! Another implementation must produce and accept exactly these octets.
 
 use im_core::identity::IdentityKey;

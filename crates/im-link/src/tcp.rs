@@ -121,7 +121,7 @@ pub struct TcpLink {
 }
 
 impl TcpLink {
-    /// Open profile (links/open-handshake): the responder identity is learned, or checked
+    /// Open profile (IM-Links: open handshake): the responder identity is learned, or checked
     /// against `expected` when given. The caller applies its own policy to
     /// `peer()` before using the link.
     pub fn initiate_open(
@@ -153,7 +153,7 @@ impl TcpLink {
         })
     }
 
-    /// Open profile (links/open-handshake): any initiator may connect. `policy` decides on
+    /// Open profile (IM-Links: open handshake): any initiator may connect. `policy` decides on
     /// the authenticated initiator identity before this node signs its own
     /// proof; a refusal closes the connection without a reply.
     pub fn accept_open<F>(

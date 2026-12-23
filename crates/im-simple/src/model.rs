@@ -1,4 +1,4 @@
-//! The screens of clients/simple-mode section 5 as a state machine over `Easy`. No
+//! The screens of IM-Clients: simple mode as a state machine over `Easy`. No
 //! window code: the window draws `Home` and friends and calls the actions.
 //! Every action answers with a `Note` that names a text key, so all words
 //! come from the catalogue.
@@ -159,7 +159,7 @@ impl App {
         &self.easy
     }
 
-    /// The expert door (clients/simple-mode section 6).
+    /// The expert door (IM-Clients: simple mode).
     pub fn easy_mut(&mut self) -> &mut Easy {
         &mut self.easy
     }

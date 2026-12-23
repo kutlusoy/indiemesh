@@ -380,7 +380,7 @@ void MainWindow::showError(QLabel *target, const Note &note) {
 }
 
 void MainWindow::toggleBackground(bool on) {
-    // The service commands of the node program do the work (doc/clients.md).
+    // The service commands of the node program do the work (doc/IM-Clients.md).
     QProcess p;
     p.start(nodeProgram(), {QStringLiteral("service"), on ? QStringLiteral("install") : QStringLiteral("uninstall")});
     const bool ok = p.waitForFinished(30000) && p.exitCode() == 0;
