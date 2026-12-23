@@ -1,4 +1,4 @@
-//! Where the identity is kept besides a plain file (IM-0047 section 4): the
+//! Where the identity is kept besides a plain file (clients/desktop section 4): the
 //! secret store of the system. The file stays the fallback.
 
 use std::{

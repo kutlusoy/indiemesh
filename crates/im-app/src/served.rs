@@ -1,4 +1,4 @@
-//! A session that the node's UDP server keeps on a shared socket (IM-0040).
+//! A session that the node's UDP server keeps on a shared socket (links/reliable-stream).
 //! The server moves the records; this link only queues them for the node.
 
 use im_core::identity::PeerId;

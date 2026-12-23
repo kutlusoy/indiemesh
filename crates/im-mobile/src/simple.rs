@@ -1,5 +1,5 @@
-//! The simple mode for the Android app (IM-0049 step 2): the same one line
-//! commands as the desktop daemon (IM-0048), called as functions. The app
+//! The simple mode for the Android app (clients/android step 2): the same one line
+//! commands as the desktop daemon (clients/control-channel), called as functions. The app
 //! holds no state logic; this module owns the node, the files and the
 //! network glue.
 
@@ -56,7 +56,7 @@ pub fn restore(dir: &Path, code: &str) -> Result<String, Error> {
 }
 
 /// One request line `command TAB argument TAB ...`; the answer is the text
-/// of IM-0048 section 2.
+/// of clients/control-channel section 2.
 pub fn request(line: &str) -> Result<String, Error> {
     let mut state = lock();
     let State { app, net } = state.as_mut().ok_or(Error::NotOpen)?;

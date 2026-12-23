@@ -1,4 +1,4 @@
-//! Installing the node as a background service (IM-0047 section 5).
+//! Installing the node as a background service (clients/desktop section 5).
 //! Linux: a systemd unit, per user by default or for the whole machine.
 //! Uninstalling never touches the data folder or the identity.
 

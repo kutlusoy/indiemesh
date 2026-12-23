@@ -1414,7 +1414,7 @@ mod routing {
     }
 }
 
-/// A radio link simulated on loopback (IM-0050 step K1): a datagram link
+/// A radio link simulated on loopback (radio/radio step K1): a datagram link
 /// whose frames cross a medium that drops what is larger than the radio
 /// MTU, loses every n-th frame and stops carrying after an airtime budget.
 mod radio {

@@ -1,27 +1,7 @@
 use super::*;
-use crate::{EntropyError, Initiator as OrderedInitiator, Responder as OrderedResponder};
-
-fn entropy(output: &mut [u8]) -> Result<(), EntropyError> {
-    getrandom::fill(output).map_err(|_| EntropyError)
-}
-
-fn keys() -> (IdentityKey, IdentityKey) {
-    (
-        IdentityKey::from_seed(&[1; 32]).unwrap(),
-        IdentityKey::from_seed(&[2; 32]).unwrap(),
-    )
-}
 
 fn sessions() -> (Session, Session) {
-    let (a, b) = keys();
-    let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (responder, second) = Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    let (waiting, third) = initiator.receive(&second).unwrap();
-    let (right, confirmation) = responder.finish(&third).unwrap();
-    let left = waiting.finish(&confirmation).unwrap();
-    assert_eq!(left.peer(), b.peer_id().unwrap());
-    assert_eq!(right.peer(), a.peer_id().unwrap());
-    (left, right)
+    crate::open::datagram::tests::sessions(crate::open::datagram::Mode::Datagram)
 }
 
 #[test]
@@ -116,33 +96,6 @@ fn directional_and_session_key_separation() {
 }
 
 #[test]
-fn profile_mismatch_fails_before_application_data() {
-    let (a, b) = keys();
-    let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (_, second) = OrderedResponder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    assert!(initiator.receive(&second).is_err());
-    let (initiator, first) = OrderedInitiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (_, second) = Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    assert!(initiator.receive(&second).is_err());
-}
-
-#[test]
-fn fresh_confirmation_and_pinned_identity_required() {
-    let (a, b) = keys();
-    let other = IdentityKey::from_seed(&[3; 32]).unwrap();
-    let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (_, second) = Responder::accept(&other, a.peer_id().unwrap(), entropy, &first).unwrap();
-    assert!(initiator.receive(&second).is_err());
-
-    let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (responder, second) = Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    let (waiting, third) = initiator.receive(&second).unwrap();
-    let (_, mut confirmation) = responder.finish(&third).unwrap();
-    confirmation[0] ^= 1;
-    assert!(waiting.finish(&confirmation).is_err());
-}
-
-#[test]
 fn mtu_and_buffer_bounds_do_not_consume_nonce() {
     let (mut a, mut b) = sessions();
     assert_eq!(payload_limit(200), Some(176));
@@ -191,60 +144,4 @@ fn sequence_exhaustion_and_reserved_values() {
         a.seal(b"", OVERHEAD, &mut record),
         Err(DatagramError::SequenceExhausted)
     );
-}
-
-#[test]
-fn corrupted_flights_are_recoverable_but_valid_noise_with_wrong_proof_is_fatal() {
-    let (a, b) = keys();
-    let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (responder, second) = Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    let mut initiator = initiator;
-    let mut invalid = second;
-    invalid[..FIRST_LEN].fill(0);
-    initiator = match initiator.receive_flight(&invalid) {
-        Flight::Discard(state, _) => state,
-        _ => panic!("expected low-order key discard"),
-    };
-    for offset in [32, 79, SECOND_LEN - 1] {
-        let mut invalid = second;
-        invalid[offset] ^= 1;
-        initiator = match initiator.receive_flight(&invalid) {
-            Flight::Discard(state, _) => state,
-            _ => panic!("expected discard"),
-        };
-    }
-    let (waiting, third) = initiator.receive(&second).unwrap();
-    let mut responder = responder;
-    for offset in [0, 47, THIRD_LEN - 1] {
-        let mut invalid = third;
-        invalid[offset] ^= 1;
-        responder = match responder.finish_flight(&invalid) {
-            Flight::Discard(state, _) => state,
-            _ => panic!("expected discard"),
-        };
-    }
-    let (mut server, confirmation) = responder.finish(&third).unwrap();
-    let mut invalid = confirmation;
-    invalid[0] ^= 1;
-    let waiting = match waiting.finish_flight(&invalid) {
-        Flight::Discard(state, _) => state,
-        _ => panic!("expected discard"),
-    };
-    let mut client = waiting.finish(&confirmation).unwrap();
-    let mut packet = [0; 64];
-    let mut output = [0; 8];
-    let n = client.seal(b"ok", 64, &mut packet).unwrap();
-    assert_eq!(server.open(&packet[..n], &mut output), Ok(2));
-
-    let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (mut noise, mut proof) =
-        create_handshake(&b, a.peer_id().unwrap(), entropy, false, Profile::Datagram).unwrap();
-    noise.read_message(&first, &mut []).unwrap();
-    proof[0] ^= 1;
-    let mut invalid = [0; SECOND_LEN];
-    noise.write_message(&proof, &mut invalid).unwrap();
-    assert!(matches!(
-        initiator.receive_flight(&invalid),
-        Flight::Fatal(SessionError::Authentication)
-    ));
 }

@@ -1,4 +1,4 @@
-//! Application interface of an IndieMesh node (IM-0037).
+//! Application interface of an IndieMesh node (applications/interface).
 //!
 //! First slice: an in-process node over direct open-profile TCP links, with
 //! the channel layer (streams, messages, datagrams, credit flow control).

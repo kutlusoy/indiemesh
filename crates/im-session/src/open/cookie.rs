@@ -1,4 +1,4 @@
-//! Stateless address validation for the open datagram handshake (IM-0036 section 6).
+//! Stateless address validation for the open datagram handshake (links/open-handshake section 6).
 
 use crate::{EntropyError, EntropySource};
 use sha2::{Digest, Sha256};

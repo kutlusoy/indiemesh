@@ -1,9 +1,6 @@
 use crate::admission::{Admission, Error as AdmissionError};
 use im_core::identity::{IdentityKey, PeerId};
-use im_session::{
-    open, EntropyError, Initiator, Responder, Session, SessionError, CONFIRM_LEN, FIRST_LEN,
-    MAX_PLAINTEXT, SECOND_LEN, TAG_LEN, THIRD_LEN,
-};
+use im_session::{open, EntropyError, Session, SessionError, MAX_PLAINTEXT, TAG_LEN};
 use std::{
     io::{self, Read, Write},
     net::{Shutdown, TcpStream},
@@ -124,64 +121,7 @@ pub struct TcpLink {
 }
 
 impl TcpLink {
-    /// The caller connects the socket using an authorized, explicitly selected route.
-    pub fn initiate(
-        mut stream: TcpStream,
-        local: &IdentityKey,
-        expected: PeerId,
-        timeout: Duration,
-    ) -> Result<Self, LinkError> {
-        let until = deadline(timeout)?;
-        stream.set_nonblocking(false)?;
-        stream.set_nodelay(true)?;
-        let (initiator, first) = Initiator::start(local, expected, entropy)?;
-        write_all(&mut stream, &first, until)?;
-        let mut second = [0; SECOND_LEN];
-        read_exact(&mut stream, &mut second, until)?;
-        let (waiting, third) = initiator.receive(&second)?;
-        write_all(&mut stream, &third, until)?;
-        let mut confirmation = [0; CONFIRM_LEN];
-        read_exact(&mut stream, &mut confirmation, until)?;
-        let session = waiting.finish(&confirmation)?;
-        remaining(until)?;
-        Ok(Self {
-            stream,
-            session: Some(session),
-            peer: expected,
-        })
-    }
-
-    /// The expected initiator identity is pinned by the caller before accepting application data.
-    pub fn accept(
-        admission: &Admission,
-        mut stream: TcpStream,
-        local: &IdentityKey,
-        expected: PeerId,
-        timeout: Duration,
-    ) -> Result<Self, LinkError> {
-        let permit = admission
-            .acquire(stream.peer_addr()?.ip(), timeout)
-            .map_err(LinkError::Admission)?;
-        let until = deadline(permit.timeout())?;
-        stream.set_nonblocking(false)?;
-        stream.set_nodelay(true)?;
-        let mut first = [0; FIRST_LEN];
-        read_exact(&mut stream, &mut first, until)?;
-        let (responder, second) = Responder::accept(local, expected, entropy, &first)?;
-        write_all(&mut stream, &second, until)?;
-        let mut third = [0; THIRD_LEN];
-        read_exact(&mut stream, &mut third, until)?;
-        let (session, confirmation) = responder.finish(&third)?;
-        write_all(&mut stream, &confirmation, until)?;
-        remaining(until)?;
-        Ok(Self {
-            stream,
-            session: Some(session),
-            peer: expected,
-        })
-    }
-
-    /// Open profile (IM-0036): the responder identity is learned, or checked
+    /// Open profile (links/open-handshake): the responder identity is learned, or checked
     /// against `expected` when given. The caller applies its own policy to
     /// `peer()` before using the link.
     pub fn initiate_open(
@@ -213,7 +153,7 @@ impl TcpLink {
         })
     }
 
-    /// Open profile (IM-0036): any initiator may connect. `policy` decides on
+    /// Open profile (links/open-handshake): any initiator may connect. `policy` decides on
     /// the authenticated initiator identity before this node signs its own
     /// proof; a refusal closes the connection without a reply.
     pub fn accept_open<F>(

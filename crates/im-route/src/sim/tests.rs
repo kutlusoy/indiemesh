@@ -399,7 +399,7 @@ fn a_black_hole_is_avoided_by_local_preference_and_ends_when_it_goes_silent() {
     assert_eq!(delivered(&mut sim, 0, 3, 100, 10), 0);
     assert!(sim.swallowed >= 10);
     // The sender cannot see it, but its owner can prefer the other neighbour
-    // (IM-0035): traffic recovers without any change in the network.
+    // (architecture/principles): traffic recovers without any change in the network.
     let honest_id = if honest == 1 {
         NeighbourId(1)
     } else {

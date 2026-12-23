@@ -1,8 +1,8 @@
-//! End-to-end sessions over routed datagrams (IM-0034 step 6, IM-0032 phase 4).
+//! End-to-end sessions over routed datagrams (routing step 6).
 //!
-//! The open handshake of IM-0036 runs between two nodes that reach each other
+//! The open handshake of links/open-handshake runs between two nodes that reach each other
 //! only through relays. The relays see opaque frames. Afterwards the session
-//! carries the reliable transport of IM-0040, so channels work as on a direct
+//! carries the reliable transport of links/reliable-stream, so channels work as on a direct
 //! link. The address is checked: the identity learned in the handshake must
 //! hash to the destination the initiator dialled.
 
@@ -33,7 +33,7 @@ pub(crate) const DATA: u8 = 6;
 /// Size of one sealed datagram of a routed session. The routed payload is one
 /// octet longer (the kind), so a path needs `MTU + 1 + 36` octets.
 pub(crate) const MTU: usize = 1200;
-/// Smallest routed payload a session still runs on: a radio hop (IM-0050).
+/// Smallest routed payload a session still runs on: a radio hop (radio/radio).
 pub(crate) const PATH_NEED: usize = MIN_CONSTRAINED_MTU + 1;
 
 /// The sealed datagram size for a path that carries `room` octets of routed

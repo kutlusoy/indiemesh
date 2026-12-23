@@ -28,7 +28,7 @@ fn flight(a: &IdentityKey, b: &IdentityKey, expected: Option<PeerId>) -> Flight 
     }
 }
 
-fn session(a: &IdentityKey, b: &IdentityKey) -> (Session, Session) {
+pub(crate) fn session(a: &IdentityKey, b: &IdentityKey) -> (Session, Session) {
     let f = flight(a, b, None);
     let pending = f
         .responder
@@ -184,17 +184,4 @@ fn tampered_or_truncated_input_fails() {
     let mut proof = f.initiator_proof;
     proof[PROOF_RECORD_LEN - 1] ^= 1;
     assert!(f.responder.receive(&b, &f.third, &proof).is_err());
-}
-
-#[test]
-fn closed_profile_responder_rejects_open_flight() {
-    let (a, b) = (id(1), id(2));
-    let (_, first) = Initiator::start(&a, None, entropy).unwrap();
-    let (closed, second) =
-        crate::Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    let (initiator, first) = Initiator::start(&a, None, entropy).unwrap();
-    let (_, open_second) = Responder::accept(&b, entropy, &first).unwrap();
-    let (_, third, _) = initiator.receive(&a, &open_second).unwrap();
-    assert!(closed.finish(&third).is_err());
-    let _ = second;
 }

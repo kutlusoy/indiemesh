@@ -1,37 +1,56 @@
 # IndieMesh
 
-An alternative network that works without the internet. Any program can reach any other over cable, wireless or radio. It is open to everybody, needs no permission and has no central authority, so nobody can stop it. A node that offers a service is reached by its `.indie` address, which is its key. Every host is a server and a relay; some hosts also bring the internet in as gateways.
+**A network that works without the internet.**
 
-The design and the review of its scope are in [IM-0052](doc/im-0052.md). The open points are in [doc/todo.md](doc/todo.md).
+IndieMesh lets phones, laptops and small radio devices find each other and talk directly, over Wi-Fi, cable or radio. No provider, no account, no server in the middle. Everybody can join, nobody can switch it off.
 
-**Status:** early development. The implementation has not been independently audited and MUST NOT be used for real communication yet.
+> **Status: early development.** It has not been audited by outsiders. Do not use it for anything that must stay secret or safe yet.
 
-## How it fits together
+## What you get
 
-| Part | Crate | Document |
-| --- | --- | --- |
-| Identity, `.indie` address, local trust | `im-core` | [IM-0004](doc/im-0004.md), [IM-0038](doc/im-0038.md), [IM-0033](doc/im-0033.md) |
-| Open handshake and sessions | `im-session` | [IM-0036](doc/im-0036.md), [IM-0009](doc/im-0009.md) to [IM-0011](doc/im-0011.md) |
-| Links: TCP, UDP with reliable transport | `im-link` | [IM-0040](doc/im-0040.md), [IM-0015](doc/im-0015.md) |
-| Beacons, discovery | `im-discovery` | [IM-0052](doc/im-0052.md) section 5 |
-| Routing, service records, topics | `im-route` | [IM-0034](doc/im-0034.md), [IM-0051](doc/im-0051.md) |
-| Node, bridge, gateway, mailbox, names | `im-app` | [IM-0037](doc/im-0037.md), [IM-0041](doc/im-0041.md), [IM-0051](doc/im-0051.md) |
-| Backup and recovery of the key | `im-backup` | [IM-0039](doc/im-0039.md) |
-| Simple mode, desktop node and window, Android app | `im-simple`, `im-desktop`, `im-mobile`, `platform/` | [IM-0044](doc/im-0044.md), [IM-0047](doc/im-0047.md), [IM-0048](doc/im-0048.md), [IM-0049](doc/im-0049.md) |
-| C ABI | `im-capi` | [IM-0037](doc/im-0037.md) |
-| Radio mesh | planned | [IM-0050](doc/im-0050.md) |
+- **Messages and programs without the internet.** Chat, share files or run your own small services. Any program can use the network, not only one app.
+- **Every device helps.** Each installed node also passes traffic on for others, so the network grows with its users. Some nodes have an internet connection and can share it as a gateway.
+- **Your address is your key.** A node that offers something is reached at an address ending in `.indie`. Nobody hands out these addresses and nobody can take them away.
+- **Private by design.** Everything is encrypted from end to end. Today the network hides what you send but not who talks to whom; the plan for more is in [anonymity](doc/anonymity.md).
+- **Nothing to set up.** Nodes on the same network find each other by themselves and connect without asking.
+- **Lose your phone, not your identity.** You can save your key as a code or file and restore it on a new device.
 
-The principles are in [IM-0035](doc/im-0035.md), the wire format freeze in [IM-0043](doc/im-0043.md), versions and releases in [IM-0045](doc/im-0045.md).
+## Try it
 
-## Build and test
+**Android:** download the app from the [releases](https://github.com/kutlusoy/indiemesh/releases) page, open it, press *Start*. Add a friend by exchanging addresses.
+
+**Windows and Linux:** install the desktop app from the same page. It runs a small background service and a window; the command `indiemesh` does the same from a terminal.
+
+In *Simple mode* you see only your contacts and one status line. *Expert mode* shows links, services and limits.
+
+## Build from source
+
+You need Rust (stable).
 
 ```sh
-cargo test --workspace --all-features --locked
-cargo build --workspace --all-features --locked
+cargo test --workspace --all-features
+cargo build --workspace --release
 ```
 
-The workflow [CI](.github/workflows/ci.yml) runs on every push and creates no files. The workflow [Release](.github/workflows/release.yml) builds every file when a version tag is pushed. Android: [platform/android/README.md](platform/android/README.md).
+The Android app has its own instructions: [Android](platform/android/README.md); the desktop window is built from `platform/desktop/qt`.
+
+## Documentation
+
+For people who want to know how it works. Every document covers one area.
+
+| Document | Content |
+| --- | --- |
+| [architecture](doc/architecture.md) | The idea, the principles and the scope |
+| [identity](doc/identity.md) | Keys, `.indie` addresses, trust, backup and recovery |
+| [links](doc/links.md) | How two nodes connect and exchange encrypted data |
+| [routing](doc/routing.md) | How data finds its way across several nodes |
+| [applications](doc/applications.md) | How programs use the network, the gateway to the internet |
+| [anonymity](doc/anonymity.md) | What is hidden today and what is planned |
+| [radio](doc/radio.md) | LoRa, ESP-NOW, Bluetooth and other carriers without IP |
+| [clients](doc/clients.md) | The apps: simple and expert mode, desktop, Android |
+| [releases](doc/releases.md) | Versions, releases and the wire format freeze |
+| [vectors](doc/vectors.md), [todo](doc/todo.md) | Test vectors for other implementations, open work |
 
 ## License
 
-MIT, see [LICENSE](LICENSE). Code of other projects is not copied into this repository; the evaluation of NoModem (AGPL) is in [IM-0046](doc/im-0046.md).
+MIT, see [LICENSE](LICENSE).

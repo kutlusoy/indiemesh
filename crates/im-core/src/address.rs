@@ -1,4 +1,4 @@
-//! Self-certifying textual addresses (IM-0038).
+//! Self-certifying textual addresses (identity/address).
 
 use crate::identity::{IdentityError, PeerId, PUBLIC_KEY_LEN};
 use sha2::{Digest, Sha256};

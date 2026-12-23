@@ -119,7 +119,7 @@ jobs:
 
           Files: the libraries and the C interface (Linux, macOS, Windows), the desktop apps with the window (Linux, Windows) and the Android app. Every file has a .sha256 next to it; check it before use.
 
-          Experimental and not independently reviewed (see IM-0043).
+          Experimental and not independently reviewed (see releases/freeze).
           NOTES
           gh release create "${{ steps.meta.outputs.tag }}" --draft \
             --target "${{ github.sha }}" \

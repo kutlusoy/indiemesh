@@ -1,6 +1,6 @@
 //! The saved state of the simple mode: settings, limits, contacts with
 //! labels, blocks and the backup reminder. One small file the platform keeps
-//! next to the identity (IM-0044). The identity itself is not in it.
+//! next to the identity (clients/simple-mode). The identity itself is not in it.
 
 use super::{BackupReminder, Easy, EasyError, Limits, Settings, MAX_CONTACTS, MAX_LABEL};
 use im_core::{

@@ -1,7 +1,7 @@
 use crate::admission::{Admission, Error as AdmissionError};
 use im_core::identity::{IdentityKey, PeerId};
 use im_session::{
-    datagram::{DatagramError, Flight, Initiator, Responder, Session, MAX_RECORD},
+    datagram::{DatagramError, Flight, Session, MAX_RECORD},
     fragment::{
         reliable::{
             Config as ReliableConfig, Error as ReliableError, Event, ReliableSession, SendStatus,
@@ -13,13 +13,16 @@ use im_session::{
         datagram as open_datagram, PROOF_RECORD_LEN, SECOND_LEN as OPEN_SECOND_LEN,
         THIRD_LEN as OPEN_THIRD_LEN,
     },
-    EntropyError, SessionError, CONFIRM_LEN, FIRST_LEN, SECOND_LEN, THIRD_LEN,
+    EntropyError, SessionError, FIRST_LEN,
 };
 use std::{
     io,
     net::UdpSocket,
     time::{Duration, Instant},
 };
+
+/// Smallest datagram size that carries every handshake flight.
+const MIN_MTU: usize = 160;
 
 pub mod listener;
 pub mod stream;
@@ -142,7 +145,7 @@ const MAX_TRANSMISSIONS: usize = 8;
 const MAX_PROOF_REPEATS: usize = 4;
 
 /// Retransmission schedule of one handshake flight: a small fixed number of
-/// transmissions with capped exponential delay (IM-0036 section 5).
+/// transmissions with capped exponential delay (links/open-handshake section 5).
 struct Backoff {
     rto: Duration,
     sent: usize,
@@ -192,7 +195,6 @@ fn recv_resending(
         }
     }
 }
-const MAX_INITIAL_ATTEMPTS: usize = 4;
 
 fn receive_handshake(
     socket: &UdpSocket,
@@ -235,110 +237,12 @@ fn receive_flight<S, T>(
 }
 
 fn prepare(socket: &UdpSocket, mtu: usize) -> Result<(), UdpError> {
-    if !(SECOND_LEN..=MAX_RECORD).contains(&mtu) {
+    if !(MIN_MTU..=MAX_RECORD).contains(&mtu) {
         return Err(UdpError::InvalidMtu);
     }
     socket.peer_addr()?;
     socket.set_nonblocking(false)?;
     Ok(())
-}
-
-#[derive(Clone, Copy)]
-enum Mode {
-    Raw,
-    Fragmented,
-    Reliable,
-}
-
-fn initiate_session(
-    socket: &UdpSocket,
-    local: &IdentityKey,
-    expected: PeerId,
-    mtu: usize,
-    timeout: Duration,
-    mode: Mode,
-) -> Result<Session, UdpError> {
-    let until = deadline(timeout)?;
-    prepare(socket, mtu)?;
-    let (initiator, first) = match mode {
-        Mode::Raw => Initiator::start(local, expected, entropy),
-        Mode::Fragmented => Initiator::start_fragmented(local, expected, entropy),
-        Mode::Reliable => Initiator::start_reliable(local, expected, entropy),
-    }?;
-    send(socket, &first, until)?;
-    let mut second = [0; SECOND_LEN + 1];
-    let (waiting, third) = receive_flight(
-        socket,
-        &mut second,
-        SECOND_LEN,
-        until,
-        initiator,
-        Initiator::receive_flight,
-    )?;
-    send(socket, &third, until)?;
-    let mut confirmation = [0; CONFIRM_LEN + 1];
-    let session = receive_flight(
-        socket,
-        &mut confirmation,
-        CONFIRM_LEN,
-        until,
-        waiting,
-        im_session::datagram::AwaitConfirmation::finish_flight,
-    )?;
-    remaining(until)?;
-    Ok(session)
-}
-
-fn accept_session(
-    admission: &Admission,
-    socket: &UdpSocket,
-    local: &IdentityKey,
-    expected: PeerId,
-    mtu: usize,
-    timeout: Duration,
-    mode: Mode,
-) -> Result<Session, UdpError> {
-    prepare(socket, mtu)?;
-    let permit = admission
-        .acquire(socket.peer_addr()?.ip(), timeout)
-        .map_err(UdpError::Admission)?;
-    let until = deadline(permit.timeout())?;
-    let mut first = [0; FIRST_LEN + 1];
-    let mut accepted = None;
-    for _ in 0..MAX_INITIAL_ATTEMPTS {
-        receive_handshake(socket, &mut first, FIRST_LEN, until)?;
-        let result = match mode {
-            Mode::Raw => Responder::accept(local, expected, entropy, &first[..FIRST_LEN]),
-            Mode::Fragmented => {
-                Responder::accept_fragmented(local, expected, entropy, &first[..FIRST_LEN])
-            }
-            Mode::Reliable => {
-                Responder::accept_reliable(local, expected, entropy, &first[..FIRST_LEN])
-            }
-        };
-        match result {
-            Ok(value) => {
-                accepted = Some(value);
-                break;
-            }
-            Err(SessionError::InvalidPeerPacket) => continue,
-            Err(error) => return Err(error.into()),
-        }
-    }
-    let (responder, second) = accepted.ok_or(UdpError::HandshakeBudget)?;
-    send(socket, &second, until)?;
-    let mut third = [0; THIRD_LEN + 1];
-    let (session, confirmation) = receive_flight(
-        socket,
-        &mut third,
-        THIRD_LEN,
-        until,
-        responder,
-        Responder::finish_flight,
-    )?;
-    send(socket, &confirmation, until)?;
-    remaining(until)?;
-    Ok(session)
 }
 
 type Unconfirmed = Option<([u8; PROOF_RECORD_LEN], usize)>;
@@ -371,7 +275,7 @@ fn unix_ms() -> u64 {
         .map_or(0, |time| time.as_millis() as u64)
 }
 
-/// Open profile (IM-0036): learns the responder identity, or checks it against
+/// Open profile (links/open-handshake): learns the responder identity, or checks it against
 /// `expected`. The caller applies its policy to the session peer before use.
 pub(super) fn initiate_open_session(
     socket: &UdpSocket,
@@ -446,7 +350,7 @@ pub(super) fn initiate_open_session(
     Err(UdpError::HandshakeBudget)
 }
 
-/// Open profile (IM-0036). The first message is answered with a stateless
+/// Open profile (links/open-handshake). The first message is answered with a stateless
 /// Retry; no key is generated and no state is kept before the cookie of the
 /// connected peer address verifies. `policy` decides on the authenticated
 /// initiator before this node signs; a refusal ends without a reply.
@@ -551,40 +455,7 @@ pub struct UdpLink {
 }
 
 impl UdpLink {
-    pub fn initiate(
-        socket: UdpSocket,
-        local: &IdentityKey,
-        expected: PeerId,
-        mtu: usize,
-        timeout: Duration,
-    ) -> Result<Self, UdpError> {
-        let session = initiate_session(&socket, local, expected, mtu, timeout, Mode::Raw)?;
-        Ok(Self {
-            socket,
-            session,
-            mtu,
-            unconfirmed: None,
-        })
-    }
-
-    pub fn accept(
-        admission: &Admission,
-        socket: UdpSocket,
-        local: &IdentityKey,
-        expected: PeerId,
-        mtu: usize,
-        timeout: Duration,
-    ) -> Result<Self, UdpError> {
-        let session = accept_session(admission, &socket, local, expected, mtu, timeout, Mode::Raw)?;
-        Ok(Self {
-            socket,
-            session,
-            mtu,
-            unconfirmed: None,
-        })
-    }
-
-    /// Open profile (IM-0036): the responder identity is learned or, with
+    /// Open profile (links/open-handshake): the responder identity is learned or, with
     /// `expected`, checked. Apply your own policy to `peer()` before use.
     pub fn initiate_open(
         socket: UdpSocket,
@@ -609,7 +480,7 @@ impl UdpLink {
         })
     }
 
-    /// Open profile (IM-0036) with stateless Retry address validation.
+    /// Open profile (links/open-handshake) with stateless Retry address validation.
     #[allow(clippy::too_many_arguments)]
     pub fn accept_open<F>(
         admission: &Admission,
@@ -710,27 +581,7 @@ pub struct UdpMessageLink<'a> {
 }
 
 impl<'a> UdpMessageLink<'a> {
-    pub fn initiate(
-        socket: UdpSocket,
-        local: &IdentityKey,
-        expected: PeerId,
-        mtu: usize,
-        timeout: Duration,
-        buffer: &'a mut [u8],
-        reassembly_timeout_ms: u64,
-    ) -> Result<Self, UdpError> {
-        MessageSession::validate(buffer.len(), reassembly_timeout_ms)?;
-        let session = initiate_session(&socket, local, expected, mtu, timeout, Mode::Fragmented)?;
-        Ok(Self {
-            socket,
-            session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
-            mtu,
-            clock: Instant::now(),
-            unconfirmed: None,
-        })
-    }
-
-    /// Open profile (IM-0036): learns the responder identity, or checks it
+    /// Open profile (links/open-handshake): learns the responder identity, or checks it
     /// against `expected`.
     pub fn initiate_open(
         socket: UdpSocket,
@@ -759,7 +610,7 @@ impl<'a> UdpMessageLink<'a> {
         })
     }
 
-    /// Open profile (IM-0036) with stateless Retry address validation.
+    /// Open profile (links/open-handshake) with stateless Retry address validation.
     #[allow(clippy::too_many_arguments)]
     pub fn accept_open<F>(
         admission: &Admission,
@@ -792,36 +643,6 @@ impl<'a> UdpMessageLink<'a> {
             mtu,
             clock: Instant::now(),
             unconfirmed: Some((proof, 0)),
-        })
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn accept(
-        admission: &Admission,
-        socket: UdpSocket,
-        local: &IdentityKey,
-        expected: PeerId,
-        mtu: usize,
-        timeout: Duration,
-        buffer: &'a mut [u8],
-        reassembly_timeout_ms: u64,
-    ) -> Result<Self, UdpError> {
-        MessageSession::validate(buffer.len(), reassembly_timeout_ms)?;
-        let session = accept_session(
-            admission,
-            &socket,
-            local,
-            expected,
-            mtu,
-            timeout,
-            Mode::Fragmented,
-        )?;
-        Ok(Self {
-            socket,
-            session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
-            mtu,
-            clock: Instant::now(),
-            unconfirmed: None,
         })
     }
 
@@ -887,34 +708,7 @@ pub struct UdpReliableLink<'a> {
 }
 
 impl<'a> UdpReliableLink<'a> {
-    pub fn initiate(
-        socket: UdpSocket,
-        local: &IdentityKey,
-        expected: PeerId,
-        config: ReliableConfig,
-        timeout: Duration,
-        send_buffer: &'a mut [u8],
-        receive_buffer: &'a mut [u8],
-    ) -> Result<Self, UdpError> {
-        ReliableSession::validate(config, send_buffer.len(), receive_buffer.len())?;
-        let session = initiate_session(
-            &socket,
-            local,
-            expected,
-            config.mtu,
-            timeout,
-            Mode::Reliable,
-        )?;
-        Ok(Self {
-            socket,
-            session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
-            mtu: config.mtu,
-            clock: Instant::now(),
-            unconfirmed: None,
-        })
-    }
-
-    /// Open profile (IM-0036): learns the responder identity, or checks it
+    /// Open profile (links/open-handshake): learns the responder identity, or checks it
     /// against `expected`.
     pub fn initiate_open(
         socket: UdpSocket,
@@ -943,7 +737,7 @@ impl<'a> UdpReliableLink<'a> {
         })
     }
 
-    /// Open profile (IM-0036) with stateless Retry address validation.
+    /// Open profile (links/open-handshake) with stateless Retry address validation.
     #[allow(clippy::too_many_arguments)]
     pub fn accept_open<F>(
         admission: &Admission,
@@ -976,36 +770,6 @@ impl<'a> UdpReliableLink<'a> {
             mtu: config.mtu,
             clock: Instant::now(),
             unconfirmed: Some((proof, 0)),
-        })
-    }
-
-    #[allow(clippy::too_many_arguments)]
-    pub fn accept(
-        admission: &Admission,
-        socket: UdpSocket,
-        local: &IdentityKey,
-        expected: PeerId,
-        config: ReliableConfig,
-        timeout: Duration,
-        send_buffer: &'a mut [u8],
-        receive_buffer: &'a mut [u8],
-    ) -> Result<Self, UdpError> {
-        ReliableSession::validate(config, send_buffer.len(), receive_buffer.len())?;
-        let session = accept_session(
-            admission,
-            &socket,
-            local,
-            expected,
-            config.mtu,
-            timeout,
-            Mode::Reliable,
-        )?;
-        Ok(Self {
-            socket,
-            session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
-            mtu: config.mtu,
-            clock: Instant::now(),
-            unconfirmed: None,
         })
     }
 

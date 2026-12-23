@@ -1,5 +1,5 @@
-//! Pinned octets of the application layer formats (IM-0037, IM-0041,
-//! IM-0043 section 4). Another implementation must produce and accept them.
+//! Pinned octets of the application layer formats (applications/interface, applications/gateway,
+//! releases/freeze section 4). Another implementation must produce and accept them.
 
 use crate::{
     frame::Frame,

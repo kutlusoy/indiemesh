@@ -1,4 +1,4 @@
-//! A toy chain that syncs over the mesh (IM-0051 section 5 to 7): nodes in a
+//! A toy chain that syncs over the mesh (applications/programs section 5 to 7): nodes in a
 //! line, only neighbours linked, one node adds blocks. The others learn the
 //! new tip from a signed message on a topic and fetch the missing blocks
 //! from whoever announced it, over a routed session and a stream channel.

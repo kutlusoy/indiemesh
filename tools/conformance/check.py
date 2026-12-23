@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Independent check of the published vectors (doc/vectors.md, IM-0043 F2).
+"""Independent check of the published vectors (doc/vectors.md, releases/freeze F2).
 
 This file shares no code with the Rust crates. It reads the vectors from the
 document, decodes and re-encodes them from the specification alone and checks
@@ -50,7 +50,7 @@ def sha(*parts):
     return h.digest()
 
 
-# --- routing (IM-0034) -------------------------------------------------
+# --- routing (routing/routing) -------------------------------------------------
 
 def decode_announce(frame):
     kind, hop_limit, r0, r1 = frame[:4]
@@ -107,7 +107,7 @@ def check_routing(rows):
     check(err[0] == 3 and len(err) == 20, "error frame")
 
 
-# --- application layer (IM-0037, IM-0041) --------------------------------
+# --- application layer (applications/interface, applications/gateway) --------------------------------
 
 def service_id(name):
     return sha(b"IndieMesh/IM-0037/v1/service:", name.encode())[:16]
@@ -141,7 +141,7 @@ def check_application(rows):
     check((b"\x00" + b"datagram").hex() == find(rows, "Routed application packet")[0], "routed app packet")
 
 
-# --- address (IM-0038) ----------------------------------------------------
+# --- address (identity/address) ----------------------------------------------------
 
 def address_text(pub):
     version = 1
@@ -158,7 +158,7 @@ def check_address(rows):
     check(rows["host_a_service"] == "chat-1." + text + ".indie", "service form")
 
 
-# --- reliable transport (IM-0040) ----------------------------------------
+# --- reliable transport (links/reliable-stream) ----------------------------------------
 
 def check_transport(rows):
     d0, d1 = (bytes.fromhex(rows[k]) for k in ("data_0", "data_1"))
@@ -175,7 +175,7 @@ def check_transport(rows):
     check(rows["ping"] == "03" and rows["close"] == "04", "ping and close")
 
 
-# --- open handshake (IM-0036) -------------------------------------------
+# --- open handshake (links/open-handshake) -------------------------------------------
 # A from-scratch Noise_XX_25519_ChaChaPoly_SHA256 (Noise revision 34), so the
 # vectors are checked without the snow library used by the Rust crates.
 

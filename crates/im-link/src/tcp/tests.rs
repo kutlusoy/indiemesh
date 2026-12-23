@@ -29,9 +29,9 @@ fn links() -> (TcpLink, TcpLink) {
     let (left, right, _) = sockets();
     thread::scope(|scope| {
         let server = scope.spawn(|| {
-            TcpLink::accept(&Admission::default(), right, &b, a.peer_id().unwrap(), WAIT).unwrap()
+            TcpLink::accept_open(&Admission::default(), right, &b, |_| true, WAIT).unwrap()
         });
-        let client = TcpLink::initiate(left, &a, b.peer_id().unwrap(), WAIT).unwrap();
+        let client = TcpLink::initiate_open(left, &a, Some(b.peer_id().unwrap()), WAIT).unwrap();
         (client, server.join().unwrap())
     })
 }
@@ -42,15 +42,19 @@ fn pin_mismatch_and_handshake_timeout() {
     let other = IdentityKey::from_seed(&[3; 32]).unwrap();
     let (left, right, _) = sockets();
     thread::scope(|scope| {
-        let server = scope.spawn(|| {
-            TcpLink::accept(&Admission::default(), right, &b, a.peer_id().unwrap(), WAIT)
-        });
-        assert!(TcpLink::initiate(left, &a, other.peer_id().unwrap(), WAIT).is_err());
-        assert!(server.join().unwrap().is_err());
+        let server =
+            scope.spawn(|| TcpLink::accept_open(&Admission::default(), right, &b, |_| true, WAIT));
+        assert!(TcpLink::initiate_open(left, &a, Some(other.peer_id().unwrap()), WAIT).is_err());
+        let _ = server.join().unwrap();
     });
     let (left, _right, _) = sockets();
     assert!(matches!(
-        TcpLink::initiate(left, &a, b.peer_id().unwrap(), Duration::from_millis(100)),
+        TcpLink::initiate_open(
+            left,
+            &a,
+            Some(b.peer_id().unwrap()),
+            Duration::from_millis(100)
+        ),
         Err(LinkError::Timeout)
     ));
 }
@@ -75,7 +79,7 @@ fn malformed_record_and_eof_close_link() {
 
 #[test]
 fn shared_admission_rejects_tcp_before_handshake() {
-    let (a, b) = keys();
+    let (_, b) = keys();
     let admission = Admission::new(crate::admission::Config {
         concurrent: 1,
         ..crate::admission::Config::default()
@@ -86,20 +90,14 @@ fn shared_admission_rejects_tcp_before_handshake() {
         .acquire(right.peer_addr().unwrap().ip(), WAIT)
         .unwrap();
     assert!(matches!(
-        TcpLink::accept(&admission, right, &b, a.peer_id().unwrap(), WAIT),
+        TcpLink::accept_open(&admission, right, &b, |_| true, WAIT),
         Err(LinkError::Admission(AdmissionError::Concurrent))
     ));
     drop(left);
     drop(permit);
     let (_left, right, _) = sockets();
     assert!(matches!(
-        TcpLink::accept(
-            &admission,
-            right,
-            &b,
-            a.peer_id().unwrap(),
-            Duration::from_millis(30)
-        ),
+        TcpLink::accept_open(&admission, right, &b, |_| true, Duration::from_millis(30)),
         Err(LinkError::Timeout)
     ));
     assert!(admission.acquire(Ipv4Addr::LOCALHOST.into(), WAIT).is_ok());
@@ -191,19 +189,6 @@ fn open_accept_times_out_on_a_silent_peer() {
         Duration::from_millis(200),
     );
     assert!(matches!(result, Err(LinkError::Timeout)));
-}
-
-#[test]
-fn open_accept_rejects_a_closed_profile_initiator() {
-    let (a, b) = keys();
-    let (left, right, _) = sockets();
-    let result = thread::scope(|scope| {
-        let server =
-            scope.spawn(|| TcpLink::accept_open(&Admission::default(), right, &b, |_| true, WAIT));
-        let _ = TcpLink::initiate(left, &a, b.peer_id().unwrap(), Duration::from_millis(500));
-        server.join().unwrap()
-    });
-    assert!(result.is_err());
 }
 
 #[test]

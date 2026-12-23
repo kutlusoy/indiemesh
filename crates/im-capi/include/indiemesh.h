@@ -1,4 +1,4 @@
-/* IndieMesh C ABI, version 1 (IM-0037 section 7).
+/* IndieMesh C ABI, version 1 (applications/interface section 7).
  *
  * All functions return 0 or a positive count on success and a negative
  * IM_ERR_* code on failure. A node handle is owned by the caller and is freed
@@ -53,7 +53,7 @@ extern "C" {
 #define IM_EVENT_ROUTED 11
 /* connect_routed gave up: service holds the destination. */
 #define IM_EVENT_ROUTED_FAILED 12
-/* Message on a subscribed topic (IM-0051): service holds the 16 octet topic
+/* Message on a subscribed topic (applications/programs): service holds the 16 octet topic
  * id, peer the authentic publisher, the payload is read with
  * im_node_datagram_read. */
 #define IM_EVENT_TOPIC 13
@@ -126,13 +126,13 @@ int32_t im_send_datagram(ImNode *node, const uint8_t *peer, const char *service,
                          const uint8_t *data, size_t len);
 int32_t im_peer_close(ImNode *node, const uint8_t *peer);
 
-/* Routing (IM-0034). Flags are IM_ROUTE_*: forward traffic for others, and
+/* Routing (routing/routing). Flags are IM_ROUTE_*: forward traffic for others, and
  * announce the gateway capability. */
 int32_t im_node_enable_routing(ImNode *node, uint32_t flags);
 int32_t im_node_dest_id(const ImNode *node, uint8_t *out, size_t len);
 /* 1 when a route exists, 0 when not. */
 int32_t im_node_has_route(const ImNode *node, const uint8_t *dest);
-/* Publishes the services this node offers (IM-0051): names, one per line, at
+/* Publishes the services this node offers (applications/programs): names, one per line, at
  * most four; an empty string withdraws them. Only hashes go on the mesh. */
 int32_t im_node_offer_services(ImNode *node, const char *names);
 /* Topics: names, one per line, at most 16; replaces the earlier list. */
@@ -155,7 +155,7 @@ int32_t im_node_gateway_start(ImNode *node);
  * gateway the node selects and replaces on failure. Driven by im_node_poll. */
 int32_t im_node_socks_start(ImNode *node, const char *bind_address, uint16_t *port_out);
 
-/* Local trust (IM-0035): a preference for routing and gateway choice, never
+/* Local trust (architecture/principles): a preference for routing and gateway choice, never
  * a permission to join the network. caps is a mask of IM_CAP_*. */
 int32_t im_trust_verify(ImNode *node, const uint8_t *peer, uint32_t caps);
 int32_t im_trust_block(ImNode *node, const uint8_t *peer);
@@ -164,7 +164,7 @@ int32_t im_trust_forget(ImNode *node, const uint8_t *peer);
 /* The granted caps mask, 0 for unknown and blocked peers. */
 int32_t im_trust_caps(const ImNode *node, const uint8_t *peer);
 
-/* Identity backup (IM-0039). These functions need no node. Buffers that
+/* Identity backup (identity/backup). These functions need no node. Buffers that
  * hold a seed are the caller's to wipe. IM_ERR_CLOSED means a typing error,
  * a wrong password or a damaged file. */
 int32_t im_backup_code_encode(const uint8_t *seed, uint8_t *out, size_t len);
@@ -178,7 +178,7 @@ int32_t im_backup_shares_split(const uint8_t *seed, uint32_t threshold, uint32_t
                                uint8_t *out, size_t len);
 int32_t im_backup_shares_combine(const uint8_t *shares, size_t len, uint8_t *seed_out);
 
-/* Simple mode (IM-0044). The same node with the facade on top: a status for
+/* Simple mode (clients/simple-mode). The same node with the facade on top: a status for
  * the home screen, contacts with labels, saved state, the backup reminder.
  * im_easy_new turns routing on; pass the bytes of im_easy_save as state, or
  * NULL and 0 for a fresh start. A damaged state gives IM_ERR_ARGUMENT. The

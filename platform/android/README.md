@@ -1,6 +1,6 @@
 # IndieMesh for Android
 
-The Android app is a thin renderer of the simple mode: the Rust node (`im-simple`, `im-desktop`) runs inside the app and the screens only show its answers (IM-0049).
+The Android app is a thin renderer of the simple mode: the Rust node (`im-simple`, `im-desktop`) runs inside the app and the screens only show its answers ([Android Simple Mode App](../../doc/clients.md#android-simple-mode-app)).
 
 ## Application identity
 
@@ -31,11 +31,11 @@ Set `ANDROID_HOME` or the normal Android SDK configuration for Gradle. The build
 
 ## Use
 
-The launcher opens the simple screens (IM-0044, IM-0049): welcome, home, add contact, contact, backup, restore and settings. The node finds neighbours by beacons on the local network (IM-0052 section 5) and runs in the foreground; the setting "keep running in the background" starts a foreground service with a notification. The expert screen (settings) shows the raw state and offers `connect`, `expose` and `dial`.
+The launcher opens the simple screens ([Simple Mode and Expert Mode](../../doc/clients.md#simple-mode-and-expert-mode), [Android Simple Mode App](../../doc/clients.md#android-simple-mode-app)): welcome, home, add contact, contact, backup, restore and settings. The node finds neighbours by beacons on the local network ([Scope Review and Refocus](../../doc/architecture.md#scope-review-and-refocus) section 5) and runs in the foreground; the setting "keep running in the background" starts a foreground service with a notification. The expert screen (settings) shows the raw state and offers `connect`, `expose` and `dial`.
 
 ## Automated Android validation
 
-CI checks APK identity, signatures, the absence of registration challenges, both ELF architectures, 16 KiB ELF segment alignment and APK ZIP alignment. It builds a separate debug instrumentation APK and runs it twice on a fresh API 36 x86_64 emulator. The second invocation verifies peer identity stability across a process restart. The test exercises the native identity vector, rejected input, guarded exchange denial, supervisor commands through JNI, Nearby TXT/subnet checks and connected TCP descriptor rejection without closing the original socket. It does not start the real Android foreground service, exchange peer traffic or validate 16 KiB runtime behavior.
+CI checks APK identity, signatures, the absence of registration challenges, both ELF architectures, 16 KiB ELF segment alignment and APK ZIP alignment. It builds a separate debug instrumentation APK and runs it twice on a fresh API 36 x86_64 emulator. The second invocation verifies peer identity stability across a process restart. The test checks the application identity, the native identity vector, rejected input, starting the node in a private folder, a `version` and `home` request and the stable `.indie` address across the restart. It does not start the real Android foreground service, exchange peer traffic or validate 16 KiB runtime behavior.
 
 To reproduce on a disposable Linux KVM runner with the required SDK image installed:
 

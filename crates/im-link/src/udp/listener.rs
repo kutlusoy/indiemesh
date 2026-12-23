@@ -1,5 +1,5 @@
 //! A listener that serves many unknown sources on one unconnected UDP socket
-//! with the open handshake (IM-0036 section 6).
+//! with the open handshake (links/open-handshake section 6).
 //!
 //! A first message is answered by a stateless Retry. State exists only for
 //! sources that proved they receive at their address, and it is bounded:
@@ -40,7 +40,7 @@ pub struct Config {
     pub idle_timeout: Duration,
     /// Datagrams read per `poll`, so one busy source cannot starve the caller.
     pub max_datagrams_per_poll: usize,
-    /// Serve ordered, reliable records (IM-0040) instead of bare datagrams.
+    /// Serve ordered, reliable records (links/reliable-stream) instead of bare datagrams.
     /// Both sides must agree; the handshake is the same. The caller polls at
     /// least every 100 ms so retransmission timers run.
     pub reliable: bool,

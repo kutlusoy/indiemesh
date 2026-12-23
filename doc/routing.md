@@ -1,15 +1,18 @@
-# IndieMesh: Routing Design
+# Routing
 
-- **Version:** 0.1 (design draft, steps 1 to 4 of section 12 implemented in `im-route`, 5 and 6 partly in `im-app`)
-- **Date:** 2026-12-21
-- **Audience:** Protocol, firmware and platform developers
-- **See also:** [IM-0035](im-0035.md), [IM-0009](im-0009.md), [IM-0015](im-0015.md), [IM-0033](im-0033.md)
+How a packet finds its way: announcements, service records, topics, forwarding.
 
-Requirement levels: MUST, MUST NOT, SHOULD, MAY.
+Contents: [Routing Design](#routing-design)
 
-## 1. Scope and decision
 
-This document designs multi-hop forwarding for IndieMesh: how a node learns where a destination identity is reachable, how packets are forwarded without relays reading them, and how forwarding stays bounded and hard to abuse. It resolves decision 2 of IM-0032 (routing family). It does not change the wire format of any existing profile. The network is open and permissionless as required by [IM-0035](im-0035.md): no routing decision depends on a granted trust or an identity class.
+## Routing Design
+
+
+
+
+### 1. Scope and decision
+
+This document designs multi-hop forwarding for IndieMesh: how a node learns where a destination identity is reachable, how packets are forwarded without relays reading them, and how forwarding stays bounded and hard to abuse. It resolves decision 2 of IM-0032 (routing family). It does not change the wire format of any existing profile. The network is open and permissionless as required by [Open Network Principles](architecture.md#open-network-principles): no routing decision depends on a granted trust or an identity class.
 
 **Decision.** One mechanism for all node classes: signed destination announcements with distance-vector selection and a loop-free feasibility rule (the Babel approach, RFC 8966), end-to-end sessions between endpoints, and link-layer authentication between neighbours. Bounded flooding is used only to carry announcements and optional path requests. Reasons:
 
@@ -22,11 +25,11 @@ This document designs multi-hop forwarding for IndieMesh: how a node learns wher
 
 Reticulum (announces plus path requests) and Babel (feasibility, metrics, sequence numbers) are the reference designs. No wire compatibility with either is claimed.
 
-## 2. Model
+### 2. Model
 
 Layers, from bottom to top:
 
-1. **Link.** An authenticated, encrypted session between two neighbours (IM-0005, IM-0009 to IM-0011, IM-0014). Everything a relay receives is decrypted by the link session and re-encrypted for the next hop. An observer on one radio link sees neither routing headers nor payloads.
+1. **Link.** An authenticated, encrypted session between two neighbours ([Authenticated Ordered Sessions](links.md#authenticated-ordered-sessions), [Authenticated Datagram Sessions](links.md#authenticated-datagram-sessions) to [Bounded Reliable Message Delivery](links.md#bounded-reliable-message-delivery). Everything a relay receives is decrypted by the link session and re-encrypted for the next hop. An observer on one radio link sees neither routing headers nor payloads.
 2. **Routing.** Announcements and forwarding headers, defined here. Carried inside link records.
 3. **End to end.** An authenticated session between the two endpoint identities (the same handshakes, carried as routed datagrams). Relays never hold these keys and see only ciphertext.
 
@@ -40,20 +43,20 @@ Roles:
 
 A node MUST NOT forward for others unless its owner enabled it. A node that does not forward still announces its own destination through its neighbours and still originates and terminates traffic.
 
-## 3. Destination identifiers
+### 3. Destination identifiers
 
-Routing identifies destinations by a 16 octet value derived from the IM-0004 identity: the first 16 octets of SHA-256 over the ASCII string `IndieMesh/IM-0034/v1/destination:` followed by the 38 octet peer identifier. An attacker needs about 2^128 work to find a second identity with the same value, so truncation is acceptable; collisions found by an attacker among their own identities are harmless.
+Routing identifies destinations by a 16 octet value derived from the [Peer Identity Profile](identity.md#peer-identity-profile) identity: the first 16 octets of SHA-256 over the ASCII string `IndieMesh/IM-0034/v1/destination:` followed by the 38 octet peer identifier. An attacker needs about 2^128 work to find a second identity with the same value, so truncation is acceptable; collisions found by an attacker among their own identities are harmless.
 
-Destination identifiers are routing handles, not identity proof. The full identity appears only inside announcements, where the signature is checked. The trust store (IM-0033) SHOULD index its entries by destination identifier so that an endpoint can map a header's source to a trusted peer in constant time.
+Destination identifiers are routing handles, not identity proof. The full identity appears only inside announcements, where the signature is checked. The trust store ([Peer Trust Model](identity.md#peer-trust-model)) SHOULD index its entries by destination identifier so that an endpoint can map a header's source to a trusted peer in constant time.
 
-## 4. Announcements
+### 4. Announcements
 
 An announcement states that a destination exists and how far away it is. It is signed by the destination's own identity key, so no relay can invent or alter a destination.
 
 | Field | Octets | Signed | Meaning |
 | --- | --- | --- | --- |
 | Version and kind | 2 | yes | `2`, announcement |
-| Destination peer identifier | 38 | yes | IM-0004 identity |
+| Destination peer identifier | 38 | yes | [Peer Identity Profile](identity.md#peer-identity-profile) identity |
 | Sequence number | 4 | yes | Increases with every new announcement of this destination |
 | Lifetime | 2 | yes | Seconds the information stays valid, counted from receipt on each node |
 | Flags | 2 | yes | Forwarding willing, gateway offered, reserved bits zero |
@@ -65,7 +68,7 @@ An announcement states that a destination exists and how far away it is. It is s
 
 With the 4 octet routing frame header the frame is 129 octets, plus link record overhead. It fits ESP-NOW and LoRa at moderate spreading factors. It does not fit very slow LoRa settings (maximum payload near 51 octets); those links need a compact profile or fragmentation and are out of scope for this version.
 
-Announcements use the classical Ed25519 identity even when the endpoints also hold hybrid post-quantum identities (IM-0013). The signature protects reachability information only. A forged announcement can misdirect traffic but cannot make a node accept a false endpoint, because the end-to-end handshake authenticates the destination with the stronger profile. Hybrid signatures of several kilobytes per announcement are not acceptable on radio links.
+The announcement signature protects reachability information only. A forged announcement can misdirect traffic but cannot make a node accept a false endpoint, because the end-to-end handshake authenticates the destination with the stronger profile. Large post-quantum signatures would not be acceptable on radio links.
 
 **Freshness.** The sequence number MUST be monotonic across reboots. A node without persistent storage MUST derive it from a trusted real-time clock or stay silent for one maximum lifetime after boot before announcing. Receivers MUST accept an announcement only when its sequence number is newer than the stored one or, for equal sequence numbers, offers a strictly better metric under the feasibility rule below. Replays of old announcements can at worst restore a stale route until its lifetime ends; the end-to-end handshake then fails, so a replay cannot cause impersonation.
 
@@ -73,7 +76,7 @@ Announcements use the classical Ed25519 identity even when the endpoints also ho
 
 **Verification cost.** A router MUST check sequence number, lifetime, per-destination rate and quota before verifying the signature, so that stale or excess announcements cost no public-key operation.
 
-## 5. Route selection
+### 5. Route selection
 
 Each router keeps, per destination, up to two or three candidate next hops (bounded), each with sequence number, advertised metric, hop count, expiry and the neighbour it came from. A node also keeps its feasibility distance per destination: the best metric it ever advertised for the current sequence number.
 
@@ -81,50 +84,50 @@ A route update is accepted only if its sequence number is newer than the feasibi
 
 Link cost comes from the adapter: a bounded integer reflecting expected transmissions and airtime class, refined by local quality observations (IM-0031). Cost is advisory and local. The selected next hop is the lowest total metric among feasible candidates; a second candidate serves as immediate failover and as a second path for multipath groups (IM-0029, IM-0030).
 
-### 5.1 Multipath
+#### 5.1 Multipath
 
 A source can only choose its own first hop. Later routers choose theirs, so a path is identified by the first next hop and diversity beyond it is whatever the network offers. This keeps the data header unchanged and needs no source routing.
 
-Stage 1 (implemented): `Router::path_count` and `send_data_path` send a frame on the next hop of a given rank (best first, wrapping). A routed session starts on the best hop. After two consecutive retransmission timeouts without progress the session moves to the next candidate and stays there until that one stalls too; a handshake moves on every second transmission. The stream above is ordered and reliable, so no packet is lost or duplicated by the switch; the transport tolerates the reordering that a change of path causes (IM-0040). A black hole or a silent relay on the best path is therefore bypassed within a few round trips, without waiting for the announcement lifetime to expire.
+Stage 1 (implemented): `Router::path_count` and `send_data_path` send a frame on the next hop of a given rank (best first, wrapping). A routed session starts on the best hop. After two consecutive retransmission timeouts without progress the session moves to the next candidate and stays there until that one stalls too; a handshake moves on every second transmission. The stream above is ordered and reliable, so no packet is lost or duplicated by the switch; the transport tolerates the reordering that a change of path causes ([Reliable transport over datagram links](links.md#reliable-transport-over-datagram-links)). A black hole or a silent relay on the best path is therefore bypassed within a few round trips, without waiting for the announcement lifetime to expire.
 
 Stage 2 (not implemented): using several paths at once for throughput. It needs per path round trip and loss estimates, a scheduler that sends on a path in proportion to its capacity, and a congestion controller per path so that one session does not take more than its share on a shared hop. Without that, spreading packets over paths of different delay only increases reordering. It is not planned before there is a deployment that is limited by one path.
 
 Limits: a second candidate exists only if its advertised metric is feasible (section 5), so equal cost alternatives are often absent; sessions between nodes with a single route have one path.
 
-## 6. Forwarding header
+### 6. Forwarding header
 
 Every routed data frame, inside the link record, starts with:
 
 | Offset | Size | Field |
 | --- | --- | --- |
-| 0 | 1 | Kind: 0 data, 1 announcement, 2 path request, 3 route error, 4 services record (IM-0051 section 5), 5 topic message (IM-0051 section 6) |
+| 0 | 1 | Kind: 0 data, 1 announcement, 2 path request, 3 route error, 4 services record ([Programs on the Mesh (an offline internet)](applications.md#programs-on-the-mesh-an-offline-internet) section 5), 5 topic message ([Programs on the Mesh (an offline internet)](applications.md#programs-on-the-mesh-an-offline-internet) section 6) |
 | 1 | 1 | Hop limit |
 | 2 | 1 | Flags (reserved, zero) |
 | 3 | 1 | Reserved, zero |
 | 4 | 16 | Destination identifier (data and error frames) |
 | 20 | 16 | Source identifier (data frames) |
 
-Data frames carry an end-to-end record (IM-0009 style sequence number and ciphertext) after the 36 octet header. The source identifier is needed because the destination must know the expected initiator before it can answer a handshake (the Noise prologue binds both identities); it is not authenticated by the relays. A relay sees the source and destination pair of the traffic it forwards; this metadata exposure is accepted in this design and an anonymity layer is out of scope.
+Data frames carry an end-to-end record ([Authenticated Datagram Sessions](links.md#authenticated-datagram-sessions) style sequence number and ciphertext) after the 36 octet header. The source identifier is needed because the destination must know the expected initiator before it can answer a handshake (the Noise prologue binds both identities); it is not authenticated by the relays. A relay sees the source and destination pair of the traffic it forwards; this metadata exposure is accepted in this design and an anonymity layer is out of scope.
 
 Relay rules:
 
 1. Decrement the hop limit; drop the frame at zero.
 2. Look up the destination. If a feasible next hop exists, queue the frame for it. If not, drop it and send a rate limited route error to the previous hop.
-3. Never modify the end-to-end record. Never retransmit on behalf of the endpoints; end-to-end reliability stays with IM-0011.
+3. Never modify the end-to-end record. Never retransmit on behalf of the endpoints; end-to-end reliability stays with [Bounded Reliable Message Delivery](links.md#bounded-reliable-message-delivery).
 4. Account every frame to the previous-hop neighbour, not to the claimed source, since the source field is unauthenticated.
 
-Endpoint rules: handshake attempts from any source are subject to per-neighbour and global admission limits (IM-0015) and to the stateless first flight of IM-0035, so that an unauthenticated source cannot cause key generation or signing. Under a closed policy a frame whose source is not authorized for sessions (IM-0033) is dropped silently without state or reply.
+Endpoint rules: handshake attempts from any source are subject to per-neighbour and global admission limits ([Host Handshake Admission and Ordered Record Limits](links.md#host-handshake-admission-and-ordered-record-limits)) and to the stateless first flight of [Open Network Principles](architecture.md#open-network-principles), so that an unauthenticated source cannot cause key generation or signing. Under a closed policy a frame whose source is not authorized for sessions ([Peer Trust Model](identity.md#peer-trust-model)) is dropped silently without state or reply.
 
-## 7. Participation and local policy
+### 7. Participation and local policy
 
-The public network is open (IM-0035), so routing does not depend on granted trust:
+The public network is open ([Open Network Principles](architecture.md#open-network-principles)), so routing does not depend on granted trust:
 
 - Any node with a link session may be a next hop, announce destinations and send traffic, within the resource limits of section 8. Capabilities in the local trust store express preference (a trusted forwarder is chosen first and gets quota priority), never permission. A closed deployment MAY restrict neighbours to store-authorized identities.
-- A neighbour can lie about metrics and can drop traffic (black hole); no signature scheme prevents that, because it acts on its own announcements. Mitigations: a second feasible next hop, per next hop delivery feedback from end-to-end acknowledgements (IM-0011), and multipath over diverse neighbours. Penalties attach to the link or address and expire with it, because an identity can be replaced at no cost. A receiver floors the metric of an announcement at the cost of the link it arrived on, so a neighbour cannot claim to be closer than itself; within that floor a lying neighbour still wins routes it claims, and the remedy is local: block the neighbour or prefer another (IM-0035). Wormholes between colluding neighbours are not detected.
+- A neighbour can lie about metrics and can drop traffic (black hole); no signature scheme prevents that, because it acts on its own announcements. Mitigations: a second feasible next hop, per next hop delivery feedback from end-to-end acknowledgements ([Bounded Reliable Message Delivery](links.md#bounded-reliable-message-delivery)), and multipath over diverse neighbours. Penalties attach to the link or address and expire with it, because an identity can be replaced at no cost. A receiver floors the metric of an announcement at the cost of the link it arrived on, so a neighbour cannot claim to be closer than itself; within that floor a lying neighbour still wins routes it claims, and the remedy is local: block the neighbour or prefer another ([Open Network Principles](architecture.md#open-network-principles)). Wormholes between colluding neighbours are not detected.
 - Announcements for any identity are forwarded and stored; quotas and cost (section 8) bound the effect.
 - Gateways are ordinary destinations whose announcement sets the gateway flag. Anyone may offer one. A client chooses among gateways by metric and local experience, and keeps a local preference or block list that cannot exclude a gateway for anyone else. Gateway operators set their own policy; the protocol provides no anonymity.
 
-## 8. Bounds and abuse resistance
+### 8. Bounds and abuse resistance
 
 All state is bounded and declared at construction.
 
@@ -143,12 +146,12 @@ Values are initial proposals and MUST be measured per platform.
 - Sybil announcements (many cheap identities) are limited by the per-neighbour table quota and by cost: under table pressure a router requires a proof of work, stateless to verify, in announcements of identities it does not already hold. The difficulty rises with pressure and applies equally to every identity. Entries already held never pay again. The difficulty schedule is an open point (section 11).
 - Eviction under pressure removes entries for transit-only destinations first (least recently used). Entries for destinations the local trust store prefers are evicted last.
 
-### 8.1 Proof of work for announcements
+#### 8.1 Proof of work for announcements
 
 The sentence on proof of work above leaves a problem open: an announcement is made once by its origin and forwarded to every router, but the pressure differs from router to router, so the origin cannot know what difficulty a given router demands. Three consequences shape the design.
 
 1. **Work travels with the announcement.** The origin mines a nonce for each sequence number and the nonce is signed with the other fields (version 2 of the announcement, 8 more octets, 129 with the frame header). The work is the number of leading zero bits of SHA-256 over `IndieMesh/IM-0034/v1/work:` and the signed fields. Relays cannot raise it, so the cost falls on the origin only, once per sequence number and per announcement lifetime, not per hop.
-2. **Routers rank by work, they do not threshold.** A router under pressure evicts the entry with the least work first (after transit-only and least recently used among equals), and a new announcement displaces a stored one only if its work is higher. Nobody is excluded: with free capacity every announcement is accepted at zero work, and an identity that mines more is simply kept longer when the table is full. This keeps the network open (IM-0035) while making a flood of identities costly: to push out a table of N entries an attacker must out-mine the entries already held.
+2. **Routers rank by work, they do not threshold.** A router under pressure evicts the entry with the least work first (after transit-only and least recently used among equals), and a new announcement displaces a stored one only if its work is higher. Nobody is excluded: with free capacity every announcement is accepted at zero work, and an identity that mines more is simply kept longer when the table is full. This keeps the network open ([Open Network Principles](architecture.md#open-network-principles)) while making a flood of identities costly: to push out a table of N entries an attacker must out-mine the entries already held.
 3. **Verification stays cheap.** The check is one hash and runs before the signature, in the order of section 4 (sequence, lifetime, rate, quota, work, signature).
 
 Difficulty guidance for origins: 0 bits is valid and sufficient on a quiet network; a node that wants to stay reachable on a crowded one mines 16 to 20 bits (milliseconds on a phone, under a second on a microcontroller). Mining cost is paid again for each new sequence number, so the announcement interval and the difficulty trade against each other; an origin SHOULD reuse one sequence number until the lifetime requires a new one.
@@ -157,11 +160,11 @@ Implemented: announcement version 2 carries the nonce in the signed fields (`Ann
 
 Not decided: how to treat already held entries whose work is lower than that of a newcomer during a partition merge; and the effect on very small devices. The simulator test `identities_with_work_survive_a_flood_of_free_identities` fills a small table with thirty identities that mined 16 bits and then injects four thousand free identities from the same neighbour: all thirty stay. Identities without work are the ones that give way, including honest nodes that did not mine; on a network whose tables are full they must mine too, which is the cost this design asks.
 
-## 9. Leaf nodes
+### 9. Leaf nodes
 
 A Leaf attaches to one or two upstream routers it trusts with the relay capability. It sends every frame not addressed to itself to an upstream router and keeps no routing table. Its own announcement is forwarded by the upstream router with the router's link cost added. A Leaf never forwards for others and never needs to verify third-party announcements. This keeps IndieMesh Lite within a few kilobytes of routing state.
 
-## 10. Validation plan
+### 10. Validation plan
 
 A deterministic discrete-event simulator (planned in IM-0001) is a prerequisite for routing code. It MUST support:
 
@@ -172,29 +175,29 @@ A deterministic discrete-event simulator (planned in IM-0001) is a prerequisite 
 
 Unit and property tests cover the feasibility rule (including sequence wrap), the wire encodings with test vectors and fuzz targets for every decoder. Exit criteria are those of Phase 3 and 4 in IM-0032.
 
-## 11. Open questions
+### 11. Open questions
 
-Extension rule (IM-0043 section 6): decoders are strict. An unknown version, kind or flag and a non-zero reserved octet are rejected; senders write zero into reserved fields. New features need a new version or kind.
+Extension rule ([Wire Format Freeze Plan](releases.md#wire-format-freeze-plan) section 6): decoders are strict. An unknown version, kind or flag and a non-zero reserved octet are rejected; senders write zero into reserved fields. New features need a new version or kind.
 
 1. Whether the base needs on-demand path requests, or whether proactive announcements suffice for the target network size.
 2. The proof of work difficulty schedule for announcements and handshakes, and its effect on small devices.
-3. Compact profile for very small records (short hop-local labels instead of 16 octet identifiers, announcement fragmentation). Out of scope for protocol version 1.0 (IM-0043 section 6); it would be a later announcement version.
-4. Route privacy: an onion or label-switched layer that hides source and destination from relays. Out of scope for protocol version 1.0 (IM-0043 section 6); see IM-0042.
-5. How external transports (Meshtastic, Reticulum, IM-0008) attach: as authenticated links carrying only end-to-end frames, or not at all.
+3. Compact profile for very small records (short hop-local labels instead of 16 octet identifiers, announcement fragmentation). Out of scope for protocol version 1.0 ([Wire Format Freeze Plan](releases.md#wire-format-freeze-plan) section 6); it would be a later announcement version.
+4. Route privacy: an onion or label-switched layer that hides source and destination from relays. Out of scope for protocol version 1.0 ([Wire Format Freeze Plan](releases.md#wire-format-freeze-plan) section 6); see [Anonymity Layer (design sketch)](anonymity.md#anonymity-layer-design-sketch).
+5. How external transports (Meshtastic, Reticulum) attach: as authenticated links carrying only end-to-end frames, or not at all.
 6. Scaling beyond a few thousand destinations (aggregation or hierarchy).
 
-## 12. Implementation plan
+### 12. Implementation plan
 
 1. New `no_std` crate `im-route`: announcement and header codecs, destination identifier. Done, without fuzz targets and published vectors.
 2. Bounded route table with the feasibility rule, sequence arithmetic and quotas. Done, with unit tests but without property tests.
 3. Deterministic simulator (`sim` feature) and the scenarios of section 10 for line, grid, random, ring, lossy, churn, forged, flooding and hop limit cases. Done, including partition and merge, black holes (avoided by local preference or when they fall silent), metric lying neighbours (floor, then local block) and flooding from several neighbours at once.
 4. Forwarding with fair queuing and route errors (`Router`), driven by the simulator. Done, loopback links are not.
-5. Integration: link adapters report cost and MTU, trust store supplies the relay and gateway capabilities, discovery supplies neighbours. Partly done: `im_app::Node::enable_routing` makes every authenticated link a routing neighbour (cost 100 for ordered links, 150 for datagram links, MTU from the link), carries routing frames as frame kind 9 and reports `Event::Routed`. `send_routed` is best effort and the source is not authenticated. `Node::apply_trust` turns relay capabilities of the local trust store into forwarder preference and pins trusted destinations; `Node::best_gateway` picks the nearest trusted gateway; `Node::dial_hints` dials discovery hints (identity pinned, back-off after failures) so that discovered peers become routing neighbours. Not connected: the mDNS and TCP route bridges of `im-link` (closed policy), and the preference of platform adapters beyond TCP. The gateway flag is announced (`RouterConfig::gateway`, `Node::announced_gateways`); see IM-0041.
-6. End-to-end handshake over relays with retransmission (IM-0032 Phase 4). Done for one relay path in `im-app` (`connect_routed`, `accept_routed`): the open handshake of IM-0036 runs as routed packets with retransmission, the reliable transport of IM-0040 carries the session (`RecordStream` in `im-link`), and the identity learned must hash to the dialled destination. Without the stateless Retry, because a source destination is not an address that can be validated: pending handshakes are bounded instead (16 per node, 20 s). Tested: two relays in a row, and a relay that drops, repeats, reorders, replays or alters packets (`routed/tests.rs`): the handshake is repaired or fails, data arrives exactly once and unchanged, and a relay that answers in the destination's place is refused. A responder restarts when a different first message arrives, so one altered first message does not poison the handshake. Multipath stage 1 (failover to the next candidate) is done, see section 5.1. Not done: using several paths at once, a path MTU below 1237 octets, handshake responders under flood beyond the bound, and an end-to-end authenticated `Routed` datagram.
+5. Integration: link adapters report cost and MTU, trust store supplies the relay and gateway capabilities, discovery supplies neighbours. Partly done: `im_app::Node::enable_routing` makes every authenticated link a routing neighbour (cost 100 for ordered links, 150 for datagram links, MTU from the link), carries routing frames as frame kind 9 and reports `Event::Routed`. `send_routed` is best effort and the source is not authenticated. `Node::apply_trust` turns relay capabilities of the local trust store into forwarder preference and pins trusted destinations; `Node::best_gateway` picks the nearest trusted gateway; `Node::dial_hints` dials discovery hints (identity pinned, back-off after failures) so that discovered peers become routing neighbours. Not connected: the mDNS and TCP route bridges of `im-link` (closed policy), and the preference of platform adapters beyond TCP. The gateway flag is announced (`RouterConfig::gateway`, `Node::announced_gateways`); see [Application gateway](applications.md#application-gateway).
+6. End-to-end handshake over relays with retransmission (IM-0032 Phase 4). Done for one relay path in `im-app` (`connect_routed`, `accept_routed`): the open handshake of [Open Link Handshake Profile](links.md#open-link-handshake-profile) runs as routed packets with retransmission, the reliable transport of [Reliable transport over datagram links](links.md#reliable-transport-over-datagram-links) carries the session (`RecordStream` in `im-link`), and the identity learned must hash to the dialled destination. Without the stateless Retry, because a source destination is not an address that can be validated: pending handshakes are bounded instead (16 per node, 20 s). Tested: two relays in a row, and a relay that drops, repeats, reorders, replays or alters packets (`routed/tests.rs`): the handshake is repaired or fails, data arrives exactly once and unchanged, and a relay that answers in the destination's place is refused. A responder restarts when a different first message arrives, so one altered first message does not poison the handshake. Multipath stage 1 (failover to the next candidate) is done, see section 5.1. Not done: using several paths at once, a path MTU below 1237 octets, handshake responders under flood beyond the bound, and an end-to-end authenticated `Routed` datagram.
 
 No step may weaken an earlier guarantee. Steps 5 and 6 are not implemented. Announcements are verified once per signature and at most `verify_per_second` per node, path requests are not supported, and the design has not been reviewed independently.
 
-## 13. References
+### 13. References
 
 - Babel routing protocol: https://www.rfc-editor.org/rfc/rfc8966.html
 - Trickle algorithm: https://www.rfc-editor.org/rfc/rfc6206.html

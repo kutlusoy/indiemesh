@@ -1,4 +1,4 @@
-//! SOCKS5 front end for the application gateway (IM-0041, RFC 1928).
+//! SOCKS5 front end for the application gateway (applications/gateway, RFC 1928).
 //!
 //! Unmodified programs point their proxy setting at a loopback listener of
 //! the node. For every CONNECT request the proxy opens a tunnel through a

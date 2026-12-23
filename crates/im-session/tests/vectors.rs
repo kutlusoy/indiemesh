@@ -1,14 +1,10 @@
-//! Conformance vectors for the open handshake (IM-0036) with fixed entropy.
+//! Conformance vectors for the open handshake (links/open-handshake) with fixed entropy.
 //! Another implementation that feeds the same ephemeral keys must produce
 //! and accept exactly these octets. The entropy is a SHA-256 counter stream,
 //! used in tests only.
 
 use im_core::identity::IdentityKey;
-use im_session::{
-    datagram::{Initiator as DatagramInitiator, Responder as DatagramResponder},
-    fragment::MessageSession,
-    open, EntropyError,
-};
+use im_session::{fragment::MessageSession, open, EntropyError};
 use sha2::{Digest, Sha256};
 use std::cell::Cell;
 
@@ -90,19 +86,37 @@ fn vectors_are_stable() {
     }
 }
 
-/// The fragmented datagram profile (IM-0009, IM-0010): handshake flights, the
+/// Two sessions of `mode` from the open datagram handshake (links/open-handshake), with the fixed entropy.
+fn open_pair(
+    mode: open::datagram::Mode,
+) -> (im_session::datagram::Session, im_session::datagram::Session) {
+    use im_session::datagram::Flight;
+    use open::datagram::{Initiator, Responder};
+    let (a, b) = (key(1), key(2));
+    let (initiator, first) = Initiator::start(&a, None, mode, entropy).unwrap();
+    let (responder, second) = Responder::accept(&b, mode, entropy, &first).unwrap();
+    let Flight::Accepted((waiting, third, proof)) = initiator.receive_flight(&a, &second) else {
+        panic!("second flight")
+    };
+    let Flight::Accepted(await_proof) = responder.receive_flight(&third) else {
+        panic!("third flight")
+    };
+    let Flight::Accepted(pending) = await_proof.receive_flight(&proof) else {
+        panic!("initiator proof")
+    };
+    let (right, record) = pending.admit(&b).unwrap();
+    let Flight::Accepted(left) = waiting.finish_flight(&record) else {
+        panic!("responder proof")
+    };
+    (left, right)
+}
+
+/// The fragmented datagram profile (links/datagram, links/fragmentation): handshake flights, the
 /// confirmation and the sealed fragments of a ten octet message sent with a
 /// payload budget that forces three fragments.
 fn fragment_vectors() -> Vec<(&'static str, Vec<u8>)> {
     COUNTER.with(|c| c.set(0));
-    let (a, b) = (key(1), key(2));
-    let (ap, bp) = (a.peer_id().unwrap(), b.peer_id().unwrap());
-    let (initiator, first) = DatagramInitiator::start_fragmented(&a, bp, entropy).unwrap();
-    let (responder, second) =
-        DatagramResponder::accept_fragmented(&b, ap, entropy, &first).unwrap();
-    let (waiting, third) = initiator.receive(&second).unwrap();
-    let (right, confirmation) = responder.finish(&third).unwrap();
-    let left = waiting.finish(&confirmation).unwrap();
+    let (left, right) = open_pair(open::datagram::Mode::Fragmented);
     let mut sender_buffer = [0u8; 64];
     let mut receiver_buffer = [0u8; 64];
     let mut sender = MessageSession::new(left, &mut sender_buffer, 1_000).unwrap();
@@ -110,12 +124,7 @@ fn fragment_vectors() -> Vec<(&'static str, Vec<u8>)> {
     let message = b"0123456789";
     let mtu = 44;
     let mut outbound = sender.start(message, mtu).unwrap();
-    let mut out = vec![
-        ("fragment_first", first.to_vec()),
-        ("fragment_second", second.to_vec()),
-        ("fragment_third", third.to_vec()),
-        ("fragment_confirmation", confirmation.to_vec()),
-    ];
+    let mut out = Vec::new();
     let mut records = Vec::new();
     for index in 0..outbound.count() {
         let mut scratch = [0u8; 128];
@@ -140,13 +149,18 @@ fn fragment_vectors() -> Vec<(&'static str, Vec<u8>)> {
 }
 
 const PINNED_FRAGMENTS: &[(&str, &str)] = &[
-    ("fragment_first", "7494a68d2bd6c875d99598a7b92cc360a4074f683c0aff49cd77070d14803a51"),
-    ("fragment_second", "7a39a727b09c2677db21fa2e59bb7e613b6898811245f3dd4bb6f15be6ae9000c56c0f9ad0c7f91bff0f956e198655876476648f63b7eac03bb04edae3ebeae216154326648c223779921064aa22cdbf72b5a2185d6a0e19a9207b875d7ac3f6dd5b58fffc05b9c130b8a2edb095d263ac370168575b488bbfa939b915c09b2edd21f1ad58bce39b395943ba5c6f2dfc5e4670a2d98e8b8e4685177547919154"),
-    ("fragment_third", "cbcda598cb5d5d760dd49e52e440ada21471eed8eecddb7d27dd9874afbe51a3a8ffd4fcba191d2a8f6e2310b89b6e2d5906a3ac2af3a3546d50635663bc9f7eef99152907e8147f08bd65087ca6711ecc21edde223f12e535d64490b25a057b4c088cf0cfc6f6e3e241ed4315a00d4d9f2d50fb5db76abc1b7f4379df8a9360"),
-    ("fragment_confirmation", "f0aacddba3c26c356a69f01f363a2096"),
-    ("fragment_record", "0000000000000001f82ecb757ee8591a4f8d1336f200a7b5ac9786faef1216f67a3c578a461cb70d9bf4b339"),
-    ("fragment_record", "0000000000000002f63ebb4ec38f487c284b00a3c07064e883cbd57bef7b32b12b19197d38e75d93d4e0c9cf"),
-    ("fragment_record", "00000000000000034e8c308a7a22a7513cd7669ad252dcc0cdcea1b96597e00bc983a269ed751f80ca03"),
+    (
+        "fragment_record",
+        "0000000000000001f82ecb757ee8591a4f8d1336f200a7b5ac9786faef1216f67a3c578a461cb70d9bf4b339",
+    ),
+    (
+        "fragment_record",
+        "0000000000000002f63ebb4ec38f487c284b00a3c07064e883cbd57bef7b32b12b19197d38e75d93d4e0c9cf",
+    ),
+    (
+        "fragment_record",
+        "00000000000000034e8c308a7a22a7513cd7669ad252dcc0cdcea1b96597e00bc983a269ed751f80ca03",
+    ),
 ];
 
 #[test]
@@ -167,7 +181,7 @@ fn fragment_vectors_are_stable() {
     }
 }
 
-/// The open datagram handshake (IM-0036 section on UDP) in the plain datagram mode:
+/// The open datagram handshake (links/open-handshake section on UDP) in the plain datagram mode:
 /// stateless Retry, the first message behind the cookie, the three flights,
 /// both proofs and a sealed record.
 fn datagram_vectors() -> Vec<(&'static str, Vec<u8>)> {
@@ -248,22 +262,13 @@ fn datagram_vectors_are_stable() {
     }
 }
 
-/// The in-session reliable profile (IM-0011): handshake flights, then a
+/// The in-session reliable profile (links/reliable-messages): handshake flights, then a
 /// 60 octet message with MTU 64 (fragments of 24, 24 and 12 octets), the
 /// sealed data records and the acknowledgments, in emission order.
 fn reliable_vectors() -> Vec<(&'static str, Vec<u8>)> {
-    use im_session::{
-        datagram::{Initiator, Responder},
-        fragment::reliable::{Config, ReliableSession, SendStatus},
-    };
+    use im_session::fragment::reliable::{Config, ReliableSession, SendStatus};
     COUNTER.with(|c| c.set(0));
-    let (a, b) = (key(1), key(2));
-    let (ap, bp) = (a.peer_id().unwrap(), b.peer_id().unwrap());
-    let (initiator, first) = Initiator::start_reliable(&a, bp, entropy).unwrap();
-    let (responder, second) = Responder::accept_reliable(&b, ap, entropy, &first).unwrap();
-    let (waiting, third) = initiator.receive(&second).unwrap();
-    let (right, confirmation) = responder.finish(&third).unwrap();
-    let left = waiting.finish(&confirmation).unwrap();
+    let (left, right) = open_pair(open::datagram::Mode::Reliable);
     let config = Config {
         mtu: 64,
         window: 3,
@@ -278,12 +283,7 @@ fn reliable_vectors() -> Vec<(&'static str, Vec<u8>)> {
     let mut receiver = ReliableSession::new(right, &mut b_tx, &mut b_rx, config).unwrap();
     let message: Vec<u8> = (0..60u8).collect();
     sender.start(&message, 0).unwrap();
-    let mut out = vec![
-        ("reliable_first", first.to_vec()),
-        ("reliable_second", second.to_vec()),
-        ("reliable_third", third.to_vec()),
-        ("reliable_confirmation", confirmation.to_vec()),
-    ];
+    let mut out = Vec::new();
     let mut scratch = [0u8; 64];
     let mut delivered = None;
     for now in 0..40u64 {
@@ -311,10 +311,6 @@ fn reliable_vectors() -> Vec<(&'static str, Vec<u8>)> {
 }
 
 const PINNED_RELIABLE: &[(&str, &str)] = &[
-    ("reliable_first", "7494a68d2bd6c875d99598a7b92cc360a4074f683c0aff49cd77070d14803a51"),
-    ("reliable_second", "7a39a727b09c2677db21fa2e59bb7e613b6898811245f3dd4bb6f15be6ae9000c56c0f9ad0c7f91bff0f956e198655876476648f63b7eac03bb04edae3ebeae27f6affde7747750b0c2d82ed299394f053c2a71d56c67acde40e3ff3a3bb586e18fa7a1e619dc7454a416c49cdadf17633efe2f303489aa97f7cb153690b9cce0aca88b565dc5fa232e3dc7e34fa03f1a586b5952a8adbbad2d7bcee9d9c872e"),
-    ("reliable_third", "cbcda598cb5d5d760dd49e52e440ada21471eed8eecddb7d27dd9874afbe51a3c89d9d98f7e5a93e53e5a36c906d33499e0362b95d7f4c95404d64fda5590b62be85b972bc6d18255c28d125ae0f0323f9d0e58dc52aef7ea75a94f4721ac531b8daa94afcbedea2f2201d8dc1af944b7e63614fad087acf6eda934c7aacc348"),
-    ("reliable_confirmation", "f0aacddba3c26c356a69f01f363a2096"),
     ("reliable_data", "0000000000000001f82ecb757ee8591a4f8d1300f21ca7b59ca7b6ca75670155f15993b1535003f9412b45c3e37231b36e8997444616221c8f5f463019bb9e60"),
     ("reliable_ack", "0000000000000001784eca08ae598539f81cdc55652261c014d8d47ba3af1dde8bd21dd6ca1c07fce741"),
     ("reliable_data", "0000000000000002f63ebb4ec38f487c284b0095c06c64e8afe7f957767f6f4ef0b21695face73bfacb0dfe171bef3fa2af393640cbfa7754c6a161e1475765d"),

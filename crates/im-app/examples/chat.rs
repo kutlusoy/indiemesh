@@ -5,7 +5,7 @@
 //! chat connect 127.0.0.1:7000 [--identity FILE] [--peer ADDRESS]
 //! ```
 //!
-//! The identity file holds the recovery code of the node key (IM-0039); it is
+//! The identity file holds the recovery code of the node key (identity/backup); it is
 //! created on first use. `--peer` pins the address of the expected peer
 //! (`<address>.indie`, `indiemesh:<address>` or the bare address). Type lines
 //! to send them; `/quit` leaves, `/addr` shows your own address.

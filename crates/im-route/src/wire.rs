@@ -1,4 +1,4 @@
-//! Wire formats of IM-0034 sections 3, 4 and 6.
+//! Wire formats of routing/routing sections 3, 4 and 6.
 
 use alloc::vec::Vec;
 use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN, SIGNATURE_LEN};
@@ -23,7 +23,7 @@ pub const TOPIC_LEN: usize = 16;
 /// and the frame still fits a 172 octet radio link.
 pub const MAX_TOPIC_PAYLOAD: usize = 40;
 const SERVICES_LABEL: &[u8] = b"IndieMesh/IM-0051/v1/services:";
-/// Octets of a service identifier (IM-0037).
+/// Octets of a service identifier (applications/interface).
 pub const SERVICE_LEN: usize = 16;
 /// Most services one record lists. Longer lists use several identities or
 /// are looked up on demand.
@@ -114,7 +114,7 @@ impl Announcement {
     }
 
     /// Like `sign`, after searching a nonce whose work is at least `bits`
-    /// (IM-0034 section 8.1). The search takes about `2^bits` hashes.
+    /// (routing/routing section 8.1). The search takes about `2^bits` hashes.
     pub fn sign_with_work(
         identity: &IdentityKey,
         sequence: u32,
@@ -250,7 +250,7 @@ impl Announcement {
     }
 }
 
-/// A signed list of the services an identity offers (IM-0051 section 3):
+/// A signed list of the services an identity offers (applications/programs section 3):
 /// hashed service identifiers only, so a name can be tested but not listed.
 /// It is separate from the announcement so that a link too small for it
 /// still carries the routing announcement.
@@ -393,7 +393,7 @@ impl ServiceRecord {
     }
 }
 
-/// A signed message on a topic (IM-0051 section 6). The publisher's own
+/// A signed message on a topic (applications/programs section 6). The publisher's own
 /// key signs it, so relays and subscribers can check who published it and
 /// that it was not changed; the hop limit is the only unsigned field.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -532,7 +532,7 @@ pub enum Frame<'a> {
     },
     /// The destination has no feasible route at the sender of this frame.
     Error { destination: DestId },
-    /// `hop_limit` bounds how far the record is flooded (IM-0051).
+    /// `hop_limit` bounds how far the record is flooded (applications/programs).
     Services {
         hop_limit: u8,
         record: ServiceRecord,

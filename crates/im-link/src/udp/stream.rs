@@ -1,4 +1,4 @@
-//! An authenticated, ordered and reliable record link over UDP (IM-0040).
+//! An authenticated, ordered and reliable record link over UDP (links/reliable-stream).
 
 use super::{
     accept_open_session, deadline, initiate_open_session, recv, remaining, repeat_proof,
@@ -23,7 +23,7 @@ const DRAIN_LIMIT: usize = 256;
 /// Smallest datagram size for which a record fits into few fragments.
 pub const MIN_MTU: usize = 576;
 /// Smallest datagram size of a constrained path, such as a radio hop
-/// (IM-0050): records are then split into many small fragments.
+/// (radio/radio): records are then split into many small fragments.
 pub const MIN_CONSTRAINED_MTU: usize = 96;
 /// First octet of a fragment: more fragments of the same record follow.
 const MORE: u8 = 1;
@@ -242,7 +242,7 @@ pub struct UdpStreamLink {
 }
 
 impl UdpStreamLink {
-    /// Open profile (IM-0036): learns the responder identity, or checks it
+    /// Open profile (links/open-handshake): learns the responder identity, or checks it
     /// against `expected`. `socket` must be connected to the remote address.
     pub fn initiate_open(
         socket: UdpSocket,
@@ -263,7 +263,7 @@ impl UdpStreamLink {
         Self::new(socket, session, mtu, None)
     }
 
-    /// Open profile (IM-0036) with stateless Retry address validation.
+    /// Open profile (links/open-handshake) with stateless Retry address validation.
     #[allow(clippy::too_many_arguments)]
     pub fn accept_open<F>(
         admission: &Admission,

@@ -1,4 +1,4 @@
-//! Portable identity backup and recovery (IM-0039).
+//! Portable identity backup and recovery (identity/backup).
 //!
 //! Three independent ways to keep the 32 octet identity seed: a recovery code
 //! to write down, a password-protected file and a threshold split into shares.

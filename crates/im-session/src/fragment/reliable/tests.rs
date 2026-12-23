@@ -1,23 +1,8 @@
 use super::*;
-use crate::{
-    datagram::{Initiator, Responder},
-    EntropyError,
-};
-use im_core::identity::IdentityKey;
-
-fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
-    getrandom::fill(out).map_err(|_| EntropyError)
-}
 
 fn sessions() -> (Session, Session) {
-    let a = IdentityKey::from_seed(&[1; 32]).unwrap();
-    let b = IdentityKey::from_seed(&[2; 32]).unwrap();
-    let (initiator, first) = Initiator::start_reliable(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (responder, second) =
-        Responder::accept_reliable(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    let (waiting, third) = initiator.receive(&second).unwrap();
-    let (right, confirmation) = responder.finish(&third).unwrap();
-    (waiting.finish(&confirmation).unwrap(), right)
+    use crate::open::datagram::{tests::sessions, Mode};
+    sessions(Mode::Reliable)
 }
 
 fn config() -> Config {
@@ -275,16 +260,6 @@ fn profile_separation() {
         super::super::MessageSession::new(a, &mut buf, 10),
         Err(FragmentError::Datagram(DatagramError::WrongProfile))
     ));
-    let a = IdentityKey::from_seed(&[1; 32]).unwrap();
-    let b = IdentityKey::from_seed(&[2; 32]).unwrap();
-    let (init, first) = Initiator::start_reliable(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (_, second) =
-        Responder::accept_fragmented(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    assert!(init.receive(&second).is_err());
-    let (init, first) = Initiator::start_fragmented(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (_, second) =
-        Responder::accept_reliable(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    assert!(init.receive(&second).is_err());
 }
 
 #[test]

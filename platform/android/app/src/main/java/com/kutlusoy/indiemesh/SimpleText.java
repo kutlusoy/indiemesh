@@ -4,7 +4,7 @@ import android.content.Context;
 
 import java.util.Map;
 
-/** Texts of the simple mode by catalogue key (IM-0044); no sentence is written in Java. */
+/** Texts of the simple mode by catalogue key (clients/simple-mode); no sentence is written in Java. */
 final class SimpleText {
     private SimpleText() {}
 

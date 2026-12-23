@@ -1,6 +1,6 @@
 # IndieMesh: Work list
 
-Only what is open. What is done is in the code, its tests and the documents; the history is in Git. The aim is in [IM-0052](im-0052.md): a small, open, permissionless alternative network with `.indie` services. Items are done in order, one commit each, with `cargo fmt`, `clippy -D warnings`, tests and the touched documents current.
+Only what is open. What is done is in the code, its tests and the documents; the history is in Git. The aim is in [Scope Review and Refocus](architecture.md#scope-review-and-refocus): a small, open, permissionless alternative network with `.indie` services. Items are done in order, one commit each, with `cargo fmt`, `clippy -D warnings`, tests and the touched documents current.
 
 Legend: `[ ]` open, `[-]` waits for hardware, people or an outside decision.
 
@@ -10,14 +10,14 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 
 ## Next
 
-- [ ] M2. Cell layer (IM-0052 section 4.3): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of "no relay learns both ends". Ship only after an outside review.
+- [ ] M2. Cell layer ([Scope Review and Refocus](architecture.md#scope-review-and-refocus) section 4.3): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of "no relay learns both ends". Ship only after an outside review.
 - [ ] M5. Android: QR code and scan, Keystore wrapping of the identity, screenshots in CI; then no more screens.
-- [ ] K2. Compact radio profile (IM-0050): design, sizes, vectors.
+- [ ] K2. Compact radio profile ([Radio Mesh (LoRa, ESP-NOW, BLE)](radio.md#radio-mesh-lora-esp-now-ble)): design, sizes, vectors.
 - [ ] K3. Serial dongle protocol and host driver, tested against a software dongle; the beacon on radio carriers.
 - [ ] B5. Fuzz targets for the decoders (`cargo-fuzz`, nightly), handshake transcript vectors.
 - [ ] Beacon: IPv6 link-local, the capability bits for gateway and services, BLE and Wi-Fi Aware carriers.
-- [ ] Closed handshake profile (IM-0005) and the pinned TCP links: remove when nothing needs them (the open handshake replaces them), with their vectors.
-- [ ] Documents: the normative set for the freeze (IM-0052 section 6); mark the rest as history.
+- [ ] Closed handshake profile ([Authenticated Ordered Sessions](links.md#authenticated-ordered-sessions)) and the pinned TCP links: remove when nothing needs them (the open handshake replaces them), with their vectors.
+- [ ] Documents: read every document once against the code and cut what is stale.
 - [ ] Topics: lazy gossip. Names: a screen for suggestions. macOS keychain. QR code in the Qt window.
 
 ## Waiting
@@ -30,7 +30,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 
 ## Rules
 
-- `.indie` is the only active address suffix (IM-0038). `.anon` stays reserved.
+- `.indie` is the only active address suffix ([Address Format](identity.md#address-format)). `.anon` stays reserved.
 - English in the repository, no marketing wording, no promises beyond what tests show.
 - Every new bound is configurable and tested at its limit.
 - A feature that is off by default (gateway) stays off by default; relaying is on by default.

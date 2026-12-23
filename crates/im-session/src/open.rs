@@ -1,4 +1,4 @@
-//! Open link handshake (IM-0036): peers need not know each other in advance.
+//! Open link handshake (links/open-handshake): peers need not know each other in advance.
 
 use super::{exact, EntropySource, Resolver, Session, SessionError, TAG_LEN};
 use alloc::boxed::Box;
@@ -258,4 +258,4 @@ impl PendingResponder {
 }
 
 #[cfg(test)]
-mod tests;
+pub(crate) mod tests;

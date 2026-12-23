@@ -1,34 +1,12 @@
 use super::*;
-use crate::{
-    datagram::{Initiator, Responder},
-    EntropyError,
-};
-use im_core::identity::IdentityKey;
-
-fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
-    getrandom::fill(out).map_err(|_| EntropyError)
-}
 
 fn sessions(fragmented: bool) -> (Session, Session) {
-    let a = IdentityKey::from_seed(&[1; 32]).unwrap();
-    let b = IdentityKey::from_seed(&[2; 32]).unwrap();
-    let ap = a.peer_id().unwrap();
-    let bp = b.peer_id().unwrap();
-    let (initiator, first) = if fragmented {
-        Initiator::start_fragmented(&a, bp, entropy)
+    use crate::open::datagram::{tests::sessions, Mode};
+    sessions(if fragmented {
+        Mode::Fragmented
     } else {
-        Initiator::start(&a, bp, entropy)
-    }
-    .unwrap();
-    let (responder, second) = if fragmented {
-        Responder::accept_fragmented(&b, ap, entropy, &first)
-    } else {
-        Responder::accept(&b, ap, entropy, &first)
-    }
-    .unwrap();
-    let (waiting, third) = initiator.receive(&second).unwrap();
-    let (right, confirmation) = responder.finish(&third).unwrap();
-    (waiting.finish(&confirmation).unwrap(), right)
+        Mode::Datagram
+    })
 }
 
 fn encode(id: u64, total: usize, chunk: usize, index: usize, data: &[u8], out: &mut [u8]) -> usize {
@@ -317,16 +295,6 @@ fn profile_separation() {
         Err(DatagramError::WrongProfile)
     );
     assert_eq!(b.open(b"raw", &mut buf), Err(DatagramError::WrongProfile));
-    let a = IdentityKey::from_seed(&[1; 32]).unwrap();
-    let b = IdentityKey::from_seed(&[2; 32]).unwrap();
-    let (initiator, first) =
-        Initiator::start_fragmented(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (_, second) = Responder::accept(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    assert!(initiator.receive(&second).is_err());
-    let (initiator, first) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
-    let (_, second) =
-        Responder::accept_fragmented(&b, a.peer_id().unwrap(), entropy, &first).unwrap();
-    assert!(initiator.receive(&second).is_err());
 }
 
 #[test]

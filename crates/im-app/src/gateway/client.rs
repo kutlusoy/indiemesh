@@ -1,4 +1,4 @@
-//! Choosing a gateway and keeping one (IM-0041 section 2, IM-0035 principle 6).
+//! Choosing a gateway and keeping one (applications/gateway section 2, architecture/principles principle 6).
 //!
 //! The client picks by its own rules: gateways its trust store authorizes
 //! come first, then the nearest that the network announces. It uses a
