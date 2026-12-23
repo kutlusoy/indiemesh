@@ -68,5 +68,12 @@
   "simple.bridge.failed": "Не получилось. Проверьте слова и попробуйте снова.",
   "simple.settings.nick": "Ваш псевдоним",
   "simple.settings.nick.hint": "Люди рядом видят его как имя@abc12345.indie. Оставьте пустым, чтобы остаться без имени.",
-  "simple.error.short": "Рядом нет никого с таким коротким адресом. Используйте полный адрес."
+  "simple.error.short": "Рядом нет никого с таким коротким адресом. Используйте полный адрес.",
+  "simple.service.pause": "Пауза",
+  "simple.service.resume": "Продолжить",
+  "simple.service.stop": "Остановить",
+  "simple.service.paused": "На паузе",
+  "simple.service.paused_battery": "На паузе для экономии заряда",
+  "simple.settings.guard": "Пауза при низком заряде",
+  "simple.settings.guard.hint": "Ниже 15 процентов без зарядки и в режиме экономии. При зарядке продолжается."
 }

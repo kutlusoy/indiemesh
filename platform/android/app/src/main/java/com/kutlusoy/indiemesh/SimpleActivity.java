@@ -290,6 +290,11 @@ public final class SimpleActivity extends Activity {
         contacts.setOrientation(LinearLayout.VERTICAL);
         page.addView(contacts);
         button(page, t("simple.home.add"), v -> show(Screen.ADD));
+        Button pause = button(page, "", v -> {
+            SimpleHost host = SimpleHost.get();
+            host.setUserPaused(!host.userPaused());
+            show(Screen.HOME);
+        });
         button(page, t("simple.settings.title"), v -> show(Screen.SETTINGS));
         setContentView(scroll(page));
 
@@ -300,7 +305,11 @@ public final class SimpleActivity extends Activity {
                 ui.postDelayed(refresh, REFRESH_MS);
                 return;
             }
-            status.setText(t(answer.field("status")));
+            SimpleHost host = SimpleHost.get();
+            pause.setText(t(host.userPaused() ? "simple.service.resume" : "simple.service.pause"));
+            status.setText(host.userPaused() ? t("simple.service.paused")
+                    : host.batteryPaused() ? t("simple.service.paused_battery")
+                    : t(answer.field("status")));
             String mine = answer.field("address");
             address.setText(t("simple.home.my_address") + "\n" + mine);
             ask(() -> SimpleHost.get().ask("qr"), qr -> {
@@ -484,6 +493,13 @@ public final class SimpleActivity extends Activity {
         text(page, t("simple.settings.relay.hint")).setTextSize(13);
         CheckBox bridge = check(page, t("simple.settings.bridge"));
         CheckBox background = check(page, t("simple.settings.background"));
+        CheckBox guard = check(page, t("simple.settings.guard"));
+        text(page, t("simple.settings.guard.hint")).setTextSize(13);
+        guard.setChecked(prefs().getBoolean("guard", true));
+        guard.setOnCheckedChangeListener((b, on) -> {
+            prefs().edit().putBoolean("guard", on).apply();
+            if (!on) SimpleHost.get().setBatteryPaused(false);
+        });
         CheckBox expert = check(page, t("simple.settings.expert"));
         text(page, t("simple.settings.nick"));
         EditText nick = field(page, t("simple.settings.nick"), false);

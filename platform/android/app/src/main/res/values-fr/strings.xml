@@ -71,4 +71,11 @@
     <string name="simple_settings_nick" formatted="false">Ton pseudo</string>
     <string name="simple_settings_nick_hint" formatted="false">Les personnes proches le voient sous la forme nom@abc12345.indie. Laisse vide pour rester sans nom.</string>
     <string name="simple_error_short" formatted="false">Personne à proximité ne correspond à cette adresse courte. Utilise l’adresse complète.</string>
+    <string name="simple_service_pause" formatted="false">Pause</string>
+    <string name="simple_service_resume" formatted="false">Reprendre</string>
+    <string name="simple_service_stop" formatted="false">Arrêter</string>
+    <string name="simple_service_paused" formatted="false">En pause</string>
+    <string name="simple_service_paused_battery" formatted="false">En pause pour économiser la batterie</string>
+    <string name="simple_settings_guard" formatted="false">Mettre en pause si la batterie est faible</string>
+    <string name="simple_settings_guard_hint" formatted="false">Sous 15 % hors charge et en mode économie d’énergie. Reprend en charge.</string>
 </resources>

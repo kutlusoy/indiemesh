@@ -68,5 +68,12 @@
   "simple.bridge.failed": "Dat lukte niet. Controleer de woorden en probeer opnieuw.",
   "simple.settings.nick": "Je bijnaam",
   "simple.settings.nick.hint": "Mensen in de buurt zien het als naam@abc12345.indie. Laat leeg om zonder naam te blijven.",
-  "simple.error.short": "Niemand in de buurt past bij dit korte adres. Gebruik het volledige adres."
+  "simple.error.short": "Niemand in de buurt past bij dit korte adres. Gebruik het volledige adres.",
+  "simple.service.pause": "Pauze",
+  "simple.service.resume": "Hervatten",
+  "simple.service.stop": "Stoppen",
+  "simple.service.paused": "Gepauzeerd",
+  "simple.service.paused_battery": "Gepauzeerd om batterij te sparen",
+  "simple.settings.guard": "Pauzeren bij lage batterij",
+  "simple.settings.guard.hint": "Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen."
 }

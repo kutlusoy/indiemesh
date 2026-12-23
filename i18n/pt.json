@@ -68,5 +68,12 @@
   "simple.bridge.failed": "Não funcionou. Verifique as palavras e tente novamente.",
   "simple.settings.nick": "O teu apelido",
   "simple.settings.nick.hint": "Quem está por perto vê como nome@abc12345.indie. Deixa vazio para ficar sem nome.",
-  "simple.error.short": "Ninguém por perto corresponde a este endereço curto. Usa o endereço completo."
+  "simple.error.short": "Ninguém por perto corresponde a este endereço curto. Usa o endereço completo.",
+  "simple.service.pause": "Pausa",
+  "simple.service.resume": "Retomar",
+  "simple.service.stop": "Parar",
+  "simple.service.paused": "Em pausa",
+  "simple.service.paused_battery": "Em pausa para poupar bateria",
+  "simple.settings.guard": "Pausar com bateria fraca",
+  "simple.settings.guard.hint": "Abaixo de 15 % sem carregar e no modo de poupança. Continua ao carregar."
 }

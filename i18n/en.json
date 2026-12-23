@@ -68,5 +68,12 @@
   "simple.bridge.failed": "That did not work. Check the words and try again.",
   "simple.settings.nick": "Your nickname",
   "simple.settings.nick.hint": "People nearby see it as name@abc12345.indie. Leave it empty to stay unnamed.",
-  "simple.error.short": "Nobody nearby matches this short address. Please use the full address."
+  "simple.error.short": "Nobody nearby matches this short address. Please use the full address.",
+  "simple.service.pause": "Pause",
+  "simple.service.resume": "Resume",
+  "simple.service.stop": "Stop",
+  "simple.service.paused": "Paused",
+  "simple.service.paused_battery": "Paused to save battery",
+  "simple.settings.guard": "Pause when the battery is low",
+  "simple.settings.guard.hint": "Below 15 percent while not charging, and in power saving mode. It continues when charging."
 }

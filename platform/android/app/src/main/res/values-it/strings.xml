@@ -71,4 +71,11 @@
     <string name="simple_settings_nick" formatted="false">Il tuo soprannome</string>
     <string name="simple_settings_nick_hint" formatted="false">Chi è vicino lo vede come nome@abc12345.indie. Lascia vuoto per restare senza nome.</string>
     <string name="simple_error_short" formatted="false">Nessuno qui vicino corrisponde a questo indirizzo breve. Usa l’indirizzo completo.</string>
+    <string name="simple_service_pause" formatted="false">Pausa</string>
+    <string name="simple_service_resume" formatted="false">Riprendi</string>
+    <string name="simple_service_stop" formatted="false">Ferma</string>
+    <string name="simple_service_paused" formatted="false">In pausa</string>
+    <string name="simple_service_paused_battery" formatted="false">In pausa per risparmiare batteria</string>
+    <string name="simple_settings_guard" formatted="false">Pausa con batteria scarica</string>
+    <string name="simple_settings_guard_hint" formatted="false">Sotto il 15 % senza ricarica e in risparmio energetico. Riprende in carica.</string>
 </resources>

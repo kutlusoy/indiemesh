@@ -71,4 +71,11 @@
     <string name="simple_settings_nick" formatted="false">Dein Spitzname</string>
     <string name="simple_settings_nick_hint" formatted="false">Menschen in der Nähe sehen ihn als name@abc12345.indie. Leer lassen, um ohne Namen zu bleiben.</string>
     <string name="simple_error_short" formatted="false">In der Nähe passt niemand zu dieser Kurzadresse. Bitte nimm die vollständige Adresse.</string>
+    <string name="simple_service_pause" formatted="false">Pause</string>
+    <string name="simple_service_resume" formatted="false">Fortsetzen</string>
+    <string name="simple_service_stop" formatted="false">Beenden</string>
+    <string name="simple_service_paused" formatted="false">Pausiert</string>
+    <string name="simple_service_paused_battery" formatted="false">Pausiert, um Akku zu sparen</string>
+    <string name="simple_settings_guard" formatted="false">Pausieren, wenn der Akku schwach ist</string>
+    <string name="simple_settings_guard_hint" formatted="false">Unter 15 Prozent ohne Ladekabel und im Energiesparmodus. Beim Laden geht es weiter.</string>
 </resources>

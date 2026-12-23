@@ -68,5 +68,12 @@
   "simple.bridge.failed": "Non ha funzionato. Controlla le parole e riprova.",
   "simple.settings.nick": "Il tuo soprannome",
   "simple.settings.nick.hint": "Chi è vicino lo vede come nome@abc12345.indie. Lascia vuoto per restare senza nome.",
-  "simple.error.short": "Nessuno qui vicino corrisponde a questo indirizzo breve. Usa l’indirizzo completo."
+  "simple.error.short": "Nessuno qui vicino corrisponde a questo indirizzo breve. Usa l’indirizzo completo.",
+  "simple.service.pause": "Pausa",
+  "simple.service.resume": "Riprendi",
+  "simple.service.stop": "Ferma",
+  "simple.service.paused": "In pausa",
+  "simple.service.paused_battery": "In pausa per risparmiare batteria",
+  "simple.settings.guard": "Pausa con batteria scarica",
+  "simple.settings.guard.hint": "Sotto il 15 % senza ricarica e in risparmio energetico. Riprende in carica."
 }

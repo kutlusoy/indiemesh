@@ -71,4 +71,11 @@
     <string name="simple_settings_nick" formatted="false">Takma adın</string>
     <string name="simple_settings_nick_hint" formatted="false">Yakındakiler bunu ad@abc12345.indie olarak görür. Adsız kalmak için boş bırak.</string>
     <string name="simple_error_short" formatted="false">Yakında bu kısa adrese uyan kimse yok. Tam adresi kullan.</string>
+    <string name="simple_service_pause" formatted="false">Duraklat</string>
+    <string name="simple_service_resume" formatted="false">Sürdür</string>
+    <string name="simple_service_stop" formatted="false">Durdur</string>
+    <string name="simple_service_paused" formatted="false">Duraklatıldı</string>
+    <string name="simple_service_paused_battery" formatted="false">Pil tasarrufu için duraklatıldı</string>
+    <string name="simple_settings_guard" formatted="false">Pil azken duraklat</string>
+    <string name="simple_settings_guard_hint" formatted="false">Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder.</string>
 </resources>

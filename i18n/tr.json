@@ -68,5 +68,12 @@
   "simple.bridge.failed": "Olmadı. Sözcükleri kontrol edip tekrar deneyin.",
   "simple.settings.nick": "Takma adın",
   "simple.settings.nick.hint": "Yakındakiler bunu ad@abc12345.indie olarak görür. Adsız kalmak için boş bırak.",
-  "simple.error.short": "Yakında bu kısa adrese uyan kimse yok. Tam adresi kullan."
+  "simple.error.short": "Yakında bu kısa adrese uyan kimse yok. Tam adresi kullan.",
+  "simple.service.pause": "Duraklat",
+  "simple.service.resume": "Sürdür",
+  "simple.service.stop": "Durdur",
+  "simple.service.paused": "Duraklatıldı",
+  "simple.service.paused_battery": "Pil tasarrufu için duraklatıldı",
+  "simple.settings.guard": "Pil azken duraklat",
+  "simple.settings.guard.hint": "Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder."
 }

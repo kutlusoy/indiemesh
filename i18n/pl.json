@@ -68,5 +68,12 @@
   "simple.bridge.failed": "Nie udało się. Sprawdź słowa i spróbuj ponownie.",
   "simple.settings.nick": "Twój pseudonim",
   "simple.settings.nick.hint": "Osoby w pobliżu widzą go jako nazwa@abc12345.indie. Zostaw puste, aby pozostać bez nazwy.",
-  "simple.error.short": "Nikt w pobliżu nie pasuje do tego krótkiego adresu. Użyj pełnego adresu."
+  "simple.error.short": "Nikt w pobliżu nie pasuje do tego krótkiego adresu. Użyj pełnego adresu.",
+  "simple.service.pause": "Wstrzymaj",
+  "simple.service.resume": "Wznów",
+  "simple.service.stop": "Zatrzymaj",
+  "simple.service.paused": "Wstrzymano",
+  "simple.service.paused_battery": "Wstrzymano, aby oszczędzać baterię",
+  "simple.settings.guard": "Wstrzymaj przy niskiej baterii",
+  "simple.settings.guard.hint": "Poniżej 15 procent bez ładowania i w trybie oszczędzania. Wznawia się podczas ładowania."
 }

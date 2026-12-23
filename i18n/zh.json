@@ -68,5 +68,12 @@
   "simple.bridge.failed": "没有成功。请检查词语后重试。",
   "simple.settings.nick": "你的昵称",
   "simple.settings.nick.hint": "附近的人会看到 name@abc12345.indie。留空则不显示名字。",
-  "simple.error.short": "附近没有人符合这个短地址。请使用完整地址。"
+  "simple.error.short": "附近没有人符合这个短地址。请使用完整地址。",
+  "simple.service.pause": "暂停",
+  "simple.service.resume": "继续",
+  "simple.service.stop": "停止",
+  "simple.service.paused": "已暂停",
+  "simple.service.paused_battery": "为节省电量已暂停",
+  "simple.settings.guard": "电量低时暂停",
+  "simple.settings.guard.hint": "未充电且低于15%时，以及省电模式下。充电时会继续。"
 }

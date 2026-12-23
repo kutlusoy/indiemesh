@@ -71,4 +71,11 @@
     <string name="simple_settings_nick" formatted="false">你的昵称</string>
     <string name="simple_settings_nick_hint" formatted="false">附近的人会看到 name@abc12345.indie。留空则不显示名字。</string>
     <string name="simple_error_short" formatted="false">附近没有人符合这个短地址。请使用完整地址。</string>
+    <string name="simple_service_pause" formatted="false">暂停</string>
+    <string name="simple_service_resume" formatted="false">继续</string>
+    <string name="simple_service_stop" formatted="false">停止</string>
+    <string name="simple_service_paused" formatted="false">已暂停</string>
+    <string name="simple_service_paused_battery" formatted="false">为节省电量已暂停</string>
+    <string name="simple_settings_guard" formatted="false">电量低时暂停</string>
+    <string name="simple_settings_guard_hint" formatted="false">未充电且低于15%时，以及省电模式下。充电时会继续。</string>
 </resources>
