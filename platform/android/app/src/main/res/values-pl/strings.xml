@@ -127,4 +127,10 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_restore_done" formatted="false">Twoje konto wróciło. Adres jest na ekranie głównym. Nie używaj go jednocześnie na starym urządzeniu.</string>
     <string name="expert_neighbours" formatted="false">Sąsiedzi</string>
     <string name="expert_routes" formatted="false">Znane trasy</string>
+    <string name="simple_limits_saved" formatted="false">Zapisano. Zadziała po ponownym uruchomieniu aplikacji.</string>
+    <string name="simple_limits_invalid" formatted="false">Te liczby nie pasują. Użyj pokazanych wartości domyślnych.</string>
+    <string name="expert_limits" formatted="false">Limity: sąsiedzi, kanały na sąsiada, okno (bajty), bity pracy. Domyślnie: {defaults}</string>
+    <string name="expert_links" formatted="false">Zapamiętane połączenia</string>
+    <string name="expert_unlink" formatted="false">Zapomnij połączenie (host:port)</string>
+    <string name="expert_save" formatted="false">Zapisz</string>
 </resources>

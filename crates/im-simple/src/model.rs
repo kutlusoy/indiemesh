@@ -340,6 +340,16 @@ impl App {
         self.persist();
     }
 
+    pub fn set_limits(&mut self, limits: im_app::easy::Limits) -> Note {
+        match self.easy.set_limits(limits) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.limits.saved")
+            }
+            Err(_) => Note::error("simple.limits.invalid"),
+        }
+    }
+
     /// The recovery code for the backup screen.
     pub fn backup_file(&self, password: &str) -> io::Result<String> {
         self.store.backup_file(password)

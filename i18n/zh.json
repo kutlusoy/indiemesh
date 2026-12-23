@@ -122,5 +122,11 @@
   "simple.backup.share": "第 {n} 份",
   "simple.restore.done": "账户已恢复。你的地址在主屏幕上。请不要同时在旧设备上继续使用。",
   "expert.neighbours": "邻居",
-  "expert.routes": "已知路由"
+  "expert.routes": "已知路由",
+  "simple.limits.saved": "已保存。下次启动应用时生效。",
+  "simple.limits.invalid": "这些数字无效。请使用显示的默认值。",
+  "expert.limits": "限制：邻居数、每个邻居的通道数、窗口（字节）、工作位。默认值：{defaults}",
+  "expert.links": "已记住的连接",
+  "expert.unlink": "忘记连接 (host:port)",
+  "expert.save": "保存"
 }

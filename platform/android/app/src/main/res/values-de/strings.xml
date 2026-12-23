@@ -127,4 +127,10 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_restore_done" formatted="false">Dein Konto ist zurück. Deine Adresse steht auf dem Startbildschirm. Nutze es nicht gleichzeitig weiter auf dem alten Gerät.</string>
     <string name="expert_neighbours" formatted="false">Nachbarn</string>
     <string name="expert_routes" formatted="false">Bekannte Routen</string>
+    <string name="simple_limits_saved" formatted="false">Gespeichert. Gilt beim nächsten Start der App.</string>
+    <string name="simple_limits_invalid" formatted="false">Diese Zahlen passen nicht. Nimm die gezeigten Standardwerte.</string>
+    <string name="expert_limits" formatted="false">Grenzen: Nachbarn, Kanäle je Nachbar, Fenster (Bytes), Arbeitsbits. Standard: {defaults}</string>
+    <string name="expert_links" formatted="false">Gemerkte Verbindungen</string>
+    <string name="expert_unlink" formatted="false">Verbindung vergessen (host:port)</string>
+    <string name="expert_save" formatted="false">Speichern</string>
 </resources>

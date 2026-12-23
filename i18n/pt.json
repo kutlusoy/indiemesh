@@ -122,5 +122,11 @@
   "simple.backup.share": "Parte {n}",
   "simple.restore.done": "A sua conta voltou. O seu endereço está no ecrã inicial. Não a continue a usar ao mesmo tempo no aparelho antigo.",
   "expert.neighbours": "Vizinhos",
-  "expert.routes": "Rotas conhecidas"
+  "expert.routes": "Rotas conhecidas",
+  "simple.limits.saved": "Guardado. Aplica-se no próximo arranque da app.",
+  "simple.limits.invalid": "Estes números não servem. Use os valores por defeito mostrados.",
+  "expert.limits": "Limites: vizinhos, canais por vizinho, janela (bytes), bits de trabalho. Por defeito: {defaults}",
+  "expert.links": "Ligações memorizadas",
+  "expert.unlink": "Esquecer uma ligação (host:port)",
+  "expert.save": "Guardar"
 }

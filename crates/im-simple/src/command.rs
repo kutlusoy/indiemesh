@@ -17,6 +17,14 @@ pub trait Dialer {
     fn dial(&mut self, _app: &mut App, _address: &str, _name: &str, _port: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
+    /// The addresses remembered for reconnecting (expert: links).
+    fn links(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// Forgets one remembered address.
+    fn unlink(&mut self, _target: &str) -> bool {
+        false
+    }
     /// People in reach who are not contacts: address text and the name they suggested.
     fn nearby(&self, _app: &App) -> Vec<(String, String)> {
         Vec::new()
@@ -59,6 +67,53 @@ pub fn run(
                 out.push_str(&format!("nearby\t{address}\t{name}\n"));
             }
             out
+        }
+        ("links", []) => {
+            let mut out = String::from("ok\n");
+            for link in net.links() {
+                out.push_str(&format!("link\t{link}\n"));
+            }
+            out
+        }
+        ("unlink", [target]) => {
+            if net.unlink(target) {
+                "ok\tsimple.done\n".to_owned()
+            } else {
+                err("simple.error.retry")
+            }
+        }
+        ("limits", []) => {
+            let (now, default) = (app.easy().limits(), im_app::easy::Limits::default());
+            format!(
+                "ok\nlimits\t{}\t{}\t{}\t{}\ndefaults\t{}\t{}\t{}\t{}\n",
+                now.max_peers,
+                now.max_channels_per_peer,
+                now.window,
+                now.work_bits,
+                default.max_peers,
+                default.max_channels_per_peer,
+                default.window,
+                default.work_bits
+            )
+        }
+        ("set-limits", [peers, channels, window, work]) => {
+            let parsed = (
+                peers.parse(),
+                channels.parse(),
+                window.parse(),
+                work.parse(),
+            );
+            match parsed {
+                (Ok(max_peers), Ok(max_channels_per_peer), Ok(window), Ok(work_bits)) => {
+                    note(&app.set_limits(im_app::easy::Limits {
+                        max_peers,
+                        max_channels_per_peer,
+                        window,
+                        work_bits,
+                    }))
+                }
+                _ => err("simple.limits.invalid"),
+            }
         }
         ("network", []) => {
             let (list, routes) = app.easy().network();

@@ -122,5 +122,11 @@
   "simple.backup.share": "Parça {n}",
   "simple.restore.done": "Hesabınız geri geldi. Adresiniz ana ekranda. Eski cihazda aynı anda kullanmaya devam etmeyin.",
   "expert.neighbours": "Komşular",
-  "expert.routes": "Bilinen rotalar"
+  "expert.routes": "Bilinen rotalar",
+  "simple.limits.saved": "Kaydedildi. Uygulama yeniden başlayınca geçerli olur.",
+  "simple.limits.invalid": "Bu sayılar uygun değil. Gösterilen varsayılanları kullanın.",
+  "expert.limits": "Sınırlar: komşu, komşu başına kanal, pencere (bayt), iş bitleri. Varsayılan: {defaults}",
+  "expert.links": "Hatırlanan bağlantılar",
+  "expert.unlink": "Bağlantıyı unut (host:port)",
+  "expert.save": "Kaydet"
 }

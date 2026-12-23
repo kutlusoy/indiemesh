@@ -127,4 +127,10 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_restore_done" formatted="false">Hesabınız geri geldi. Adresiniz ana ekranda. Eski cihazda aynı anda kullanmaya devam etmeyin.</string>
     <string name="expert_neighbours" formatted="false">Komşular</string>
     <string name="expert_routes" formatted="false">Bilinen rotalar</string>
+    <string name="simple_limits_saved" formatted="false">Kaydedildi. Uygulama yeniden başlayınca geçerli olur.</string>
+    <string name="simple_limits_invalid" formatted="false">Bu sayılar uygun değil. Gösterilen varsayılanları kullanın.</string>
+    <string name="expert_limits" formatted="false">Sınırlar: komşu, komşu başına kanal, pencere (bayt), iş bitleri. Varsayılan: {defaults}</string>
+    <string name="expert_links" formatted="false">Hatırlanan bağlantılar</string>
+    <string name="expert_unlink" formatted="false">Bağlantıyı unut (host:port)</string>
+    <string name="expert_save" formatted="false">Kaydet</string>
 </resources>

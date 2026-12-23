@@ -468,6 +468,17 @@ impl Net {
 }
 
 impl Dialer for Net {
+    fn links(&self) -> Vec<String> {
+        self.known.clone()
+    }
+
+    fn unlink(&mut self, target: &str) -> bool {
+        let before = self.known.len();
+        self.known.retain(|k| k != target);
+        let _ = fs::write(self.dir.join(KNOWN), self.known.join("\n") + "\n");
+        self.known.len() < before
+    }
+
     fn nearby(&self, app: &App) -> Vec<(String, String)> {
         app.easy()
             .nearby()

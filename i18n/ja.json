@@ -122,5 +122,11 @@
   "simple.backup.share": "{n} 番目",
   "simple.restore.done": "アカウントが戻りました。アドレスはホーム画面にあります。古い端末で同時に使い続けないでください。",
   "expert.neighbours": "隣接ノード",
-  "expert.routes": "既知の経路"
+  "expert.routes": "既知の経路",
+  "simple.limits.saved": "保存しました。アプリの次回起動時に反映されます。",
+  "simple.limits.invalid": "この数値は使えません。表示された既定値を使ってください。",
+  "expert.limits": "制限：隣接数、隣接ごとのチャネル数、ウィンドウ（バイト）、作業ビット。既定値：{defaults}",
+  "expert.links": "記憶した接続",
+  "expert.unlink": "接続を忘れる (host:port)",
+  "expert.save": "保存"
 }

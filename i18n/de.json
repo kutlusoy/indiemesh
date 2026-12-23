@@ -122,5 +122,11 @@
   "simple.backup.share": "Teil {n}",
   "simple.restore.done": "Dein Konto ist zurück. Deine Adresse steht auf dem Startbildschirm. Nutze es nicht gleichzeitig weiter auf dem alten Gerät.",
   "expert.neighbours": "Nachbarn",
-  "expert.routes": "Bekannte Routen"
+  "expert.routes": "Bekannte Routen",
+  "simple.limits.saved": "Gespeichert. Gilt beim nächsten Start der App.",
+  "simple.limits.invalid": "Diese Zahlen passen nicht. Nimm die gezeigten Standardwerte.",
+  "expert.limits": "Grenzen: Nachbarn, Kanäle je Nachbar, Fenster (Bytes), Arbeitsbits. Standard: {defaults}",
+  "expert.links": "Gemerkte Verbindungen",
+  "expert.unlink": "Verbindung vergessen (host:port)",
+  "expert.save": "Speichern"
 }

@@ -122,5 +122,11 @@
   "simple.backup.share": "Deel {n}",
   "simple.restore.done": "Je account is terug. Je adres staat op het beginscherm. Gebruik het niet tegelijk op het oude apparaat.",
   "expert.neighbours": "Buren",
-  "expert.routes": "Bekende routes"
+  "expert.routes": "Bekende routes",
+  "simple.limits.saved": "Opgeslagen. Geldt bij de volgende start van de app.",
+  "simple.limits.invalid": "Deze getallen kloppen niet. Gebruik de getoonde standaardwaarden.",
+  "expert.limits": "Limieten: buren, kanalen per buur, venster (bytes), werkbits. Standaard: {defaults}",
+  "expert.links": "Onthouden verbindingen",
+  "expert.unlink": "Verbinding vergeten (host:port)",
+  "expert.save": "Opslaan"
 }

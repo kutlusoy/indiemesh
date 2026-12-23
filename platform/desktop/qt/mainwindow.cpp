@@ -473,6 +473,23 @@ QWidget *MainWindow::buildSettings() {
     background_ = new QCheckBox;
     expert_ = new QCheckBox;
     expertInfo_ = label();
+    limitsInfo_ = label();
+    limitsEdit_ = new QLineEdit;
+    limitsSave_ = new QPushButton;
+    unlinkEdit_ = new QLineEdit;
+    unlinkButton_ = new QPushButton;
+    connect(limitsSave_, &QPushButton::clicked, this, [this] {
+        const QStringList n = limitsEdit_->text().simplified().split(QLatin1Char(' '));
+        if (n.size() != 4) return;
+        QString a;
+        if (client_.request({QStringLiteral("set-limits"), n[0], n[1], n[2], n[3]}, &a)) notify(ControlClient::parseNote(a));
+    });
+    connect(unlinkButton_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (client_.request({QStringLiteral("unlink"), unlinkEdit_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
+        unlinkEdit_->clear();
+        refresh();
+    });
     versionLabel_ = label();
     nickLabel_ = label();
     nickHint_ = label();
@@ -509,7 +526,7 @@ QWidget *MainWindow::buildSettings() {
     });
     backgroundHint_ = label();
     expertHint_ = label();
-    return column({settingsTitle_, languageLabel_, language_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, languageLabel_, language_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -593,6 +610,10 @@ void MainWindow::applyTexts() {
     }
     expert_->setText(t("simple.settings.expert"));
     expert_->setToolTip(t("simple.settings.expert.hint"));
+    limitsSave_->setText(t("expert.save"));
+    limitsEdit_->setPlaceholderText(QStringLiteral("16 32 16384 0"));
+    unlinkButton_->setText(t("expert.run"));
+    unlinkEdit_->setPlaceholderText(t("expert.unlink"));
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
     settingsBack_->setText(t("simple.dialog.back"));
@@ -668,11 +689,35 @@ void MainWindow::refresh() {
     relay_->setChecked(home.relay);
     bridge_->setChecked(home.bridge);
     expert_->setChecked(home.expert);
+    for (QWidget *w : {static_cast<QWidget *>(limitsInfo_), static_cast<QWidget *>(limitsEdit_), static_cast<QWidget *>(limitsSave_),
+                       static_cast<QWidget *>(unlinkEdit_), static_cast<QWidget *>(unlinkButton_)})
+        w->setVisible(home.expert);
     expertInfo_->setVisible(home.expert);
     if (home.expert && current() == SettingsPage) {
+        QString limitsAnswer;
+        if (client_.request({QStringLiteral("limits")}, &limitsAnswer) && !limitsEdit_->hasFocus()) {
+            QStringList now, def;
+            for (const QString &line : limitsAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() == 5 && f.at(0) == QLatin1String("limits")) now = f.mid(1);
+                if (f.size() == 5 && f.at(0) == QLatin1String("defaults")) def = f.mid(1);
+            }
+            if (now.size() == 4 && def.size() == 4) {
+                limitsEdit_->setText(now.join(QLatin1Char(' ')));
+                limitsInfo_->setText(strings_.format(QStringLiteral("expert.limits"), {{QStringLiteral("defaults"), def.join(QLatin1Char(' '))}}));
+            }
+        }
         QString answer;
         QString text = client_.dataDir();
         if (client_.request({QStringLiteral("network")}, &answer)) {
+            text += QStringLiteral("\n\n") + strings_.get(QStringLiteral("expert.links"));
+            QString linkAnswer;
+            if (client_.request({QStringLiteral("links")}, &linkAnswer)) {
+                for (const QString &line : linkAnswer.split(QLatin1Char('\n'))) {
+                    const QStringList f = line.split(QLatin1Char('\t'));
+                    if (f.size() == 2 && f.at(0) == QLatin1String("link")) text += QStringLiteral("\n") + f.at(1);
+                }
+            }
             text += QStringLiteral("\n\n") + strings_.get(QStringLiteral("expert.neighbours"));
             for (const QString &line : answer.split(QLatin1Char('\n'))) {
                 const QStringList f = line.split(QLatin1Char('\t'));

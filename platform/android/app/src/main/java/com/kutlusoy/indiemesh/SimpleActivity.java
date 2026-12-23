@@ -961,6 +961,38 @@ public final class SimpleActivity extends Activity {
             }
             state.setText(out.toString());
         });
+        TextView limitsInfo = text(page, "");
+        EditText limits = field(page, "16 32 16384 0", false);
+        button(page, t("expert.save"), v -> {
+            String[] n = limits.getText().toString().trim().split("\\s+");
+            if (n.length != 4) return;
+            ask(() -> SimpleHost.get().ask("set-limits", n[0], n[1], n[2], n[3]), this::note);
+        });
+        ask(() -> SimpleHost.get().ask("limits"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            String[] now = answer.line("limits");
+            String[] def = answer.line("defaults");
+            if (now == null || def == null || now.length < 5 || def.length < 5) return;
+            limits.setText(now[1] + " " + now[2] + " " + now[3] + " " + now[4]);
+            limitsInfo.setText(SimpleText.get(this, "expert.limits", Collections.singletonMap("defaults", def[1] + " " + def[2] + " " + def[3] + " " + def[4])));
+        });
+        TextView links = text(page, "");
+        links.setTypeface(android.graphics.Typeface.MONOSPACE);
+        links.setTextSize(12);
+        EditText unlink = field(page, t("expert.unlink"), false);
+        button(page, t("expert.run"), v -> {
+            String target = unlink.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("unlink", target), a -> {
+                note(a);
+                show(Screen.EXPERT);
+            });
+        });
+        ask(() -> SimpleHost.get().ask("links"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            StringBuilder out = new StringBuilder(t("expert.links")).append('\n');
+            for (String[] line : answer.lines) if (line.length >= 2 && line[0].equals("link")) out.append(line[1]).append('\n');
+            links.setText(out.toString());
+        });
         TextView network = text(page, "");
         network.setTypeface(android.graphics.Typeface.MONOSPACE);
         network.setTextSize(12);

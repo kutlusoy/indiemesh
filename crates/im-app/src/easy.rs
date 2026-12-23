@@ -293,6 +293,13 @@ impl Easy {
         self.limits
     }
 
+    /// Replaces the limits; they are saved and take effect at the next start.
+    pub fn set_limits(&mut self, limits: Limits) -> Result<(), Error> {
+        limits.validate()?;
+        self.limits = limits;
+        Ok(())
+    }
+
     pub fn settings(&self) -> Settings {
         self.settings
     }
