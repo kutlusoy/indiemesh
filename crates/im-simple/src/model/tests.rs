@@ -94,6 +94,7 @@ fn every_text_key_a_note_can_name_exists_in_every_language() {
             "simple.error.retry",
             "simple.restore.wrong",
             "simple.backup.done",
+            "simple.restore.done",
             "simple.status.not_connected",
             "simple.status.nearby",
             "simple.status.network",

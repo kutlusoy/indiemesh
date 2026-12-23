@@ -124,4 +124,5 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_backup_needed" formatted="false">Necessarie per ripristinare</string>
     <string name="simple_backup_total" formatted="false">Parti in tutto</string>
     <string name="simple_backup_share" formatted="false">Parte {n}</string>
+    <string name="simple_restore_done" formatted="false">Il tuo account è tornato. Il tuo indirizzo è nella schermata iniziale. Non usarlo contemporaneamente sul vecchio dispositivo.</string>
 </resources>

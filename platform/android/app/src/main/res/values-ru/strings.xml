@@ -124,4 +124,5 @@
     <string name="simple_backup_needed" formatted="false">Нужно для восстановления</string>
     <string name="simple_backup_total" formatted="false">Всего частей</string>
     <string name="simple_backup_share" formatted="false">Часть {n}</string>
+    <string name="simple_restore_done" formatted="false">Аккаунт восстановлен. Ваш адрес на главном экране. Не используйте его одновременно на старом устройстве.</string>
 </resources>

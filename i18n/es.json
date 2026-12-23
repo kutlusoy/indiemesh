@@ -119,5 +119,6 @@
   "simple.backup.friends.hint": "Da una parte a cada amigo. Cualquiera {needed} de {total} recuperan tu cuenta; menos no revelan nada. No las envíes todas a una persona.",
   "simple.backup.needed": "Necesarias para recuperar",
   "simple.backup.total": "Partes en total",
-  "simple.backup.share": "Parte {n}"
+  "simple.backup.share": "Parte {n}",
+  "simple.restore.done": "Tu cuenta ha vuelto. Tu dirección está en la pantalla de inicio. No la sigas usando a la vez en el dispositivo anterior."
 }

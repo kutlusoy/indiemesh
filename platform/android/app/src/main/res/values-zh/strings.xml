@@ -124,4 +124,5 @@
     <string name="simple_backup_needed" formatted="false">恢复所需份数</string>
     <string name="simple_backup_total" formatted="false">总份数</string>
     <string name="simple_backup_share" formatted="false">第 {n} 份</string>
+    <string name="simple_restore_done" formatted="false">账户已恢复。你的地址在主屏幕上。请不要同时在旧设备上继续使用。</string>
 </resources>

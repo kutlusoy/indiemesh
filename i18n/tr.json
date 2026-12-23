@@ -119,5 +119,6 @@
   "simple.backup.friends.hint": "Her arkadaşa bir parça verin. {total} parçadan herhangi {needed} tanesi hesabınızı geri getirir; daha azı hiçbir şey göstermez. Hepsini tek kişiye göndermeyin.",
   "simple.backup.needed": "Geri yüklemek için gereken",
   "simple.backup.total": "Toplam parça",
-  "simple.backup.share": "Parça {n}"
+  "simple.backup.share": "Parça {n}",
+  "simple.restore.done": "Hesabınız geri geldi. Adresiniz ana ekranda. Eski cihazda aynı anda kullanmaya devam etmeyin."
 }

@@ -124,4 +124,5 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_backup_needed" formatted="false">Necessárias para restaurar</string>
     <string name="simple_backup_total" formatted="false">Partes no total</string>
     <string name="simple_backup_share" formatted="false">Parte {n}</string>
+    <string name="simple_restore_done" formatted="false">A sua conta voltou. O seu endereço está no ecrã inicial. Não a continue a usar ao mesmo tempo no aparelho antigo.</string>
 </resources>

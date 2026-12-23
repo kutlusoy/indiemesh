@@ -119,5 +119,6 @@
   "simple.backup.friends.hint": "Dai una parte a ogni amico. Bastano {needed} su {total} per riavere il tuo account; meno non rivelano nulla. Non mandarle tutte a una persona.",
   "simple.backup.needed": "Necessarie per ripristinare",
   "simple.backup.total": "Parti in tutto",
-  "simple.backup.share": "Parte {n}"
+  "simple.backup.share": "Parte {n}",
+  "simple.restore.done": "Il tuo account è tornato. Il tuo indirizzo è nella schermata iniziale. Non usarlo contemporaneamente sul vecchio dispositivo."
 }

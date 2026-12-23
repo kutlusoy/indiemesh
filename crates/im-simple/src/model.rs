@@ -370,7 +370,7 @@ impl App {
     /// again afterwards (the node belongs to the old account).
     pub fn restore(store: &Store, code: &str) -> Note {
         match store.restore_identity(code) {
-            Ok(()) => Note::ok("simple.backup.done"),
+            Ok(()) => Note::ok("simple.restore.done"),
             Err(RestoreError::Code) => Note::error("simple.restore.wrong"),
             Err(RestoreError::Io(_)) => Note::error("simple.error.retry"),
         }

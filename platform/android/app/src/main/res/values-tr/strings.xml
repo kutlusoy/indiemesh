@@ -124,4 +124,5 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_backup_needed" formatted="false">Geri yüklemek için gereken</string>
     <string name="simple_backup_total" formatted="false">Toplam parça</string>
     <string name="simple_backup_share" formatted="false">Parça {n}</string>
+    <string name="simple_restore_done" formatted="false">Hesabınız geri geldi. Adresiniz ana ekranda. Eski cihazda aynı anda kullanmaya devam etmeyin.</string>
 </resources>

@@ -788,6 +788,7 @@ void MainWindow::restoreAccount() {
     restorePassword_->clear();
     showPage(HomePage);
     refresh();
+    notify({true, QStringLiteral("simple.restore.done"), {}});
 }
 
 QStringList MainWindow::missingTexts() {

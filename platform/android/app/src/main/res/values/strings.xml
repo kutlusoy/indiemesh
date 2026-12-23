@@ -124,4 +124,5 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_backup_needed" formatted="false">Needed to restore</string>
     <string name="simple_backup_total" formatted="false">Shares in all</string>
     <string name="simple_backup_share" formatted="false">Share {n}</string>
+    <string name="simple_restore_done" formatted="false">Your account is back. Your address is on the home screen. Do not keep using it on the old device at the same time.</string>
 </resources>

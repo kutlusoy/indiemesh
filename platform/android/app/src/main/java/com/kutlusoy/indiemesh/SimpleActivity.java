@@ -330,6 +330,7 @@ public final class SimpleActivity extends Activity {
                 if (answer.ok) {
                     code.setText("");
                     openAndShowHome();
+                    note(answer);
                 } else {
                     message.setText(SimpleText.get(this, answer));
                 }

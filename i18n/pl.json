@@ -119,5 +119,6 @@
   "simple.backup.friends.hint": "Daj każdemu znajomemu jedną część. Dowolne {needed} z {total} przywrócą konto; mniej nic nie ujawnia. Nie wysyłaj wszystkich jednej osobie.",
   "simple.backup.needed": "Potrzebne do odzyskania",
   "simple.backup.total": "Części w sumie",
-  "simple.backup.share": "Część {n}"
+  "simple.backup.share": "Część {n}",
+  "simple.restore.done": "Twoje konto wróciło. Adres jest na ekranie głównym. Nie używaj go jednocześnie na starym urządzeniu."
 }

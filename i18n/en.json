@@ -119,5 +119,6 @@
   "simple.backup.friends.hint": "Give each friend one share. Any {needed} of {total} bring your account back; fewer show nothing. Do not send them all to one person.",
   "simple.backup.needed": "Needed to restore",
   "simple.backup.total": "Shares in all",
-  "simple.backup.share": "Share {n}"
+  "simple.backup.share": "Share {n}",
+  "simple.restore.done": "Your account is back. Your address is on the home screen. Do not keep using it on the old device at the same time."
 }

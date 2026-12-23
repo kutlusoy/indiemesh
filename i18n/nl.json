@@ -119,5 +119,6 @@
   "simple.backup.friends.hint": "Geef elke vriend één deel. Willekeurige {needed} van {total} brengen je account terug; minder onthult niets. Stuur ze niet allemaal naar één persoon.",
   "simple.backup.needed": "Nodig om te herstellen",
   "simple.backup.total": "Delen in totaal",
-  "simple.backup.share": "Deel {n}"
+  "simple.backup.share": "Deel {n}",
+  "simple.restore.done": "Je account is terug. Je adres staat op het beginscherm. Gebruik het niet tegelijk op het oude apparaat."
 }

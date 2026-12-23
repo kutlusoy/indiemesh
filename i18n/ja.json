@@ -119,5 +119,6 @@
   "simple.backup.friends.hint": "友人に1つずつ渡してください。{total}個のうち{needed}個でアカウントを復元でき、それ未満では何も分かりません。全部を1人に送らないでください。",
   "simple.backup.needed": "復元に必要な数",
   "simple.backup.total": "全体の数",
-  "simple.backup.share": "{n} 番目"
+  "simple.backup.share": "{n} 番目",
+  "simple.restore.done": "アカウントが戻りました。アドレスはホーム画面にあります。古い端末で同時に使い続けないでください。"
 }
