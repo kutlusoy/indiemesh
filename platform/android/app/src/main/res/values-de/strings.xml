@@ -51,6 +51,10 @@
     <string name="simple_expert_confirm" formatted="false">Du bekommst volle Kontrolle. Falsche Einstellungen können die App verschlechtern.</string>
     <string name="simple_expert_on" formatted="false">Einschalten</string>
     <string name="simple_expert_cancel" formatted="false">Abbrechen</string>
+    <string name="expert_connect" formatted="false">Verbinden (Host:Port oder udp:Host:Port)</string>
+    <string name="expert_expose" formatted="false">Programm anbieten (Name und Host:Port)</string>
+    <string name="expert_dial" formatted="false">Programm nutzen (Adresse, Name und Port)</string>
+    <string name="expert_run" formatted="false">Ausführen</string>
     <string name="simple_version" formatted="false">Version {version}</string>
     <string name="simple_contact_title" formatted="false">Kontakte</string>
     <string name="simple_dialog_back" formatted="false">Zurück</string>

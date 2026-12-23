@@ -23,8 +23,14 @@ use std::{
 pub const DEFAULT_PORT: u16 = 47474;
 const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
-const BEACON_DIAL_EVERY: Duration = Duration::from_secs(2);
+/// A dial blocks the loop until it ends, so beacon dials are short and rare:
+/// one per 8 seconds, each at most a second, so forged beacons cannot hold the node.
+const BEACON_DIAL_EVERY: Duration = Duration::from_secs(8);
+const BEACON_DIAL_TIMEOUT: Duration = Duration::from_secs(1);
 const BEACON_RETRY: Duration = Duration::from_secs(120);
+/// The node with the higher nonce lets the other dial first, so two nodes that
+/// start together do not block each other's handshake.
+const BEACON_YIELD: Duration = Duration::from_secs(20);
 /// Neighbours the node makes by itself from beacons; more come by hand or by the mesh.
 const MAX_AUTO_PEERS: usize = 8;
 const QUIET_AT: usize = 4;
@@ -49,7 +55,8 @@ pub struct Net {
     next_known: usize,
     last_redial: Instant,
     beacons: Option<Beacons>,
-    heard: Vec<(SocketAddr, Instant)>,
+    /// Endpoint, last attempt, first heard, and whether this node dials first.
+    heard: Vec<(SocketAddr, Instant, Instant, bool)>,
     last_beacon_dial: Instant,
     exposed: Vec<Expose>,
     dialed: Vec<(Dial, Instant)>,
@@ -129,7 +136,7 @@ impl Net {
             last_redial: Instant::now(),
             beacons,
             heard: Vec::new(),
-            last_beacon_dial: Instant::now(),
+            last_beacon_dial: Instant::now() - BEACON_DIAL_EVERY,
             exposed: Vec::new(),
             dialed: Vec::new(),
         };
@@ -162,7 +169,7 @@ impl Net {
             self.last_redial = Instant::now();
             let target = self.known[self.next_known % self.known.len()].clone();
             self.next_known += 1;
-            let _ = dial(app, &target, None);
+            let _ = dial(app, &target, None, HANDSHAKE_TIMEOUT);
         }
     }
 
@@ -174,6 +181,7 @@ impl Net {
             return;
         };
         let now = Instant::now();
+        let mine = beacons.nonce();
         let peers = app.easy().node().peers().count();
         beacons.set_quiet(peers >= QUIET_AT);
         beacons.set_caps(if app.easy().settings().relaying {
@@ -183,8 +191,9 @@ impl Net {
         });
         for heard in beacons.poll(now) {
             if let Some(endpoint) = heard.udp() {
-                if self.heard.len() < 256 {
-                    self.heard.push((endpoint, now - BEACON_RETRY));
+                if self.heard.len() < 256 && !self.heard.iter().any(|h| h.0 == endpoint) {
+                    self.heard
+                        .push((endpoint, now - BEACON_RETRY, now, mine < heard.nonce));
                 }
             }
         }
@@ -193,16 +202,16 @@ impl Net {
         }
         // Only endpoints that are still in the list of beacons are tried.
         let live: Vec<SocketAddr> = beacons.heard().filter_map(|h| h.udp()).collect();
-        self.heard.retain(|(endpoint, _)| live.contains(endpoint));
-        if let Some((endpoint, at)) = self
-            .heard
-            .iter_mut()
-            .find(|(_, at)| at.elapsed() >= BEACON_RETRY)
+        self.heard.retain(|(endpoint, ..)| live.contains(endpoint));
+        if let Some((endpoint, at, ..)) =
+            self.heard.iter_mut().find(|(_, at, first, first_dial)| {
+                at.elapsed() >= BEACON_RETRY && (*first_dial || first.elapsed() >= BEACON_YIELD)
+            })
         {
             *at = now;
             self.last_beacon_dial = now;
             let target = format!("udp:{endpoint}");
-            let _ = dial(app, &target, None);
+            let _ = dial(app, &target, None, BEACON_DIAL_TIMEOUT);
         }
     }
 
@@ -310,7 +319,7 @@ impl Dialer for Net {
     }
 
     fn connect(&mut self, app: &mut App, target: &str) -> Note {
-        match dial(app, target, None) {
+        match dial(app, target, None, HANDSHAKE_TIMEOUT) {
             Ok(()) => {
                 self.remember(target);
                 Note::success("simple.connect.done")
@@ -321,7 +330,12 @@ impl Dialer for Net {
 }
 
 /// `host:port` connects over TCP, `udp:host:port` over UDP.
-fn dial(app: &mut App, target: &str, expected: Option<PeerId>) -> Result<(), ()> {
+fn dial(
+    app: &mut App,
+    target: &str,
+    expected: Option<PeerId>,
+    timeout: Duration,
+) -> Result<(), ()> {
     let (udp, text) = match target.strip_prefix("udp:") {
         Some(rest) => (true, rest),
         None => (false, target),
@@ -339,12 +353,12 @@ fn dial(app: &mut App, target: &str, expected: Option<PeerId>) -> Result<(), ()>
         };
         let socket = UdpSocket::bind(bind).map_err(|_| ())?;
         socket.connect(remote).map_err(|_| ())?;
-        node.connect_udp(socket, expected, MTU, HANDSHAKE_TIMEOUT)
+        node.connect_udp(socket, expected, MTU, timeout)
             .map(|_| ())
             .map_err(|_| ())
     } else {
         let stream = TcpStream::connect_timeout(&remote, DIAL_TIMEOUT).map_err(|_| ())?;
-        node.connect_tcp(stream, expected, HANDSHAKE_TIMEOUT)
+        node.connect_tcp(stream, expected, timeout)
             .map(|_| ())
             .map_err(|_| ())
     }

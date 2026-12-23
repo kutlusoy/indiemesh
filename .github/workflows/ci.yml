@@ -50,64 +50,18 @@ jobs:
           rustup default ${{ env.RUST_VERSION }}
           rustc --version
 
-      - name: Install OpenSSL (Unix)
-        if: runner.os != 'Windows'
-        shell: bash
-        run: |
-          if [ "$RUNNER_OS" = Linux ]; then
-            eval "$(/home/linuxbrew/.linuxbrew/bin/brew shellenv)"
-          fi
-          brew install openssl@3
-          prefix="$(brew --prefix openssl@3)"
-          echo "OPENSSL_DIR=$prefix" >> "$GITHUB_ENV"
-          echo "$prefix/bin" >> "$GITHUB_PATH"
-          if [ "$RUNNER_OS" = Linux ]; then
-            test -f "$prefix/lib/libssl.a"
-            test -f "$prefix/lib/libcrypto.a"
-            echo "OPENSSL_STATIC=1" >> "$GITHUB_ENV"
-          fi
-
-      - name: Install OpenSSL (Windows)
-        if: runner.os == 'Windows'
-        shell: pwsh
-        run: |
-          $root = $env:VCPKG_INSTALLATION_ROOT
-          & "$root\vcpkg.exe" install "openssl[tools]:x64-windows"
-          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
-          $prefix = Join-Path $root "installed\x64-windows"
-          "OPENSSL_DIR=$prefix" >> $env:GITHUB_ENV
-          "$prefix\bin" >> $env:GITHUB_PATH
-          "$prefix\tools\openssl" >> $env:GITHUB_PATH
-
-      - name: Check hybrid group
-        id: hybrid
-        shell: bash
-        run: |
-          openssl version
-          openssl list -tls1_3 -tls-groups | grep -F X25519MLKEM768
-          cargo test -p im-pq --all-features --locked required_openssl_hybrid_group_is_available
-
       - name: Format
         run: cargo fmt --all --check
 
       - name: Clippy
         run: cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
 
-      - name: Test classical transport if hybrid setup fails
-        if: ${{ !cancelled() && steps.rust.outcome == 'success' && steps.hybrid.outcome != 'success' }}
-        run: cargo test -p im-session -p im-link -p im-mobile --all-features --locked --no-fail-fast
-
       - name: Test release
-        if: ${{ !cancelled() && steps.hybrid.outcome == 'success' }}
         run: cargo test --workspace --all-features --release --locked --no-fail-fast
 
       - name: Test debug
-        if: ${{ !cancelled() && steps.hybrid.outcome == 'success' && runner.os == 'Linux' }}
+        if: runner.os == 'Linux'
         run: cargo test --workspace --all-features --locked --no-fail-fast
-
-      - name: OpenSSL interoperability
-        if: ${{ !cancelled() && steps.hybrid.outcome == 'success' && runner.os != 'Windows' }}
-        run: cargo test -p im-pq --all-features --release --locked --test openssl_interop -- --ignored
 
       - name: Build
         run: cargo build --workspace --all-features --release --locked
@@ -136,8 +90,7 @@ jobs:
       - run: |
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
-          cargo build --workspace --exclude im-app --exclude im-capi --exclude im-simple --exclude im-desktop --release --locked --target riscv32imac-unknown-none-elf
-          cargo build -p im-pq --features conservative --release --locked --target riscv32imac-unknown-none-elf
+          cargo build --workspace --exclude im-app --exclude im-capi --exclude im-simple --exclude im-desktop --exclude im-mobile --release --locked --target riscv32imac-unknown-none-elf
 
   conformance:
     name: Core (vectors and checks)

@@ -180,6 +180,10 @@ impl Beacons {
         })
     }
 
+    pub fn nonce(&self) -> [u8; 4] {
+        self.me.nonce
+    }
+
     pub fn port(&self) -> io::Result<u16> {
         Ok(self.socket.local_addr()?.port())
     }

@@ -1,8 +1,5 @@
 use crate::admission::{Admission, Error as AdmissionError};
-use crate::lifecycle::{Association, Stats};
 use im_core::identity::{IdentityKey, PeerId};
-#[cfg(feature = "tcp")]
-use im_discovery::{mdns::Endpoint, Discovery};
 use im_session::{
     open, EntropyError, Initiator, Responder, Session, SessionError, CONFIRM_LEN, FIRST_LEN,
     MAX_PLAINTEXT, SECOND_LEN, TAG_LEN, THIRD_LEN,
@@ -12,12 +9,6 @@ use std::{
     net::{Shutdown, TcpStream},
     time::{Duration, Instant},
 };
-
-#[cfg(feature = "tcp")]
-use std::net::{IpAddr, SocketAddr};
-
-#[cfg(feature = "tcp")]
-pub mod discovered;
 
 const MAX_RECORD: usize = MAX_PLAINTEXT + TAG_LEN;
 
@@ -130,8 +121,6 @@ pub struct TcpLink {
     stream: TcpStream,
     session: Option<Session>,
     peer: PeerId,
-    local: PeerId,
-    stats: Stats,
 }
 
 impl TcpLink {
@@ -159,33 +148,7 @@ impl TcpLink {
             stream,
             session: Some(session),
             peer: expected,
-            local: local.peer_id().map_err(|_| LinkError::PeerMismatch)?,
-            stats: Stats::new(),
         })
-    }
-
-    /// Check the exact connected address tuple against a current discovery hint, then authenticate.
-    /// The platform must already have enforced interface and routing policy.
-    #[cfg(feature = "tcp")]
-    pub fn initiate_discovered<const N: usize>(
-        stream: TcpStream,
-        local: &IdentityKey,
-        cache: &Discovery<'_, Endpoint, N>,
-        expected: PeerId,
-        endpoint: Endpoint,
-        now_ms: u64,
-        timeout: Duration,
-    ) -> Result<Self, LinkError> {
-        if local.peer_id().map_err(|_| LinkError::PeerMismatch)? != cache.local()
-            || !cache
-                .candidates(expected, now_ms)
-                .any(|p| p.locator() == &endpoint)
-            || stream.local_addr()?.ip() != IpAddr::V4(endpoint.local_address)
-            || stream.peer_addr()? != SocketAddr::V4(endpoint.remote)
-        {
-            return Err(LinkError::CandidateMismatch);
-        }
-        Self::initiate(stream, local, expected, timeout)
     }
 
     /// The expected initiator identity is pinned by the caller before accepting application data.
@@ -215,8 +178,6 @@ impl TcpLink {
             stream,
             session: Some(session),
             peer: expected,
-            local: local.peer_id().map_err(|_| LinkError::PeerMismatch)?,
-            stats: Stats::new(),
         })
     }
 
@@ -249,8 +210,6 @@ impl TcpLink {
             stream,
             peer: session.peer(),
             session: Some(session),
-            local: local.peer_id().map_err(|_| LinkError::PeerMismatch)?,
-            stats: Stats::new(),
         })
     }
 
@@ -295,8 +254,6 @@ impl TcpLink {
             stream,
             peer: session.peer(),
             session: Some(session),
-            local: local.peer_id().map_err(|_| LinkError::PeerMismatch)?,
-            stats: Stats::new(),
         })
     }
 
@@ -342,8 +299,6 @@ impl TcpLink {
         let result = self.send_record(plaintext, timeout);
         if result.is_err() {
             self.close();
-        } else {
-            self.stats.record_sent();
         }
         result
     }
@@ -362,7 +317,7 @@ impl TcpLink {
         let mut consumed = 0;
         let result = self.receive_record(output, timeout, &mut consumed);
         match &result {
-            Ok(_) => self.stats.record_received(),
+            Ok(_) => {}
             Err(LinkError::Timeout) if consumed == 0 => {}
             Err(_) => self.close(),
         }
@@ -389,150 +344,11 @@ impl TcpLink {
     }
 }
 
-impl Association for TcpLink {
-    type Binding = (PeerId, PeerId);
-    type Error = LinkError;
-
-    fn binding(&self) -> Self::Binding {
-        (self.local, self.peer)
-    }
-
-    fn stats(&self) -> Stats {
-        self.stats
-    }
-
-    fn is_open(&self) -> bool {
-        TcpLink::is_open(self)
-    }
-
-    fn send(&mut self, data: &[u8], timeout: Duration) -> Result<(), Self::Error> {
-        TcpLink::send(self, data, timeout)
-    }
-
-    fn receive(&mut self, output: &mut [u8], timeout: Duration) -> Result<usize, Self::Error> {
-        TcpLink::receive(self, output, timeout)
-    }
-
-    fn receive_error_is_retryable(&self, error: &Self::Error) -> bool {
-        matches!(error, LinkError::Timeout) && self.is_open()
-    }
-}
-
 impl Drop for TcpLink {
     fn drop(&mut self) {
         self.close();
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct LinkId(u64);
-
-/// Independent associations with the same authenticated identity.
-/// No retransmission is performed after a potentially partial send.
-pub struct PeerLinks<const N: usize> {
-    peer: PeerId,
-    entries: [Option<(LinkId, TcpLink)>; N],
-    next_id: u64,
-}
-
-impl<const N: usize> PeerLinks<N> {
-    pub fn new(peer: PeerId) -> Self {
-        Self {
-            peer,
-            entries: [const { None }; N],
-            next_id: 0,
-        }
-    }
-
-    pub fn attach(&mut self, link: TcpLink) -> Result<LinkId, LinkError> {
-        if link.peer() != self.peer {
-            return Err(LinkError::PeerMismatch);
-        }
-        if !link.is_open() {
-            return Err(LinkError::Closed);
-        }
-        let slot = self
-            .entries
-            .iter_mut()
-            .find(|entry| entry.is_none())
-            .ok_or(LinkError::Capacity)?;
-        let next = self.next_id.checked_add(1).ok_or(LinkError::IdExhausted)?;
-        let id = LinkId(self.next_id);
-        *slot = Some((id, link));
-        self.next_id = next;
-        Ok(id)
-    }
-
-    pub fn count(&self) -> usize {
-        self.entries.iter().flatten().count()
-    }
-
-    pub fn retire(&mut self, id: LinkId) -> Result<(), LinkError> {
-        let entry = self
-            .entries
-            .iter_mut()
-            .find(|e| e.as_ref().is_some_and(|(key, _)| *key == id))
-            .ok_or(LinkError::NoLink)?;
-        *entry = None;
-        Ok(())
-    }
-
-    pub fn send(&mut self, plaintext: &[u8], timeout: Duration) -> Result<LinkId, LinkError> {
-        let id = self
-            .entries
-            .iter()
-            .flatten()
-            .next()
-            .map(|(id, _)| *id)
-            .ok_or(LinkError::NoLink)?;
-        self.send_on(id, plaintext, timeout)?;
-        Ok(id)
-    }
-
-    pub fn send_on(
-        &mut self,
-        id: LinkId,
-        plaintext: &[u8],
-        timeout: Duration,
-    ) -> Result<(), LinkError> {
-        let entry = self
-            .entries
-            .iter_mut()
-            .find(|e| e.as_ref().is_some_and(|(key, _)| *key == id))
-            .ok_or(LinkError::NoLink)?;
-        let (_, link) = entry.as_mut().ok_or(LinkError::NoLink)?;
-        match link.send(plaintext, timeout) {
-            Ok(()) => Ok(()),
-            Err(error) => {
-                *entry = None;
-                Err(error)
-            }
-        }
-    }
-
-    pub fn receive_on(
-        &mut self,
-        id: LinkId,
-        output: &mut [u8],
-        timeout: Duration,
-    ) -> Result<usize, LinkError> {
-        let entry = self
-            .entries
-            .iter_mut()
-            .find(|e| e.as_ref().is_some_and(|(key, _)| *key == id))
-            .ok_or(LinkError::NoLink)?;
-        let (_, link) = entry.as_mut().ok_or(LinkError::NoLink)?;
-        match link.receive(output, timeout) {
-            Ok(n) => Ok(n),
-            Err(error) => {
-                if !link.is_open() {
-                    *entry = None;
-                }
-                Err(error)
-            }
-        }
-    }
-}
-
-#[cfg(all(test, feature = "tcp"))]
+#[cfg(test)]
 mod tests;

@@ -6,12 +6,10 @@ use im_core::{
     trust::TrustStore,
 };
 
-#[cfg(any(feature = "mdns", feature = "beacon"))]
+#[cfg(feature = "beacon")]
 extern crate std;
 #[cfg(feature = "beacon")]
 pub mod beacon;
-#[cfg(feature = "mdns")]
-pub mod mdns;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DiscoveryError {

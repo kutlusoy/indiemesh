@@ -1,5 +1,8 @@
 #include <assert.h>
+#include <stdio.h>
 #include <string.h>
+#include <sys/stat.h>
+#include <unistd.h>
 #include "../app/src/main/cpp/im_mobile.h"
 
 int main(void) {
@@ -18,55 +21,22 @@ int main(void) {
     assert(im_mobile_peer_id(seed, 31, id, sizeof(id)) == -1);
     assert(im_mobile_peer_id(NULL, sizeof(seed), id, sizeof(id)) == -1);
     assert(im_mobile_peer_id(seed, sizeof(seed), id, 37) == -1);
-    uint8_t out[IM_MESSAGE_MAX];
-    uint8_t addr[4] = {127,0,0,1};
-    uint8_t message[1] = {42};
-    memset(out, 0xff, sizeof(out));
-    assert(im_mobile_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
-                              32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -1);
-    for (size_t i = 0; i < sizeof(out); i++) assert(out[i] == 0);
-    assert(im_mobile_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
-                              32001, 32002, 2, message, sizeof(message), out, sizeof(out)) == -1);
-    assert(im_mobile_service_state() == 0);
-    memset(out, 0xff, sizeof(out));
-    assert(im_mobile_service_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
-                                      32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -8);
-    for (size_t i = 0; i < sizeof(out); i++) assert(out[i] == 0);
-    assert(im_mobile_service_command(0) == 1);
-    assert(im_mobile_service_policy_reason() == 1);
-    assert(im_mobile_service_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
-                                      32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -9);
-    assert(im_mobile_service_observe(80, 0, 1, 2) == 0);
-    assert(im_mobile_service_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
-                                      32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -1);
-    assert(im_mobile_service_command(1) == 3);
-    assert(im_mobile_service_exchange(seed, sizeof(seed), id, sizeof(id), addr, addr,
-                                      32001, 32002, 0, message, sizeof(message), out, sizeof(out)) == -8);
-    assert(im_mobile_service_command(2) == 1);
-    assert(im_mobile_service_command(3) == 0);
-    assert(im_mobile_service_state() == 0);
-    int64_t paths[IM_TCP_PATH_MAX] = {0};
-    assert(im_mobile_tcp_paths(paths, IM_TCP_PATH_MAX) == 0);
-    for (size_t i = 0; i < IM_TCP_PATH_MAX; i++) assert(paths[i] == -1);
-    assert(im_mobile_tcp_paths(paths, IM_TCP_PATH_MAX - 1) == -1);
-    int64_t quality[IM_TCP_QUALITY_LEN] = {0};
-    assert(im_mobile_tcp_quality(quality, IM_TCP_QUALITY_LEN) == 0);
-    for (size_t i = 0; i < IM_TCP_QUALITY_LEN; i++) assert(quality[i] == -1);
-    assert(im_mobile_tcp_quality(quality, IM_TCP_QUALITY_LEN - 1) == -1);
-    assert(im_mobile_tcp_quality(NULL, IM_TCP_QUALITY_LEN) == -1);
-    assert(im_mobile_tcp_attach_owned(-1, seed, sizeof(seed), expected, sizeof(expected), 0) == -1);
-    assert(im_mobile_tcp_close_path(-1) == -1);
-    assert(im_mobile_tcp_close_path(0) == -10);
-    assert(im_mobile_tcp_send_on(-1, message, sizeof(message)) == -1);
-    assert(im_mobile_tcp_send_on(0, message, sizeof(message)) == -8);
-    assert(im_mobile_tcp_send_next(message, sizeof(message)) == -8);
-    assert(im_mobile_tcp_send_preferred(message, sizeof(message)) == -8);
-    assert(im_mobile_tcp_send_preferred(message, 0) == -1);
-    memset(out, 0xff, sizeof(out));
-    assert(im_mobile_tcp_receive_on(-1, out, sizeof(out)) == -1);
-    for (size_t i = 0; i < sizeof(out); i++) assert(out[i] == 0);
-    memset(out, 0xff, sizeof(out));
-    assert(im_mobile_tcp_receive_on(0, out, sizeof(out)) == -8);
-    for (size_t i = 0; i < sizeof(out); i++) assert(out[i] == 0);
+
+    uint8_t out[IM_SIMPLE_ANSWER_MAX];
+    assert(im_simple_request((const uint8_t *)"version", 7, out, sizeof(out)) == -2);
+    assert(im_simple_tick(1) == -2);
+    char dir[64];
+    snprintf(dir, sizeof(dir), "/tmp/im-ffi-smoke-%d", (int)getpid());
+    assert(im_simple_open(NULL, 1, (const uint8_t *)"en", 2) == -1);
+    assert(mkdir(dir, 0700) == 0);
+    assert(im_simple_open((const uint8_t *)dir, strlen(dir), (const uint8_t *)"en", 2) == 0);
+    int n = im_simple_request((const uint8_t *)"version", 7, out, sizeof(out));
+    assert(n > 3 && memcmp(out, "ok\t", 3) == 0);
+    n = im_simple_request((const uint8_t *)"home", 4, out, sizeof(out));
+    assert(n > 3 && memcmp(out, "ok\nstatus\t", 10) == 0);
+    assert(im_simple_request((const uint8_t *)"home", 4, out, 4) == -4);
+    assert(im_simple_tick(2) == 0);
+    assert(im_simple_close() == 0);
+    assert(im_simple_tick(1) == -2);
     return 0;
 }

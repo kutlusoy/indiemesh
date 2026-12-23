@@ -7,14 +7,10 @@ license = "MIT"
 
 [features]
 default = []
-host = ["dep:im-link", "dep:im-session", "dep:zeroize", "im-link/udp", "im-link/tcp-transport"]
-simple = ["host", "dep:im-simple", "dep:im-desktop"]
-ffi = ["host", "simple"]
+ffi = []
 
 [dependencies]
 im-core = { path = "../im-core" }
-im-link = { path = "../im-link", optional = true }
-im-session = { path = "../im-session", optional = true }
-im-simple = { path = "../im-simple", optional = true }
-im-desktop = { path = "../im-desktop", optional = true }
-zeroize = { version = "=1.9.2", default-features = false, optional = true }
+im-simple = { path = "../im-simple" }
+im-desktop = { path = "../im-desktop" }
+zeroize = { version = "=1.9.2", default-features = false }

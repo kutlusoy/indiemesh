@@ -8,13 +8,10 @@ license = "MIT"
 [features]
 default = []
 admission = []
-lifecycle = []
-tcp-transport = ["admission", "lifecycle", "dep:getrandom", "dep:im-core", "dep:im-session"]
-tcp = ["tcp-transport", "dep:im-discovery", "im-discovery/mdns"]
+tcp-transport = ["admission", "dep:getrandom", "dep:im-core", "dep:im-session"]
 udp = ["admission", "dep:getrandom", "dep:im-core", "dep:im-session"]
 
 [dependencies]
 im-core = { path = "../im-core", optional = true }
 im-session = { path = "../im-session", optional = true }
-im-discovery = { path = "../im-discovery", optional = true }
 getrandom = { version = "0.4", optional = true }

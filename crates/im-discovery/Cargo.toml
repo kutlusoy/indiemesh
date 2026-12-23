@@ -7,10 +7,8 @@ license = "MIT"
 
 [features]
 default = []
-mdns = ["dep:mdns-sd", "dep:if-addrs"]
 beacon = ["dep:if-addrs"]
 
 [dependencies]
 im-core = { path = "../im-core" }
 if-addrs = { version = "=0.15.0", optional = true }
-mdns-sd = { version = "=0.23.1", default-features = false, optional = true }

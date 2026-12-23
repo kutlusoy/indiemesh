@@ -28,7 +28,7 @@ import java.util.concurrent.Executors;
  * It holds no protocol or state logic and writes no sentence of its own.
  */
 public final class SimpleActivity extends Activity {
-    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, BACKUP, SETTINGS }
+    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, BACKUP, SETTINGS, EXPERT }
 
     private static final long REFRESH_MS = 2_000;
 
@@ -87,6 +87,9 @@ public final class SimpleActivity extends Activity {
             case BACKUP:
             case SETTINGS:
                 show(Screen.HOME);
+                break;
+            case EXPERT:
+                show(Screen.SETTINGS);
                 break;
             case RESTORE:
                 show(Screen.WELCOME);
@@ -220,6 +223,7 @@ public final class SimpleActivity extends Activity {
             case CONTACT: contact(); break;
             case BACKUP: backup(); break;
             case SETTINGS: settings(); break;
+            case EXPERT: expert(); break;
         }
     }
 
@@ -460,7 +464,7 @@ public final class SimpleActivity extends Activity {
                         .setMessage(t("simple.expert.confirm"))
                         .setPositiveButton(t("simple.expert.on"), (d, w) -> ask(
                                 () -> SimpleHost.get().ask("settings", bridge.isChecked() ? "1" : "0", "1"),
-                                a -> startActivity(new Intent(this, MainActivity.class))))
+                                a -> show(Screen.EXPERT)))
                         .setNegativeButton(t("simple.expert.cancel"), (d, w) -> b.setChecked(false))
                         .setOnCancelListener(d -> b.setChecked(false))
                         .show();
@@ -475,6 +479,43 @@ public final class SimpleActivity extends Activity {
                             .setPositiveButton(t("simple.dialog.back"), null).show();
                 }
             });
+        });
+    }
+
+    /** The expert door (IM-0044 section 6): the raw state and the commands of the control channel. */
+    private void expert() {
+        LinearLayout page = page();
+        title(page, t("simple.settings.expert"));
+        TextView state = text(page, "");
+        state.setTypeface(android.graphics.Typeface.MONOSPACE);
+        state.setTextSize(12);
+        state.setTextIsSelectable(true);
+        EditText connect = field(page, t("expert.connect"), false);
+        button(page, t("expert.run"), v -> {
+            String target = connect.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("connect", target), this::note);
+        });
+        EditText expose = field(page, t("expert.expose"), false);
+        button(page, t("expert.run"), v -> {
+            String[] parts = expose.getText().toString().trim().split("\\s+");
+            if (parts.length != 2) return;
+            ask(() -> SimpleHost.get().ask("expose", parts[0], parts[1]), this::note);
+        });
+        EditText dial = field(page, t("expert.dial"), false);
+        button(page, t("expert.run"), v -> {
+            String[] parts = dial.getText().toString().trim().split("\\s+");
+            if (parts.length != 3) return;
+            ask(() -> SimpleHost.get().ask("dial", parts[0], parts[1], parts[2]), this::note);
+        });
+        button(page, t("simple.dialog.back"), v -> show(Screen.SETTINGS));
+        setContentView(scroll(page));
+        ask(() -> SimpleHost.get().ask("home"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            StringBuilder out = new StringBuilder();
+            for (String key : new String[]{"status", "address", "relay", "bridge", "expert", "backup"}) {
+                out.append(key).append(": ").append(answer.field(key)).append('\n');
+            }
+            state.setText(out.toString());
         });
     }
 
