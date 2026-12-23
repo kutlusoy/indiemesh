@@ -87,5 +87,6 @@
   "simple.chat.hint": "Schrijf een bericht",
   "simple.chat.empty": "Nog geen berichten.",
   "simple.chat.clear": "Chat wissen",
-  "simple.done": "Klaar."
+  "simple.done": "Klaar.",
+  "simple.chat.new": "{count} nieuw"
 }

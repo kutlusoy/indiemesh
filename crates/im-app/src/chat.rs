@@ -57,6 +57,8 @@ pub struct Entry {
     pub outgoing: bool,
     /// The contact acknowledged it (outgoing messages only).
     pub delivered: bool,
+    /// Incoming messages: a client showed it. Outgoing ones count as read.
+    pub read: bool,
     pub text: String,
 }
 
@@ -190,6 +192,7 @@ impl Chat {
             time_ms,
             outgoing,
             delivered: false,
+            read: outgoing,
             text: text.to_owned(),
         });
         while list.len() > MAX_HISTORY {
@@ -225,6 +228,25 @@ impl Chat {
     /// True once after something worth saving changed.
     pub fn take_changed(&mut self) -> bool {
         std::mem::take(&mut self.dirty)
+    }
+
+    /// Marks everything of a conversation as read.
+    pub fn mark_read(&mut self, peer: &PeerId) {
+        if let Some(list) = self.history.get_mut(peer) {
+            for e in list.iter_mut().filter(|e| !e.read) {
+                e.read = true;
+                self.dirty = true;
+            }
+        }
+    }
+
+    /// Unread incoming messages per person.
+    pub fn unread(&self) -> Vec<(PeerId, usize)> {
+        self.history
+            .iter()
+            .map(|(p, l)| (*p, l.iter().filter(|e| !e.read).count()))
+            .filter(|(_, n)| *n > 0)
+            .collect()
     }
 
     /// Texts waiting for anybody.
@@ -417,7 +439,9 @@ impl Chat {
             out.extend_from_slice(peer.as_bytes());
             out.extend_from_slice(&(list.len() as u16).to_be_bytes());
             for e in list {
-                out.push(u8::from(e.outgoing) | (u8::from(e.delivered) << 1));
+                out.push(
+                    u8::from(e.outgoing) | (u8::from(e.delivered) << 1) | (u8::from(e.read) << 2),
+                );
                 out.extend_from_slice(&e.id);
                 out.extend_from_slice(&e.time_ms.to_be_bytes());
                 out.extend_from_slice(&(e.text.len() as u16).to_be_bytes());
@@ -482,7 +506,7 @@ impl Chat {
             }
             for _ in 0..count {
                 let flags = r.take(1)?[0];
-                if flags > 3 {
+                if flags > 7 {
                     return Err(ChatError::Damaged);
                 }
                 let id: [u8; 8] = r.take(8)?.try_into().expect("eight");
@@ -491,6 +515,7 @@ impl Chat {
                 chat.record(peer, id, time_ms, flags & 1 != 0, &text);
                 if let Some(entry) = chat.history.get_mut(&peer).and_then(|l| l.back_mut()) {
                     entry.delivered = flags & 2 != 0;
+                    entry.read = flags & 4 != 0;
                 }
             }
         }

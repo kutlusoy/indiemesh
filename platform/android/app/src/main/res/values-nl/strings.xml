@@ -90,4 +90,5 @@
     <string name="simple_chat_empty" formatted="false">Nog geen berichten.</string>
     <string name="simple_chat_clear" formatted="false">Chat wissen</string>
     <string name="simple_done" formatted="false">Klaar.</string>
+    <string name="simple_chat_new" formatted="false">{count} nieuw</string>
 </resources>

@@ -60,6 +60,7 @@ pub fn run(
             out
         }
         ("chat-send", [address, text]) => note(&app.chat_send(address, &unescape(text))),
+        ("chat-read", [address]) => note(&app.chat_read(address)),
         ("chat-clear", [address]) => note(&app.chat_clear(address)),
         ("chat-log", [address, since]) => chat_log(app, address, since),
         ("chats", []) => {
@@ -221,6 +222,9 @@ fn home(app: &App) -> String {
         u8::from(app.easy().settings().internet_bridge),
         u8::from(app.easy().settings().expert)
     );
+    for (address, count) in app.easy().unread() {
+        out.push_str(&format!("unread\t{}\t{count}\n", address_text(&address)));
+    }
     for row in home.contacts {
         let flags = u8::from(row.blocked) | (u8::from(row.online) << 1);
         let name = row.name.replace(['\t', '\n', '\r'], " ");

@@ -69,6 +69,7 @@ Note ControlClient::parseNote(const QString &answer) {
 
 Home ControlClient::parseHome(const QString &answer) {
     Home home;
+    QMap<QString, int> news;
     const QStringList lines = answer.split(QLatin1Char('\n'));
     if (lines.isEmpty() || lines.first() != QLatin1String("ok")) return home;
     for (int i = 1; i < lines.size(); ++i) {
@@ -80,10 +81,15 @@ Home ControlClient::parseHome(const QString &answer) {
         else if (f.size() == 2 && f[0] == QLatin1String("relay")) home.relay = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("bridge")) home.bridge = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("expert")) home.expert = f[1] == QLatin1String("1");
+        else if (f.size() == 3 && f[0] == QLatin1String("unread")) news.insert(f[1], f[2].toInt());
         else if (f.size() == 4 && f[0] == QLatin1String("contact")) {
             const int flags = f[3].toInt();
             home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0});
         }
+    }
+    for (Contact &c : home.contacts) {
+        c.unread = news.value(c.address, 0);
+        home.unread += c.unread;
     }
     home.valid = !home.statusKey.isEmpty();
     return home;

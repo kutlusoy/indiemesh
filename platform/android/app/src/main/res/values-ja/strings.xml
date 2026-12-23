@@ -90,4 +90,5 @@
     <string name="simple_chat_empty" formatted="false">メッセージはまだありません。</string>
     <string name="simple_chat_clear" formatted="false">チャットを削除</string>
     <string name="simple_done" formatted="false">完了しました。</string>
+    <string name="simple_chat_new" formatted="false">新着 {count}</string>
 </resources>

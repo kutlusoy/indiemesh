@@ -90,4 +90,5 @@
     <string name="simple_chat_empty" formatted="false">Henüz ileti yok.</string>
     <string name="simple_chat_clear" formatted="false">Sohbeti sil</string>
     <string name="simple_done" formatted="false">Tamam.</string>
+    <string name="simple_chat_new" formatted="false">{count} yeni</string>
 </resources>

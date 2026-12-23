@@ -108,6 +108,10 @@ void ChatWindow::reload() {
         out << QStringLiteral("%1 %2  %3%4").arg(mine ? QStringLiteral(">") : QStringLiteral("<"), unescape(f.at(4)), time, mark);
         ++count;
     }
+    if (count > 0 && isActiveWindow()) {
+        QString ignored;
+        client_.request({QStringLiteral("chat-read"), address_}, &ignored);
+    }
     if (count == 0) out << strings_.get(QStringLiteral("simple.chat.empty"));
     const QString text = out.join(QStringLiteral("\n\n"));
     if (text == log_->toPlainText()) return;

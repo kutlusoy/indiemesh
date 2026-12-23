@@ -87,5 +87,6 @@
   "simple.chat.hint": "Напишите сообщение",
   "simple.chat.empty": "Сообщений пока нет.",
   "simple.chat.clear": "Удалить чат",
-  "simple.done": "Готово."
+  "simple.done": "Готово.",
+  "simple.chat.new": "новых: {count}"
 }

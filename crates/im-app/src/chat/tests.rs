@@ -180,3 +180,26 @@ fn records_are_strict() {
     assert_eq!(decode_ack(&ack([3; 8])), Some([3; 8]));
     assert!(decode_ack(&[1, 2, 3]).is_none());
 }
+
+#[test]
+fn incoming_texts_are_unread_until_a_client_shows_them() {
+    let mut chat = Chat::new();
+    let (p, q) = (key(2).peer_id().unwrap(), key(3).peer_id().unwrap());
+    chat.send(p, "mine", 1).unwrap();
+    chat.record(p, [1; 8], 2, false, "one");
+    chat.record(p, [2; 8], 3, false, "two");
+    chat.record(q, [3; 8], 4, false, "other");
+    let count = |chat: &Chat, who: &PeerId| {
+        chat.unread()
+            .iter()
+            .find(|(p, _)| p == who)
+            .map_or(0, |(_, n)| *n)
+    };
+    assert_eq!((count(&chat, &p), count(&chat, &q)), (2, 1));
+    let saved = Chat::restore(&chat.save()).unwrap();
+    assert_eq!(count(&saved, &p), 2);
+    chat.mark_read(&p);
+    assert_eq!((count(&chat, &p), count(&chat, &q)), (0, 1));
+    assert!(chat.take_changed());
+    assert_eq!(count(&Chat::restore(&chat.save()).unwrap(), &p), 0);
+}

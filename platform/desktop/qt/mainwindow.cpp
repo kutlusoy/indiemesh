@@ -393,6 +393,15 @@ void MainWindow::refresh() {
         status_->setText(strings_.get(QStringLiteral("simple.error.no_node")));
         return;
     }
+    if (home.unread > last_.unread && tray_ && tray_->isVisible()) {
+        tray_->showMessage(QStringLiteral("IndieMesh"),
+                           strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), home.unread}}));
+    }
+    if (tray_) {
+        tray_->setToolTip(home.unread > 0 ? QStringLiteral("IndieMesh \u2022 ")
+                              + strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), home.unread}})
+                                          : QStringLiteral("IndieMesh"));
+    }
     last_ = home;
     status_->setText(strings_.get(home.statusKey));
     if (addressValue_->text() != home.address) {
@@ -413,7 +422,10 @@ void MainWindow::refresh() {
             const QString state = strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
                                                         : c.online ? QStringLiteral("simple.contact.online")
                                                                    : QStringLiteral("simple.contact.offline"));
-            list_->addItem(c.name + QStringLiteral("  (") + state + QLatin1Char(')'));
+            const QString news = c.unread > 0
+                ? strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), c.unread}}) + QStringLiteral(" \u2022 ")
+                : QString();
+            list_->addItem(c.name + QStringLiteral("  (") + news + state + QLatin1Char(')'));
         }
         if (home.contacts.isEmpty()) {
             auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.home.empty")));

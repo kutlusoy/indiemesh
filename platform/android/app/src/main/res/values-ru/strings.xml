@@ -90,4 +90,5 @@
     <string name="simple_chat_empty" formatted="false">Сообщений пока нет.</string>
     <string name="simple_chat_clear" formatted="false">Удалить чат</string>
     <string name="simple_done" formatted="false">Готово.</string>
+    <string name="simple_chat_new" formatted="false">новых: {count}</string>
 </resources>

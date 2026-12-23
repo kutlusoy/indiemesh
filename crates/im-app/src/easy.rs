@@ -451,6 +451,24 @@ impl Easy {
             .map_err(EasyError::Chat)
     }
 
+    /// Marks a conversation as read.
+    pub fn chat_read(&mut self, text: &str) -> Result<(), EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        self.chat.mark_read(&peer);
+        Ok(())
+    }
+
+    /// People with unread messages and how many.
+    pub fn unread(&self) -> Vec<(Address, usize)> {
+        self.chat
+            .unread()
+            .into_iter()
+            .map(|(peer, n)| (Address::from_peer_id(&peer), n))
+            .collect()
+    }
+
     /// True once after the chats changed, so that the caller saves the state.
     pub fn chat_changed(&mut self) -> bool {
         self.chat.take_changed()

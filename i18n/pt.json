@@ -87,5 +87,6 @@
   "simple.chat.hint": "Escreva uma mensagem",
   "simple.chat.empty": "Ainda sem mensagens.",
   "simple.chat.clear": "Apagar chat",
-  "simple.done": "Concluído."
+  "simple.done": "Concluído.",
+  "simple.chat.new": "{count} novas"
 }

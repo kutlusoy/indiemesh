@@ -345,6 +345,10 @@ public final class SimpleActivity extends Activity {
                 hint.setOnClickListener(v -> show(Screen.BACKUP));
                 button(banner, t("simple.backup.title"), v -> show(Screen.BACKUP));
             }
+            java.util.Map<String, Integer> unread = new java.util.HashMap<>();
+            for (String[] line : answer.lines) {
+                if (line.length >= 3 && line[0].equals("unread")) unread.put(line[1], parse(line[2]));
+            }
             int count = 0;
             for (String[] line : answer.lines) {
                 if (line.length < 4 || !line[0].equals("contact")) continue;
@@ -354,6 +358,11 @@ public final class SimpleActivity extends Activity {
                         : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
                 String name = line[1];
                 String who = line[2];
+                Integer news = unread.get(who);
+                if (news != null && news > 0) {
+                    state = SimpleText.get(this, "simple.chat.new",
+                            Collections.singletonMap("count", String.valueOf(news))) + " \u2022 " + state;
+                }
                 button(contacts, name + "\n" + state, v -> {
                     contactName = name;
                     contactAddress = who;
@@ -573,6 +582,7 @@ public final class SimpleActivity extends Activity {
                         .append(clock.format(new java.util.Date(ms))).append(mark).append("\n\n");
                 count++;
             }
+            if (count > 0) ask(() -> SimpleHost.get().ask("chat-read", contactAddress), a -> { });
             chatLog.setText(count == 0 ? t("simple.chat.empty") : out.toString().trim());
             if (count != chatShown) {
                 chatShown = count;

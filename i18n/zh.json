@@ -87,5 +87,6 @@
   "simple.chat.hint": "输入消息",
   "simple.chat.empty": "还没有消息。",
   "simple.chat.clear": "删除聊天",
-  "simple.done": "完成。"
+  "simple.done": "完成。",
+  "simple.chat.new": "{count} 条新消息"
 }

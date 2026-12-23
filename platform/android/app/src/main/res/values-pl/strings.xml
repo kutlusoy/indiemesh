@@ -90,4 +90,5 @@
     <string name="simple_chat_empty" formatted="false">Brak wiadomości.</string>
     <string name="simple_chat_clear" formatted="false">Usuń czat</string>
     <string name="simple_done" formatted="false">Gotowe.</string>
+    <string name="simple_chat_new" formatted="false">{count} nowych</string>
 </resources>

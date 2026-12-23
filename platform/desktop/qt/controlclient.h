@@ -1,5 +1,6 @@
 #pragma once
 #include <QList>
+#include <QMap>
 #include <QPair>
 #include <QString>
 #include <QStringList>
@@ -17,6 +18,7 @@ struct Contact {
     QString address;
     bool blocked = false;
     bool online = false;
+    int unread = 0;
 };
 
 struct Home {
@@ -29,6 +31,7 @@ struct Home {
     bool bridge = false;
     bool expert = false;
     QList<Contact> contacts;
+    int unread = 0;
 };
 
 class ControlClient {

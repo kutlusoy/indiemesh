@@ -197,6 +197,13 @@ impl App {
         }
     }
 
+    pub fn chat_read(&mut self, address: &str) -> Note {
+        match self.easy.chat_read(address) {
+            Ok(()) => Note::ok("simple.done"),
+            Err(error) => error_note(&error),
+        }
+    }
+
     pub fn chat_clear(&mut self, address: &str) -> Note {
         match self.easy.chat_clear(address) {
             Ok(()) => {

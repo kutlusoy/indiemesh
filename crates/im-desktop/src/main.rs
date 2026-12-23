@@ -182,6 +182,7 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
                         println!("{} {text}", if mine { ">" } else { "<" });
                     }
                 }
+                let _ = ask(dir, &["chat-read", address]);
                 ExitCode::SUCCESS
             }
             Err(e) => fail(&e),

@@ -134,6 +134,18 @@ public final class SimpleService extends Service {
             SimpleHost.Answer home = host.ask("home");
             line = home == null ? SimpleText.get(this, "simple.error.no_node")
                     : SimpleText.get(this, home.field("status"));
+            int news = 0;
+            if (home != null) {
+                for (String[] row : home.lines) {
+                    if (row.length >= 3 && row[0].equals("unread")) {
+                        try { news += Integer.parseInt(row[2]); } catch (NumberFormatException ignored) { }
+                    }
+                }
+            }
+            if (news > 0) {
+                line = SimpleText.get(this, "simple.chat.new",
+                        java.util.Collections.singletonMap("count", String.valueOf(news))) + " \u2022 " + line;
+            }
         }
         getSystemService(NotificationManager.class).notify(ID, notification(line));
     }
