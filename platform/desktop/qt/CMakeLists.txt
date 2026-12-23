@@ -17,6 +17,8 @@ configure_file(resources.qrc ${CMAKE_CURRENT_BINARY_DIR}/resources.qrc COPYONLY)
 
 add_executable(indiemesh-gui
   main.cpp
+  background.cpp
+  background.h
   mainwindow.cpp
   mainwindow.h
   controlclient.cpp

@@ -78,4 +78,6 @@
     <string name="simple_service_paused_battery" formatted="false">Gepauzeerd om batterij te sparen</string>
     <string name="simple_settings_guard" formatted="false">Pauzeren bij lage batterij</string>
     <string name="simple_settings_guard_hint" formatted="false">Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen.</string>
+    <string name="simple_tray_open" formatted="false">IndieMesh openen</string>
+    <string name="simple_tray_quit" formatted="false">Afsluiten</string>
 </resources>

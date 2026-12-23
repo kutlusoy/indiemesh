@@ -75,5 +75,7 @@
   "simple.service.paused": "Gepauzeerd",
   "simple.service.paused_battery": "Gepauzeerd om batterij te sparen",
   "simple.settings.guard": "Pauzeren bij lage batterij",
-  "simple.settings.guard.hint": "Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen."
+  "simple.settings.guard.hint": "Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen.",
+  "simple.tray.open": "IndieMesh openen",
+  "simple.tray.quit": "Afsluiten"
 }

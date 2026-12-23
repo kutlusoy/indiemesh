@@ -75,5 +75,7 @@
   "simple.service.paused": "一時停止中",
   "simple.service.paused_battery": "電池節約のため一時停止中",
   "simple.settings.guard": "電池が少ないときは一時停止",
-  "simple.settings.guard.hint": "充電していない状態で15％未満、または省電力モードのとき。充電すると再開します。"
+  "simple.settings.guard.hint": "充電していない状態で15％未満、または省電力モードのとき。充電すると再開します。",
+  "simple.tray.open": "IndieMesh を開く",
+  "simple.tray.quit": "終了"
 }

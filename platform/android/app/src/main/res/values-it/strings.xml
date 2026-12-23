@@ -78,4 +78,6 @@
     <string name="simple_service_paused_battery" formatted="false">In pausa per risparmiare batteria</string>
     <string name="simple_settings_guard" formatted="false">Pausa con batteria scarica</string>
     <string name="simple_settings_guard_hint" formatted="false">Sotto il 15 % senza ricarica e in risparmio energetico. Riprende in carica.</string>
+    <string name="simple_tray_open" formatted="false">Apri IndieMesh</string>
+    <string name="simple_tray_quit" formatted="false">Esci</string>
 </resources>

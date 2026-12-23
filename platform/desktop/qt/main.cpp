@@ -4,6 +4,7 @@
 #include <QTextStream>
 #include <QThread>
 
+#include "background.h"
 #include "mainwindow.h"
 
 namespace {
@@ -60,6 +61,7 @@ int main(int argc, char **argv) {
     const int l = args.indexOf(QStringLiteral("--lang"));
     if (l >= 0 && l + 1 < args.size()) lang = args.at(l + 1);
 
+    app.setWindowIcon(background::icon(app.palette().window().color().lightness() < 128));
     MainWindow window(ControlClient::defaultDataDir(), lang);
     if (!window.ensureNode()) {
         QTextStream(stderr) << "indiemesh-gui: no node could be started\n";
@@ -72,6 +74,7 @@ int main(int argc, char **argv) {
         return walk(window, args.at(s + 1)) == 0 ? 0 : 1;
     }
     window.showPage(MainWindow::HomePage);
-    window.show();
+    // Started at login: only the tray icon, unless there is no tray.
+    if (!(args.contains(QStringLiteral("--background")) && window.hidesToTray())) window.show();
     return app.exec();
 }

@@ -54,6 +54,8 @@ The apps are made for ordinary people. The default is the **simple mode**: nothi
 
 One program **`indiemesh`** (Rust, `im-desktop`) is the daemon, the command line and the service. `indiemesh run` is the daemon; every other subcommand is a client of a running daemon over the control channel (section 3). The Qt window is a client too: it holds no node and no protocol code. If no daemon runs when the window starts it starts one for the session and stops it on exit; if a service runs it just connects. This avoids two nodes with one identity and keeps all logic in Rust, testable without a display.
 
+**Background and tray.** The window's switch "Keep running in the background" needs no administrator rights: it writes a login entry for this user (Windows: `HKCU\...\Run`, Linux: `~/.config/autostart/indiemesh.desktop`, macOS: a LaunchAgent) that starts `indiemesh-gui --background`, and shows a tray icon with "Open IndieMesh" and "Quit". While it is on, closing and minimising hide the window into the tray (without a tray the window behaves as usual); "Quit" ends the node this window started. Started with `--background` only the tray icon shows. The "IM" mark (light on dark or dark on light by colour scheme) is drawn in code for the window and the tray. Not built: Pause for the desktop node, the icon file of the executable and the installer (todo U4).
+
 **Window.** Qt 6 Widgets, C++17: native look and accessibility on Windows and Linux (X11, Wayland), a Qt-only build without Rust, texts from `i18n/*.json` through `QJsonDocument`. Qt is used under the LGPL-3.0 by dynamic linking; the libraries ship beside the program with the license texts and the offer of the source, and IndieMesh stays MIT. A static Qt would need the commercial license. No new screens are planned.
 
 **Command line.**
@@ -76,7 +78,7 @@ Output is plain, with a non-zero exit code on failure and no colour unless the o
 
 - **Linux:** `service install` writes a systemd unit and enables it. Default is a user service (`~/.config/systemd/user/indiemesh.service`, started at login; `loginctl enable-linger` is offered for start at boot) because the identity belongs to a user; it sets only `NoNewPrivileges` and the address family limit, since sandbox options fail in user units without unprivileged namespaces. `--system` installs `/etc/systemd/system/indiemesh.service` with `DynamicUser=yes`, `StateDirectory=indiemesh`, data in `/var/lib/indiemesh`, hardening (`NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, only its folder writable); it needs root and says so, and the command line then needs `sudo indiemesh --data-dir /var/lib/indiemesh status`.
 - **Windows:** registers a service that runs `indiemesh run --service`, automatic start, account `LocalService`, data in `%ProgramData%\IndieMesh`; it needs administrator rights and says so.
-- `uninstall` stops and removes the service and never deletes data or identity. A service never opens a window. The window's "Run in the background" switch calls the same install and uninstall.
+- `uninstall` stops and removes the service and never deletes data or identity. A service never opens a window. The service is for servers and needs administrator rights; the window's switch does not use it.
 
 **Data.**
 

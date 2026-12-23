@@ -78,4 +78,6 @@
     <string name="simple_service_paused_battery" formatted="false">Em pausa para poupar bateria</string>
     <string name="simple_settings_guard" formatted="false">Pausar com bateria fraca</string>
     <string name="simple_settings_guard_hint" formatted="false">Abaixo de 15 % sem carregar e no modo de poupança. Continua ao carregar.</string>
+    <string name="simple_tray_open" formatted="false">Abrir IndieMesh</string>
+    <string name="simple_tray_quit" formatted="false">Sair</string>
 </resources>

@@ -78,4 +78,6 @@
     <string name="simple_service_paused_battery" formatted="false">На паузе для экономии заряда</string>
     <string name="simple_settings_guard" formatted="false">Пауза при низком заряде</string>
     <string name="simple_settings_guard_hint" formatted="false">Ниже 15 процентов без зарядки и в режиме экономии. При зарядке продолжается.</string>
+    <string name="simple_tray_open" formatted="false">Открыть IndieMesh</string>
+    <string name="simple_tray_quit" formatted="false">Выйти</string>
 </resources>

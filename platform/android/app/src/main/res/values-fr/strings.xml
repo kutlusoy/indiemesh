@@ -78,4 +78,6 @@
     <string name="simple_service_paused_battery" formatted="false">En pause pour économiser la batterie</string>
     <string name="simple_settings_guard" formatted="false">Mettre en pause si la batterie est faible</string>
     <string name="simple_settings_guard_hint" formatted="false">Sous 15 % hors charge et en mode économie d’énergie. Reprend en charge.</string>
+    <string name="simple_tray_open" formatted="false">Ouvrir IndieMesh</string>
+    <string name="simple_tray_quit" formatted="false">Quitter</string>
 </resources>

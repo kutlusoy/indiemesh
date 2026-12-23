@@ -13,6 +13,7 @@ class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class QStackedWidget;
+class QSystemTrayIcon;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
@@ -30,6 +31,13 @@ public:
     // Texts that still show a raw catalogue key (for the self test).
     QStringList missingTexts();
     QWidget *pageWidget(Page page) const;
+    // True when the window can go to the tray (the person switched it on and a tray exists).
+    bool hidesToTray() const;
+    void setupTray();
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private slots:
     void refresh();
@@ -56,6 +64,9 @@ private:
     QStackedWidget *stack_ = nullptr;
     QProcess node_;
     bool ownNode_ = false;
+    QSystemTrayIcon *tray_ = nullptr;
+    QAction *trayOpen_ = nullptr;
+    QAction *trayQuit_ = nullptr;
     QTimer timer_;
     Home last_;
     int selected_ = -1;

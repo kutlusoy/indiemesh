@@ -1,6 +1,10 @@
 #include "mainwindow.h"
 
+#include "background.h"
+
+#include <QAction>
 #include <QApplication>
+#include <QCloseEvent>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QCoreApplication>
@@ -14,7 +18,9 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QMenu>
 #include <QStackedWidget>
+#include <QSystemTrayIcon>
 #include <QThread>
 #include <QVBoxLayout>
 
@@ -55,6 +61,8 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildBackup());
     stack_->addWidget(buildRestore());
     stack_->addWidget(buildSettings());
+    background_->setChecked(background::autostart());
+    setupTray();
     applyTexts();
     connect(&timer_, &QTimer::timeout, this, &MainWindow::refresh);
     timer_.start(1000);
@@ -315,12 +323,15 @@ void MainWindow::applyTexts() {
     relayHint_->setText(t("simple.settings.relay.hint"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
+    if (trayOpen_) trayOpen_->setText(t("simple.tray.open"));
+    if (trayQuit_) trayQuit_->setText(t("simple.tray.quit"));
     nearbyTitle_->setText(t("simple.add.nearby"));
     expert_->setText(t("simple.settings.expert"));
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
     settingsBack_->setText(t("simple.dialog.back"));
     nickLabel_->setText(t("simple.settings.nick"));
+    nickEdit_->setPlaceholderText(t("simple.settings.nick"));
     nickHint_->setText(t("simple.settings.nick.hint"));
     nickSave_->setText(t("simple.dialog.save"));
     refresh();
@@ -420,15 +431,60 @@ void MainWindow::showError(QLabel *target, const Note &note) {
     target->setText(strings_.format(note.key, note.args));
 }
 
+void MainWindow::setupTray() {
+    QApplication::setQuitOnLastWindowClosed(false);
+    if (!QSystemTrayIcon::isSystemTrayAvailable()) return;
+    tray_ = new QSystemTrayIcon(background::icon(palette().window().color().lightness() < 128), this);
+    tray_->setToolTip(QStringLiteral("IndieMesh"));
+    auto *menu = new QMenu(this);
+    trayOpen_ = menu->addAction(QString());
+    trayQuit_ = menu->addAction(QString());
+    tray_->setContextMenu(menu);
+    connect(trayOpen_, &QAction::triggered, this, [this] {
+        showNormal();
+        raise();
+        activateWindow();
+    });
+    connect(trayQuit_, &QAction::triggered, this, [this] {
+        tray_->hide();
+        QApplication::quit();
+    });
+    connect(tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) trayOpen_->trigger();
+    });
+    tray_->setVisible(background_->isChecked());
+}
+
+bool MainWindow::hidesToTray() const {
+    return tray_ && tray_->isVisible() && background_->isChecked();
+}
+
+void MainWindow::closeEvent(QCloseEvent *event) {
+    if (hidesToTray()) {
+        hide();
+        event->ignore();
+        return;
+    }
+    event->accept();
+    QApplication::quit();
+}
+
+void MainWindow::changeEvent(QEvent *event) {
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange && isMinimized() && hidesToTray()) {
+        QTimer::singleShot(0, this, [this] { hide(); });
+    }
+}
+
 void MainWindow::toggleBackground(bool on) {
-    // The service commands of the node program do the work (doc/IM-Clients.md).
-    QProcess p;
-    p.start(nodeProgram(), {QStringLiteral("service"), on ? QStringLiteral("install") : QStringLiteral("uninstall")});
-    const bool ok = p.waitForFinished(30000) && p.exitCode() == 0;
-    if (!ok) {
+    // A login entry for this user and the tray icon: no administrator rights.
+    // The service of the node program stays for servers (doc/IM-Clients.md).
+    if (!background::setAutostart(on)) {
         background_->setChecked(!on);
         QMessageBox::warning(this, QStringLiteral("IndieMesh"), strings_.get(QStringLiteral("simple.settings.background.failed")));
+        return;
     }
+    if (tray_) tray_->setVisible(on);
 }
 
 void MainWindow::restoreAccount() {

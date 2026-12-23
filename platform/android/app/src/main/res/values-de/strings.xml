@@ -78,4 +78,6 @@
     <string name="simple_service_paused_battery" formatted="false">Pausiert, um Akku zu sparen</string>
     <string name="simple_settings_guard" formatted="false">Pausieren, wenn der Akku schwach ist</string>
     <string name="simple_settings_guard_hint" formatted="false">Unter 15 Prozent ohne Ladekabel und im Energiesparmodus. Beim Laden geht es weiter.</string>
+    <string name="simple_tray_open" formatted="false">IndieMesh öffnen</string>
+    <string name="simple_tray_quit" formatted="false">Beenden</string>
 </resources>

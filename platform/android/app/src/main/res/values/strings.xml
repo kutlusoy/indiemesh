@@ -78,4 +78,6 @@
     <string name="simple_service_paused_battery" formatted="false">Paused to save battery</string>
     <string name="simple_settings_guard" formatted="false">Pause when the battery is low</string>
     <string name="simple_settings_guard_hint" formatted="false">Below 15 percent while not charging, and in power saving mode. It continues when charging.</string>
+    <string name="simple_tray_open" formatted="false">Open IndieMesh</string>
+    <string name="simple_tray_quit" formatted="false">Quit</string>
 </resources>

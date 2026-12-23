@@ -75,5 +75,7 @@
   "simple.service.paused": "На паузе",
   "simple.service.paused_battery": "На паузе для экономии заряда",
   "simple.settings.guard": "Пауза при низком заряде",
-  "simple.settings.guard.hint": "Ниже 15 процентов без зарядки и в режиме экономии. При зарядке продолжается."
+  "simple.settings.guard.hint": "Ниже 15 процентов без зарядки и в режиме экономии. При зарядке продолжается.",
+  "simple.tray.open": "Открыть IndieMesh",
+  "simple.tray.quit": "Выйти"
 }

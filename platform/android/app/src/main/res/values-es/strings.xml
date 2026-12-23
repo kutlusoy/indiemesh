@@ -78,4 +78,6 @@
     <string name="simple_service_paused_battery" formatted="false">En pausa para ahorrar batería</string>
     <string name="simple_settings_guard" formatted="false">Pausar con batería baja</string>
     <string name="simple_settings_guard_hint" formatted="false">Por debajo del 15 % sin cargar y en modo de ahorro. Continúa al cargar.</string>
+    <string name="simple_tray_open" formatted="false">Abrir IndieMesh</string>
+    <string name="simple_tray_quit" formatted="false">Salir</string>
 </resources>
