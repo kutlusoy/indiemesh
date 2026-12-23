@@ -27,7 +27,6 @@ struct Home {
     bool relay = true;
     bool bridge = false;
     bool expert = false;
-    bool visible = false;
     QList<Contact> contacts;
 };
 
@@ -49,9 +48,8 @@ public:
     QString recoveryCode() const;
     void setSettings(bool bridge, bool expert) const;
     void setRelay(bool on) const;
-    void setVisible(bool on) const;
     // Address and socket of people seen on the local network.
-    QList<QPair<QString, QString>> nearby() const;
+    QStringList nearby() const;
     void quit() const;
 
     static Note parseNote(const QString &answer);

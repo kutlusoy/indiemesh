@@ -3,10 +3,7 @@
 //! connect again later. Nobody is refused here: the network is open
 //! (IM-0035), contacts only decide what the user sees.
 
-use crate::{
-    model::{App, Note},
-    nearby::Nearby,
-};
+use crate::model::{App, Note};
 use im_app::{
     bridge::{Config as BridgeConfig, Dial, Expose},
     Event, Node, ServiceId,
@@ -15,6 +12,7 @@ use im_core::{
     address::{parse_host, Address},
     identity::PeerId,
 };
+use im_discovery::beacon::{self, Beacons};
 use std::{
     fs, io,
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket},
@@ -25,9 +23,11 @@ use std::{
 pub const DEFAULT_PORT: u16 = 47474;
 const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
-const VISIBLE: &str = "nearby.visible";
-const NEARBY_DIAL_EVERY: Duration = Duration::from_secs(2);
-const NEARBY_RETRY: Duration = Duration::from_secs(60);
+const BEACON_DIAL_EVERY: Duration = Duration::from_secs(2);
+const BEACON_RETRY: Duration = Duration::from_secs(120);
+/// Neighbours the node makes by itself from beacons; more come by hand or by the mesh.
+const MAX_AUTO_PEERS: usize = 8;
+const QUIET_AT: usize = 4;
 const MAX_KNOWN: usize = 16;
 const MTU: usize = 1200;
 const MAX_UDP_SESSIONS: usize = 64;
@@ -48,9 +48,9 @@ pub struct Net {
     known: Vec<String>,
     next_known: usize,
     last_redial: Instant,
-    nearby: Nearby,
-    tried: Vec<(PeerId, Instant)>,
-    last_nearby_dial: Instant,
+    beacons: Option<Beacons>,
+    heard: Vec<(SocketAddr, Instant)>,
+    last_beacon_dial: Instant,
     exposed: Vec<Expose>,
     dialed: Vec<(Dial, Instant)>,
 }
@@ -73,6 +73,17 @@ impl Net {
         app: &mut App,
         host: IpAddr,
         preferred: Option<u16>,
+    ) -> io::Result<Self> {
+        Self::start_with(dir, app, host, preferred, beacon::Config::default())
+    }
+
+    /// Like `start`, with the beacon settings given (tests use their own port).
+    pub fn start_with(
+        dir: &Path,
+        app: &mut App,
+        host: IpAddr,
+        preferred: Option<u16>,
+        beacon: beacon::Config,
     ) -> io::Result<Self> {
         let (saved_tcp, saved_udp) = read_conf(dir);
         let bind_tcp = |port: u16| TcpListener::bind(SocketAddr::new(host, port));
@@ -104,8 +115,11 @@ impl Net {
             .take(MAX_KNOWN)
             .map(str::to_owned)
             .collect();
-        let local = app.easy().node().peer_id();
-        let mut net = Self {
+        let mut nonce = [0u8; 4];
+        getrandom::fill(&mut nonce).map_err(io::Error::other)?;
+        // A taken beacon port (a second node on this host) only means no beacons here.
+        let beacons = Beacons::start(beacon, beacon::RELAY, tcp_port, udp_port, nonce).ok();
+        let net = Self {
             dir: dir.to_owned(),
             tcp,
             tcp_port,
@@ -113,15 +127,12 @@ impl Net {
             known,
             next_known: 0,
             last_redial: Instant::now(),
-            nearby: Nearby::start(local),
-            tried: Vec::new(),
-            last_nearby_dial: Instant::now(),
+            beacons,
+            heard: Vec::new(),
+            last_beacon_dial: Instant::now(),
             exposed: Vec::new(),
             dialed: Vec::new(),
         };
-        if dir.join(VISIBLE).exists() {
-            net.set_visible(true);
-        }
         Ok(net)
     }
 
@@ -145,8 +156,7 @@ impl Net {
                 .node_mut()
                 .accept_tcp(stream, |_| true, HANDSHAKE_TIMEOUT);
         }
-        self.nearby.poll();
-        self.dial_nearby(app);
+        self.beacon_step(app);
         let alone = app.easy().node().peers().next().is_none();
         if alone && !self.known.is_empty() && self.last_redial.elapsed() >= REDIAL_EVERY {
             self.last_redial = Instant::now();
@@ -156,21 +166,43 @@ impl Net {
         }
     }
 
-    /// Connects to one person seen on the local network that is not a peer
-    /// yet. The handshake pins the identity that was announced.
-    fn dial_nearby(&mut self, app: &mut App) {
-        if self.last_nearby_dial.elapsed() < NEARBY_DIAL_EVERY {
+    /// Sends and reads beacons, and connects to one neighbour that was heard
+    /// while the node has few. The handshake finds out who it is; a beacon
+    /// proves nothing.
+    fn beacon_step(&mut self, app: &mut App) {
+        let Some(beacons) = self.beacons.as_mut() else {
+            return;
+        };
+        let now = Instant::now();
+        let peers = app.easy().node().peers().count();
+        beacons.set_quiet(peers >= QUIET_AT);
+        beacons.set_caps(if app.easy().settings().relaying {
+            beacon::RELAY
+        } else {
+            0
+        });
+        for heard in beacons.poll(now) {
+            if let Some(endpoint) = heard.udp() {
+                if self.heard.len() < 256 {
+                    self.heard.push((endpoint, now - BEACON_RETRY));
+                }
+            }
+        }
+        if self.last_beacon_dial.elapsed() < BEACON_DIAL_EVERY || peers >= MAX_AUTO_PEERS {
             return;
         }
-        self.tried.retain(|(_, at)| at.elapsed() < NEARBY_RETRY);
-        let connected: Vec<PeerId> = app.easy().node().peers().collect();
-        let next = self.nearby.candidates().into_iter().find(|(peer, _)| {
-            !connected.contains(peer) && !self.tried.iter().any(|(p, _)| p == peer)
-        });
-        if let Some((peer, socket)) = next {
-            self.last_nearby_dial = Instant::now();
-            self.tried.push((peer, Instant::now()));
-            let _ = dial(app, &socket.to_string(), Some(peer));
+        // Only endpoints that are still in the list of beacons are tried.
+        let live: Vec<SocketAddr> = beacons.heard().filter_map(|h| h.udp()).collect();
+        self.heard.retain(|(endpoint, _)| live.contains(endpoint));
+        if let Some((endpoint, at)) = self
+            .heard
+            .iter_mut()
+            .find(|(_, at)| at.elapsed() >= BEACON_RETRY)
+        {
+            *at = now;
+            self.last_beacon_dial = now;
+            let target = format!("udp:{endpoint}");
+            let _ = dial(app, &target, None);
         }
     }
 
@@ -192,10 +224,6 @@ impl Net {
         }
     }
 
-    pub fn interfaces(&self) -> usize {
-        self.nearby.interfaces()
-    }
-
     fn remember(&mut self, target: &str) {
         if self.known.iter().any(|k| k == target) {
             return;
@@ -207,30 +235,14 @@ impl Net {
 }
 
 impl Dialer for Net {
-    fn visible(&self) -> bool {
-        self.nearby.visible()
-    }
-
-    fn set_visible(&mut self, on: bool) {
-        self.nearby.set_visible(on, self.tcp_port);
-        let flag = self.dir.join(VISIBLE);
-        if on {
-            let _ = fs::write(flag, "");
-        } else {
-            let _ = fs::remove_file(flag);
-        }
-    }
-
-    fn nearby(&self) -> Vec<(String, String)> {
-        self.nearby
-            .candidates()
-            .into_iter()
-            .map(|(peer, socket)| {
-                (
-                    crate::model::address_text(&Address::from_peer_id(&peer)),
-                    socket.to_string(),
-                )
-            })
+    fn nearby(&self, app: &App) -> Vec<String> {
+        // Direct neighbours that are not contacts yet.
+        let contacts: Vec<String> = app.home().contacts.into_iter().map(|c| c.address).collect();
+        app.easy()
+            .node()
+            .peers()
+            .map(|peer| crate::model::address_text(&Address::from_peer_id(&peer)))
+            .filter(|address| !contacts.contains(address))
             .collect()
     }
 

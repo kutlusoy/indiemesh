@@ -79,7 +79,6 @@ Home ControlClient::parseHome(const QString &answer) {
         else if (f.size() == 2 && f[0] == QLatin1String("relay")) home.relay = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("bridge")) home.bridge = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("expert")) home.expert = f[1] == QLatin1String("1");
-        else if (f.size() == 2 && f[0] == QLatin1String("visible")) home.visible = f[1] == QLatin1String("1");
         else if (f.size() == 4 && f[0] == QLatin1String("contact")) {
             const int flags = f[3].toInt();
             home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0});
@@ -135,19 +134,14 @@ void ControlClient::setRelay(bool on) const {
     request({QStringLiteral("relay"), on ? QStringLiteral("1") : QStringLiteral("0")}, &answer);
 }
 
-void ControlClient::setVisible(bool on) const {
-    QString answer;
-    request({QStringLiteral("visible"), on ? QStringLiteral("1") : QStringLiteral("0")}, &answer);
-}
-
-QList<QPair<QString, QString>> ControlClient::nearby() const {
-    QList<QPair<QString, QString>> out;
+QStringList ControlClient::nearby() const {
+    QStringList out;
     QString answer;
     if (!request({QStringLiteral("nearby")}, &answer)) return out;
     const QStringList lines = answer.split(QLatin1Char('\n'));
     for (const QString &line : lines) {
         const QStringList f = line.split(QLatin1Char('\t'));
-        if (f.size() == 3 && f[0] == QLatin1String("nearby")) out.append({f[1], f[2]});
+        if (f.size() == 2 && f[0] == QLatin1String("nearby")) out.append(f[1]);
     }
     return out;
 }

@@ -6,8 +6,10 @@ use im_core::{
     trust::TrustStore,
 };
 
-#[cfg(feature = "mdns")]
+#[cfg(any(feature = "mdns", feature = "beacon"))]
 extern crate std;
+#[cfg(feature = "beacon")]
+pub mod beacon;
 #[cfg(feature = "mdns")]
 pub mod mdns;
 

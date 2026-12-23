@@ -38,7 +38,7 @@ pub fn parse_home(text: &Text, answer: &str) -> Option<Summary> {
             ["status", key] => summary.status = text.get(key).to_owned(),
             ["address", a] => summary.address = (*a).to_owned(),
             ["backup", b] => summary.backup_due = *b == "1",
-            ["relay", _] | ["bridge", _] | ["expert", _] | ["visible", _] => {}
+            ["relay", _] | ["bridge", _] | ["expert", _] => {}
             ["contact", name, address, flags] => {
                 let flags: u8 = flags.parse().ok()?;
                 summary.contacts.push((
@@ -101,7 +101,7 @@ mod tests {
             (true, "Berit wurde hinzugefügt.".to_owned())
         );
         assert!(!render_note(&de, "err\tsimple.error.full\n").0);
-        let answer = "ok\nstatus\tsimple.status.nearby\naddress\tx.indie\nbackup\t1\nbridge\t0\nexpert\t0\nvisible\t0\ncontact\tBerit\ty.indie\t2\ncontact\tTom\tz.indie\t1\n";
+        let answer = "ok\nstatus\tsimple.status.nearby\naddress\tx.indie\nbackup\t1\nbridge\t0\nexpert\t0\ncontact\tBerit\ty.indie\t2\ncontact\tTom\tz.indie\t1\n";
         let summary = parse_home(&de, answer).unwrap();
         assert_eq!(summary.contacts.len(), 2);
         let list = render_contacts(&de, &summary);

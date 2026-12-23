@@ -5,7 +5,6 @@
 pub mod cli;
 pub mod control;
 pub mod daemon;
-pub mod nearby;
 pub mod net;
 #[cfg(not(windows))]
 pub mod service;

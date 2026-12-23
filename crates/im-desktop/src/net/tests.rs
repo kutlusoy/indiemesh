@@ -211,3 +211,53 @@ fn a_local_program_uses_a_service_of_another_node_through_expose_and_dial() {
     let _ = fs::remove_dir_all(da);
     let _ = fs::remove_dir_all(db);
 }
+
+/// A node that only beacons and listens; it reports its status until stopped.
+fn beaconing(
+    name: &'static str,
+    mine: u16,
+    other: u16,
+) -> (thread::JoinHandle<Vec<String>>, Arc<AtomicBool>) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let handle = thread::spawn(move || {
+        let d = dir(name);
+        let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+        let config = beacon::Config {
+            port: mine,
+            targets: vec![SocketAddr::new(LOCAL, other)],
+            ..beacon::Config::default()
+        };
+        let mut net = Net::start_with(&d, &mut app, LOCAL, None, config).unwrap();
+        let mut seen = Vec::new();
+        while !flag.load(Ordering::Relaxed) {
+            app.tick(Duration::from_millis(5));
+            net.step(&mut app);
+            let s = app.home().status_key.to_owned();
+            if seen.last() != Some(&s) {
+                seen.push(s);
+            }
+        }
+        let _ = fs::remove_dir_all(d);
+        seen
+    });
+    (handle, stop)
+}
+
+#[test]
+fn two_nodes_find_each_other_by_beacon_without_any_address() {
+    let (a, stop_a) = beaconing("beacon-a", 47611, 47612);
+    let (b, stop_b) = beaconing("beacon-b", 47612, 47611);
+    thread::sleep(Duration::from_secs(8));
+    stop_a.store(true, Ordering::Relaxed);
+    stop_b.store(true, Ordering::Relaxed);
+    let (seen_a, seen_b) = (a.join().unwrap(), b.join().unwrap());
+    assert!(
+        seen_a.iter().any(|s| s != "simple.status.not_connected"),
+        "{seen_a:?}"
+    );
+    assert!(
+        seen_b.iter().any(|s| s != "simple.status.not_connected"),
+        "{seen_b:?}"
+    );
+}

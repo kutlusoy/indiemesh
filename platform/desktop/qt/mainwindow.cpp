@@ -121,9 +121,9 @@ QWidget *MainWindow::buildHome() {
         addName_->clear();
         addError_->clear();
         nearbyList_->clear();
-        for (const auto &entry : client_.nearby()) {
-            auto *item = new QListWidgetItem(entry.first.left(12) + QStringLiteral("..."));
-            item->setData(Qt::UserRole, entry.first);
+        for (const QString &entry : client_.nearby()) {
+            auto *item = new QListWidgetItem(entry.left(12) + QStringLiteral("..."));
+            item->setData(Qt::UserRole, entry);
             nearbyList_->addItem(item);
         }
         showPage(AddPage);
@@ -240,15 +240,12 @@ QWidget *MainWindow::buildSettings() {
     relayHint_ = label();
     bridge_ = new QCheckBox;
     background_ = new QCheckBox;
-    visible_ = new QCheckBox;
-    visibleHint_ = label();
     expert_ = new QCheckBox;
     expertInfo_ = label();
     versionLabel_ = label();
     settingsBack_ = new QPushButton;
     connect(relay_, &QCheckBox::clicked, this, [this](bool on) { client_.setRelay(on); });
     connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expert_->isChecked()); });
-    connect(visible_, &QCheckBox::clicked, this, [this](bool on) { client_.setVisible(on); });
     connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
     connect(expert_, &QCheckBox::clicked, this, [this](bool on) {
         if (on) {
@@ -266,7 +263,7 @@ QWidget *MainWindow::buildSettings() {
         expertInfo_->setVisible(on);
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, visible_, visibleHint_, expert_, expertInfo_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, expert_, expertInfo_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -303,8 +300,6 @@ void MainWindow::applyTexts() {
     relayHint_->setText(t("simple.settings.relay.hint"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
-    visible_->setText(t("simple.settings.visible"));
-    visibleHint_->setText(t("simple.settings.visible.hint"));
     nearbyTitle_->setText(t("simple.add.nearby"));
     expert_->setText(t("simple.settings.expert"));
     expertInfo_->setText(client_.dataDir());
@@ -343,7 +338,6 @@ void MainWindow::refresh() {
     backupNow_->setVisible(home.backupDue);
     relay_->setChecked(home.relay);
     bridge_->setChecked(home.bridge);
-    visible_->setChecked(home.visible);
     expert_->setChecked(home.expert);
     expertInfo_->setVisible(home.expert);
     if (current() == HomePage) {

@@ -73,8 +73,8 @@ private:
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
     QLabel *relayHint_;
-    QCheckBox *relay_, *bridge_, *expert_, *background_, *visible_;
-    QLabel *visibleHint_, *nearbyTitle_;
+    QCheckBox *relay_, *bridge_, *expert_, *background_;
+    QLabel *nearbyTitle_;
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;
 };

@@ -347,7 +347,7 @@ public final class SimpleActivity extends Activity {
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
             if (answer == null || screen != Screen.ADD) return;
             for (String[] line : answer.lines) {
-                if (line.length < 3 || !line[0].equals("nearby")) continue;
+                if (line.length < 2 || !line[0].equals("nearby")) continue;
                 String who = line[1];
                 button(nearby, who, v -> address.setText(who));
             }
@@ -434,8 +434,6 @@ public final class SimpleActivity extends Activity {
         CheckBox relay = check(page, t("simple.settings.relay"));
         text(page, t("simple.settings.relay.hint")).setTextSize(13);
         CheckBox bridge = check(page, t("simple.settings.bridge"));
-        CheckBox visible = check(page, t("simple.settings.visible"));
-        text(page, t("simple.settings.visible.hint")).setTextSize(13);
         CheckBox background = check(page, t("simple.settings.background"));
         CheckBox expert = check(page, t("simple.settings.expert"));
         text(page, SimpleText.get(this, "simple.version",
@@ -447,12 +445,9 @@ public final class SimpleActivity extends Activity {
             if (answer == null || screen != Screen.SETTINGS) return;
             relay.setChecked("1".equals(answer.field("relay")));
             bridge.setChecked("1".equals(answer.field("bridge")));
-            visible.setChecked("1".equals(answer.field("visible")));
             expert.setChecked("1".equals(answer.field("expert")));
             relay.setOnCheckedChangeListener((b, on) ->
                     ask(() -> SimpleHost.get().ask("relay", on ? "1" : "0"), a -> { }));
-            visible.setOnCheckedChangeListener((b, on) ->
-                    ask(() -> SimpleHost.get().ask("visible", on ? "1" : "0"), a -> { }));
             bridge.setOnCheckedChangeListener((b, on) -> ask(
                     () -> SimpleHost.get().ask("settings", on ? "1" : "0", expert.isChecked() ? "1" : "0"),
                     a -> { }));

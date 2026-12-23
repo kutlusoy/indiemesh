@@ -7,11 +7,6 @@ use crate::model::{App, Note};
 /// What the commands can ask of the network side.
 pub trait Dialer {
     fn connect(&mut self, app: &mut App, target: &str) -> Note;
-    /// Whether this node announces itself on the local network.
-    fn visible(&self) -> bool {
-        false
-    }
-    fn set_visible(&mut self, _on: bool) {}
     /// Offers a local TCP service (`host:port`, loopback only) on the mesh
     /// under `name` (IM-0051 section 7).
     fn expose(&mut self, _app: &mut App, _name: &str, _target: &str) -> Note {
@@ -22,8 +17,8 @@ pub trait Dialer {
     fn dial(&mut self, _app: &mut App, _address: &str, _name: &str, _port: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
-    /// People seen on the local network: address text and socket.
-    fn nearby(&self) -> Vec<(String, String)> {
+    /// Direct neighbours that are not contacts yet, as address text.
+    fn nearby(&self, _app: &App) -> Vec<String> {
         Vec::new()
     }
 }
@@ -47,7 +42,7 @@ pub fn run(
 ) -> String {
     match (command, args) {
         ("version", []) => format!("ok\t{}\n", crate::VERSION),
-        ("home", []) => home(app, net),
+        ("home", []) => home(app),
         ("add", [address, name]) => note(&app.add_contact(address, name)),
         ("block", [address]) => note(&app.block(address)),
         ("unblock", [address]) => note(&app.unblock(address)),
@@ -55,14 +50,10 @@ pub fn run(
         ("connect", [target]) => note(&net.connect(app, target)),
         ("expose", [name, target]) => note(&net.expose(app, name, target)),
         ("dial", [address, name, port]) => note(&net.dial(app, address, name, port)),
-        ("visible", [on]) if flag(on).is_some() => {
-            net.set_visible(flag(on) == Some(true));
-            "ok\n".into()
-        }
         ("nearby", []) => {
             let mut out = String::from("ok\n");
-            for (address, socket) in net.nearby() {
-                out.push_str(&format!("nearby\t{address}\t{socket}\n"));
+            for address in net.nearby(app) {
+                out.push_str(&format!("nearby\t{address}\n"));
             }
             out
         }
@@ -120,17 +111,16 @@ pub fn note_line(note: &Note) -> String {
     out
 }
 
-fn home(app: &App, net: &dyn Dialer) -> String {
+fn home(app: &App) -> String {
     let home = app.home();
     let mut out = format!(
-        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nrelay\t{}\nbridge\t{}\nexpert\t{}\nvisible\t{}\n",
+        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nrelay\t{}\nbridge\t{}\nexpert\t{}\n",
         home.status_key,
         home.my_address,
         u8::from(home.offer_backup),
         u8::from(app.easy().settings().relaying),
         u8::from(app.easy().settings().internet_bridge),
-        u8::from(app.easy().settings().expert),
-        u8::from(net.visible())
+        u8::from(app.easy().settings().expert)
     );
     for row in home.contacts {
         let flags = u8::from(row.blocked) | (u8::from(row.online) << 1);

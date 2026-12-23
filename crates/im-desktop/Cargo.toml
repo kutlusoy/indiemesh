@@ -10,8 +10,7 @@ im-app = { path = "../im-app" }
 im-simple = { path = "../im-simple" }
 im-core = { path = "../im-core" }
 im-backup = { path = "../im-backup" }
-im-discovery = { path = "../im-discovery", features = ["mdns"] }
-if-addrs = "=0.15.0"
+im-discovery = { path = "../im-discovery", features = ["beacon"] }
 getrandom = "0.4"
 
 [[bin]]

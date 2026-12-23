@@ -426,7 +426,6 @@ name = "im-desktop"
 version = "0.1.0"
 dependencies = [
  "getrandom",
- "if-addrs",
  "im-app",
  "im-backup",
  "im-core",

@@ -17,11 +17,10 @@ usage: indiemesh [--data-dir DIR] <command>
   status                   show the state of a running node
   address                  print your address
   connect HOST:PORT        connect to a node (udp:HOST:PORT for UDP)
-  nearby                   list people on the local network
+  nearby                   list direct neighbours that are not contacts
   expose NAME HOST:PORT    offer a local TCP service (loopback) under NAME
   dial ADDRESS NAME PORT   make NAME of that person appear on 127.0.0.1:PORT
   relay on|off             help others reach each other (on by default)
-  visible on|off           announce yourself on the local network (off by default)
   contacts                 list contacts
   contacts add ADDRESS NAME
   contacts block|unblock|remove ADDRESS
@@ -154,15 +153,12 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
         ["relay", state @ ("on" | "off")] => {
             note(&["relay", if *state == "on" { "1" } else { "0" }])
         }
-        ["visible", state @ ("on" | "off")] => {
-            note(&["visible", if *state == "on" { "1" } else { "0" }])
-        }
         ["nearby"] => match ask(dir, &["nearby"]) {
             Ok(answer) => {
                 for line in answer.lines().skip(1) {
                     let f: Vec<&str> = line.split('\t').collect();
-                    if let ["nearby", address, socket] = f.as_slice() {
-                        println!("{address}\t{socket}");
+                    if let ["nearby", address] = f.as_slice() {
+                        println!("{address}");
                     }
                 }
                 ExitCode::SUCCESS
