@@ -42,13 +42,20 @@ def main():
         sys.exit("No board found. Plug it in with a data cable (hold BOOT while plugging in if it is not seen)."
                  "\n" + text.strip())
     chip = match.group(1).lower()
-    print("Found:", chip)
+    port_found = re.search(r"Serial port:\s*(\S+)", text)
+    port_name = args.port or (port_found.group(1) if port_found else "")
+    print(f"Found: {chip} on {port_name or 'a serial port'}")
+    print("\nThis ERASES everything on this board and installs the IndieMesh radio dongle.")
+    print("Only go on if this is the board you want to use as a dongle.")
+    if input("Type YES to continue, anything else stops: ").strip().upper() != "YES":
+        sys.exit("Stopped. Nothing was changed.")
 
     image = args.dir / f"dongle-{chip}.bin"
     if not image.exists():
         have = ", ".join(sorted(p.name[7:-4] for p in args.dir.glob("dongle-*.bin"))) or "none"
         sys.exit(f"There is no firmware for {chip} yet. Available: {have}.")
     print("Writing", image.name, "...")
+    port = ["--port", port_name] if port_name else port
     if subprocess.run([tool, "write-bin", *port, "0x0", str(image)]).returncode != 0:
         sys.exit("Writing failed. Unplug the board, plug it in again and retry.")
     print("Done. The board restarts as an IndieMesh radio dongle.")
