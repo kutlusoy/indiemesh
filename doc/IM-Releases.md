@@ -19,7 +19,7 @@ The two move independently. The protocol version ([section 4](#4-wire-format-fre
 
 Pushing a tag `v<version>` (for example `v0.0.3`) starts `release.yml`; it can also be started by hand with the version as input. **The tag is the version**: the number is written into the build on the runner, so nothing is committed for a release. The workflow:
 
-1. checks the tag (`MAJOR.MINOR.PATCH` with an optional `-suffix`), that no release of it exists, and waits up to four hours for every `CI` check of the commit to pass (and stops after ten minutes if the commit has no CI run at all);
+1. checks the tag (`MAJOR.MINOR.PATCH` with an optional `-suffix`), that no release of it exists, and waits up to four hours for every `CI` check of the commit to pass (it stops after ten minutes if the commit has no CI run at all, and goes on without the macOS check if every other check passed and macOS has not finished after fifteen more minutes; a failed macOS check still stops it);
 2. creates a draft release and builds one job after the other, each with a `.sha256` file:
    - Linux x86_64 and arm64, macOS arm64 and x86_64, Windows x86_64: the C library (static and shared), `indiemesh.h`, the `indiemesh` program, `VERSION`, `README.md`, `LICENSE`;
    - desktop apps with the Qt window: Linux x86_64 and arm64 (a folder with the Qt libraries beside the program, no Qt needed on the machine), Windows x86_64 (`windeployqt`), with `licenses/` (LGPL-3.0, GPL-3.0, Qt notice). macOS has no desktop archive yet (needs signing and notarisation);
