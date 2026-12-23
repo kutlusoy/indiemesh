@@ -7,7 +7,10 @@
 //! their contacts stay the only names that count (`Easy::add_contact`).
 
 use crate::{ChannelId, Error, Event, Mode, Node, Reason, ServiceId};
-use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN};
+use im_core::{
+    address::Address,
+    identity::{IdentityKey, PeerId, PEER_ID_LEN},
+};
 use std::collections::HashMap;
 
 pub const SERVICE_NAME: &str = "indiemesh/name/1";
@@ -19,6 +22,45 @@ const SIGNATURE_LEN: usize = 64;
 
 pub fn service() -> ServiceId {
     ServiceId::from_name(SERVICE_NAME)
+}
+
+const SHORT_HEAD: usize = 3;
+const SHORT_TAIL: usize = 5;
+const SHORT_LEN: usize = SHORT_HEAD + SHORT_TAIL;
+
+/// The first three and the last five characters of the address text. Only
+/// 40 bits: a reading and typing aid, never an identity (IM-Identity: address).
+pub fn short_key(address: &Address) -> String {
+    let text = address.encode();
+    let text = String::from_utf8_lossy(&text);
+    format!(
+        "{}{}",
+        &text[..SHORT_HEAD],
+        &text[text.len() - SHORT_TAIL..]
+    )
+}
+
+/// `nick@<short key>.indie`, or `abc..xyz12` for somebody without a nick.
+pub fn short_name(nick: Option<&str>, address: &Address) -> String {
+    let key = short_key(address);
+    match nick {
+        Some(nick) => format!("{nick}@{key}.indie"),
+        None => format!("{}..{}", &key[..SHORT_HEAD], &key[SHORT_HEAD..]),
+    }
+}
+
+/// Splits `nick@<short key>.indie` into the nick and the lowercase key.
+pub fn parse_short(text: &str) -> Option<(String, String)> {
+    let text = text.trim();
+    let host = text.get(..text.len().checked_sub(6)?)?;
+    if !text[host.len()..].eq_ignore_ascii_case(".indie") {
+        return None;
+    }
+    let (nick, key) = host.rsplit_once('@')?;
+    let key = key.to_ascii_lowercase();
+    let base32 = |c: char| c.is_ascii_lowercase() || ('2'..='7').contains(&c);
+    (valid(nick) && key.len() == SHORT_LEN && key.chars().all(base32))
+        .then(|| (nick.to_owned(), key))
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -243,6 +285,10 @@ pub struct NameQuery {
 }
 
 impl NameQuery {
+    pub fn peer(&self) -> PeerId {
+        self.channel.peer()
+    }
+
     pub fn open(node: &mut Node, peer: PeerId) -> Result<Self, Error> {
         Ok(Self {
             channel: node.open(peer, service(), Mode::Stream)?,

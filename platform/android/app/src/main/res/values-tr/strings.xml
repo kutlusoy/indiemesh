@@ -68,4 +68,9 @@
     <string name="simple_error_connect" formatted="false">Bu adrese ulaşılamadı. Kontrol edip tekrar deneyin.</string>
     <string name="simple_bridge_done" formatted="false">Tamam.</string>
     <string name="simple_bridge_failed" formatted="false">Olmadı. Sözcükleri kontrol edip tekrar deneyin.</string>
+    <string name="simple_settings_nick" formatted="false">Takma adın</string>
+    <string name="simple_settings_nick_hint" formatted="false">Yakındakiler bunu ad@abc12345.indie olarak görür. Adsız kalmak için boş bırak.</string>
+    <string name="simple_contact_new" formatted="false">Yeni, henüz eklenmedi</string>
+    <string name="simple_contact_save" formatted="false">Kişi olarak ekle</string>
+    <string name="simple_error_short" formatted="false">Yakında bu kısa adrese uyan kimse yok. Tam adresi kullan.</string>
 </resources>

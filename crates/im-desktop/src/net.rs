@@ -470,7 +470,13 @@ impl Net {
 impl Dialer for Net {
     fn nearby(&self, app: &App) -> Vec<String> {
         // Direct neighbours that are not contacts yet.
-        let contacts: Vec<String> = app.home().contacts.into_iter().map(|c| c.address).collect();
+        let contacts: Vec<String> = app
+            .home()
+            .contacts
+            .into_iter()
+            .filter(|c| c.confirmed)
+            .map(|c| c.address)
+            .collect();
         app.easy()
             .node()
             .peers()

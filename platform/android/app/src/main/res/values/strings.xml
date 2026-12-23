@@ -68,4 +68,9 @@
     <string name="simple_error_connect" formatted="false">Could not reach that address. Check it and try again.</string>
     <string name="simple_bridge_done" formatted="false">Done.</string>
     <string name="simple_bridge_failed" formatted="false">That did not work. Check the words and try again.</string>
+    <string name="simple_settings_nick" formatted="false">Your nickname</string>
+    <string name="simple_settings_nick_hint" formatted="false">People nearby see it as name@abc12345.indie. Leave it empty to stay unnamed.</string>
+    <string name="simple_contact_new" formatted="false">New, not added yet</string>
+    <string name="simple_contact_save" formatted="false">Add as contact</string>
+    <string name="simple_error_short" formatted="false">Nobody nearby matches this short address. Please use the full address.</string>
 </resources>

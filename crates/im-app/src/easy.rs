@@ -4,7 +4,10 @@
 //! default policy. Expert code keeps using `Node` through `node` and
 //! `node_mut`.
 
-use crate::{Config, Error, Node, RouterConfig};
+use crate::{
+    names::{self, NameQuery, NameServer, Suggestions},
+    Config, Error, Event, Node, RouterConfig,
+};
 mod state;
 use im_core::{
     address::{parse_host, Address, AddressError},
@@ -13,13 +16,15 @@ use im_core::{
 };
 pub use state::StateError;
 use std::{
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     time::{Duration, SystemTime, UNIX_EPOCH},
 };
 
 pub const MAX_CONTACTS: usize = 64;
 pub const MAX_LABEL: usize = 64;
 const MAX_LABEL_BYTES: usize = 255;
+/// Peers met since the start that are listed without being confirmed.
+const MAX_SEEN: usize = 64;
 const REMINDER_INTERVAL_MS: u64 = 7 * 24 * 3_600_000;
 
 /// What the home screen shows in one line.
@@ -66,6 +71,9 @@ pub enum EasyError {
     Label,
     /// The contact list is full.
     ContactLimit,
+    /// A short form (`nick@abc12345.indie`) that matches nobody met, or
+    /// several people: the full address is needed.
+    Short,
     /// The person is blocked; unblock first.
     Blocked,
     /// The saved state is damaged or from a newer version.
@@ -91,6 +99,9 @@ pub struct Contact {
     pub blocked: bool,
     /// Connected right now.
     pub online: bool,
+    /// False for a person met nearby and not added: listed by the name they
+    /// suggested, trusted with nothing.
+    pub confirmed: bool,
 }
 
 /// When to offer the backup (IM-Clients: simple mode): after first use, then every
@@ -169,6 +180,12 @@ pub struct Easy {
     labels: HashMap<PeerId, String>,
     settings: Settings,
     pub backup: BackupReminder,
+    nick: Option<String>,
+    names: Suggestions,
+    server: NameServer,
+    queries: Vec<NameQuery>,
+    asked: HashSet<PeerId>,
+    seen: Vec<PeerId>,
 }
 
 fn seconds() -> u64 {
@@ -213,6 +230,12 @@ impl Easy {
             labels: HashMap::new(),
             settings,
             backup: BackupReminder::default(),
+            nick: None,
+            names: Suggestions::new(MAX_SEEN),
+            server: NameServer::new(None),
+            queries: Vec::new(),
+            asked: HashSet::new(),
+            seen: Vec::new(),
         })
     }
 
@@ -227,6 +250,12 @@ impl Easy {
             labels: HashMap::new(),
             settings: Settings::default(),
             backup: BackupReminder::default(),
+            nick: None,
+            names: Suggestions::new(MAX_SEEN),
+            server: NameServer::new(None),
+            queries: Vec::new(),
+            asked: HashSet::new(),
+            seen: Vec::new(),
         })
     }
 
@@ -293,6 +322,16 @@ impl Easy {
 
     /// Adds a person by the address text or the full `.indie` name.
     pub fn add_contact(&mut self, text: &str, label: &str) -> Result<Address, EasyError> {
+        let short = names::parse_short(text);
+        let (text, label) = match &short {
+            Some((nick, key)) => {
+                let address = self.resolve_short(key)?;
+                let label = if label.trim().is_empty() { nick } else { label };
+                (host_text(&address), label)
+            }
+            None => (text.to_owned(), label),
+        };
+        let text = text.as_str();
         let label = label.trim();
         if label.is_empty() || label.chars().count() > MAX_LABEL || label.len() > MAX_LABEL_BYTES {
             return Err(EasyError::Label);
@@ -303,6 +342,43 @@ impl Easy {
         self.labels.insert(peer, label.to_owned());
         self.node.apply_trust(&self.trust, seconds());
         Ok(address)
+    }
+
+    /// The one person met since the start whose short key this is.
+    fn resolve_short(&self, key: &str) -> Result<Address, EasyError> {
+        let mut found = self
+            .seen
+            .iter()
+            .map(Address::from_peer_id)
+            .filter(|address| names::short_key(address) == key);
+        match (found.next(), found.next()) {
+            (Some(address), None) => Ok(address),
+            _ => Err(EasyError::Short),
+        }
+    }
+
+    /// The name this person likes to be called, as the screens show it.
+    pub fn my_short(&self) -> String {
+        names::short_name(self.nick.as_deref(), &self.node.address())
+    }
+
+    pub fn nick(&self) -> Option<&str> {
+        self.nick.as_deref()
+    }
+
+    /// Sets the own nick; empty clears it. Nearby people ask for it after
+    /// the handshake; nobody has to accept it.
+    pub fn set_nick(&mut self, nick: &str) -> Result<(), EasyError> {
+        let nick = nick.trim();
+        if nick.is_empty() {
+            self.nick = None;
+            self.server.set_claim(None);
+            return Ok(());
+        }
+        let claim = self.node.name_claim(nick).map_err(|_| EasyError::Label)?;
+        self.server.set_claim(Some(claim));
+        self.nick = Some(nick.to_owned());
+        Ok(())
     }
 
     /// Refuses the person. They cannot reach this user; others can.
@@ -329,12 +405,15 @@ impl Easy {
             .and_then(|a| a.to_peer_id())
             .map_err(EasyError::Address)?;
         self.labels.remove(&peer);
-        let removed = self.trust.remove(&peer);
+        let met = self.seen.len();
+        self.seen.retain(|p| *p != peer);
+        let removed = self.trust.remove(&peer) || self.seen.len() != met;
         self.node.apply_trust(&self.trust, seconds());
         Ok(removed)
     }
 
-    /// Contacts and blocked people, sorted by label.
+    /// Contacts and blocked people, then the people met nearby who are not
+    /// added, each part sorted by label.
     pub fn contacts(&self) -> Vec<Contact> {
         let online: Vec<PeerId> = self.node.peers().collect();
         let mut list: Vec<Contact> = self
@@ -348,20 +427,75 @@ impl Easy {
                     label: self.labels.get(&peer).cloned().unwrap_or_default(),
                     blocked: entry.level() == Level::Blocked,
                     online: online.contains(&peer),
+                    confirmed: true,
                 }
             })
             .collect();
+        let known: Vec<Address> = list.iter().map(|c| c.address).collect();
+        for peer in &self.seen {
+            let address = Address::from_peer_id(peer);
+            if !known.contains(&address) {
+                list.push(Contact {
+                    label: names::short_name(self.names.name_of(peer), &address),
+                    address,
+                    blocked: false,
+                    online: online.contains(peer),
+                    confirmed: false,
+                });
+            }
+        }
         list.sort_by(|a, b| {
-            a.label
-                .cmp(&b.label)
-                .then(a.address.encode().cmp(&b.address.encode()))
+            (!a.confirmed, &a.label, a.address.encode()).cmp(&(
+                !b.confirmed,
+                &b.label,
+                b.address.encode(),
+            ))
         });
         list
     }
 
     /// Lets the node work for `time`: links, channels, routing.
-    pub fn poll(&mut self, time: Duration) -> Vec<crate::Event> {
-        self.node.poll(time)
+    pub fn poll(&mut self, time: Duration) -> Vec<Event> {
+        let events = self.node.poll(time);
+        self.meet(&events);
+        events
+    }
+
+    /// Lists every new neighbour and asks it for the name it suggests. A
+    /// neighbour that returns is asked again; one that suggests nothing is
+    /// shown by its short address.
+    fn meet(&mut self, events: &[Event]) {
+        self.server.poll(&mut self.node, events);
+        for event in events {
+            if let Event::PeerClosed(peer) = event {
+                self.asked.remove(peer);
+                self.queries.retain(|query| query.peer() != *peer);
+            }
+        }
+        let peers: Vec<PeerId> = self.node.peers().collect();
+        for peer in peers {
+            if !self.asked.insert(peer) {
+                continue;
+            }
+            if !self.seen.contains(&peer) {
+                if self.seen.len() >= MAX_SEEN {
+                    self.seen.remove(0);
+                }
+                self.seen.push(peer);
+            }
+            if let Ok(query) = NameQuery::open(&mut self.node, peer) {
+                self.queries.push(query);
+            }
+        }
+        let (node, names) = (&mut self.node, &mut self.names);
+        self.queries.retain_mut(|query| match query.poll(node) {
+            Ok(None) => true,
+            Ok(Some(claim)) => {
+                names.add(&claim);
+                false
+            }
+            Err(_) => false,
+        });
     }
 }
 

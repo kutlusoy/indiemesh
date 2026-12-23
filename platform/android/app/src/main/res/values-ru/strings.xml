@@ -68,4 +68,9 @@
     <string name="simple_error_connect" formatted="false">Не удалось связаться с этим адресом. Проверьте его и попробуйте снова.</string>
     <string name="simple_bridge_done" formatted="false">Готово.</string>
     <string name="simple_bridge_failed" formatted="false">Не получилось. Проверьте слова и попробуйте снова.</string>
+    <string name="simple_settings_nick" formatted="false">Ваш псевдоним</string>
+    <string name="simple_settings_nick_hint" formatted="false">Люди рядом видят его как имя@abc12345.indie. Оставьте пустым, чтобы остаться без имени.</string>
+    <string name="simple_contact_new" formatted="false">Новый, ещё не добавлен</string>
+    <string name="simple_contact_save" formatted="false">Добавить в контакты</string>
+    <string name="simple_error_short" formatted="false">Рядом нет никого с таким коротким адресом. Используйте полный адрес.</string>
 </resources>

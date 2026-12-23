@@ -132,7 +132,10 @@ QWidget *MainWindow::buildHome() {
         }
         showPage(AddPage);
     });
-    connect(settings_, &QPushButton::clicked, this, [this] { showPage(SettingsPage); });
+    connect(settings_, &QPushButton::clicked, this, [this] {
+        nickEdit_->setText(last_.nick);
+        showPage(SettingsPage);
+    });
     connect(backupNow_, &QPushButton::clicked, this, [this] {
         backupCode_->setPlainText(client_.recoveryCode());
         showPage(BackupPage);
@@ -174,6 +177,8 @@ QWidget *MainWindow::buildContact() {
     contactAddress_ = label();
     contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     contactState_ = label();
+    contactRename_ = new QLineEdit;
+    contactSave_ = new QPushButton;
     contactBlock_ = new QPushButton;
     contactRemove_ = new QPushButton;
     contactBack_ = new QPushButton;
@@ -198,8 +203,16 @@ QWidget *MainWindow::buildContact() {
         showPage(HomePage);
         refresh();
     });
+    connect(contactSave_, &QPushButton::clicked, this, [this] {
+        if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
+        const Note note = client_.add(last_.contacts.at(selected_).address, contactRename_->text().trimmed());
+        notify(note);
+        if (!note.ok) return;
+        showPage(HomePage);
+        refresh();
+    });
     connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({contactName_, contactAddress_, contactState_, contactBlock_, contactRemove_, contactBack_});
+    return column({contactName_, contactAddress_, contactState_, contactRename_, contactSave_, contactBlock_, contactRemove_, contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -247,7 +260,12 @@ QWidget *MainWindow::buildSettings() {
     expert_ = new QCheckBox;
     expertInfo_ = label();
     versionLabel_ = label();
+    nickLabel_ = label();
+    nickHint_ = label();
+    nickEdit_ = new QLineEdit;
+    nickSave_ = new QPushButton;
     settingsBack_ = new QPushButton;
+    connect(nickSave_, &QPushButton::clicked, this, [this] { notify(client_.setNick(nickEdit_->text().trimmed())); });
     connect(relay_, &QCheckBox::clicked, this, [this](bool on) { client_.setRelay(on); });
     connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expert_->isChecked()); });
     connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
@@ -267,7 +285,7 @@ QWidget *MainWindow::buildSettings() {
         expertInfo_->setVisible(on);
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, expert_, expertInfo_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, expert_, expertInfo_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -309,6 +327,11 @@ void MainWindow::applyTexts() {
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
     settingsBack_->setText(t("simple.dialog.back"));
+    nickLabel_->setText(t("simple.settings.nick"));
+    nickHint_->setText(t("simple.settings.nick.hint"));
+    nickSave_->setText(t("simple.dialog.save"));
+    contactSave_->setText(t("simple.contact.save"));
+    contactRename_->setPlaceholderText(t("simple.add.name"));
     refresh();
 }
 
@@ -375,7 +398,8 @@ void MainWindow::refresh() {
             const QString state = strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
                                                         : c.online ? QStringLiteral("simple.contact.online")
                                                                    : QStringLiteral("simple.contact.offline"));
-            list_->addItem(c.name + QStringLiteral("  (") + state + QLatin1Char(')'));
+            const QString mark = c.isNew ? strings_.get(QStringLiteral("simple.contact.new")) + QStringLiteral(", ") : QString();
+            list_->addItem(c.name + QStringLiteral("  (") + mark + state + QLatin1Char(')'));
         }
         if (home.contacts.isEmpty()) {
             auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.home.empty")));
@@ -394,6 +418,9 @@ void MainWindow::openContact(int row) {
     contactState_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
                                                   : c.online ? QStringLiteral("simple.contact.online")
                                                              : QStringLiteral("simple.contact.offline")));
+    contactRename_->setVisible(c.isNew);
+    contactSave_->setVisible(c.isNew);
+    contactRename_->setText(c.isNew && c.name.contains(QLatin1Char('@')) ? c.name.section(QLatin1Char('@'), 0, 0) : QString());
     contactBlock_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.unblock") : QStringLiteral("simple.contact.block")));
     showPage(ContactPage);
 }

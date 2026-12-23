@@ -65,5 +65,10 @@
   "simple.connect.done": "Connecté.",
   "simple.error.connect": "Adresse injoignable. Vérifiez-la et réessayez.",
   "simple.bridge.done": "Terminé.",
-  "simple.bridge.failed": "Cela n'a pas fonctionné. Vérifiez les mots et réessayez."
+  "simple.bridge.failed": "Cela n'a pas fonctionné. Vérifiez les mots et réessayez.",
+  "simple.settings.nick": "Ton pseudo",
+  "simple.settings.nick.hint": "Les personnes proches le voient sous la forme nom@abc12345.indie. Laisse vide pour rester sans nom.",
+  "simple.contact.new": "Nouveau, pas encore ajouté",
+  "simple.contact.save": "Ajouter comme contact",
+  "simple.error.short": "Personne à proximité ne correspond à cette adresse courte. Utilise l’adresse complète."
 }

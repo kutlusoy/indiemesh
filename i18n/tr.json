@@ -65,5 +65,10 @@
   "simple.connect.done": "Bağlandı.",
   "simple.error.connect": "Bu adrese ulaşılamadı. Kontrol edip tekrar deneyin.",
   "simple.bridge.done": "Tamam.",
-  "simple.bridge.failed": "Olmadı. Sözcükleri kontrol edip tekrar deneyin."
+  "simple.bridge.failed": "Olmadı. Sözcükleri kontrol edip tekrar deneyin.",
+  "simple.settings.nick": "Takma adın",
+  "simple.settings.nick.hint": "Yakındakiler bunu ad@abc12345.indie olarak görür. Adsız kalmak için boş bırak.",
+  "simple.contact.new": "Yeni, henüz eklenmedi",
+  "simple.contact.save": "Kişi olarak ekle",
+  "simple.error.short": "Yakında bu kısa adrese uyan kimse yok. Tam adresi kullan."
 }

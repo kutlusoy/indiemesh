@@ -37,7 +37,7 @@ The apps are made for ordinary people. The default is the **simple mode**: nothi
 | Route, hop | "Reached through 2 others" only when relevant |
 | Service, channel, topic | the name of the app or feature using it |
 
-**Screens.** Welcome (first start only: one sentence, "Start", no sign-up; restore is offered here too); Home (status line, own address as QR code (the contact link `indiemesh:<address>`, drawn by `im-simple::qr`, no library) and copy button, contacts with a status dot, a plus button); Add contact (scan, nearby people or paste; all end in "Add Anna?" with the typed label and the address beneath); Contact (rename, block; blocking says "They can no longer reach you. Others can."); Backup and restore (from Home, not a settings tree); Settings (relaying, internet bridge, "Expert mode"). Adding a contact, making a backup, restoring and switching the bridge need at most two taps.
+**Screens.** Welcome (first start only: one sentence, "Start", no sign-up; restore is offered here too); Home (status line, own address as QR code (the contact link `indiemesh:<address>`, drawn by `im-simple::qr`, no library) and copy button, contacts with a status dot, a plus button); Add contact (scan, nearby people or paste; all end in "Add Anna?" with the typed label and the address beneath); Contact (rename, block; a person met nearby and not added is listed as "New" with the nick they chose or a short address, trusted with nothing, and "Add as contact" asks for a name; blocking says "They can no longer reach you. Others can."); Backup and restore (from Home, not a settings tree); Settings (own nickname, relaying, internet bridge, "Expert mode"). The Add screen also takes the short form `nick@abc12345.indie` of somebody met nearby ([IM-Identity](IM-Identity.md#2-address)). Adding a contact, making a backup, restoring and switching the bridge need at most two taps.
 
 **Expert mode** is switched on with a confirmation ("You get full control. Wrong settings can make the app work worse.") and adds, without changing the simple screens: node state (neighbours, routes, quotas, gateway list, link quality), limits and policies as editable fields with defaults and a "restore defaults" action, manual links (TCP or UDP address, listen port, radio), the trust store editor, export and import of full state and raw backup formats, a log, and the SOCKS5 proxy and gateway server. Its settings persist when the mode is switched off; turning it off resets nothing. Expert text keys use the prefix `expert.`.
 
@@ -109,6 +109,7 @@ How the window, the command line and other local programs talk to the daemon. It
 | `expose` | service name, loopback `host:port` | note |
 | `dial` | address, service name, local port | note |
 | `relay` | `0` or `1` | `ok` |
+| `nick` | nickname (empty clears) | note |
 | `nearby` | | `ok`, then `nearby<TAB>address` lines |
 | `qr` | | `ok`, then one line `qr` TAB row of `0` and `1` per row of the code |
 | `recovery-code` | | `ok` TAB code |
@@ -123,13 +124,15 @@ How the window, the command line and other local programs talk to the daemon. It
 ok
 status<TAB>simple.status.nearby
 address<TAB><address>.indie
+nick<TAB><own nick>
+short<TAB><own short form>
 backup<TAB>1
 bridge<TAB>0
 expert<TAB>0
 contact<TAB><name><TAB><address>.indie<TAB><flags>
 ```
 
-`flags`: 1 blocked, 2 online. An unknown command is `err` TAB `simple.error.retry`; a request that is too long, not UTF-8 or without a valid token is closed without an answer.
+`flags`: 1 blocked, 2 online, 4 met nearby and not added. An unknown command is `err` TAB `simple.error.retry`; a request that is too long, not UTF-8 or without a valid token is closed without an answer.
 
 ## 4. Android
 

@@ -69,6 +69,7 @@ fn error_note(error: &EasyError) -> Note {
         EasyError::Label => "simple.error.name",
         EasyError::ContactLimit => "simple.error.full",
         EasyError::Blocked => "simple.error.blocked",
+        EasyError::Short => "simple.error.short",
         EasyError::State(_) | EasyError::Node(_) => "simple.error.retry",
     })
 }
@@ -80,6 +81,8 @@ pub struct Row {
     pub address: String,
     pub blocked: bool,
     pub online: bool,
+    /// False for a person met nearby and not added yet.
+    pub confirmed: bool,
 }
 
 /// Everything the home screen shows.
@@ -87,6 +90,8 @@ pub struct Row {
 pub struct Home {
     pub status_key: &'static str,
     pub my_address: String,
+    pub my_nick: String,
+    pub my_short: String,
     pub contacts: Vec<Row>,
     pub offer_backup: bool,
 }
@@ -192,6 +197,8 @@ impl App {
         Home {
             status_key,
             my_address: self.easy.my_address(),
+            my_nick: self.easy.nick().unwrap_or_default().to_owned(),
+            my_short: self.easy.my_short(),
             contacts: self.easy.contacts().into_iter().map(row).collect(),
             offer_backup: self.easy.backup.due(now_ms()),
         }
@@ -202,6 +209,17 @@ impl App {
             Ok(_) => {
                 self.persist();
                 Note::ok("simple.add.done").with("name", name.trim())
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    /// The nickname nearby people see; empty removes it.
+    pub fn set_nick(&mut self, nick: &str) -> Note {
+        match self.easy.set_nick(nick) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.contact.online")
             }
             Err(error) => error_note(&error),
         }
@@ -283,6 +301,7 @@ fn row(contact: Contact) -> Row {
         address: im_app::easy::host_text(&contact.address),
         blocked: contact.blocked,
         online: contact.online,
+        confirmed: contact.confirmed,
     }
 }
 

@@ -65,5 +65,10 @@
   "simple.connect.done": "已连接。",
   "simple.error.connect": "无法连接该地址。请检查后重试。",
   "simple.bridge.done": "完成。",
-  "simple.bridge.failed": "没有成功。请检查词语后重试。"
+  "simple.bridge.failed": "没有成功。请检查词语后重试。",
+  "simple.settings.nick": "你的昵称",
+  "simple.settings.nick.hint": "附近的人会看到 name@abc12345.indie。留空则不显示名字。",
+  "simple.contact.new": "新的，尚未添加",
+  "simple.contact.save": "添加为联系人",
+  "simple.error.short": "附近没有人符合这个短地址。请使用完整地址。"
 }

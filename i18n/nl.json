@@ -65,5 +65,10 @@
   "simple.connect.done": "Verbonden.",
   "simple.error.connect": "Dat adres is niet bereikbaar. Controleer het en probeer opnieuw.",
   "simple.bridge.done": "Klaar.",
-  "simple.bridge.failed": "Dat lukte niet. Controleer de woorden en probeer opnieuw."
+  "simple.bridge.failed": "Dat lukte niet. Controleer de woorden en probeer opnieuw.",
+  "simple.settings.nick": "Je bijnaam",
+  "simple.settings.nick.hint": "Mensen in de buurt zien het als naam@abc12345.indie. Laat leeg om zonder naam te blijven.",
+  "simple.contact.new": "Nieuw, nog niet toegevoegd",
+  "simple.contact.save": "Toevoegen als contact",
+  "simple.error.short": "Niemand in de buurt past bij dit korte adres. Gebruik het volledige adres."
 }

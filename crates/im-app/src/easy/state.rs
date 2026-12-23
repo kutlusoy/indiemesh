@@ -15,7 +15,8 @@ const BRIDGE: u8 = 2;
 const EXPERT: u8 = 4;
 const BACKUP_MADE: u8 = 8;
 const REMINDER_SHOWN: u8 = 16;
-const KNOWN: u8 = 31;
+const NICK: u8 = 32;
+const KNOWN: u8 = 63;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -74,6 +75,7 @@ impl Easy {
             (settings.expert, EXPERT),
             (self.backup.made, BACKUP_MADE),
             (self.backup.last_shown_ms.is_some(), REMINDER_SHOWN),
+            (self.nick.is_some(), NICK),
         ] {
             if on {
                 flags |= bit;
@@ -88,7 +90,11 @@ impl Easy {
         out.extend_from_slice(&self.limits.max_channels_per_peer.to_be_bytes());
         out.extend_from_slice(&self.limits.window.to_be_bytes());
         out.push(self.limits.work_bits);
-        let contacts = self.contacts();
+        let contacts: Vec<_> = self
+            .contacts()
+            .into_iter()
+            .filter(|c| c.confirmed)
+            .collect();
         out.extend_from_slice(&(contacts.len() as u16).to_be_bytes());
         for contact in contacts {
             let peer = contact.address.to_peer_id().expect("contacts are valid");
@@ -97,6 +103,10 @@ impl Easy {
             let label = contact.label.as_bytes();
             out.push(label.len() as u8);
             out.extend_from_slice(label);
+        }
+        if let Some(nick) = &self.nick {
+            out.push(nick.len() as u8);
+            out.extend_from_slice(nick.as_bytes());
         }
         out
     }
@@ -169,6 +179,12 @@ impl Easy {
                     .map_err(|_| s(StateError::Contact))?;
             }
             easy.labels.insert(peer, label.to_owned());
+        }
+        if flags & NICK != 0 {
+            let length = usize::from(r.u8().map_err(s)?);
+            let nick = std::str::from_utf8(r.take(length).map_err(s)?)
+                .map_err(|_| s(StateError::Contact))?;
+            easy.set_nick(nick).map_err(|_| s(StateError::Contact))?;
         }
         if !r.0.is_empty() {
             return Err(s(StateError::Trailing));

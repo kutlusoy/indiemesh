@@ -17,12 +17,14 @@ struct Contact {
     QString address;
     bool blocked = false;
     bool online = false;
+    bool isNew = false;
 };
 
 struct Home {
     bool valid = false;
     QString statusKey;
     QString address;
+    QString nick;
     bool backupDue = false;
     bool relay = true;
     bool bridge = false;
@@ -48,6 +50,7 @@ public:
     QString recoveryCode() const;
     void setSettings(bool bridge, bool expert) const;
     void setRelay(bool on) const;
+    Note setNick(const QString &nick) const;
     // Address and socket of people seen on the local network.
     QStringList nearby() const;
     void quit() const;

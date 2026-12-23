@@ -44,6 +44,7 @@ pub fn run(
         ("version", []) => format!("ok\t{}\n", crate::VERSION),
         ("home", []) => home(app),
         ("add", [address, name]) => note(&app.add_contact(address, name)),
+        ("nick", [name]) => note(&app.set_nick(name)),
         ("block", [address]) => note(&app.block(address)),
         ("unblock", [address]) => note(&app.unblock(address)),
         ("remove", [address]) => note(&app.remove_contact(address)),
@@ -131,16 +132,19 @@ pub fn note_line(note: &Note) -> String {
 fn home(app: &App) -> String {
     let home = app.home();
     let mut out = format!(
-        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nrelay\t{}\nbridge\t{}\nexpert\t{}\n",
+        "ok\nstatus\t{}\naddress\t{}\nnick\t{}\nshort\t{}\nbackup\t{}\nrelay\t{}\nbridge\t{}\nexpert\t{}\n",
         home.status_key,
         home.my_address,
+        home.my_nick.replace(['\t', '\n', '\r'], " "),
+        home.my_short.replace(['\t', '\n', '\r'], " "),
         u8::from(home.offer_backup),
         u8::from(app.easy().settings().relaying),
         u8::from(app.easy().settings().internet_bridge),
         u8::from(app.easy().settings().expert)
     );
     for row in home.contacts {
-        let flags = u8::from(row.blocked) | (u8::from(row.online) << 1);
+        let flags =
+            u8::from(row.blocked) | (u8::from(row.online) << 1) | (u8::from(!row.confirmed) << 2);
         let name = row.name.replace(['\t', '\n', '\r'], " ");
         out.push_str(&format!("contact\t{name}\t{}\t{flags}\n", row.address));
     }
@@ -179,6 +183,13 @@ mod tests {
             .unwrap();
         let link = format!("indiemesh:{}", mine.trim_end_matches(".indie"));
         assert!(ask("add", &[&link, "Me"], &mut quit).starts_with("ok") || true);
+        assert_eq!(
+            ask("nick", &["Ali"], &mut quit),
+            "ok\tsimple.contact.online\n"
+        );
+        let home = ask("home", &[], &mut quit);
+        assert!(home.contains("\nnick\tAli\n") && home.contains("\nshort\tAli@"));
+        assert_eq!(ask("nick", &[""], &mut quit), "ok\tsimple.contact.online\n");
         assert_eq!(ask("nonsense", &[], &mut quit), "err\tsimple.error.retry\n");
         assert!(!quit);
         assert_eq!(ask("quit", &[], &mut quit), "ok\n");

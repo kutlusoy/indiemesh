@@ -68,4 +68,9 @@
     <string name="simple_error_connect" formatted="false">Adresse injoignable. Vérifiez-la et réessayez.</string>
     <string name="simple_bridge_done" formatted="false">Terminé.</string>
     <string name="simple_bridge_failed" formatted="false">Cela n\'a pas fonctionné. Vérifiez les mots et réessayez.</string>
+    <string name="simple_settings_nick" formatted="false">Ton pseudo</string>
+    <string name="simple_settings_nick_hint" formatted="false">Les personnes proches le voient sous la forme nom@abc12345.indie. Laisse vide pour rester sans nom.</string>
+    <string name="simple_contact_new" formatted="false">Nouveau, pas encore ajouté</string>
+    <string name="simple_contact_save" formatted="false">Ajouter comme contact</string>
+    <string name="simple_error_short" formatted="false">Personne à proximité ne correspond à cette adresse courte. Utilise l’adresse complète.</string>
 </resources>

@@ -65,5 +65,10 @@
   "simple.connect.done": "Connected.",
   "simple.error.connect": "Could not reach that address. Check it and try again.",
   "simple.bridge.done": "Done.",
-  "simple.bridge.failed": "That did not work. Check the words and try again."
+  "simple.bridge.failed": "That did not work. Check the words and try again.",
+  "simple.settings.nick": "Your nickname",
+  "simple.settings.nick.hint": "People nearby see it as name@abc12345.indie. Leave it empty to stay unnamed.",
+  "simple.contact.new": "New, not added yet",
+  "simple.contact.save": "Add as contact",
+  "simple.error.short": "Nobody nearby matches this short address. Please use the full address."
 }

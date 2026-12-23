@@ -65,5 +65,10 @@
   "simple.connect.done": "Conectado.",
   "simple.error.connect": "Não foi possível alcançar esse endereço. Verifique e tente novamente.",
   "simple.bridge.done": "Pronto.",
-  "simple.bridge.failed": "Não funcionou. Verifique as palavras e tente novamente."
+  "simple.bridge.failed": "Não funcionou. Verifique as palavras e tente novamente.",
+  "simple.settings.nick": "O teu apelido",
+  "simple.settings.nick.hint": "Quem está por perto vê como nome@abc12345.indie. Deixa vazio para ficar sem nome.",
+  "simple.contact.new": "Novo, ainda não adicionado",
+  "simple.contact.save": "Adicionar como contacto",
+  "simple.error.short": "Ninguém por perto corresponde a este endereço curto. Usa o endereço completo."
 }

@@ -320,6 +320,7 @@ public final class SimpleActivity extends Activity {
                 int flags = parse(line[3]);
                 String state = (flags & 1) != 0 ? t("simple.contact.blocked")
                         : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
+                if ((flags & 4) != 0) state = t("simple.contact.new") + ", " + state;
                 String name = line[1];
                 String who = line[2];
                 button(contacts, name + "\n" + state, v -> {
@@ -405,6 +406,16 @@ public final class SimpleActivity extends Activity {
         TextView address = text(page, contactAddress);
         address.setTextIsSelectable(true);
         TextView state = text(page, "");
+        EditText rename = field(page, t("simple.add.name"), false);
+        Button save = button(page, t("simple.contact.save"), v -> {
+            String name = rename.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("add", contactAddress, name), a -> {
+                note(a);
+                if (a != null && a.ok) show(Screen.HOME);
+            });
+        });
+        rename.setVisibility(android.view.View.GONE);
+        save.setVisibility(android.view.View.GONE);
         Button toggle = button(page, "", v -> { });
         button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
@@ -422,6 +433,11 @@ public final class SimpleActivity extends Activity {
                     int flags = parse(line[3]);
                     blocked = (flags & 1) != 0;
                     online = (flags & 2) != 0;
+                    if ((flags & 4) != 0) {
+                        rename.setVisibility(android.view.View.VISIBLE);
+                        save.setVisibility(android.view.View.VISIBLE);
+                        rename.setText(line[1].contains("@") ? line[1].substring(0, line[1].indexOf('@')) : "");
+                    }
                 }
             }
             state.setText(blocked ? t("simple.contact.blocked")
@@ -481,6 +497,13 @@ public final class SimpleActivity extends Activity {
         CheckBox bridge = check(page, t("simple.settings.bridge"));
         CheckBox background = check(page, t("simple.settings.background"));
         CheckBox expert = check(page, t("simple.settings.expert"));
+        text(page, t("simple.settings.nick"));
+        EditText nick = field(page, t("simple.settings.nick"), false);
+        text(page, t("simple.settings.nick.hint")).setTextSize(13);
+        button(page, t("simple.dialog.save"), v -> {
+            String name = nick.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("nick", name), this::note);
+        });
         text(page, SimpleText.get(this, "simple.version",
                 Collections.singletonMap("version", versionName())));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
@@ -488,6 +511,7 @@ public final class SimpleActivity extends Activity {
         background.setChecked(prefs().getBoolean("background", false));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.SETTINGS) return;
+            nick.setText(answer.field("nick"));
             relay.setChecked("1".equals(answer.field("relay")));
             bridge.setChecked("1".equals(answer.field("bridge")));
             expert.setChecked("1".equals(answer.field("expert")));

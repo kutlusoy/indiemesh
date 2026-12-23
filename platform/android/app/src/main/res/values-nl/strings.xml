@@ -68,4 +68,9 @@
     <string name="simple_error_connect" formatted="false">Dat adres is niet bereikbaar. Controleer het en probeer opnieuw.</string>
     <string name="simple_bridge_done" formatted="false">Klaar.</string>
     <string name="simple_bridge_failed" formatted="false">Dat lukte niet. Controleer de woorden en probeer opnieuw.</string>
+    <string name="simple_settings_nick" formatted="false">Je bijnaam</string>
+    <string name="simple_settings_nick_hint" formatted="false">Mensen in de buurt zien het als naam@abc12345.indie. Laat leeg om zonder naam te blijven.</string>
+    <string name="simple_contact_new" formatted="false">Nieuw, nog niet toegevoegd</string>
+    <string name="simple_contact_save" formatted="false">Toevoegen als contact</string>
+    <string name="simple_error_short" formatted="false">Niemand in de buurt past bij dit korte adres. Gebruik het volledige adres.</string>
 </resources>

@@ -68,4 +68,9 @@
     <string name="simple_error_connect" formatted="false">No se pudo alcanzar esa dirección. Revísala e inténtalo de nuevo.</string>
     <string name="simple_bridge_done" formatted="false">Hecho.</string>
     <string name="simple_bridge_failed" formatted="false">No ha funcionado. Revisa las palabras e inténtalo de nuevo.</string>
+    <string name="simple_settings_nick" formatted="false">Tu apodo</string>
+    <string name="simple_settings_nick_hint" formatted="false">Quienes están cerca lo ven como nombre@abc12345.indie. Déjalo vacío para no tener nombre.</string>
+    <string name="simple_contact_new" formatted="false">Nuevo, aún sin añadir</string>
+    <string name="simple_contact_save" formatted="false">Añadir como contacto</string>
+    <string name="simple_error_short" formatted="false">Nadie cercano coincide con esta dirección corta. Usa la dirección completa.</string>
 </resources>

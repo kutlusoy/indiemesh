@@ -17,8 +17,8 @@ pub struct Summary {
     pub status: String,
     pub address: String,
     pub backup_due: bool,
-    /// name, address, blocked, online
-    pub contacts: Vec<(String, String, bool, bool)>,
+    /// name, address, blocked, online, met nearby and not added
+    pub contacts: Vec<(String, String, bool, bool, bool)>,
 }
 
 pub fn parse_home(text: &Text, answer: &str) -> Option<Summary> {
@@ -38,7 +38,7 @@ pub fn parse_home(text: &Text, answer: &str) -> Option<Summary> {
             ["status", key] => summary.status = text.get(key).to_owned(),
             ["address", a] => summary.address = (*a).to_owned(),
             ["backup", b] => summary.backup_due = *b == "1",
-            ["relay", _] | ["bridge", _] | ["expert", _] => {}
+            ["relay", _] | ["bridge", _] | ["expert", _] | ["nick", _] | ["short", _] => {}
             ["contact", name, address, flags] => {
                 let flags: u8 = flags.parse().ok()?;
                 summary.contacts.push((
@@ -46,6 +46,7 @@ pub fn parse_home(text: &Text, answer: &str) -> Option<Summary> {
                     (*address).to_owned(),
                     flags & 1 != 0,
                     flags & 2 != 0,
+                    flags & 4 != 0,
                 ));
             }
             _ => return None,
@@ -75,7 +76,7 @@ pub fn render_contacts(text: &Text, summary: &Summary) -> String {
         return format!("{}\n", text.get("simple.home.empty"));
     }
     let mut out = String::new();
-    for (name, address, blocked, online) in &summary.contacts {
+    for (name, address, blocked, online, new) in &summary.contacts {
         let state = if *blocked {
             text.get("simple.contact.blocked")
         } else if *online {
@@ -83,7 +84,12 @@ pub fn render_contacts(text: &Text, summary: &Summary) -> String {
         } else {
             text.get("simple.contact.offline")
         };
-        out.push_str(&format!("{name}\t{address}\t{state}\n"));
+        let new = if *new {
+            format!("{}, ", text.get("simple.contact.new"))
+        } else {
+            String::new()
+        };
+        out.push_str(&format!("{name}\t{address}\t{new}{state}\n"));
     }
     out
 }
@@ -101,7 +107,7 @@ mod tests {
             (true, "Berit wurde hinzugefügt.".to_owned())
         );
         assert!(!render_note(&de, "err\tsimple.error.full\n").0);
-        let answer = "ok\nstatus\tsimple.status.nearby\naddress\tx.indie\nbackup\t1\nbridge\t0\nexpert\t0\ncontact\tBerit\ty.indie\t2\ncontact\tTom\tz.indie\t1\n";
+        let answer = "ok\nstatus\tsimple.status.nearby\naddress\tx.indie\nnick\tAli\nshort\tAli@abc12345.indie\nbackup\t1\nbridge\t0\nexpert\t0\ncontact\tBerit\ty.indie\t2\ncontact\tTom\tz.indie\t1\n";
         let summary = parse_home(&de, answer).unwrap();
         assert_eq!(summary.contacts.len(), 2);
         let list = render_contacts(&de, &summary);

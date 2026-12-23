@@ -68,4 +68,9 @@
     <string name="simple_error_connect" formatted="false">Nie można połączyć z tym adresem. Sprawdź go i spróbuj ponownie.</string>
     <string name="simple_bridge_done" formatted="false">Gotowe.</string>
     <string name="simple_bridge_failed" formatted="false">Nie udało się. Sprawdź słowa i spróbuj ponownie.</string>
+    <string name="simple_settings_nick" formatted="false">Twój pseudonim</string>
+    <string name="simple_settings_nick_hint" formatted="false">Osoby w pobliżu widzą go jako nazwa@abc12345.indie. Zostaw puste, aby pozostać bez nazwy.</string>
+    <string name="simple_contact_new" formatted="false">Nowy, jeszcze nie dodany</string>
+    <string name="simple_contact_save" formatted="false">Dodaj jako kontakt</string>
+    <string name="simple_error_short" formatted="false">Nikt w pobliżu nie pasuje do tego krótkiego adresu. Użyj pełnego adresu.</string>
 </resources>

@@ -75,13 +75,14 @@ Home ControlClient::parseHome(const QString &answer) {
         const QStringList f = lines.at(i).split(QLatin1Char('\t'));
         if (f.size() == 2 && f[0] == QLatin1String("status")) home.statusKey = f[1];
         else if (f.size() == 2 && f[0] == QLatin1String("address")) home.address = f[1];
+        else if (f.size() == 2 && f[0] == QLatin1String("nick")) home.nick = f[1];
         else if (f.size() == 2 && f[0] == QLatin1String("backup")) home.backupDue = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("relay")) home.relay = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("bridge")) home.bridge = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("expert")) home.expert = f[1] == QLatin1String("1");
         else if (f.size() == 4 && f[0] == QLatin1String("contact")) {
             const int flags = f[3].toInt();
-            home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0});
+            home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0});
         }
     }
     home.valid = !home.statusKey.isEmpty();
@@ -132,6 +133,12 @@ void ControlClient::setSettings(bool bridge, bool expert) const {
 void ControlClient::setRelay(bool on) const {
     QString answer;
     request({QStringLiteral("relay"), on ? QStringLiteral("1") : QStringLiteral("0")}, &answer);
+}
+
+Note ControlClient::setNick(const QString &nick) const {
+    QString answer;
+    if (!request({QStringLiteral("nick"), nick}, &answer)) return {false, QStringLiteral("simple.error.retry"), {}};
+    return parseNote(answer);
 }
 
 QStringList ControlClient::nearby() const {
