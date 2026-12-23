@@ -5,6 +5,7 @@
 
 pub mod book;
 pub mod bridge;
+pub mod chat;
 pub mod easy;
 mod frame;
 pub mod gateway;
