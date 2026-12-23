@@ -77,8 +77,18 @@ The open handshake ([IM-Links](IM-Links.md#2-open-handshake)) takes four flights
 - **K1, K1b (done).** A simulated radio medium on loopback (200 octet MTU, loss, airtime budget) carries a datagram link in the `im-app` tests: routes form across IP and radio hops, routed datagrams arrive despite loss, an exhausted budget silences only the radio hop. The session record size follows the path MTU down to 96 octets. A later switch to a path with smaller datagrams is not handled.
 - **K2 (done).** Compact handshake in `im_session::compact` with tests; vectors and review remain.
 - **K3 (done).** Serial protocol, `RadioPort` and host driver in `im-radio`, the radio link in `im-app`; two nodes join over software dongles and routes form. Left: several neighbours per radio, small MTUs, a real serial `Wire`.
-- **K4** ESP32 firmware (ESP-NOW, then LoRa) on the `no_std` core. Needs hardware. Started: the ESP32-C3 dongle firmware in `firmware/dongle` (the serial protocol over USB, ESP-NOW broadcast) builds in CI; it has not run on a board. Not started: LoRa boards, the node itself on the chip.
+- **K4** ESP32 boards as standalone relays. Started: the dongle firmware in `firmware/dongle` (ESP32-C3 and C6: the serial protocol over USB, ESP-NOW broadcast) builds in CI; it has not run on a board. The goal beyond it is below.
 - **K5** BLE link on Android (L2CAP, discovery). Needs devices.
 - **K6** Measurements of airtime, memory and energy. Needs hardware.
 
 Exit: two ESP32 class devices exchange authenticated messages over a radio link, and a relay forwards between two different radio types.
+
+## 9. Standalone ESP32 relay (goal after 1.0)
+
+Every ESP32 board should work as a router and relay by itself, with nothing to configure: power on and it is part of the network. The dongle of the steps above is only a radio adapter for a host; this is the node on the chip.
+
+**Behaviour.** First start makes the identity and keeps it in flash. The board beacons, accepts the open handshake from anybody, relays by default, forwards announcements and data under the airtime and memory limits of its `Config`, and needs no screen, no account and no pairing. A status LED shows: alone, neighbour found, relaying. Signed updates over the air come later. Owners can still set the LoRa region (without it a LoRa radio only listens).
+
+**Boards.** First the RISC-V chips (ESP32-C3 and C6: ESP-NOW, and Wi-Fi as an IP link), then the Xtensa chips (ESP32, S3), which need the separate Espressif toolchain, then boards with a LoRa chip (an SX126x driver).
+
+**Way.** The node of `im-app` needs `std` (sockets, clocks, hash maps); the layers below it are `no_std`. Plan: (1) feasibility: build the existing node on ESP-IDF with `std` for the C6 and measure memory with a few neighbours and routes against the 400 KB of RAM; (2) if it fits, ship that as the first standalone relay; (3) only if it does not fit, cut a `no_std` node, which touches the core after the wire freeze and needs its own review. Every step needs boards.

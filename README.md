@@ -33,7 +33,7 @@ A node is one program, so it runs on more than phones and PCs. Status is meant h
 | Windows or Linux PC | Endpoint, stationary relay, window or `indiemesh` in a terminal | works |
 | Raspberry Pi (3 and newer) or any small ARM Linux board | Always-on relay at home or on a roof, no screen: `indiemesh run`, `indiemesh relay on` | static program in the release (arm64 and armv7); builds in CI, not yet run on a board |
 | Router with OpenWrt, DD-WRT or similar and an ARM CPU | Relay on the router that already has Wi-Fi and cable: copy the static program, start it | same file as the Pi; untested, memory use not measured. Older MIPS routers are not covered |
-| ESP32 (ESP-NOW, no router and no internet) | Standalone relay or leaf on a battery or solar panel | planned (firmware K4, [IM-Radio](doc/IM-Radio.md)) |
+| ESP32 (ESP-NOW, no router and no internet) | Standalone, fully automatic relay on a battery or solar panel: power on and it is part of the network | planned after 1.0, needs a memory test first ([IM-Radio](doc/IM-Radio.md#9-standalone-esp32-relay-goal-after-10)) |
 | ESP32 or similar with a LoRa board | Long range links of kilometres, very slow | planned (firmware K4) |
 | USB radio dongle on a PC or phone | Adds ESP-NOW (later LoRa) to a device that has none | protocol and driver done; ESP32-C3 and C6 firmware build in CI, not yet run on a board ([firmware](firmware/dongle/README.md)); the flasher (double click on Windows) finds and flashes the board; no LoRa firmware yet |
 
