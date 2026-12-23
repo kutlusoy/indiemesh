@@ -207,12 +207,19 @@ jobs:
         run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" --repo "${{ github.repository }}"
 
   dongle:
-    name: "Release: radio dongle"
+    name: "Release: radio dongle ${{ matrix.name }}"
     needs: [prepare, cli]
-    runs-on: ubuntu-24.04
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 40
     permissions:
       contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04, exe: espflash, flash: flash.py }
+          - { name: windows, os: windows-2025, exe: espflash.exe, flash: flash.cmd }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -220,21 +227,32 @@ jobs:
       - name: Install Rust and the flash tool
         shell: bash
         run: |
-          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
           cargo install espflash --version 4.7.0 --locked --root "$RUNNER_TEMP/espflash"
       - name: Build and package
         shell: bash
         run: |
-          name="indiemesh-dongle-${{ needs.prepare.outputs.version }}"
+          name="indiemesh-dongle-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
           mkdir -p "dist/$name"
-          (cd firmware/esp32c3-dongle && cargo build --release --locked)
-          "$RUNNER_TEMP/espflash/bin/espflash" save-image --chip esp32c3 --merge --flash-size 4mb \
-            firmware/esp32c3-dongle/target/riscv32imc-unknown-none-elf/release/indiemesh-esp32c3-dongle \
-            "dist/$name/dongle-esp32c3.bin"
-          cp "$RUNNER_TEMP/espflash/bin/espflash" tools/flash.py LICENSE "dist/$name/"
-          (cd dist && tar -czf "$name.tar.gz" "$name")
-          echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
+          tool="$RUNNER_TEMP/espflash/bin/${{ matrix.exe }}"
+          cd firmware/dongle
+          cargo build --release --locked
+          "$tool" save-image --chip esp32c3 --merge --flash-size 4mb \
+            target/riscv32imc-unknown-none-elf/release/indiemesh-dongle "../../dist/$name/dongle-esp32c3.bin"
+          cargo build --release --locked --target riscv32imac-unknown-none-elf --no-default-features --features esp32c6
+          "$tool" save-image --chip esp32c6 --merge --flash-size 4mb \
+            target/riscv32imac-unknown-none-elf/release/indiemesh-dongle "../../dist/$name/dongle-esp32c6.bin"
+          cd ../..
+          cp "$tool" "tools/${{ matrix.flash }}" LICENSE "dist/$name/"
+          cd dist
+          if [ "${{ matrix.name }}" = windows ]; then
+            powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"
+            echo "ASSET=dist/$name.zip" >> "$GITHUB_ENV"
+          else
+            tar -czf "$name.tar.gz" "$name"
+            echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
+          fi
       - name: Attach to the draft release
         shell: bash
         env:

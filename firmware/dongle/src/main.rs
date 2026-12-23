@@ -1,4 +1,4 @@
-//! Dongle firmware for the ESP32-C3: the serial side of `im-radio` over the
+//! Dongle firmware for the ESP32-C3 and ESP32-C6: the serial side of `im-radio` over the
 //! USB port, ESP-NOW broadcast as the radio (IM-Radio: radio port).
 #![no_std]
 #![no_main]
@@ -40,13 +40,11 @@ fn main() -> ! {
     let timg0 = TimerGroup::new(peripherals.TIMG0);
     esp_rtos::start(timg0.timer0);
 
-    let mut usb = UsbSerialJtag::new(
-        peripherals.USB_DEVICE,
-        peripherals.GPIO19,
-        peripherals.GPIO18,
-        UsbConfig::default(),
-    )
-    .expect("usb");
+    #[cfg(feature = "esp32c3")]
+    let (dp, dm) = (peripherals.GPIO19, peripherals.GPIO18);
+    #[cfg(feature = "esp32c6")]
+    let (dp, dm) = (peripherals.GPIO13, peripherals.GPIO12);
+    let mut usb = UsbSerialJtag::new(peripherals.USB_DEVICE, dp, dm, UsbConfig::default()).expect("usb");
     let controller = WifiController::new(peripherals.WIFI, Default::default()).expect("wifi");
     let (_manager, mut sender, receiver) = controller.esp_now().split();
 

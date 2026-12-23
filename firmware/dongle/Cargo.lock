@@ -582,6 +582,7 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "6713bc004d57f9bf3151b5ec39d0cd2388c3d5ef5432629dcdc5432dbe46f607"
 dependencies = [
  "document-features",
+ "object",
  "proc-macro-crate",
  "proc-macro2",
  "quote",
@@ -610,7 +611,9 @@ dependencies = [
  "esp-metadata-generated",
  "esp-sync",
  "esp-wifi-sys-esp32c3",
+ "esp-wifi-sys-esp32c6",
  "esp32c3",
+ "esp32c6",
 ]
 
 [[package]]
@@ -648,6 +651,7 @@ dependencies = [
  "esp-wifi-sys-esp32s3",
  "esp-wifi-sys-esp32s31",
  "esp32c3",
+ "esp32c6",
  "instability",
  "num-derive",
  "num-traits",
@@ -686,6 +690,7 @@ dependencies = [
  "document-features",
  "esp-metadata-generated",
  "esp32c3",
+ "esp32c6",
 ]
 
 [[package]]
@@ -1002,7 +1007,7 @@ dependencies = [
 ]
 
 [[package]]
-name = "indiemesh-esp32c3-dongle"
+name = "indiemesh-dongle"
 version = "0.1.0"
 dependencies = [
  "esp-alloc",
@@ -1145,6 +1150,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "071dfc062690e90b734c0b2273ce72ad0ffa95f0c74596bc250dcfd960262841"
 dependencies = [
  "autocfg",
+]
+
+[[package]]
+name = "object"
+version = "0.37.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ff76201f031d8863c38aa7f905eca4f53abbfa15f609db4277d44cd8938f33fe"
+dependencies = [
+ "memchr",
 ]
 
 [[package]]
