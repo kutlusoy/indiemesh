@@ -6,6 +6,9 @@ import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
 import android.content.SharedPreferences;
+import android.graphics.Bitmap;
+import android.graphics.Color;
+import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
 import android.os.Looper;
@@ -15,6 +18,7 @@ import android.view.ViewGroup;
 import android.widget.Button;
 import android.widget.CheckBox;
 import android.widget.EditText;
+import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ScrollView;
 import android.widget.TextView;
@@ -38,6 +42,8 @@ public final class SimpleActivity extends Activity {
     private String contactAddress = "";
     private String contactName = "";
     private boolean held;
+    /** An `indiemesh:` link that opened the app: the Add screen starts with it. */
+    private String pendingLink;
     private boolean destroyed;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
@@ -47,8 +53,11 @@ public final class SimpleActivity extends Activity {
 
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
+        Uri link = getIntent().getData();
+        if (link != null && "indiemesh".equalsIgnoreCase(link.getScheme())) pendingLink = link.toString();
         if (SimpleHost.hasAccount(this)) {
             openAndShowHome();
+            if (pendingLink != null && screen == Screen.HOME) show(Screen.ADD);
         } else {
             show(Screen.WELCOME);
         }
@@ -261,6 +270,11 @@ public final class SimpleActivity extends Activity {
         TextView status = title(page, "");
         TextView address = text(page, "");
         address.setTextIsSelectable(true);
+        ImageView code = new ImageView(this);
+        code.setAdjustViewBounds(true);
+        code.setMaxHeight(dp(240));
+        code.setContentDescription(t("simple.home.my_address"));
+        page.addView(code, new LinearLayout.LayoutParams(dp(240), dp(240)));
         LinearLayout row = new LinearLayout(this);
         page.addView(row);
         Button copy = new Button(this);
@@ -289,6 +303,9 @@ public final class SimpleActivity extends Activity {
             status.setText(t(answer.field("status")));
             String mine = answer.field("address");
             address.setText(t("simple.home.my_address") + "\n" + mine);
+            ask(() -> SimpleHost.get().ask("qr"), qr -> {
+                if (qr != null && qr.ok) code.setImageBitmap(qrBitmap(qr));
+            });
             copy.setOnClickListener(v -> copy(mine));
             share.setOnClickListener(v -> share(mine));
             if ("1".equals(answer.field("backup"))) {
@@ -324,10 +341,34 @@ public final class SimpleActivity extends Activity {
         }
     }
 
+    /** The rows of the `qr` answer as a black and white bitmap with a quiet zone. */
+    private static Bitmap qrBitmap(SimpleHost.Answer qr) {
+        int n = qr.lines.size(), scale = 8, quiet = 4, side = (n + 2 * quiet) * scale;
+        int[] pixels = new int[side * side];
+        java.util.Arrays.fill(pixels, Color.WHITE);
+        for (int y = 0; y < n; y++) {
+            String[] line = qr.lines.get(y);
+            String row = line.length > 1 ? line[1] : "";
+            for (int x = 0; x < row.length() && x < n; x++) {
+                if (row.charAt(x) != '1') continue;
+                for (int dy = 0; dy < scale; dy++) {
+                    for (int dx = 0; dx < scale; dx++) {
+                        pixels[((y + quiet) * scale + dy) * side + (x + quiet) * scale + dx] = Color.BLACK;
+                    }
+                }
+            }
+        }
+        return Bitmap.createBitmap(pixels, side, side, Bitmap.Config.ARGB_8888);
+    }
+
     private void add() {
         LinearLayout page = page();
         title(page, t("simple.home.add"));
         EditText address = field(page, t("simple.add.paste"), false);
+        if (pendingLink != null) {
+            address.setText(pendingLink);
+            pendingLink = null;
+        }
         EditText name = field(page, t("simple.add.name"), false);
         LinearLayout nearby = new LinearLayout(this);
         nearby.setOrientation(LinearLayout.VERTICAL);

@@ -7,9 +7,11 @@
 #include <QDir>
 #include <QFileInfo>
 #include <QLabel>
+#include <QImage>
 #include <QLineEdit>
 #include <QListWidget>
 #include <QMessageBox>
+#include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QStackedWidget>
@@ -108,6 +110,8 @@ QWidget *MainWindow::buildHome() {
     addressLabel_ = label();
     addressValue_ = label();
     addressValue_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    qr_ = new QLabel;
+    qr_->setAlignment(Qt::AlignCenter);
     copy_ = new QPushButton;
     backupBanner_ = label();
     backupNow_ = new QPushButton;
@@ -136,7 +140,7 @@ QWidget *MainWindow::buildHome() {
     connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row >= 0) openContact(row);
     });
-    return column({status_, addressLabel_, addressValue_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
+    return column({status_, addressLabel_, addressValue_, qr_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
                    add_, settings_});
 }
 
@@ -325,6 +329,26 @@ QWidget *MainWindow::pageWidget(Page page) const {
     return stack_->widget(page);
 }
 
+// The own contact link as a QR code; the node draws the rows, this paints them.
+void MainWindow::showCode() {
+    QString answer;
+    if (!client_.request({QStringLiteral("qr")}, &answer)) return;
+    const QStringList lines = answer.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
+    QStringList rows;
+    for (const QString &line : lines)
+        if (line.startsWith(QStringLiteral("qr\t"))) rows << line.mid(3);
+    const int n = rows.size();
+    if (n == 0) return;
+    const int quiet = 4, scale = 6, side = n + 2 * quiet;
+    QImage image(side, side, QImage::Format_RGB32);
+    image.fill(Qt::white);
+    for (int y = 0; y < n; ++y)
+        for (int x = 0; x < n && x < rows[y].size(); ++x)
+            if (rows[y][x] == QLatin1Char('1')) image.setPixel(x + quiet, y + quiet, qRgb(0, 0, 0));
+    qr_->setPixmap(QPixmap::fromImage(image.scaled(side * scale, side * scale, Qt::KeepAspectRatio, Qt::FastTransformation)));
+    qr_->setAccessibleName(strings_.get(QStringLiteral("simple.home.my_address")));
+}
+
 void MainWindow::refresh() {
     const Home home = client_.home();
     if (!home.valid) {
@@ -333,7 +357,10 @@ void MainWindow::refresh() {
     }
     last_ = home;
     status_->setText(strings_.get(home.statusKey));
-    addressValue_->setText(home.address);
+    if (addressValue_->text() != home.address) {
+        addressValue_->setText(home.address);
+        showCode();
+    }
     backupBanner_->setVisible(home.backupDue);
     backupNow_->setVisible(home.backupDue);
     relay_->setChecked(home.relay);

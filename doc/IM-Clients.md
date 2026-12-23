@@ -37,7 +37,7 @@ The apps are made for ordinary people. The default is the **simple mode**: nothi
 | Route, hop | "Reached through 2 others" only when relevant |
 | Service, channel, topic | the name of the app or feature using it |
 
-**Screens.** Welcome (first start only: one sentence, "Start", no sign-up; restore is offered here too); Home (status line, own address as QR code and copy button, contacts with a status dot, a plus button); Add contact (scan, nearby people or paste; all end in "Add Anna?" with the typed label and the address beneath); Contact (rename, block; blocking says "They can no longer reach you. Others can."); Backup and restore (from Home, not a settings tree); Settings (relaying, internet bridge, "Expert mode"). Adding a contact, making a backup, restoring and switching the bridge need at most two taps.
+**Screens.** Welcome (first start only: one sentence, "Start", no sign-up; restore is offered here too); Home (status line, own address as QR code (the contact link `indiemesh:<address>`, drawn by `im-simple::qr`, no library) and copy button, contacts with a status dot, a plus button); Add contact (scan, nearby people or paste; all end in "Add Anna?" with the typed label and the address beneath); Contact (rename, block; blocking says "They can no longer reach you. Others can."); Backup and restore (from Home, not a settings tree); Settings (relaying, internet bridge, "Expert mode"). Adding a contact, making a backup, restoring and switching the bridge need at most two taps.
 
 **Expert mode** is switched on with a confirmation ("You get full control. Wrong settings can make the app work worse.") and adds, without changing the simple screens: node state (neighbours, routes, quotas, gateway list, link quality), limits and policies as editable fields with defaults and a "restore defaults" action, manual links (TCP or UDP address, listen port, radio), the trust store editor, export and import of full state and raw backup formats, a log, and the SOCKS5 proxy and gateway server. Its settings persist when the mode is switched off; turning it off resets nothing. Expert text keys use the prefix `expert.`.
 
@@ -64,6 +64,7 @@ One program **`indiemesh`** (Rust, `im-desktop`) is the daemon, the command line
 | `status`, `address` | Status line, own `<address>.indie` |
 | `contacts` | List; `add <address> <name>`, `block`, `unblock`, `remove <address>` |
 | `nearby` | Direct neighbours that are not contacts yet |
+| `qr` | Your contact link as a QR code in the terminal |
 | `connect <host:port>`, `connect udp:<host:port>` | Connect to a node (expert) |
 | `expose NAME HOST:PORT`, `dial ADDRESS NAME PORT` | Offer a local program on the mesh; show a remote one on a local port ([IM-Applications](IM-Applications.md#3-programs-on-the-mesh)) |
 | `backup` | Print the recovery code; `backup done` marks it made |
@@ -109,6 +110,7 @@ How the window, the command line and other local programs talk to the daemon. It
 | `dial` | address, service name, local port | note |
 | `relay` | `0` or `1` | `ok` |
 | `nearby` | | `ok`, then `nearby<TAB>address` lines |
+| `qr` | | `ok`, then one line `qr` TAB row of `0` and `1` per row of the code |
 | `recovery-code` | | `ok` TAB code |
 | `backup-later` | | `ok` |
 | `backup-done` | | note |
@@ -137,7 +139,8 @@ The simple mode has one implementation, the Rust facade `im-app::easy` with its 
 - **Bridge.** `im-mobile` (feature `ffi`) offers `im_simple_open(dir, lang)`, `im_simple_request(line, out, len)`, `im_simple_restore`, `im_simple_tick(ms)` and `im_simple_close`, with the same one-line commands and answers as the control channel; the answer buffer is `IM_SIMPLE_ANSWER_MAX` (16384). The node is one per process and links `im-desktop` as a library for its network glue (`Net`, default port). `NativeBridge` has only `peerId` and the `simple*` calls.
 - **Screens.** `SimpleActivity` (the launcher) draws Welcome, Restore, Home, Add, Contact, Backup, Settings and Expert as plain views (no new libraries) from the node's answers and the catalogue. The Expert screen has fields for `connect`, `expose` and `dial`. `SimpleHost` holds a Wi-Fi multicast lock while it ticks; the switch "keep running in the background" starts `SimpleService`, a foreground service with a notification.
 - **Key storage.** The recovery code lives in the app's private storage, to be wrapped by an Android Keystore key (AES, never leaves the device). Android backups of the app are off, so the identity is never uploaded by the system; the recovery code is the way back.
-- **Not yet:** the QR code and scanning (camera permission and a small decoder, otherwise a QR display and pasted text first), the Keystore wrapping, screenshots in CI. Written without an Android toolchain at hand: the CI run (APKs and emulator smoke test) is the first feedback, then a device. Then no more screens.
+- **QR code.** Home shows the own contact link as a QR code (rows from the `qr` command painted into a bitmap). Scanning needs no camera code in the app: the activity opens `indiemesh:` links (intent filter), so the phone's camera app opens the Add screen with the address filled in; the person only types a name.
+- **Not yet:** the Keystore wrapping, screenshots in CI. Written without an Android toolchain at hand: the CI run (APKs and emulator smoke test) is the first feedback, then a device. Then no more screens.
 
 ## 5. Testing and plan
 

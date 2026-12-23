@@ -33,6 +33,7 @@ public:
 
 private slots:
     void refresh();
+    void showCode();
 
 private:
     QWidget *buildWelcome();
@@ -59,7 +60,7 @@ private:
     Home last_;
     int selected_ = -1;
 
-    QLabel *welcomeTitle_, *welcomeBody_, *status_, *addressLabel_, *addressValue_, *backupBanner_;
+    QLabel *welcomeTitle_, *welcomeBody_, *status_, *addressLabel_, *addressValue_, *backupBanner_, *qr_;
     QPushButton *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
     QLabel *contactsTitle_;
     QListWidget *list_;
