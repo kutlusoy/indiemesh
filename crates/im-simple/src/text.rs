@@ -4,11 +4,31 @@ use std::collections::HashMap;
 
 const EN: &str = include_str!("../../../i18n/en.json");
 const DE: &str = include_str!("../../../i18n/de.json");
+const ES: &str = include_str!("../../../i18n/es.json");
+const FR: &str = include_str!("../../../i18n/fr.json");
+const IT: &str = include_str!("../../../i18n/it.json");
+const TR: &str = include_str!("../../../i18n/tr.json");
+const RU: &str = include_str!("../../../i18n/ru.json");
+const PT: &str = include_str!("../../../i18n/pt.json");
+const PL: &str = include_str!("../../../i18n/pl.json");
+const NL: &str = include_str!("../../../i18n/nl.json");
+const ZH: &str = include_str!("../../../i18n/zh.json");
+const JA: &str = include_str!("../../../i18n/ja.json");
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Lang {
     En,
     De,
+    Es,
+    Fr,
+    It,
+    Tr,
+    Ru,
+    Pt,
+    Pl,
+    Nl,
+    Zh,
+    Ja,
 }
 
 impl Lang {
@@ -20,10 +40,19 @@ impl Lang {
             .next()
             .unwrap_or("")
             .to_ascii_lowercase();
-        if base == "de" {
-            Self::De
-        } else {
-            Self::En
+        match base.as_str() {
+            "de" => Self::De,
+            "es" => Self::Es,
+            "fr" => Self::Fr,
+            "it" => Self::It,
+            "tr" => Self::Tr,
+            "ru" => Self::Ru,
+            "pt" => Self::Pt,
+            "pl" => Self::Pl,
+            "nl" => Self::Nl,
+            "zh" => Self::Zh,
+            "ja" => Self::Ja,
+            _ => Self::En,
         }
     }
 
@@ -149,6 +178,16 @@ impl Text {
         let table = match lang {
             Lang::En => en.clone(),
             Lang::De => parse(DE).expect("de.json is valid"),
+            Lang::Es => parse(ES).expect("es.json is valid"),
+            Lang::Fr => parse(FR).expect("fr.json is valid"),
+            Lang::It => parse(IT).expect("it.json is valid"),
+            Lang::Tr => parse(TR).expect("tr.json is valid"),
+            Lang::Ru => parse(RU).expect("ru.json is valid"),
+            Lang::Pt => parse(PT).expect("pt.json is valid"),
+            Lang::Pl => parse(PL).expect("pl.json is valid"),
+            Lang::Nl => parse(NL).expect("nl.json is valid"),
+            Lang::Zh => parse(ZH).expect("zh.json is valid"),
+            Lang::Ja => parse(JA).expect("ja.json is valid"),
         };
         Self {
             lang,
@@ -189,14 +228,17 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_catalogues_parse_and_have_the_same_keys() {
-        let (en, de) = (parse(EN).unwrap(), parse(DE).unwrap());
+    fn all_catalogues_parse_and_have_the_same_keys() {
+        let en = parse(EN).unwrap();
         assert!(en.len() >= 50);
         let mut a: Vec<_> = en.keys().collect();
-        let mut b: Vec<_> = de.keys().collect();
         a.sort();
-        b.sort();
-        assert_eq!(a, b);
+        for other in [DE, ES, FR, IT, TR, RU, PT, PL, NL, ZH, JA] {
+            let table = parse(other).unwrap();
+            let mut b: Vec<_> = table.keys().collect();
+            b.sort();
+            assert_eq!(a, b);
+        }
     }
 
     #[test]
@@ -216,7 +258,10 @@ mod tests {
         assert_eq!(Lang::from_locale("de_DE.UTF-8"), Lang::De);
         assert_eq!(Lang::from_locale("de-AT"), Lang::De);
         assert_eq!(Lang::from_locale("en_US"), Lang::En);
-        assert_eq!(Lang::from_locale("fr_FR"), Lang::En);
+        assert_eq!(Lang::from_locale("fr_FR"), Lang::Fr);
+        assert_eq!(Lang::from_locale("tr-TR"), Lang::Tr);
+        assert_eq!(Lang::from_locale("zh_CN.UTF-8"), Lang::Zh);
+        assert_eq!(Lang::from_locale("sv_SE"), Lang::En);
         assert_eq!(Lang::from_locale(""), Lang::En);
     }
 

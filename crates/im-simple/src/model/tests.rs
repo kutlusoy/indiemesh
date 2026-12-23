@@ -68,8 +68,21 @@ fn contacts_survive_a_restart_and_notes_name_catalogue_keys() {
 }
 
 #[test]
-fn every_text_key_a_note_can_name_exists_in_both_languages() {
-    for lang in [Lang::En, Lang::De] {
+fn every_text_key_a_note_can_name_exists_in_every_language() {
+    for lang in [
+        Lang::En,
+        Lang::De,
+        Lang::Es,
+        Lang::Fr,
+        Lang::It,
+        Lang::Tr,
+        Lang::Ru,
+        Lang::Pt,
+        Lang::Pl,
+        Lang::Nl,
+        Lang::Zh,
+        Lang::Ja,
+    ] {
         let text = Text::new(lang);
         for key in [
             "simple.add.done",

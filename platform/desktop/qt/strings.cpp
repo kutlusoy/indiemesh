@@ -15,7 +15,7 @@ static QHash<QString, QString> load(const QString &lang) {
 }
 
 Strings::Strings(const QString &lang)
-    : lang_(lang == QLatin1String("de") ? lang : QStringLiteral("en")),
+    : lang_(languages().contains(lang) ? lang : QStringLiteral("en")),
       table_(load(lang_)),
       fallback_(load(QStringLiteral("en"))) {}
 
@@ -32,6 +32,13 @@ QString Strings::format(const QString &key, const QVariantMap &args) const {
     return text;
 }
 
+QStringList Strings::languages() {
+    return {QStringLiteral("en"), QStringLiteral("de"), QStringLiteral("es"), QStringLiteral("fr"),
+            QStringLiteral("it"), QStringLiteral("tr"), QStringLiteral("ru"), QStringLiteral("pt"),
+            QStringLiteral("pl"), QStringLiteral("nl"), QStringLiteral("zh"), QStringLiteral("ja")};
+}
+
 QString Strings::systemLanguage() {
-    return QLocale::system().language() == QLocale::German ? QStringLiteral("de") : QStringLiteral("en");
+    const QString code = QLocale::system().name().section(QLatin1Char('_'), 0, 0);
+    return languages().contains(code) ? code : QStringLiteral("en");
 }

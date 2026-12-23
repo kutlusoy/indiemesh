@@ -80,7 +80,7 @@ Settings made in expert mode persist when the mode is switched off; the simple s
 ### 7. Common behaviour of both modes
 
 - **Confirmation wording** is written once per risky action and used by both modes. The expert mode MAY add a "do not ask again" for itself.
-- **Language.** All text lives in translation files from the start; English and German at least. No sentence is assembled from fragments.
+- **Language.** All text lives in translation files from the start; shipped: English, German, Spanish, French, Italian, Turkish, Russian, Portuguese, Polish, Dutch, Chinese and Japanese (right-to-left scripts such as Arabic need layout work and are not shipped yet); a new language is one file in `i18n/` plus one line in each platform list. No sentence is assembled from fragments.
 - **Accessibility.** Screen reader labels for every control, touch targets large enough, no information conveyed by colour alone, text scales.
 - **No tracking.** The apps send nothing to any server of the project. There is none.
 - **Screenshots** are allowed (a user request on 2026-12-22). A screen that shows a recovery code or share MAY block them, with an explanation.

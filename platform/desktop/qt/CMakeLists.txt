@@ -10,8 +10,9 @@ find_package(Qt6 6.4 REQUIRED COMPONENTS Widgets Network)
 
 # One catalogue for every platform: the files of i18n/ are compiled in.
 set(CATALOGUE_DIR ${CMAKE_CURRENT_SOURCE_DIR}/../../../i18n)
-configure_file(${CATALOGUE_DIR}/en.json ${CMAKE_CURRENT_BINARY_DIR}/en.json COPYONLY)
-configure_file(${CATALOGUE_DIR}/de.json ${CMAKE_CURRENT_BINARY_DIR}/de.json COPYONLY)
+foreach(lang en de es fr it tr ru pt pl nl zh ja)
+  configure_file(${CATALOGUE_DIR}/${lang}.json ${CMAKE_CURRENT_BINARY_DIR}/${lang}.json COPYONLY)
+endforeach()
 configure_file(resources.qrc ${CMAKE_CURRENT_BINARY_DIR}/resources.qrc COPYONLY)
 
 add_executable(indiemesh-gui

@@ -1,6 +1,7 @@
 #pragma once
 #include <QHash>
 #include <QString>
+#include <QStringList>
 #include <QVariantMap>
 
 // The catalogue of i18n/*.json (shared with every other platform).
@@ -13,6 +14,7 @@ public:
     // Same with {name} placeholders replaced.
     QString format(const QString &key, const QVariantMap &args) const;
     QString lang() const { return lang_; }
+    static QStringList languages();
     static QString systemLanguage();
 
 private:
