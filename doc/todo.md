@@ -21,6 +21,14 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [x] Documents: one per area, restructured and tightened against the code. Re-read each against the code before 1.0 (open: the 1.0 review).
 - [ ] Topics: lazy gossip. Names: a screen for suggestions. macOS keychain.
 
+## UI and UX (feedback on 0.1.0-rc1)
+
+- [ ] U1. Android: a way to pause and stop. The foreground service exists but only runs while "keep running in the background" is on; there is no stop or pause in the notification, no status text, no battery guard (pause relaying below a charge level or on power saving, resume while charging) and no supervisor that restarts the node after the system killed it. Design after the working pattern of elektron-net-mobile; notification with Pause and Stop actions and the status line.
+- [ ] U2. Desktop: run in the background. Minimise to the notification area (tray icon with Show, Pause, Quit), start at login without administrator rights (a per-user entry instead of the service; the service stays for servers), and a clear message when something needs administrator rights. In rc1 the switch "Im Hintergrund weiterlaufen" fails on Windows without them.
+- [ ] U3. Peers found nearby enter the address book by themselves: a peer that completed a handshake is listed as a contact with a short name from its address (renamable), marked as not confirmed, without any trust capability; blocking still works. Decide the exact meaning before building: a contact in the simple mode must not grant anything by itself.
+- [ ] U4. App and program icon: a simple "IM" mark, light on dark or dark on light by colour scheme (Android adaptive icon, Windows and Linux icon files, tray icon).
+- [ ] U5. Go through every screen on a phone and a desktop (long addresses, empty states, the status line, the expert pages) and write what is unclear or missing here before changing any.
+
 ## Waiting
 
 - [-] iOS wrapper and on-device checks (devices).
