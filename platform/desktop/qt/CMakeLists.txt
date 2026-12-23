@@ -29,6 +29,7 @@ add_executable(indiemesh-gui
 target_link_libraries(indiemesh-gui PRIVATE Qt6::Widgets Qt6::Network)
 target_compile_definitions(indiemesh-gui PRIVATE INDIEMESH_VERSION="${PROJECT_VERSION}")
 if(WIN32)
+  target_sources(indiemesh-gui PRIVATE app.rc)
   set_target_properties(indiemesh-gui PROPERTIES WIN32_EXECUTABLE ON)
 endif()
 

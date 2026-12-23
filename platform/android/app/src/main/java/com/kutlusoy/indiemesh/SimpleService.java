@@ -144,7 +144,7 @@ public final class SimpleService extends Service {
                 new Intent(this, SimpleActivity.class), PendingIntent.FLAG_IMMUTABLE);
         boolean paused = host.userPaused();
         Notification.Builder builder = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
+                .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(line)
                 .setContentIntent(open)

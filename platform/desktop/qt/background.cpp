@@ -4,7 +4,9 @@
 #include <QCoreApplication>
 #include <QDir>
 #include <QFile>
-#include <QFont>
+#include <QList>
+#include <QPointF>
+#include <QPolygonF>
 #include <QPainter>
 #include <QPixmap>
 #include <QSettings>
@@ -21,12 +23,13 @@ QIcon icon(bool darkScheme) {
         p.setPen(Qt::NoPen);
         p.setBrush(darkScheme ? QColor(0xee, 0xee, 0xee) : QColor(0x44, 0x44, 0x44));
         p.drawRoundedRect(QRectF(0, 0, size, size), size * 0.2, size * 0.2);
-        p.setPen(darkScheme ? QColor(0x33, 0x33, 0x33) : QColor(0xff, 0xff, 0xff));
-        QFont font;
-        font.setBold(true);
-        font.setPixelSize(static_cast<int>(size * 0.55));
-        p.setFont(font);
-        p.drawText(QRectF(0, 0, size, size), Qt::AlignCenter, QStringLiteral("IM"));
+        // The same letters as tools/icon.py, on a 108 unit grid.
+        static const QList<QList<QPointF>> letters = {
+            {{26, 34}, {37, 34}, {37, 74}, {26, 74}},
+            {{46, 74}, {46, 34}, {55, 34}, {64, 50}, {73, 34}, {82, 34}, {82, 74}, {73, 74}, {73, 50}, {64, 66}, {55, 50}, {55, 74}}};
+        p.setBrush(darkScheme ? QColor(0x33, 0x33, 0x33) : QColor(0xff, 0xff, 0xff));
+        p.scale(size / 108.0, size / 108.0);
+        for (const auto &letter : letters) p.drawPolygon(QPolygonF(letter));
         p.end();
         icon.addPixmap(pixmap);
     }
