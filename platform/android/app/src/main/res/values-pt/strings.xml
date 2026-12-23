@@ -70,7 +70,5 @@
     <string name="simple_bridge_failed" formatted="false">Não funcionou. Verifique as palavras e tente novamente.</string>
     <string name="simple_settings_nick" formatted="false">O teu apelido</string>
     <string name="simple_settings_nick_hint" formatted="false">Quem está por perto vê como nome@abc12345.indie. Deixa vazio para ficar sem nome.</string>
-    <string name="simple_contact_new" formatted="false">Novo, ainda não adicionado</string>
-    <string name="simple_contact_save" formatted="false">Adicionar como contacto</string>
     <string name="simple_error_short" formatted="false">Ninguém por perto corresponde a este endereço curto. Usa o endereço completo.</string>
 </resources>

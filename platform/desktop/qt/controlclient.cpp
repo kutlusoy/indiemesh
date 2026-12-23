@@ -82,7 +82,7 @@ Home ControlClient::parseHome(const QString &answer) {
         else if (f.size() == 2 && f[0] == QLatin1String("expert")) home.expert = f[1] == QLatin1String("1");
         else if (f.size() == 4 && f[0] == QLatin1String("contact")) {
             const int flags = f[3].toInt();
-            home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0});
+            home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0});
         }
     }
     home.valid = !home.statusKey.isEmpty();
@@ -148,7 +148,7 @@ QStringList ControlClient::nearby() const {
     const QStringList lines = answer.split(QLatin1Char('\n'));
     for (const QString &line : lines) {
         const QStringList f = line.split(QLatin1Char('\t'));
-        if (f.size() == 2 && f[0] == QLatin1String("nearby")) out.append(f[1]);
+        if (f.size() == 3 && f[0] == QLatin1String("nearby")) out.append(f[1] + QLatin1Char('\t') + f[2]);
     }
     return out;
 }

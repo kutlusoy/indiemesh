@@ -17,8 +17,8 @@ pub trait Dialer {
     fn dial(&mut self, _app: &mut App, _address: &str, _name: &str, _port: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
-    /// Direct neighbours that are not contacts yet, as address text.
-    fn nearby(&self, _app: &App) -> Vec<String> {
+    /// People in reach who are not contacts: address text and the name they suggested.
+    fn nearby(&self, _app: &App) -> Vec<(String, String)> {
         Vec::new()
     }
 }
@@ -53,8 +53,9 @@ pub fn run(
         ("dial", [address, name, port]) => note(&net.dial(app, address, name, port)),
         ("nearby", []) => {
             let mut out = String::from("ok\n");
-            for address in net.nearby(app) {
-                out.push_str(&format!("nearby\t{address}\n"));
+            for (address, name) in net.nearby(app) {
+                let name = name.replace(['\t', '\n', '\r'], " ");
+                out.push_str(&format!("nearby\t{address}\t{name}\n"));
             }
             out
         }
@@ -143,8 +144,7 @@ fn home(app: &App) -> String {
         u8::from(app.easy().settings().expert)
     );
     for row in home.contacts {
-        let flags =
-            u8::from(row.blocked) | (u8::from(row.online) << 1) | (u8::from(!row.confirmed) << 2);
+        let flags = u8::from(row.blocked) | (u8::from(row.online) << 1);
         let name = row.name.replace(['\t', '\n', '\r'], " ");
         out.push_str(&format!("contact\t{name}\t{}\t{flags}\n", row.address));
     }

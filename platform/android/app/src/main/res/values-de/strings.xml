@@ -70,7 +70,5 @@
     <string name="simple_bridge_failed" formatted="false">Das hat nicht geklappt. Prüfe die Eingabe und versuche es erneut.</string>
     <string name="simple_settings_nick" formatted="false">Dein Spitzname</string>
     <string name="simple_settings_nick_hint" formatted="false">Menschen in der Nähe sehen ihn als name@abc12345.indie. Leer lassen, um ohne Namen zu bleiben.</string>
-    <string name="simple_contact_new" formatted="false">Neu, noch nicht hinzugefügt</string>
-    <string name="simple_contact_save" formatted="false">Als Kontakt hinzufügen</string>
     <string name="simple_error_short" formatted="false">In der Nähe passt niemand zu dieser Kurzadresse. Bitte nimm die vollständige Adresse.</string>
 </resources>

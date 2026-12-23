@@ -68,7 +68,5 @@
   "simple.bridge.failed": "Non ha funzionato. Controlla le parole e riprova.",
   "simple.settings.nick": "Il tuo soprannome",
   "simple.settings.nick.hint": "Chi è vicino lo vede come nome@abc12345.indie. Lascia vuoto per restare senza nome.",
-  "simple.contact.new": "Nuovo, non ancora aggiunto",
-  "simple.contact.save": "Aggiungi come contatto",
   "simple.error.short": "Nessuno qui vicino corrisponde a questo indirizzo breve. Usa l’indirizzo completo."
 }

@@ -68,7 +68,5 @@
   "simple.bridge.failed": "No ha funcionado. Revisa las palabras e inténtalo de nuevo.",
   "simple.settings.nick": "Tu apodo",
   "simple.settings.nick.hint": "Quienes están cerca lo ven como nombre@abc12345.indie. Déjalo vacío para no tener nombre.",
-  "simple.contact.new": "Nuevo, aún sin añadir",
-  "simple.contact.save": "Añadir como contacto",
   "simple.error.short": "Nadie cercano coincide con esta dirección corta. Usa la dirección completa."
 }

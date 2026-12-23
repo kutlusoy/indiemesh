@@ -68,8 +68,8 @@ private:
     QLabel *addError_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
     QLabel *contactName_, *contactAddress_, *contactState_;
-    QLineEdit *contactRename_, *nickEdit_;
-    QPushButton *contactBlock_, *contactRemove_, *contactBack_, *contactSave_, *nickSave_;
+    QLineEdit *nickEdit_;
+    QPushButton *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
     QLabel *nickLabel_, *nickHint_;
     QLabel *backupTitle_, *backupBody_;
     QPlainTextEdit *backupCode_;

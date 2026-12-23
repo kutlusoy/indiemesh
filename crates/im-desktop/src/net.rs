@@ -468,20 +468,11 @@ impl Net {
 }
 
 impl Dialer for Net {
-    fn nearby(&self, app: &App) -> Vec<String> {
-        // Direct neighbours that are not contacts yet.
-        let contacts: Vec<String> = app
-            .home()
-            .contacts
-            .into_iter()
-            .filter(|c| c.confirmed)
-            .map(|c| c.address)
-            .collect();
+    fn nearby(&self, app: &App) -> Vec<(String, String)> {
         app.easy()
-            .node()
-            .peers()
-            .map(|peer| crate::model::address_text(&Address::from_peer_id(&peer)))
-            .filter(|address| !contacts.contains(address))
+            .nearby()
+            .into_iter()
+            .map(|(address, name)| (crate::model::address_text(&address), name))
             .collect()
     }
 

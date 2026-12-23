@@ -158,8 +158,8 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             Ok(answer) => {
                 for line in answer.lines().skip(1) {
                     let f: Vec<&str> = line.split('\t').collect();
-                    if let ["nearby", address] = f.as_slice() {
-                        println!("{address}");
+                    if let ["nearby", address, name] = f.as_slice() {
+                        println!("{address}\t{name}");
                     }
                 }
                 ExitCode::SUCCESS

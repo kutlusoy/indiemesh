@@ -23,7 +23,7 @@ use std::{
 pub const MAX_CONTACTS: usize = 64;
 pub const MAX_LABEL: usize = 64;
 const MAX_LABEL_BYTES: usize = 255;
-/// Peers met since the start that are listed without being confirmed.
+/// People met since the start whose short address can be typed in.
 const MAX_SEEN: usize = 64;
 const REMINDER_INTERVAL_MS: u64 = 7 * 24 * 3_600_000;
 
@@ -99,9 +99,6 @@ pub struct Contact {
     pub blocked: bool,
     /// Connected right now.
     pub online: bool,
-    /// False for a person met nearby and not added: listed by the name they
-    /// suggested, trusted with nothing.
-    pub confirmed: bool,
 }
 
 /// When to offer the backup (IM-Clients: simple mode): after first use, then every
@@ -405,15 +402,29 @@ impl Easy {
             .and_then(|a| a.to_peer_id())
             .map_err(EasyError::Address)?;
         self.labels.remove(&peer);
-        let met = self.seen.len();
-        self.seen.retain(|p| *p != peer);
-        let removed = self.trust.remove(&peer) || self.seen.len() != met;
+        let removed = self.trust.remove(&peer);
         self.node.apply_trust(&self.trust, seconds());
         Ok(removed)
     }
 
-    /// Contacts and blocked people, then the people met nearby who are not
-    /// added, each part sorted by label.
+    /// People in reach right now who are neither contacts nor blocked, with
+    /// the name they suggested (`nick@abc12345.indie`, or `abc..xyz12`).
+    /// Trusted with nothing; the Add screen offers them.
+    pub fn nearby(&self) -> Vec<(Address, String)> {
+        let known: Vec<Address> = self.contacts().into_iter().map(|c| c.address).collect();
+        self.node
+            .peers()
+            .map(|peer| Address::from_peer_id(&peer))
+            .filter(|address| !known.contains(address))
+            .map(|address| {
+                let peer = address.to_peer_id().expect("own peers are valid");
+                let name = names::short_name(self.names.name_of(&peer), &address);
+                (address, name)
+            })
+            .collect()
+    }
+
+    /// Contacts and blocked people, sorted by label.
     pub fn contacts(&self) -> Vec<Contact> {
         let online: Vec<PeerId> = self.node.peers().collect();
         let mut list: Vec<Contact> = self
@@ -427,29 +438,13 @@ impl Easy {
                     label: self.labels.get(&peer).cloned().unwrap_or_default(),
                     blocked: entry.level() == Level::Blocked,
                     online: online.contains(&peer),
-                    confirmed: true,
                 }
             })
             .collect();
-        let known: Vec<Address> = list.iter().map(|c| c.address).collect();
-        for peer in &self.seen {
-            let address = Address::from_peer_id(peer);
-            if !known.contains(&address) {
-                list.push(Contact {
-                    label: names::short_name(self.names.name_of(peer), &address),
-                    address,
-                    blocked: false,
-                    online: online.contains(peer),
-                    confirmed: false,
-                });
-            }
-        }
         list.sort_by(|a, b| {
-            (!a.confirmed, &a.label, a.address.encode()).cmp(&(
-                !b.confirmed,
-                &b.label,
-                b.address.encode(),
-            ))
+            a.label
+                .cmp(&b.label)
+                .then(a.address.encode().cmp(&b.address.encode()))
         });
         list
     }

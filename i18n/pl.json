@@ -68,7 +68,5 @@
   "simple.bridge.failed": "Nie udało się. Sprawdź słowa i spróbuj ponownie.",
   "simple.settings.nick": "Twój pseudonim",
   "simple.settings.nick.hint": "Osoby w pobliżu widzą go jako nazwa@abc12345.indie. Zostaw puste, aby pozostać bez nazwy.",
-  "simple.contact.new": "Nowy, jeszcze nie dodany",
-  "simple.contact.save": "Dodaj jako kontakt",
   "simple.error.short": "Nikt w pobliżu nie pasuje do tego krótkiego adresu. Użyj pełnego adresu."
 }

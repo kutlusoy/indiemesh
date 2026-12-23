@@ -320,7 +320,6 @@ public final class SimpleActivity extends Activity {
                 int flags = parse(line[3]);
                 String state = (flags & 1) != 0 ? t("simple.contact.blocked")
                         : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
-                if ((flags & 4) != 0) state = t("simple.contact.new") + ", " + state;
                 String name = line[1];
                 String who = line[2];
                 button(contacts, name + "\n" + state, v -> {
@@ -393,9 +392,13 @@ public final class SimpleActivity extends Activity {
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
             if (answer == null || screen != Screen.ADD) return;
             for (String[] line : answer.lines) {
-                if (line.length < 2 || !line[0].equals("nearby")) continue;
+                if (line.length < 3 || !line[0].equals("nearby")) continue;
                 String who = line[1];
-                button(nearby, who, v -> address.setText(who));
+                String nick = line[2].contains("@") ? line[2].substring(0, line[2].indexOf('@')) : "";
+                button(nearby, line[2], v -> {
+                    address.setText(who);
+                    if (name.getText().length() == 0) name.setText(nick);
+                });
             }
         });
     }
@@ -406,16 +409,6 @@ public final class SimpleActivity extends Activity {
         TextView address = text(page, contactAddress);
         address.setTextIsSelectable(true);
         TextView state = text(page, "");
-        EditText rename = field(page, t("simple.add.name"), false);
-        Button save = button(page, t("simple.contact.save"), v -> {
-            String name = rename.getText().toString().trim();
-            ask(() -> SimpleHost.get().ask("add", contactAddress, name), a -> {
-                note(a);
-                if (a != null && a.ok) show(Screen.HOME);
-            });
-        });
-        rename.setVisibility(android.view.View.GONE);
-        save.setVisibility(android.view.View.GONE);
         Button toggle = button(page, "", v -> { });
         button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
@@ -433,11 +426,6 @@ public final class SimpleActivity extends Activity {
                     int flags = parse(line[3]);
                     blocked = (flags & 1) != 0;
                     online = (flags & 2) != 0;
-                    if ((flags & 4) != 0) {
-                        rename.setVisibility(android.view.View.VISIBLE);
-                        save.setVisibility(android.view.View.VISIBLE);
-                        rename.setText(line[1].contains("@") ? line[1].substring(0, line[1].indexOf('@')) : "");
-                    }
                 }
             }
             state.setText(blocked ? t("simple.contact.blocked")

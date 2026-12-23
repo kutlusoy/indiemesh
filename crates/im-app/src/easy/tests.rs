@@ -280,26 +280,21 @@ fn meet(a: &mut Easy, b: &mut Easy) {
 }
 
 #[test]
-fn a_neighbour_is_listed_by_its_nick_without_any_trust() {
+fn a_neighbour_is_offered_by_its_nick_but_is_no_contact() {
     let (mut a, mut b) = (easy(1), easy(2));
     b.set_nick("Berit").unwrap();
     meet(&mut a, &mut b);
     let b_address = Address::from_peer_id(&identity(2).peer_id().unwrap());
-    let list = a.contacts();
-    assert_eq!(list.len(), 1);
     let key = names::short_key(&b_address);
-    assert_eq!(list[0].label, format!("Berit@{key}.indie"));
-    assert!(!list[0].confirmed && list[0].online && !list[0].blocked);
     assert_eq!(key.len(), 8);
-    assert!(a.trust().entries().next().is_none());
-    // Neither saved nor kept when asked to forget.
-    assert!(!Easy::restore(identity(1), &a.save())
-        .unwrap()
-        .contacts()
-        .iter()
-        .any(|c| !c.confirmed));
-    assert!(a.remove_contact(&host_text(&b_address)).unwrap());
+    let nearby = a.nearby();
+    assert_eq!(nearby.len(), 1);
+    assert_eq!(nearby[0].1, format!("Berit@{key}.indie"));
+    assert_eq!(nearby[0].0.encode(), b_address.encode());
     assert!(a.contacts().is_empty());
+    assert!(a.trust().entries().next().is_none());
+    a.add_contact(&host_text(&b_address), "Berit").unwrap();
+    assert!(a.nearby().is_empty());
 }
 
 #[test]
@@ -307,7 +302,7 @@ fn a_neighbour_without_a_nick_shows_its_short_address() {
     let (mut a, mut b) = (easy(1), easy(2));
     meet(&mut a, &mut b);
     let b_address = Address::from_peer_id(&identity(2).peer_id().unwrap());
-    assert_eq!(a.contacts()[0].label, names::short_name(None, &b_address));
+    assert_eq!(a.nearby()[0].1, names::short_name(None, &b_address));
 }
 
 #[test]
@@ -319,7 +314,6 @@ fn the_short_form_adds_the_one_person_met_and_nobody_else() {
     a.add_contact(&format!("Berit@{key}.indie"), "").unwrap();
     let list = a.contacts();
     assert_eq!(list.len(), 1);
-    assert!(list[0].confirmed);
     assert_eq!(list[0].label, "Berit");
     assert_eq!(
         list[0].address.encode(),

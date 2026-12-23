@@ -90,11 +90,7 @@ impl Easy {
         out.extend_from_slice(&self.limits.max_channels_per_peer.to_be_bytes());
         out.extend_from_slice(&self.limits.window.to_be_bytes());
         out.push(self.limits.work_bits);
-        let contacts: Vec<_> = self
-            .contacts()
-            .into_iter()
-            .filter(|c| c.confirmed)
-            .collect();
+        let contacts = self.contacts();
         out.extend_from_slice(&(contacts.len() as u16).to_be_bytes());
         for contact in contacts {
             let peer = contact.address.to_peer_id().expect("contacts are valid");

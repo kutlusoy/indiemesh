@@ -126,8 +126,9 @@ QWidget *MainWindow::buildHome() {
         addError_->clear();
         nearbyList_->clear();
         for (const QString &entry : client_.nearby()) {
-            auto *item = new QListWidgetItem(entry.left(12) + QStringLiteral("..."));
-            item->setData(Qt::UserRole, entry);
+            auto *item = new QListWidgetItem(entry.section(QLatin1Char('\t'), 1));
+            item->setData(Qt::UserRole, entry.section(QLatin1Char('\t'), 0, 0));
+            item->setData(Qt::UserRole + 1, entry.section(QLatin1Char('\t'), 1).section(QLatin1Char('@'), 0, 0));
             nearbyList_->addItem(item);
         }
         showPage(AddPage);
@@ -156,6 +157,8 @@ QWidget *MainWindow::buildAdd() {
     nearbyList_->setMaximumHeight(120);
     connect(nearbyList_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         addAddress_->setText(item->data(Qt::UserRole).toString());
+        const QString nick = item->data(Qt::UserRole + 1).toString();
+        if (addName_->text().isEmpty() && !nick.contains(QLatin1String(".."))) addName_->setText(nick);
     });
     addConfirm_ = new QPushButton;
     addBack_ = new QPushButton;
@@ -177,8 +180,6 @@ QWidget *MainWindow::buildContact() {
     contactAddress_ = label();
     contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     contactState_ = label();
-    contactRename_ = new QLineEdit;
-    contactSave_ = new QPushButton;
     contactBlock_ = new QPushButton;
     contactRemove_ = new QPushButton;
     contactBack_ = new QPushButton;
@@ -203,16 +204,8 @@ QWidget *MainWindow::buildContact() {
         showPage(HomePage);
         refresh();
     });
-    connect(contactSave_, &QPushButton::clicked, this, [this] {
-        if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
-        const Note note = client_.add(last_.contacts.at(selected_).address, contactRename_->text().trimmed());
-        notify(note);
-        if (!note.ok) return;
-        showPage(HomePage);
-        refresh();
-    });
     connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({contactName_, contactAddress_, contactState_, contactRename_, contactSave_, contactBlock_, contactRemove_, contactBack_});
+    return column({contactName_, contactAddress_, contactState_, contactBlock_, contactRemove_, contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -330,8 +323,6 @@ void MainWindow::applyTexts() {
     nickLabel_->setText(t("simple.settings.nick"));
     nickHint_->setText(t("simple.settings.nick.hint"));
     nickSave_->setText(t("simple.dialog.save"));
-    contactSave_->setText(t("simple.contact.save"));
-    contactRename_->setPlaceholderText(t("simple.add.name"));
     refresh();
 }
 
@@ -398,8 +389,7 @@ void MainWindow::refresh() {
             const QString state = strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
                                                         : c.online ? QStringLiteral("simple.contact.online")
                                                                    : QStringLiteral("simple.contact.offline"));
-            const QString mark = c.isNew ? strings_.get(QStringLiteral("simple.contact.new")) + QStringLiteral(", ") : QString();
-            list_->addItem(c.name + QStringLiteral("  (") + mark + state + QLatin1Char(')'));
+            list_->addItem(c.name + QStringLiteral("  (") + state + QLatin1Char(')'));
         }
         if (home.contacts.isEmpty()) {
             auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.home.empty")));
@@ -418,9 +408,6 @@ void MainWindow::openContact(int row) {
     contactState_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
                                                   : c.online ? QStringLiteral("simple.contact.online")
                                                              : QStringLiteral("simple.contact.offline")));
-    contactRename_->setVisible(c.isNew);
-    contactSave_->setVisible(c.isNew);
-    contactRename_->setText(c.isNew && c.name.contains(QLatin1Char('@')) ? c.name.section(QLatin1Char('@'), 0, 0) : QString());
     contactBlock_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.unblock") : QStringLiteral("simple.contact.block")));
     showPage(ContactPage);
 }

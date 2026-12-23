@@ -17,7 +17,6 @@ struct Contact {
     QString address;
     bool blocked = false;
     bool online = false;
-    bool isNew = false;
 };
 
 struct Home {
@@ -51,7 +50,7 @@ public:
     void setSettings(bool bridge, bool expert) const;
     void setRelay(bool on) const;
     Note setNick(const QString &nick) const;
-    // Address and socket of people seen on the local network.
+    // People in reach who are no contacts: address, TAB, the name they suggest.
     QStringList nearby() const;
     void quit() const;
 
