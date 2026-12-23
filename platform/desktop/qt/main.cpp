@@ -17,6 +17,7 @@ const char *pageName(MainWindow::Page page) {
     case MainWindow::BackupPage: return "backup";
     case MainWindow::RestorePage: return "restore";
     case MainWindow::SettingsPage: return "settings";
+    case MainWindow::RoomsPage: return "rooms";
     }
     return "page";
 }
@@ -27,7 +28,7 @@ int walk(MainWindow &w, const QString &shots) {
     int failures = 0;
     for (const QString &lang : {QStringLiteral("en"), QStringLiteral("de")}) {
         w.setLanguage(lang);
-        for (int p = MainWindow::Welcome; p <= MainWindow::SettingsPage; ++p) {
+        for (int p = MainWindow::Welcome; p <= MainWindow::RoomsPage; ++p) {
             const auto page = static_cast<MainWindow::Page>(p);
             w.showPage(page);
             w.setLanguage(lang);

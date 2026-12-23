@@ -20,7 +20,7 @@ class QSystemTrayIcon;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage };
+    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage, RoomsPage };
 
     MainWindow(const QString &dataDir, const QString &lang);
     ~MainWindow() override;
@@ -53,6 +53,8 @@ private:
     QWidget *buildBackup();
     QWidget *buildRestore();
     QWidget *buildSettings();
+    QWidget *buildRooms();
+    void refreshRooms();
     void applyTexts();
     void notify(const Note &note);
     void showError(QLabel *label, const Note &note);
@@ -73,9 +75,10 @@ private:
     Home last_;
     int selected_ = -1;
     QMap<QString, ChatWindow *> chats_;
+    QMap<QString, ChatWindow *> roomWindows_;
 
     QLabel *welcomeTitle_, *welcomeBody_, *status_, *addressLabel_, *addressValue_, *backupBanner_, *qr_;
-    QPushButton *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
+    QPushButton *roomsButton_, *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
     QLabel *contactsTitle_;
     QListWidget *list_;
     QLineEdit *addAddress_, *addName_, *restoreCode_;
@@ -94,4 +97,8 @@ private:
     QLabel *nearbyTitle_;
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;
+    QLabel *roomsTitle_, *roomsNewTitle_, *roomsJoinTitle_, *roomInfo_;
+    QListWidget *roomsList_;
+    QLineEdit *roomName_, *roomHours_, *roomInvite_;
+    QPushButton *roomCreate_, *roomJoin_, *roomsBack_, *roomsOpen_;
 };

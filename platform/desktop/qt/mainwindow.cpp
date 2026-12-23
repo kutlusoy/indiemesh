@@ -62,6 +62,7 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildBackup());
     stack_->addWidget(buildRestore());
     stack_->addWidget(buildSettings());
+    stack_->addWidget(buildRooms());
     background_->setChecked(background::autostart());
     setupTray();
     applyTexts();
@@ -128,6 +129,11 @@ QWidget *MainWindow::buildHome() {
     list_ = new QListWidget;
     add_ = new QPushButton;
     settings_ = new QPushButton;
+    roomsButton_ = new QPushButton;
+    connect(roomsButton_, &QPushButton::clicked, this, [this] {
+        refreshRooms();
+        showPage(RoomsPage);
+    });
     connect(copy_, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(last_.address); });
     connect(add_, &QPushButton::clicked, this, [this] {
         addAddress_->clear();
@@ -154,7 +160,7 @@ QWidget *MainWindow::buildHome() {
         if (row >= 0) openContact(row);
     });
     return column({status_, addressLabel_, addressValue_, qr_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
-                   add_, settings_});
+                   add_, roomsButton_, settings_});
 }
 
 QWidget *MainWindow::buildAdd() {
@@ -182,6 +188,95 @@ QWidget *MainWindow::buildAdd() {
     });
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     return column({nearbyTitle_, nearbyList_, addAddress_, addName_, addError_, addConfirm_, addBack_});
+}
+
+QWidget *MainWindow::buildRooms() {
+    roomsTitle_ = label(true);
+    roomsNewTitle_ = label();
+    roomsJoinTitle_ = label();
+    roomInfo_ = label();
+    roomInfo_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    roomsList_ = new QListWidget;
+    roomsList_->setMaximumHeight(140);
+    roomName_ = new QLineEdit;
+    roomHours_ = new QLineEdit(QStringLiteral("24"));
+    roomInvite_ = new QLineEdit;
+    roomCreate_ = new QPushButton;
+    roomJoin_ = new QPushButton;
+    roomsBack_ = new QPushButton;
+    roomsOpen_ = new QPushButton;
+    auto open = [this](const QString &id, const QString &name) {
+        ChatWindow *&window = roomWindows_[id];
+        if (!window) window = new ChatWindow(client_, strings_, id, name, true);
+        window->show();
+        window->raise();
+        window->activateWindow();
+    };
+    connect(roomsList_, &QListWidget::itemActivated, this, [open](QListWidgetItem *item) {
+        open(item->data(Qt::UserRole).toString(), item->data(Qt::UserRole + 1).toString());
+    });
+    connect(roomsOpen_, &QPushButton::clicked, this, [this, open] {
+        if (QListWidgetItem *item = roomsList_->currentItem())
+            open(item->data(Qt::UserRole).toString(), item->data(Qt::UserRole + 1).toString());
+    });
+    connect(roomCreate_, &QPushButton::clicked, this, [this] {
+        QString answer;
+        if (!client_.request({QStringLiteral("room-new"), roomName_->text().trimmed(), roomHours_->text().trimmed()}, &answer)) return;
+        const Note note = ControlClient::parseNote(answer);
+        const int at = answer.indexOf(QStringLiteral("invite="));
+        if (note.ok && at >= 0) {
+            const QString link = answer.mid(at + 7).trimmed();
+            QGuiApplication::clipboard()->setText(link);
+            roomInfo_->setText(link);
+            roomName_->clear();
+        } else {
+            showError(roomInfo_, note);
+        }
+        refreshRooms();
+    });
+    connect(roomJoin_, &QPushButton::clicked, this, [this] {
+        QString answer;
+        if (!client_.request({QStringLiteral("room-join"), roomInvite_->text().trimmed()}, &answer)) return;
+        const Note note = ControlClient::parseNote(answer);
+        if (note.ok) {
+            roomInvite_->clear();
+            roomInfo_->clear();
+        } else {
+            showError(roomInfo_, note);
+        }
+        refreshRooms();
+    });
+    connect(roomsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
+    return column({roomsTitle_, roomsList_, roomsOpen_, roomsNewTitle_, roomName_, roomHours_, roomCreate_, roomInfo_,
+                   roomsJoinTitle_, roomInvite_, roomJoin_, roomsBack_});
+}
+
+void MainWindow::refreshRooms() {
+    QString answer;
+    if (!client_.request({QStringLiteral("rooms")}, &answer)) return;
+    const int row = roomsList_->currentRow();
+    const QSignalBlocker block(roomsList_);
+    roomsList_->clear();
+    for (const QString &line : answer.split(QLatin1Char('\n'))) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() < 6 || f.at(0) != QLatin1String("room")) continue;
+        QString text = f.at(2) + QStringLiteral("  (") +
+                       strings_.format(QStringLiteral("simple.room.members"), {{QStringLiteral("count"), f.at(4)}});
+        if (f.at(5).toInt() > 0)
+            text += QStringLiteral(" \u2022 ") + strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), f.at(5)}});
+        text += QLatin1Char(')');
+        auto *item = new QListWidgetItem(text);
+        item->setData(Qt::UserRole, f.at(1));
+        item->setData(Qt::UserRole + 1, f.at(2));
+        roomsList_->addItem(item);
+    }
+    if (roomsList_->count() == 0) {
+        auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.room.empty")));
+        item->setFlags(Qt::NoItemFlags);
+        roomsList_->addItem(item);
+    } else if (row >= 0 && row < roomsList_->count()) {
+        roomsList_->setCurrentRow(row);
+    }
 }
 
 QWidget *MainWindow::buildContact() {
@@ -313,10 +408,22 @@ void MainWindow::applyTexts() {
     contactsTitle_->setText(t("simple.contact.title"));
     add_->setText(t("simple.home.add"));
     settings_->setText(t("simple.settings.title"));
+    roomsButton_->setText(t("simple.room.rooms"));
     addAddress_->setPlaceholderText(t("simple.add.paste"));
     addName_->setPlaceholderText(t("simple.add.name"));
     addConfirm_->setText(t("simple.home.add"));
     addBack_->setText(t("simple.dialog.back"));
+    roomsTitle_->setText(t("simple.room.rooms"));
+    roomsNewTitle_->setText(t("simple.room.new"));
+    roomsJoinTitle_->setText(t("simple.room.join"));
+    roomName_->setPlaceholderText(t("simple.room.name"));
+    roomHours_->setPlaceholderText(t("simple.room.hours"));
+    roomInvite_->setPlaceholderText(t("simple.room.invite"));
+    roomCreate_->setText(t("simple.room.new"));
+    roomJoin_->setText(t("simple.room.join"));
+    roomsOpen_->setText(t("simple.chat.open"));
+    roomsBack_->setText(t("simple.dialog.back"));
+    for (ChatWindow *w : roomWindows_) w->applyTexts();
     contactChat_->setText(t("simple.chat.open"));
     for (ChatWindow *w : chats_) w->applyTexts();
     contactBlock_->setText(t("simple.contact.block"));
@@ -414,6 +521,7 @@ void MainWindow::refresh() {
     bridge_->setChecked(home.bridge);
     expert_->setChecked(home.expert);
     expertInfo_->setVisible(home.expert);
+    if (current() == RoomsPage) refreshRooms();
     if (current() == HomePage) {
         const QSignalBlocker block(list_);
         list_->clear();

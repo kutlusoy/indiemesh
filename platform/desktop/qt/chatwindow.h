@@ -14,7 +14,7 @@ class QPushButton;
 // line and Send. The text of the node decides what is shown.
 class ChatWindow : public QWidget {
 public:
-    ChatWindow(const ControlClient &client, const Strings &strings, const QString &address, const QString &name);
+    ChatWindow(const ControlClient &client, const Strings &strings, const QString &address, const QString &name, bool room = false);
     void applyTexts();
     void reload();
 
@@ -26,9 +26,10 @@ private:
     const Strings &strings_;
     QString address_;
     QString name_;
+    bool room_;
     QPlainTextEdit *log_;
     QLineEdit *input_;
-    QPushButton *send_, *clear_;
+    QPushButton *send_, *clear_, *share_;
     QTimer timer_;
     int shown_ = -1;
 };
