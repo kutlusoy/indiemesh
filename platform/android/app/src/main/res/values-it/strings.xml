@@ -80,4 +80,6 @@
     <string name="simple_settings_guard_hint" formatted="false">Sotto il 15 % senza ricarica e in risparmio energetico. Riprende in carica.</string>
     <string name="simple_tray_open" formatted="false">Apri IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Esci</string>
+    <string name="simple_scan_hint" formatted="false">Inquadra il codice dell’altra persona.</string>
+    <string name="simple_scan_denied" formatted="false">Per la scansione serve la fotocamera. Puoi comunque incollare l’indirizzo.</string>
 </resources>

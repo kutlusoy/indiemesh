@@ -17,6 +17,7 @@ int32_t im_simple_open(const uint8_t *dir, size_t dir_len, const uint8_t *locale
 int32_t im_simple_request(const uint8_t *line, size_t line_len, uint8_t *output, size_t output_len);
 int32_t im_simple_restore(const uint8_t *dir, size_t dir_len, const uint8_t *code, size_t code_len,
                           uint8_t *output, size_t output_len);
+int32_t im_qr_decode(const uint8_t *luma, size_t width, size_t height, uint8_t *output, size_t output_len);
 int32_t im_simple_tick(uint32_t millis);
 int32_t im_simple_close(void);
 

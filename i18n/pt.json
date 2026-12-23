@@ -77,5 +77,7 @@
   "simple.settings.guard": "Pausar com bateria fraca",
   "simple.settings.guard.hint": "Abaixo de 15 % sem carregar e no modo de poupança. Continua ao carregar.",
   "simple.tray.open": "Abrir IndieMesh",
-  "simple.tray.quit": "Sair"
+  "simple.tray.quit": "Sair",
+  "simple.scan.hint": "Aponta a câmara para o código da outra pessoa.",
+  "simple.scan.denied": "Digitalizar precisa da câmara. Podes sempre colar o endereço."
 }

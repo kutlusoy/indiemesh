@@ -77,5 +77,7 @@
   "simple.settings.guard": "Pil azken duraklat",
   "simple.settings.guard.hint": "Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder.",
   "simple.tray.open": "IndieMesh’i aç",
-  "simple.tray.quit": "Çık"
+  "simple.tray.quit": "Çık",
+  "simple.scan.hint": "Kamerayı diğer kişinin koduna tut.",
+  "simple.scan.denied": "Taramak için kamera gerekir. Adresi yine de yapıştırabilirsin."
 }

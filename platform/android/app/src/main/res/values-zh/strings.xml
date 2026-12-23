@@ -80,4 +80,6 @@
     <string name="simple_settings_guard_hint" formatted="false">未充电且低于15%时，以及省电模式下。充电时会继续。</string>
     <string name="simple_tray_open" formatted="false">打开 IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">退出</string>
+    <string name="simple_scan_hint" formatted="false">请将相机对准对方的二维码。</string>
+    <string name="simple_scan_denied" formatted="false">扫描需要相机。你仍然可以粘贴地址。</string>
 </resources>

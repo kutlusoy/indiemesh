@@ -80,4 +80,6 @@
     <string name="simple_settings_guard_hint" formatted="false">Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh openen</string>
     <string name="simple_tray_quit" formatted="false">Afsluiten</string>
+    <string name="simple_scan_hint" formatted="false">Richt de camera op de code van de ander.</string>
+    <string name="simple_scan_denied" formatted="false">Scannen heeft de camera nodig. Je kunt het adres ook plakken.</string>
 </resources>

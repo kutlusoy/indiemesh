@@ -80,4 +80,6 @@
     <string name="simple_settings_guard_hint" formatted="false">Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh’i aç</string>
     <string name="simple_tray_quit" formatted="false">Çık</string>
+    <string name="simple_scan_hint" formatted="false">Kamerayı diğer kişinin koduna tut.</string>
+    <string name="simple_scan_denied" formatted="false">Taramak için kamera gerekir. Adresi yine de yapıştırabilirsin.</string>
 </resources>

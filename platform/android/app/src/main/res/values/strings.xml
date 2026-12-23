@@ -80,4 +80,6 @@
     <string name="simple_settings_guard_hint" formatted="false">Below 15 percent while not charging, and in power saving mode. It continues when charging.</string>
     <string name="simple_tray_open" formatted="false">Open IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Quit</string>
+    <string name="simple_scan_hint" formatted="false">Point the camera at the code of the other person.</string>
+    <string name="simple_scan_denied" formatted="false">Scanning needs the camera. You can still paste the address.</string>
 </resources>

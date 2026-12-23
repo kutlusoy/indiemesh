@@ -80,4 +80,6 @@
     <string name="simple_settings_guard_hint" formatted="false">充電していない状態で15％未満、または省電力モードのとき。充電すると再開します。</string>
     <string name="simple_tray_open" formatted="false">IndieMesh を開く</string>
     <string name="simple_tray_quit" formatted="false">終了</string>
+    <string name="simple_scan_hint" formatted="false">相手のコードにカメラを向けてください。</string>
+    <string name="simple_scan_denied" formatted="false">スキャンにはカメラが必要です。宛先は貼り付けでも追加できます。</string>
 </resources>

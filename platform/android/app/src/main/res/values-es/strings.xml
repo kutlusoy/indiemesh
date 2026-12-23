@@ -80,4 +80,6 @@
     <string name="simple_settings_guard_hint" formatted="false">Por debajo del 15 % sin cargar y en modo de ahorro. Continúa al cargar.</string>
     <string name="simple_tray_open" formatted="false">Abrir IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Salir</string>
+    <string name="simple_scan_hint" formatted="false">Apunta la cámara al código de la otra persona.</string>
+    <string name="simple_scan_denied" formatted="false">Escanear necesita la cámara. Aún puedes pegar la dirección.</string>
 </resources>

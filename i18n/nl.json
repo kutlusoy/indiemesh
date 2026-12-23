@@ -77,5 +77,7 @@
   "simple.settings.guard": "Pauzeren bij lage batterij",
   "simple.settings.guard.hint": "Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen.",
   "simple.tray.open": "IndieMesh openen",
-  "simple.tray.quit": "Afsluiten"
+  "simple.tray.quit": "Afsluiten",
+  "simple.scan.hint": "Richt de camera op de code van de ander.",
+  "simple.scan.denied": "Scannen heeft de camera nodig. Je kunt het adres ook plakken."
 }

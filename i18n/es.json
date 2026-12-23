@@ -77,5 +77,7 @@
   "simple.settings.guard": "Pausar con batería baja",
   "simple.settings.guard.hint": "Por debajo del 15 % sin cargar y en modo de ahorro. Continúa al cargar.",
   "simple.tray.open": "Abrir IndieMesh",
-  "simple.tray.quit": "Salir"
+  "simple.tray.quit": "Salir",
+  "simple.scan.hint": "Apunta la cámara al código de la otra persona.",
+  "simple.scan.denied": "Escanear necesita la cámara. Aún puedes pegar la dirección."
 }

@@ -77,5 +77,7 @@
   "simple.settings.guard": "Mettre en pause si la batterie est faible",
   "simple.settings.guard.hint": "Sous 15 % hors charge et en mode économie d’énergie. Reprend en charge.",
   "simple.tray.open": "Ouvrir IndieMesh",
-  "simple.tray.quit": "Quitter"
+  "simple.tray.quit": "Quitter",
+  "simple.scan.hint": "Dirige la caméra vers le code de l’autre personne.",
+  "simple.scan.denied": "Le scan a besoin de la caméra. Tu peux toujours coller l’adresse."
 }

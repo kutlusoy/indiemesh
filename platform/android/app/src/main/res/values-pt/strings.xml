@@ -80,4 +80,6 @@
     <string name="simple_settings_guard_hint" formatted="false">Abaixo de 15 % sem carregar e no modo de poupança. Continua ao carregar.</string>
     <string name="simple_tray_open" formatted="false">Abrir IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Sair</string>
+    <string name="simple_scan_hint" formatted="false">Aponta a câmara para o código da outra pessoa.</string>
+    <string name="simple_scan_denied" formatted="false">Digitalizar precisa da câmara. Podes sempre colar o endereço.</string>
 </resources>

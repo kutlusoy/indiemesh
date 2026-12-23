@@ -77,5 +77,7 @@
   "simple.settings.guard": "Pausa con batteria scarica",
   "simple.settings.guard.hint": "Sotto il 15 % senza ricarica e in risparmio energetico. Riprende in carica.",
   "simple.tray.open": "Apri IndieMesh",
-  "simple.tray.quit": "Esci"
+  "simple.tray.quit": "Esci",
+  "simple.scan.hint": "Inquadra il codice dell’altra persona.",
+  "simple.scan.denied": "Per la scansione serve la fotocamera. Puoi comunque incollare l’indirizzo."
 }

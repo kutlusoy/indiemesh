@@ -32,6 +32,8 @@ import java.util.concurrent.Executors;
  * It holds no protocol or state logic and writes no sentence of its own.
  */
 public final class SimpleActivity extends Activity {
+    private static final int SCAN = 1;
+
     private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, BACKUP, SETTINGS, EXPERT }
 
     private static final long REFRESH_MS = 2_000;
@@ -60,6 +62,14 @@ public final class SimpleActivity extends Activity {
             if (pendingLink != null && screen == Screen.HOME) show(Screen.ADD);
         } else {
             show(Screen.WELCOME);
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == SCAN && result == RESULT_OK && data != null) {
+            pendingLink = data.getStringExtra(ScanActivity.RESULT);
+            if (SimpleHost.hasAccount(this)) show(Screen.ADD);
         }
     }
 
@@ -373,6 +383,8 @@ public final class SimpleActivity extends Activity {
     private void add() {
         LinearLayout page = page();
         title(page, t("simple.home.add"));
+        button(page, t("simple.add.scan"), v -> startActivityForResult(
+                new Intent(this, ScanActivity.class), SCAN));
         EditText address = field(page, t("simple.add.paste"), false);
         if (pendingLink != null) {
             address.setText(pendingLink);

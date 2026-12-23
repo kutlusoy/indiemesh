@@ -80,4 +80,6 @@
     <string name="simple_settings_guard_hint" formatted="false">Sous 15 % hors charge et en mode économie d’énergie. Reprend en charge.</string>
     <string name="simple_tray_open" formatted="false">Ouvrir IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Quitter</string>
+    <string name="simple_scan_hint" formatted="false">Dirige la caméra vers le code de l’autre personne.</string>
+    <string name="simple_scan_denied" formatted="false">Le scan a besoin de la caméra. Tu peux toujours coller l’adresse.</string>
 </resources>

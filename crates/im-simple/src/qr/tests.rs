@@ -60,3 +60,43 @@ fn write_samples() {
         .unwrap();
     }
 }
+
+fn picture(code: &Code, scale: usize, quiet: usize) -> (usize, Vec<u8>) {
+    let side = (code.size + 2 * quiet) * scale;
+    let mut luma = vec![255u8; side * side];
+    for y in 0..code.size {
+        for x in 0..code.size {
+            if code.dark(x, y) {
+                for dy in 0..scale {
+                    for dx in 0..scale {
+                        luma[((y + quiet) * scale + dy) * side + (x + quiet) * scale + dx] = 20;
+                    }
+                }
+            }
+        }
+    }
+    (side, luma)
+}
+
+#[test]
+fn a_picture_of_the_own_link_is_read_back() {
+    let link = "indiemesh:kueaobydqt3xr3uwqv5npidxwy4a22bkhizw4ybhooympgbwb774vvqb";
+    let code = encode(link.as_bytes()).unwrap();
+    for (scale, quiet) in [(3, 4), (6, 4), (5, 2)] {
+        let (side, luma) = picture(&code, scale, quiet);
+        assert_eq!(decode(side, side, &luma).as_deref(), Some(link), "{scale}");
+    }
+}
+
+#[test]
+fn nothing_or_nonsense_is_no_code() {
+    assert_eq!(decode(100, 100, &vec![255; 10_000]), None);
+    assert_eq!(decode(100, 100, &vec![0; 10_000]), None);
+    assert_eq!(decode(100, 100, &[0; 5]), None);
+    assert_eq!(decode(0, 0, &[]), None);
+    assert_eq!(decode(usize::MAX, 2, &[]), None);
+    let noise: Vec<u8> = (0..40_000u32)
+        .map(|i| (i.wrapping_mul(2_654_435_761) >> 24) as u8)
+        .collect();
+    assert_eq!(decode(200, 200, &noise), None);
+}

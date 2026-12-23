@@ -77,5 +77,7 @@
   "simple.settings.guard": "Pausieren, wenn der Akku schwach ist",
   "simple.settings.guard.hint": "Unter 15 Prozent ohne Ladekabel und im Energiesparmodus. Beim Laden geht es weiter.",
   "simple.tray.open": "IndieMesh öffnen",
-  "simple.tray.quit": "Beenden"
+  "simple.tray.quit": "Beenden",
+  "simple.scan.hint": "Halte die Kamera auf den Code der anderen Person.",
+  "simple.scan.denied": "Zum Scannen wird die Kamera gebraucht. Du kannst die Adresse trotzdem einfügen."
 }
