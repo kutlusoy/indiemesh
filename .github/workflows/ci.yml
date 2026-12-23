@@ -103,6 +103,20 @@ jobs:
             file "target/$t/release/indiemesh" | grep -q "statically linked"
           done
 
+  firmware:
+    name: Core (ESP32-C3 dongle firmware)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf
+          rustup default ${{ env.RUST_VERSION }}
+          cd firmware/esp32c3-dongle
+          cargo build --release --locked
+
   conformance:
     name: Core (vectors and checks)
     runs-on: ubuntu-24.04

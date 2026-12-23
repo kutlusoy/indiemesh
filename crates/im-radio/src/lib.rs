@@ -11,10 +11,18 @@
 //! or oversized frame is dropped and the stream resynchronises at the next
 //! zero octet.
 
+#![cfg_attr(not(feature = "std"), no_std)]
+
+extern crate alloc;
+
 pub mod frame;
+#[cfg(feature = "std")]
 pub mod soft;
 
+use alloc::vec::Vec;
+#[cfg(feature = "std")]
 use frame::{Message, Region};
+#[cfg(feature = "std")]
 use std::{
     io,
     time::{Duration, Instant},
@@ -25,6 +33,7 @@ pub const MAX_FRAME: usize = 255;
 
 #[derive(Debug, Eq, PartialEq)]
 pub enum Error {
+    #[cfg(feature = "std")]
     Io(io::ErrorKind),
     /// The frame exceeds the MTU of the radio.
     TooLarge,
@@ -36,6 +45,7 @@ pub enum Error {
     Protocol,
 }
 
+#[cfg(feature = "std")]
 impl From<io::Error> for Error {
     fn from(e: io::Error) -> Self {
         Self::Io(e.kind())
@@ -65,6 +75,7 @@ pub struct Received {
 }
 
 /// One radio as the host sees it.
+#[cfg(feature = "std")]
 pub trait RadioPort {
     fn info(&self) -> Info;
     fn send(&mut self, frame: &[u8]) -> Result<(), Error>;
@@ -73,6 +84,7 @@ pub trait RadioPort {
 }
 
 /// A byte pipe to the dongle (a serial port, a BLE characteristic).
+#[cfg(feature = "std")]
 pub trait Wire {
     fn write_all(&mut self, bytes: &[u8]) -> io::Result<()>;
     /// Reads what is there, waiting up to `wait`; zero means nothing came.
@@ -80,6 +92,7 @@ pub trait Wire {
 }
 
 /// Host driver.
+#[cfg(feature = "std")]
 pub struct Dongle<W: Wire> {
     wire: W,
     info: Info,
@@ -87,8 +100,10 @@ pub struct Dongle<W: Wire> {
     queue: Vec<Received>,
 }
 
+#[cfg(feature = "std")]
 const ASK: Duration = Duration::from_secs(1);
 
+#[cfg(feature = "std")]
 impl<W: Wire> Dongle<W> {
     /// Asks the dongle what it is. Fails if it does not answer.
     pub fn open(mut wire: W) -> Result<Self, Error> {
@@ -144,6 +159,7 @@ impl<W: Wire> Dongle<W> {
     }
 }
 
+#[cfg(feature = "std")]
 impl<W: Wire> RadioPort for Dongle<W> {
     fn info(&self) -> Info {
         self.info
@@ -183,5 +199,5 @@ impl<W: Wire> RadioPort for Dongle<W> {
     }
 }
 
-#[cfg(test)]
+#[cfg(all(test, feature = "std"))]
 mod tests;

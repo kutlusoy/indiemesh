@@ -45,7 +45,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 ## Waiting
 
 - [-] iOS wrapper and on-device checks (devices).
-- [-] ESP32 firmware (ESP-NOW, LoRa), BLE link on Android, airtime and energy measurements (hardware).
+- [-] ESP32 firmware: the ESP32-C3 dongle (`firmware/esp32c3-dongle`) builds but has not run on a board; LoRa boards, the node on the chip, BLE link on Android, airtime and energy measurements (hardware).
 - [-] Independent security review of routing, the handshake, the sealed messages and the cell layer (people).
 - [-] Android developer verification and the release key: Ali registers `com.kutlusoy.indiemesh` and sets the environment `android-release`, step by step in [the signing guideline](../platform/android/guideline-distribution-and-signing.md) (sections 3, 5 and 7).
 - [-] Run the [device test](IM-Devicetest.md) on two phones and a PC (Ali). The static ARM programs (Raspberry Pi, OpenWrt, DD-WRT with an ARM CPU) are built in CI and released, but not yet run on a board or router.
