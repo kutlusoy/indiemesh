@@ -1,323 +1,106 @@
 # Applications, programs and the gateway
 
-How programs use the mesh: the interface, the local bridge, offered programs and the gateway to the internet.
+How programs use the mesh: the interface, channels, service records, topics, the local bridge, names, deferred delivery and the gateway to the internet. IndieMesh is an **offline internet**: a parallel network that carries any program (chat, files, web pages, databases, mail, shared logs, blockchain nodes, anything that speaks TCP or messages), with the internet as an optional extra when some participant has it. A person installs it, the device joins the mesh and becomes a router and relay by itself; if it has internet it can serve its peers as a gateway; if everybody is offline the mesh is a closed network that keeps working.
 
-Contents: [Application Interface](#application-interface); [Programs on the Mesh (an offline internet)](#programs-on-the-mesh-an-offline-internet); [Application gateway](#application-gateway)
+Reference implementation: `crates/im-app` (`Node`, `bridge`, `names`, `mail`, `gateway`, `socks`), `crates/im-capi` (C ABI, header `crates/im-capi/include/indiemesh.h`).
 
+Contents: [1 Interface and addresses](#1-interface-and-addresses); [2 Sessions and channels](#2-sessions-and-channels); [3 Programs on the mesh](#3-programs-on-the-mesh); [4 Gateway](#4-gateway); [5 Local access and security](#5-local-access-and-security); [6 Status and open points](#6-status-and-open-points).
 
-## Application Interface
+## 1. Interface and addresses
 
+An application never touches links, routes or keys. It talks to a local node through a small bounded interface and names peers by identity. The same interface is offered in process (Rust), through a local daemon (many programs, one node) and through a C ABI. Nothing in it needs an authority, server or name registry ([IM-Architecture](IM-Architecture.md#2-principles)).
 
-
-
-### 1. Scope and decision
-
-This document defines how programs use the mesh: chat clients, file transfer, blockchain nodes, distributed storage and similar peer-to-peer software. It defines addressing for applications, the communication services they can request, the channel layer inside an end-to-end session, local access control and the language bindings. It does not define routing ([Routing Design](IM-Routing.md#routing-design)), link handshakes ([Records](IM-Links.md#3-records), [Open handshake](IM-Links.md#2-open-handshake)).
-
-Decision: an application never touches links, routes or keys. It talks to a local node service through a small, bounded interface and names its peers by identity. The same interface is offered in process (Rust), through a local daemon (many applications, one node) and through a C ABI for other languages and mobile platforms. Nothing in this interface may require an authority, a server or a name registry ([Principles](IM-Architecture.md#2-principles)).
-
-State today: only direct links exist. `im-mobile` exposes C and JNI functions to send bytes over TCP associations to a direct neighbour. Multi-hop routing, end-to-end sessions across relays and everything below are not implemented.
-
-### 2. Addresses
-
-An application endpoint is addressed by two values.
+**Addresses.** An endpoint is an identity plus a service:
 
 | Part | Size | Meaning |
 | --- | --- | --- |
-| Identity | 38 octets ([Identity](IM-Identity.md#1-identity) peer identifier) | Who. The routing handle is the 16 octet destination identifier derived from it ([Routing Design](IM-Routing.md#routing-design) section 3) |
-| Service | 16 octets | What. The first 16 octets of SHA-256 over the ASCII string `IndieMesh/IM-0037/v1/service:` followed by the service name, for example `chat/1` or `chain/1` |
+| Identity | 38 octets | Who ([IM-Identity](IM-Identity.md#1-identity)); the routing handle is the 16 octet destination identifier derived from it |
+| Service | 16 octets | What: the first 16 octets of SHA-256 over `IndieMesh/IM-0037/v1/service:` and the service name, for example `chat/1` |
 
-Properties:
+Identities are free self-certifying keys (the model of Tor onion services and I2P destinations, without their anonymity). A node has one default identity; a program may use its own so that a chat account or a chain node has its own address. Programs never get the private key; the node signs for them. Service names are free text; a collision between unrelated programs only causes a refused open, never a security failure, because the peer authenticates itself and the program decides what it accepts. There are no global readable names (a registry would be an authority); section 3.4 covers local petnames. Text forms (`[service.]<address>.indie`, `indiemesh:<address>`) are in [IM-Identity](IM-Identity.md#2-address).
 
-- Identities are keys that anyone can create for free. They are self-certifying: whoever holds the key owns the address, with no registration (the model of Tor onion services and I2P destinations, without their anonymity).
-- A node has one default identity. An application MAY use its own identity so that a chat account or a chain node has its own address and reputation. Applications do not receive the private key; the node service signs on their behalf (section 7).
-- Service names are free text agreed between applications. Collisions between unrelated applications only cause a refused open request, never a security failure, because the peer authenticates itself and an application decides what it accepts.
-- There are no human readable global names. A name registry would be an authority ([Principles](IM-Architecture.md#2-principles)). Applications MAY keep local address books and exchange identities out of band.
-- Textual forms, checksum, the host form `[service.]<address>.indie` and the link form `indiemesh:<address>` are defined in [Address](IM-Identity.md#2-address).
+**Services.** Datagram (unreliable, unordered, at most the path MTU), Message (reliable bounded messages with acknowledgement and duplicate suppression), Stream (reliable ordered bytes with credit flow control, built on Message) and Topic (publish and subscribe, section 3.2). A node may omit services it cannot support (constrained devices may offer only datagram and message); `node_open` reports the capabilities. All sizes, queues, channel counts and timeouts are bounded and visible; nothing blocks without a timeout and a full queue returns an error.
 
-### 3. Services
+**Operations.** `node_open/close`, `identity_default`, `identity_create(app)`, `listen(service, mode)`, `connect(identity, service, mode)`, `send/receive(channel)`, `datagram_send`, `close/reset`, `subscribe/publish/validate`, `poll(events, timeout)`, `status()`. Events are delivered by polling or one wake-up handle, so microcontrollers and restricted platforms can use it. Errors are small integer codes (bounded queue, rejected, unreachable, permission denied, timeout, closed); no error text carries addresses or key material.
 
-The node offers four communication services. An application chooses per channel; a node MAY omit services it cannot support (section 8).
+## 2. Sessions and channels
 
-| Service | Semantics | Basis |
-| --- | --- | --- |
-| Datagram | Unreliable, unordered, one message per call, limited to the path MTU of the session | [Records](IM-Links.md#3-records) |
-| Message | Reliable, bounded messages with acknowledgement and duplicate suppression | [Records](IM-Links.md#3-records), [Records](IM-Links.md#3-records) |
-| Stream | Reliable, ordered byte stream with credit based flow control | Built on Message, section 5 |
-| Topic | Publish and subscribe with bounded gossip for many receivers | Section 6, separate specification |
+One end to end session exists per pair of identities, whatever the number of channels and paths. It uses the open handshake ([IM-Links](IM-Links.md#2-open-handshake)) carried in routed frames ([IM-Routing](IM-Routing.md#5-forwarding)); relays see ciphertext only. The node learns the remote identity during the handshake and the program decides whether to accept it for its service. Sessions are created on demand by the first channel and closed after an idle timeout; a program may ask for a keep-alive.
 
-Deferred delivery for receivers that are offline is a further service that depends on store-and-forward nodes. It is out of scope for the first version and listed in section 11.
-
-All sizes, queue lengths, channel counts and timeouts are bounded and visible in the interface. Nothing blocks without a timeout. A full queue returns an error; the interface never grows memory silently.
-
-### 4. End-to-end sessions
-
-One end-to-end session exists per pair of identities, independent of the number of channels and paths. It is established with the open profile ([Open handshake](IM-Links.md#2-open-handshake)) carried in routed frames ([Routing Design](IM-Routing.md#routing-design) section 6). [Open handshake](IM-Links.md#2-open-handshake) removes the need for the responder to know the initiator in advance, which the closed profiles required; the source identifier in the forwarding header is then only a reply routing handle.
-
-- The session is end-to-end authenticated and encrypted. Relays carry ciphertext only.
-- The node learns the remote identity during the handshake. The application, not the protocol, decides whether to accept a given identity for its service (section 5, accept policy).
-- Multiple paths and links under one session follow the routing design. The application does not see them.
-- Sessions are created on demand by the first channel to a peer and closed after an idle timeout. Applications MAY request a keep-alive.
-
-### 5. Channels inside a session
-
-Applications talk to a service of a remote identity through channels multiplexed inside the session. A channel frame is the plaintext of an end-to-end record (the wire layout is provisional until the first interoperability test).
+Programs talk to services through channels multiplexed inside the session. A channel frame is the plaintext of an end to end record:
 
 | Field | Size | Meaning |
 | --- | --- | --- |
-| Type | 1 | OPEN, ACCEPT, REJECT, DATA, CREDIT, FIN, RESET, DATAGRAM, ROUTE (9, routing frames between neighbours), PEERS (10, address book between neighbours, channel 0) |
-| Channel | 4 | Chosen by the opener; odd values for the endpoint with the smaller peer identifier (byte-wise comparison of the 38 octet identifiers), even for the other, so that both sides can open channels without collisions. Zero is reserved for datagrams |
-| Body | variable | OPEN: service identifier (16) and mode; REJECT: reason; CREDIT: additional bytes the sender may transmit; DATA, DATAGRAM: payload |
+| Type | 1 | OPEN 1, ACCEPT 2, REJECT 3, DATA 4, CREDIT 5, FIN 6, RESET 7, DATAGRAM 8, ROUTE 9 (routing frames between neighbours), PEERS 10 (address book between neighbours, channel 0) |
+| Channel | 4 | Chosen by the opener: odd for the endpoint with the smaller identifier (byte-wise), even for the other, so both open channels without collisions. Zero is for datagrams, ROUTE and PEERS |
+| Body | variable | OPEN: service (16) and mode; REJECT: reason; CREDIT: more bytes the sender may transmit; DATA, DATAGRAM, ROUTE, PEERS: payload |
 
 Rules:
 
-1. A receiver MUST bound the number of open channels per session and per service. Beyond the bound, OPEN is answered with REJECT.
-2. A stream sender MUST NOT exceed the credit granted by the receiver. Credit is the only flow control, so a slow application stalls only its own channel.
-3. DATA and FIN are ordered within a channel. Loss recovery for messages and streams follows [Records](IM-Links.md#3-records) below the channel layer.
-4. DATAGRAM frames carry the service identifier and need no channel. They may be dropped or reordered and are never retransmitted.
-5. RESET aborts a channel without affecting others. A malformed frame, an OPEN with a wrong channel number, or credit beyond the granted window closes the session. Data beyond the granted window resets only that channel. FIN ends one direction; the reading side sees the end after all data was read, and a channel is removed when both directions finished and the end was read.
-6. Accept policy: the node delivers an OPEN to the application together with the authenticated remote identity. The application accepts or rejects it. Nothing is delivered before this decision.
+1. A receiver bounds open channels per session and per service; beyond it OPEN gets REJECT.
+2. A stream sender never exceeds the granted credit; credit is the only flow control, so a slow program stalls only its channel.
+3. DATA and FIN are ordered within a channel; loss recovery is below the channel layer ([IM-Links](IM-Links.md#3-records)). DATAGRAM carries the service id, needs no channel and is never retransmitted.
+4. RESET aborts one channel. A malformed frame, an OPEN with a wrong channel number or credit beyond the window closes the session; data beyond the window resets only that channel. FIN ends one direction; a channel is removed when both finished and the end was read.
+5. The node delivers an OPEN with the authenticated remote identity; the program accepts or rejects; nothing is delivered before.
 
-Decoding is strict ([Wire Format Freeze Plan](IM-Releases.md#wire-format-freeze-plan) section 6): an unknown frame kind, mode or reason code ends the channel or session with a reset, and senders never use codes this section does not define. New frame kinds need a new suite version ([Wire Format Freeze Plan](IM-Releases.md#wire-format-freeze-plan) section 3).
+Decoding is strict: an unknown kind, mode or reason ends the channel or session, and senders never use undefined codes. New kinds need a new suite version ([IM-Releases](IM-Releases.md#4-wire-format-freeze)).
 
-### 6. Topics and gossip
+## 3. Programs on the mesh
 
-Chains, shared logs and group chats need one-to-many delivery without a server. Topics are identified by 16 octet identifiers derived from a name in the same way as services, with the label `IndieMesh/IM-0037/v1/topic:`.
+**Scenario.** Ten participants run a blockchain node next to IndieMesh; one (G) has internet and is linked only to H, who is linked to the rest. Everyone relays. G learns the newest block from the internet and the others get the tip and blocks over the mesh across H, with no internet; if G goes offline they keep exchanging what they have. The main case is the mesh-only case: any participant with the best chain is a source. A chain node can use the mesh in two ways: **mesh peers** (preferred; `.indie` addresses, one copy per hop) or **through a gateway** (ordinary internet peers over the SOCKS5 proxy). Nothing in the design is specific to chains.
 
-Outline, to be specified in a separate document before implementation:
-
-- A node subscribes locally and tells its neighbours the topics it wants, bounded per neighbour. Subscriptions are not global state and are not stored in routing tables.
-- Messages are forwarded to a bounded fanout of subscribed neighbours with duplicate suppression by message identifier, following the proven structure of eager push to a few peers and lazy gossip to the others.
-- The publisher signs messages with its identity so that authenticity survives relaying. Validity of the content (for example a block or a transaction) is decided by the application through a validation callback before the node forwards a message further, which also stops spam from spreading.
-- Per-neighbour rate limits and quotas apply equally to every identity ([Principles](IM-Architecture.md#2-principles)). Misbehaving links are penalized locally.
-- Peers that offer a service can be found through optional service announcements: a signed record that lists hashed service identifiers, forwarded under the announcement quotas of [Routing Design](IM-Routing.md#routing-design). Only hashes are announced, so unknown names cannot be listed, but a name can be tested by hashing it. Applications that need stronger privacy exchange identities out of band.
-
-### 7. Local interface and access control
-
-Several programs share one node, so the node runs as a local service and applications connect to it.
-
-| Access path | Use |
-| --- | --- |
-| Rust crate | In-process node for embedded software, tests and simple tools |
-| Local daemon | Unix domain socket or named pipe, or loopback with a per-application token, for desktop and server programs |
-| C ABI version 1 | Opaque handles, explicit buffer lengths, versioned structures, no callbacks that cross threads implicitly; basis for Swift, Kotlin or JNI, Python and others. Extends the existing `im-mobile` functions |
-| SOCKS5 proxy | Optional, so that existing programs reach internet services through a chosen gateway without changes |
-| Virtual interface | Optional, later, an IP tunnel |
-
-Access rules:
-
-- The node service owns all private keys. An application asks for signatures and decryption through the service and never sees key material.
-- Each application has its own application identifier, quotas (channels, bytes per second, queue sizes) and, if it wants one, its own identity. The platform decides at install or first use which applications may use the node; mobile and desktop platforms show this as an explicit permission.
-- Using a gateway to reach the internet, or relaying traffic for others, are separate permissions that default to off. An application cannot enable forwarding for the node.
-- Local policy such as blocking an identity applies to the node and affects only that node ([Principles](IM-Architecture.md#2-principles)). Applications MAY add their own filtering.
-- The service never exposes link level details or other applications' traffic.
-
-### 8. Interface operations
-
-The interface is described independently of any language. All calls are bounded in time; events are delivered by polling or a single wake-up handle, so that microcontrollers and mobile platforms with restricted threading can use it.
-
-| Operation | Description |
-| --- | --- |
-| `node_open(config)` / `node_close` | Attach to or start the node service; reports interface version and capabilities |
-| `identity_default`, `identity_create(app)` | Obtain the address of the default or an application identity |
-| `listen(service, mode)` | Register to receive channels or datagrams for a service |
-| `connect(identity, service, mode)` | Open a channel; completes with ACCEPT, REJECT or timeout |
-| `send(channel, data)` / `receive(channel)` | Transfer bounded messages or stream bytes; returns a would-block status when credit or queue is exhausted |
-| `datagram_send(identity, service, data)` | One unreliable message |
-| `close(channel)` / `reset(channel)` | Orderly close or abort |
-| `subscribe(topic)`, `publish(topic, data)`, `validate(message, verdict)` | Topic service |
-| `poll(events, timeout)` | Incoming channels, data, credits, closures, topic messages, path and gateway changes |
-| `status()` | Reachability of an identity, number of paths, gateway availability, quotas in use |
-
-Capability discovery: `node_open` reports which services, maximum message size, channel counts and gateway use are available. Constrained devices may offer only datagram and message services; applications MUST check and adapt.
-
-Errors are small integer codes with stable meaning (bounded queue, rejected, unreachable, permission denied, timeout, closed). No error text carries peer addresses or key material.
-
-### 9. Examples
-
-- **Chat:** implemented as `crates/im-app/examples/chat.rs` for two peers over a direct link (`chat listen <addr:port>`, `chat connect <addr:port> --peer <address>.indie`; the identity is kept as a recovery code, [Backup and recovery](IM-Identity.md#4-backup-and-recovery)). The application listens on `chat/1` and keeps one message channel per contact. Contacts are exchanged as `indiemesh:` links ([Address](IM-Identity.md#2-address)). Offline recipients need deferred delivery; until then messages wait in the sender's queue and retry when a path appears.
-- **File transfer:** one stream channel per transfer; the receiver grants credit as it writes to disk.
-- **Blockchain or shared log node:** the node listens on `chain/1` for direct peer connections, subscribes to topics for blocks and transactions, validates before forwarding, and finds peers through service announcements or configured contacts. The chain protocol itself is the application's concern.
-- **Existing internet program:** started with a SOCKS5 proxy pointing at the local node, which selects a gateway ([Routing Design](IM-Routing.md#routing-design) section 7). The gateway operator sees the exit destinations; the mesh provides no anonymity.
-
-### 10. Security considerations
-
-- The application interface is a trust boundary. Every call is validated, every size is bounded, and a misbehaving application can exhaust only its own quota.
-- Metadata is visible to relays ([Routing Design](IM-Routing.md#routing-design) section 6): source and destination identifiers and traffic volume. Applications that need to hide who talks to whom need an anonymity layer, which is not part of this design.
-- Hashed service and topic identifiers hide names only from casual inspection; they can be guessed.
-- Any identity may connect to a listening service in the open network. Accept policy, per-identity and aggregate quotas and application level authentication are the application's defense, in addition to the node's resource limits. Applications MUST NOT treat a valid identity proof as authorization.
-- An application that forwards content (topics, relays of its own) is responsible for what it validates and forwards, under the local law of its operator.
-
-### 11. Open questions
-
-1. Wire layout of the channel frame and the CREDIT semantics need a test against real loss and reordering over several paths.
-2. The Topic service needs its own specification, including fanout, mesh maintenance, signature format, replay protection and validation timing.
-3. Deferred delivery: answered in [Programs on the Mesh (an offline internet)](#programs-on-the-mesh-an-offline-internet) section 10 (voluntary mailboxes with quotas and sealed messages); the sealing needs a cryptographic review.
-4. Service announcements: size limits, expiry and whether they should be optional per application.
-5. Whether application identities are derived from the node identity or independent keys with a signed binding, for key backup and migration.
-6. A stable naming layer for human use is deliberately left to applications; a registry-free pattern (local petnames, signed contact cards) may be specified later.
-7. Interface version policy and the deprecation window.
-
-### 12. Implementation plan
-
-1. Rust crate `im-app` with the interface of section 8, an in-process node and a loopback implementation over the existing direct links (open profile). This allows applications and the test suite to start before routing exists. Started: `crates/im-app` provides `Node` with listeners, channels in message and stream mode with credit flow control, datagrams, bounded events and the frame codec, over open-profile TCP links. Open-profile UDP links (`connect_udp`, `accept_udp`) run the reliable transport of [Reliable stream over UDP](IM-Links.md#6-reliable-stream-over-udp), so all channel modes work over UDP. `connect_udp_datagrams` and `accept_udp_datagrams` give a link without ordering or retransmission, which carries datagrams only: `open` returns `Unreliable` and an incoming channel request is rejected. A single datagram that fails authentication or exceeds the link MTU is dropped without ending a datagram link. `Node::serve_udp` serves many UDP initiators on one socket (`UdpListener` in reliable mode): each accepted initiator becomes a peer and is announced with `Event::Connected`, the policy decides before the node signs, the number of sessions is bounded and a session that ends is reported with `Event::PeerClosed`. The C ABI version 1 is the crate `im-capi` with the header `crates/im-capi/include/indiemesh.h`: opaque node handle, node creation from a seed, links (TCP and UDP, client and server), listeners, channels in both modes with integer handles that are never reused, datagrams, bounded event polling, error codes, no callbacks, no panics across the boundary, every buffer with a length. A C program in CI runs an echo between two nodes over reliable UDP. Routing (`im_node_enable_routing`, routed sessions and datagrams), the gateway (`im_node_gateway_start`) and the SOCKS5 proxy (`im_node_socks_start`) are driven by `im_node_poll`; events that do not fit the caller's buffer stay queued. Local trust (`im_trust_verify`, `im_trust_block`, `im_trust_forget`, `im_trust_caps`) and identity backup (`im_backup_*`: recovery code, password file, shares; no node needed) are in the ABI. Not yet: system keystore access and the Kotlin and Swift wrappers. Not yet: independent loss recovery per channel (all channels of a link share one ordered stream), daemon, topics.
-2. Channel layer (section 5) with tests for credit exhaustion, reordering, reset, limits and malformed frames; fuzz target for the frame parser.
-3. Local daemon with per-application quotas and the permission model.
-4. C ABI version 1 and bindings for Android and one desktop language; migrate `im-mobile` functions onto it.
-5. Example applications: command line chat, file transfer, a small gossip demo over topics.
-6. Switch the loopback implementation to routed end-to-end sessions when [Routing Design](IM-Routing.md#routing-design) is implemented; the interface does not change.
-7. Topic specification and implementation; service announcements.
-8. SOCKS5 proxy with gateway selection.
-
-### 13. References
-
-- [Identity](IM-Identity.md#1-identity), [Records](IM-Links.md#3-records), [Records](IM-Links.md#3-records) to [Records](IM-Links.md#3-records), [Routing Design](IM-Routing.md#routing-design), [Principles](IM-Architecture.md#2-principles), [Open handshake](IM-Links.md#2-open-handshake) in this repository.
-- Tor onion services and I2P destinations for self-authenticating addresses; libp2p gossipsub for topic dissemination; QUIC and HTTP/2 for credit based multiplexing.
-
-
-## Programs on the Mesh (an offline internet)
-
-
-
-IndieMesh is meant as an **offline internet**: a parallel network that carries any program, not one application. Chat, file sharing, web pages and sites, databases, mail, voice notes, shared logs, blockchain nodes and anything that talks TCP or messages should work on it, with the internet as an optional extra when some participant has it. The blockchain below is only the example that makes the requirements concrete; nothing in the design is specific to it.
-
-The picture this document follows: a person installs IndieMesh and the device joins the mesh and becomes a router and relay by itself. If it also has internet it serves its directly connected peers as a gateway. If every participant is offline, the mesh is simply a closed network and keeps working.
-
-### 1. The scenario (one example of many)
-
-Ten participants, each running a blockchain node next to IndieMesh. One participant (G) has internet and is linked to only one other participant (H); H is linked to all the others.
-
-1. Every device runs IndieMesh with relaying on ([Principles](IM-Architecture.md#2-principles)). H forwards for everyone, G announces the gateway capability ([Application gateway](#application-gateway)).
-2. G's chain node talks to the internet as it always does and learns the newest block (the tip).
-3. The other eight chain nodes find chain peers on the mesh, among them G, and get the tip and the blocks from the mesh, across H. They need no internet. G is just another chain peer that happens to be well informed.
-4. If G goes offline the nine others keep exchanging what they have: a closed chain network. When some node regains internet, its new blocks flow back through the mesh the same way.
-
-**The main case is the mesh only case.** A participant with a higher tip passes it on, and every other participant syncs from whoever has it, over the mesh, with no internet anywhere. That includes participants who are connected to the rest only by radio. The internet connected participant G is one example of a well informed peer, not a requirement: any participant who has the best chain is a source.
-
-Two ways exist for a chain node to use the mesh, and both are wanted:
-
-| Way | How the chain node is wired | Needs |
-| --- | --- | --- |
-| **Mesh peers** (preferred) | The chain node talks to other chain nodes by their `.indie` addresses; blocks and transactions travel mesh internally, one copy per hop, no internet needed | service discovery, a local bridge or the app interface, topics |
-| **Through a gateway** | The chain node connects to ordinary internet peers through the local SOCKS5 proxy; the gateway (G) makes the connection | exists ([Application gateway](#application-gateway), `CONNECT` only) |
-
-### 2. What exists and what is missing
-
-| Part | State |
-| --- | --- |
-| Joining, routing, relaying by default, gateway capability and choice | done ([Routing Design](IM-Routing.md#routing-design), [Application gateway](#application-gateway), [Principles](IM-Architecture.md#2-principles)) |
-| Sessions between any two identities across relays, channels and datagrams | done, also across a simulated radio hop ([Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble) K1b) |
-| Local node service, C interface for programs | done ([Application Interface](#application-interface), `im-capi`) |
-| SOCKS5 through a gateway, `CONNECT` only | done |
-| **Finding chain peers** (service announcements) | missing |
-| **Local TCP bridge**: a local port becomes a mesh service and a mesh service appears as a local port, so an existing chain node needs no change | missing |
-| **Topics** (subscribe, publish, bounded gossip with duplicate suppression, validation by the program) | built as signed flooding with bounded fanout (section 6); lazy gossip open |
-| A test with ten nodes, one hub and one gateway that checks the tip reaches everyone | missing |
-
-### 3. What the mesh must offer for this, and what radio changes
-
-1. **Telling everyone the tip cheaply.** A tip is a few dozen octets (height and block hash). It goes out as a small signed message on a topic (L3) that every chain node subscribes to, one copy per link, so it also fits a LoRa frame. Nodes that see a higher tip than their own ask the announcing node, or any peer that announced it, for the missing blocks.
-2. **Fetching the blocks reliably.** Blocks travel over a session channel (reliable, ordered, flow controlled) between the two chain nodes across any number of hops, also relays that run no chain software. Over a radio hop this works since K1b (the session record follows the path MTU).
-3. **Honest numbers.** Radio is slow: LoRa carries roughly 0.3 to 12 kbit/s, ESP-NOW and BLE far more. A megabyte block takes minutes on a fast LoRa setting and hours on a slow one. So the mesh prefers fast links for bulk (routing cost already follows the link class, [Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble)), and a radio only mesh is suited to tips, headers and transactions, and to blocks that are small. The chain application should fetch headers first and spread the blocks over several sources (the mesh gives it a list of providers, L1) so no single slow link is the bottleneck.
-4. **Fairness on shared airtime.** A bulk transfer must not starve tip announcements and other nodes: priority for small control messages and a per link budget ([Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble) section 5).
-5. **A source is found, not configured.** The nodes that offer `chain/1` are found by service announcements (L1) and need no list of addresses.
-
-### 4. Steps (todo section L)
-
-- **K1b** (done): sessions across a radio hop.
-- **L1 Service announcements** (done, section 5). A signed record that lists hashed service identifiers ([Application Interface](#application-interface) section 6), forwarded under the announcement quotas of [Routing Design](IM-Routing.md#routing-design); a node can list the identities that offer `chain/1`. Bounded table, expiry.
-- **L2 Local bridge** (done, section 7). `indiemesh expose <service> <host:port>` forwards channels of a mesh service to a local TCP port; `indiemesh dial <address>.indie <service> <listen port>` makes a remote service appear on a local port. Programs that speak TCP (a chain node, a database, a web server) use the mesh unchanged. One identity can offer several services; access policy per service (anyone, or only listed identities).
-- **L3 Topics** (done, section 6). Bounded eager push to a few neighbours (lazy gossip to the rest is open), duplicate suppression by message id, signed messages, validation callback before forwarding.
-- **L4 Scenario test** (done: ten real nodes, hub, one gateway node, three nodes behind a lossy 200 octet radio medium; a tip reaches all nine others with and without the gateway; a provider behind the radio is found by name and a block is fetched over a routed session while tips keep flowing; not measured: airtime fairness between bulk and tips, because the simulated medium has no airtime model per frame class). Ten simulated nodes with hub and gateway: the tip reaches all nine within a bound; with the gateway off the others still exchange blocks; no node sees more than its fair share of traffic. A second run puts a radio hop (simulated medium of [Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble)) between the hub and some of the nodes: the tip reaches them and a small block transfer completes, and a bulk transfer does not delay the tip announcements.
-- **L5 Example applications** (done: `minichain` announces a 40 octet tip on a topic and fetches blocks over a routed session and a stream channel, validating every block; `webpage` serves a page through `Expose` and `Dial`; run with `cargo run -p im-app --example minichain` or `webpage`). A small chain like program and a small web page served over the bridge (`examples/`), to show the pattern for real programs.
-- **L6 Names** (done, section 9). Petnames in the simple mode and signed name suggestions for services (section 9).
-- **L7 Deferred delivery** (done, section 10) for receivers that are offline (store and forward with bounded storage and expiry).
-
-### 5. Service records (L1, frame kind 4)
-
-Frame: header (kind 4, hop limit, two zero octets), version 2, kind 4, identity (38), sequence (4), lifetime in seconds (2), count (1, at most 4), `count` service ids of 16 octets (`SHA-256("IndieMesh/IM-0037/v1/service:" || name)[..16]`), Ed25519 signature (64) over `"IndieMesh/IM-0051/v1/services:"` and the fields from version to the last service id, and the hops travelled (1, not signed). With two services the frame has 160 octets, so it fits links of 172 octets and refuses to travel over smaller ones; the routing announcement is separate and always fits. A vector is in doc/IM-Vectors.md.
-
-Rules of a receiver, in order and before any signature work: the identity must not be the own one, the hop limit and lifetime must be valid, a route to the identity must exist (the directory cannot grow with identities that are not on the mesh), the sequence must be newer than the stored one and arrive no sooner than the minimum announcement interval after the stored one, and a new identity needs a free slot (512 records on a host, 32 on a lite node, none kept and none forwarded when zero). Then the signature is verified against the verification budget, the record is stored until its lifetime ends and, when forwarding is on, passed on to the other neighbours with a lower hop limit and one more hop.
-
-The owner publishes the record every three announcement intervals and at once after a change; an empty list withdraws it (the next record replaces the old one). A hashed id lets a node test for a name it knows but does not list what an identity offers to someone who does not know the name. `Node::offer_services`, `Node::providers` and the C functions `im_node_offer_services` and `im_node_providers` expose it; providers are returned nearest first (route metric) with hops, and each can be dialled by its identity with a routed session.
-
-### 6. Topics (L3, frame kind 5)
-
-Frame: header (kind 5, hop limit, two zero octets), version 2, kind 5, publisher identity (38), topic id (16, `SHA-256("IndieMesh/IM-0051/v1/topic-id:" || name)[..16]`), sequence (4), payload length (1, at most 40), payload, Ed25519 signature (64) over `"IndieMesh/IM-0051/v1/topic:"` and everything from the version to the payload. The hop limit is the only unsigned field. A 40 octet payload (height and block hash) gives a 170 octet frame that still fits the 172 octet radio link; bulk data does not travel here but over channels.
-
-Receiver, in order: drop own messages and hop limit zero; drop a message whose id (the first 16 octets of its signature) was seen; spend verification credit and verify the signature (a forged copy is dropped and never enters the cache); remember the id in a bounded cache (4096 host, 256 lite, oldest forgotten first); if the topic is subscribed, run the application's check and deliver; then, when forwarding is on and hops remain, pass it on to at most `topic_fanout` other neighbours (32 host, 8 lite; a random subset when there are more), through the per neighbour queues of the router, so one chatty neighbour cannot starve the others. Relays pass messages of topics they did not subscribe to, so a radio only chain in the middle needs no application software.
-
-Limits stated plainly: a message is flooded with duplicate suppression, not routed along a tree, and there is no lazy gossip yet (a node that missed a message hears the next one; applications that need completeness fetch the gap over a channel, as in section 3). Old messages can be replayed after the cache forgot them; the sequence number lets the application discard what it has seen. The check callback is the application's validation (for a chain: header and proof of work) and runs only for subscribed topics. `Node::subscribe`, `Node::set_topic_check`, `Node::publish`, `Event::Topic`; in C `im_node_subscribe`, `im_node_publish` and `IM_EVENT_TOPIC`.
-
-### 7. Local bridge (L2)
-
-`im_app::bridge` has two ends. `Expose` listens on a mesh service name and, for every stream channel a remote opens, connects to a local TCP address and relays bytes both ways with the flow control of the channel (64 KiB buffers, half close is passed on, idle connections end after ten minutes, at most 64 connections, an admit callback per remote identity). `Dial` binds a loopback port and opens a stream channel to the service of one remote identity for every connection. The remote is authenticated by the session, so a program behind `dial` talks to the identity it named and to nobody else; the bridge adds no encryption of its own because the session already protects the channel.
-
-In the daemon ([Local Control Channel](IM-Clients.md#local-control-channel) commands `expose` and `dial`, also `indiemesh expose NAME HOST:PORT` and `indiemesh dial ADDRESS NAME PORT`): `expose` accepts only a loopback target, so a node never becomes a proxy into its local network, keeps at most four services, lists them with `Node::offer_services` (section 5) and accepts routed sessions from anyone. `dial` takes a local port that is not zero, connects to the identity over the mesh (a routed session when it is not a direct peer, retried every five seconds) and relays whatever connects to the port. A chain node can therefore run unchanged on both sides: one node exposes its peer port, the others dial it; or every node exposes and dials its neighbours' services found with `providers`.
-
-### 8. Beyond one application
-
-The same pieces serve every program; what changes is only the service name and the program on top:
+**What the mesh offers for it.** A tip (a few dozen octets) goes out as a small signed topic message, one copy per link, so it fits a LoRa frame; nodes that see a higher tip fetch the missing blocks over a session channel across any number of hops, also over a radio hop (the session record follows the path MTU). Radio is slow (LoRa 0.3 to 12 kbit/s): the routing cost prefers fast links for bulk, a radio-only mesh suits tips, headers, transactions and small blocks, and the program should fetch headers first and spread blocks over several providers. Small control messages get priority within each link's airtime budget ([IM-Radio](IM-Radio.md#5-airtime-and-routing)). Sources are found by service records, not configured.
 
 | Use | Built from |
 | --- | --- |
-| A website or web app hosted by a participant, opened by a browser on another | L2 bridge (`expose` the web server, `dial` it on a local port), plus names (section 9) |
-| File sharing, backups, shared folders | sessions and channels (exists), L1 to find providers |
-| Chat, group chat, shared logs | channels and L3 topics |
-| Mail and messages for people who are offline | deferred delivery (store and forward, [Application Interface](#application-interface) section 11, not built) |
-| Any existing TCP program | L2 bridge, no change to the program |
-| The internet, when a gateway exists | SOCKS5 through a gateway (exists) |
+| Website or web app hosted by a participant | local bridge (`expose` the server, `dial` it) plus names |
+| File sharing, backups | sessions and channels, service records to find providers |
+| Chat, group chat, shared logs | channels and topics |
+| Mail for people who are offline | deferred delivery (3.5) |
+| Any existing TCP program | local bridge, no change to the program |
+| The internet, when a gateway exists | SOCKS5 through a gateway (section 4) |
 
-### 9. Names
+### 3.1 Service records (frame kind 4)
 
-Addresses are self-authenticating (`<address>.indie`, [Address](IM-Identity.md#2-address)) and unreadable. People need readable names. There is no registry, no central authority ([Principles](IM-Architecture.md#2-principles)). The design is local first: each person keeps a **petname list** (a label they chose, as in the contacts of the simple mode), and sites or services may publish a human chosen name signed by their identity, which others accept as a suggestion, never as truth. 
+Frame: header (kind 4, hop limit, two zero octets), version 2, kind 4, identity (38), sequence (4), lifetime in seconds (2), count (1, at most 4), `count` service ids (16 each), Ed25519 signature (64) over `IndieMesh/IM-0051/v1/services:` and the fields from version to the last id, then the hops travelled (1, unsigned). With two services it is 160 octets: it fits 172 octet links and refuses smaller ones; the routing announcement is separate and always fits.
 
-**Built (`im_app::names`).** A **claim** is a signed statement of an identity: version, name (1 to 32 octets of UTF-8, no control characters, no blanks at the ends), identity (38), Ed25519 signature (64) over `"IndieMesh/IM-0051/v1/name:"`, the identity and the name. Decoding is strict (exact length, valid name, valid signature). A node that wants to be named runs a `NameServer`, which answers a stream channel on the service `indiemesh/name/1` with its claim and refuses everybody when it has none. `NameQuery` asks one connected peer and accepts only a claim that names the peer that was asked, so nobody can name somebody else. `Suggestions` keeps at most N claims, one per identity (a new claim of the same identity replaces the old), and `find(name)` returns every identity that suggested the name: more than one means the name is ambiguous and a screen must show the addresses. Suggestions are not contacts and grant nothing. In the daemon, `dial` accepts the petname of a contact instead of the address; claims are not shown in the simple mode yet.
+A receiver checks in order, before any signature work: not its own identity, hop limit and lifetime valid, a route to the identity exists (the directory cannot grow with identities not on the mesh), the sequence is newer and not earlier than the minimum announcement interval after the stored one, a free slot exists (512 records on a host, 32 lite, none kept or forwarded when zero). Then the signature is verified against the verification budget, the record is stored until its lifetime ends and, with forwarding on, passed on with a lower hop limit. The owner publishes every three announcement intervals and after a change; an empty list withdraws it. Only hashes are announced: a name can be tested but not listed. `Node::offer_services`, `Node::providers` (nearest first by route metric, each dialable by its identity), C `im_node_offer_services`, `im_node_providers`.
 
-A shared name system on top (for example names resolved by the participants who vouch for them) is a later, separate design and must not become a point of control.
+### 3.2 Topics (frame kind 5)
 
-### 10. Deferred delivery (L7)
+One-to-many delivery without a server. A topic id is the first 16 octets of SHA-256 over `IndieMesh/IM-0051/v1/topic-id:` and the name. Frame: header (kind 5, hop limit, two zero octets), version 2, kind 5, publisher identity (38), topic id (16), sequence (4), payload length (1, at most 40), payload, Ed25519 signature (64) over `IndieMesh/IM-0051/v1/topic:` and everything from version to payload; the hop limit is the only unsigned field. A 40 octet payload gives a 170 octet frame that fits the 172 octet radio link; bulk data goes over channels.
 
-[Application Interface](#application-interface) section 11 asked who stores messages for an offline receiver, for how long and under which quotas, without creating a trusted or privileged class. The answer here: **nobody has to, anybody may**.
+Receiver, in order: drop own messages and hop limit zero; drop a message whose id (first 16 octets of its signature) was seen; spend verification credit and verify (a forged copy never enters the cache); remember the id in a bounded cache (4096 host, 256 lite); if subscribed, run the program's check and deliver; then, with forwarding on and hops left, pass on to at most `topic_fanout` other neighbours (32 host, 8 lite, random subset) through the router's per-neighbour queues. Relays pass topics they did not subscribe to, so a radio-only chain in the middle needs no program software. Limits: flooding with duplicate suppression, not a tree; no lazy gossip yet (a node that missed one hears the next, completeness is fetched over a channel); old messages can be replayed after the cache forgot them, so the sequence lets the program discard what it saw. `Node::subscribe`, `set_topic_check`, `publish`, `Event::Topic`; C `im_node_subscribe`, `im_node_publish`, `IM_EVENT_TOPIC`.
 
-**Sealing.** `im_session::sealed::seal(sender, recipient, payload)` is one message of the Noise pattern `Noise_X_25519_ChaChaPoly_SHA256` with the prologue `IndieMesh/IM-0051/v1/sealed`. The static keys are the X25519 forms of the Ed25519 identities (`PeerId::x25519_public`, `IdentityKey::x25519_secret`: the Montgomery form of the public key and the clamped SHA-512 scalar of the seed). The plaintext is the sender's 38 octet identity followed by the payload; `open` returns the sender only if the identity inside is the one whose static key authenticated the message. Overhead is 134 octets (`sealed::EXTRA`). Properties and limits: only the recipient can read it, the sender is authenticated, and two seals of the same text differ. There is no forward secrecy against a later loss of the recipient's key (the sender cannot wait for a handshake), no deniability, and a leaked sender key lets an attacker send to that sender's recipients as the sender. Using one key for signing and Diffie-Hellman is the choice the paper cited in the dependency's documentation warns about; it is made here so that the identity stays the only key a person has to keep ([Backup and recovery](IM-Identity.md#4-backup-and-recovery)). The construction needs a cryptographic review before the wire freeze ([Wire Format Freeze Plan](IM-Releases.md#wire-format-freeze-plan)).
+### 3.3 Local bridge
 
-**Mailbox.** `im_app::mail::MailServer` is an ordinary node feature that an operator turns on. Protocol on a stream channel to `indiemesh/mail/1`: `PUT` (recipient routing id, lifetime, length, sealed message; one status octet back), `GET` (the mailbox lists the messages of the authenticated asker, never of anybody else) and `ACK` (count; only then are they deleted, so a lost connection means the messages arrive again and receivers must tolerate duplicates). Quotas of the defaults: 8 MiB in total, 64 messages per recipient, 64 per sender, 1100 octets per message, seven days at most, 32 sessions; the same sealed message stored twice counts once; every refusal names its reason (full, recipient full, sender full, too large, bad lifetime). A mailbox offers itself like any service (`Node::offer_services`, section 5), so senders find mailboxes with `providers` and may store the same message in several.
+`im_app::bridge::Expose` listens on a mesh service name and, for every stream channel a remote opens, connects to a local TCP address and relays both ways with the channel's flow control (64 KiB buffers, half close passed on, idle connections end after ten minutes, at most 64 connections, an admit callback per remote identity). `Dial` binds a loopback port and opens a stream channel to one remote identity's service for every connection. The remote is authenticated by the session, so a program behind `dial` talks to the identity it named and nobody else; the bridge adds no encryption of its own.
 
-**What a mailbox learns:** the routing id of the recipient, the identity of the sender (the channel is authenticated), the size and the time. It does not learn the content. A mailbox can drop or delay messages; senders who care use several. Nothing makes a mailbox special: delivery to an online peer never needs one.
+In the daemon: `indiemesh expose NAME HOST:PORT` and `indiemesh dial ADDRESS NAME PORT` ([IM-Clients](IM-Clients.md#3-control-channel)). `expose` accepts only a loopback target, so a node never becomes a proxy into its local network, keeps at most four services, lists them with `offer_services` and accepts routed sessions from anyone. `dial` takes a local port other than zero, connects over the mesh (a routed session when the identity is no direct peer, retried every five seconds) and also accepts a contact's petname instead of the address. A chain node, database or web server therefore runs unchanged on both sides.
 
-**Not built:** a daemon command and a screen, choosing mailboxes automatically, sender side retries, and padding to hide the size.
+### 3.4 Names
 
-### 11. What stays true
+Addresses are self-authenticating and unreadable; people need readable names, with no registry. Local first: each person keeps a **petname list** (their labels, as in the contacts of the simple mode), and services may publish a human chosen name signed by their identity, which others take as a suggestion, never truth.
 
-- Applications do not need permission and do not see keys ([Application Interface](#application-interface)). A program that is not wanted is refused by the other side's accept policy, not by the network.
-- The gateway cannot read mesh traffic between participants; end to end sessions stay encrypted across relays. A gateway sees only what a program sends through it to the internet ([Application gateway](#application-gateway)).
-- Nothing here needs a central directory: announcements are signed by the offering identity and travel like routes.
+`im_app::names`: a **claim** is a signed statement: version, name (1 to 32 octets UTF-8, no control characters, no blanks at the ends), identity (38), Ed25519 signature (64) over `IndieMesh/IM-0051/v1/name:`, the identity and the name; decoding is strict. A node that wants to be named runs a `NameServer` that answers a stream channel on `indiemesh/name/1` with its claim (and refuses everybody when it has none). `NameQuery` asks one connected peer and accepts only a claim naming the peer asked. `Suggestions` keeps at most N claims, one per identity; `find(name)` returns every identity that suggested it, and more than one means the name is ambiguous and a screen shows the addresses. Suggestions grant nothing. Claims are not shown in the simple mode yet. A shared name system on top is a later separate design and must not become a point of control.
 
+### 3.5 Deferred delivery
 
-## Application gateway
+Who stores messages for an offline receiver, for how long, under which quotas, with no privileged class? Nobody has to, anybody may.
 
+**Sealing.** `im_session::sealed::seal(sender, recipient, payload)` is one message of `Noise_X_25519_ChaChaPoly_SHA256` with the prologue `IndieMesh/IM-0051/v1/sealed`. The static keys are the X25519 forms of the Ed25519 identities (`PeerId::x25519_public`, `IdentityKey::x25519_secret`). The plaintext is the sender's 38 octet identity and the payload; `open` returns the sender only if that identity is the one whose static key authenticated the message. Overhead 134 octets. Only the recipient can read it and the sender is authenticated. No forward secrecy against a later loss of the recipient's key, no deniability, and a leaked sender key lets an attacker send to that sender's recipients as the sender. Using one key for signing and Diffie-Hellman is the choice the dependency's documentation warns about; it is made so the identity stays the only key a person keeps. It needs a cryptographic review before the wire freeze.
+
+**Mailbox.** `im_app::mail::MailServer` is an ordinary feature an operator turns on. On a stream channel to `indiemesh/mail/1`: `PUT` (recipient routing id, lifetime, length, sealed message; one status octet back), `GET` (lists the messages of the authenticated asker only) and `ACK` (count; only then deleted, so a lost connection means they arrive again and receivers tolerate duplicates). Default quotas: 8 MiB total, 64 messages per recipient, 64 per sender, 1100 octets per message, seven days at most, 32 sessions; the same sealed message stored twice counts once; every refusal names its reason. A mailbox offers itself like any service, so senders find mailboxes with `providers` and may store the same message in several. A mailbox learns the recipient's routing id, the sender's identity, size and time, not the content; it can drop or delay messages, so senders who care use several. Delivery to an online peer never needs one. Not built: a daemon command and screen, automatic mailbox choice, sender retries, padding.
+
+## 4. Gateway
 
 Status: first implementation in `im-app` (`gateway`, `socks`), tested over a direct link and across a relay. No IP tunnel.
 
-### 1. Purpose
+An **application gateway** relays TCP connections to internet hosts for clients on the mesh, covering browsing and most programs without carrying raw IP. Anyone may run one and anyone may choose one; nothing here makes a gateway necessary.
 
-The mesh is a network of its own ([Principles](IM-Architecture.md#2-principles)). Some nodes have an internet uplink and can offer it. This document specifies the first kind of gateway: an application gateway that relays TCP connections to internet hosts for clients on the mesh. It covers browsing and most programs without carrying raw IP.
+**Operator control.** A node is a gateway only if its operator creates a `Gateway` and feeds it events; it is off by default. The operator decides which client identities may use it (`admit`), which destinations are allowed (`Policy`) and how much each client may use (`Config`), and never dictates policy to other nodes. It may announce the capability (`RouterConfig::gateway`, flag 2 of the routing announcement), a signed claim only. Operators carry the legal responsibility of their jurisdiction. There is no anonymity: the gateway sees the client identity and the destination.
 
-Anyone may run a gateway and anyone may choose one ([Principles](IM-Architecture.md#2-principles) principle 6). Nothing here makes a gateway necessary: the mesh and everything on it work without any.
-
-### 2. Operator control
-
-- A node is a gateway only if its operator creates a `Gateway` and feeds it events. It is off by default.
-- The operator decides which client identities may use it (`admit`), which destinations are allowed (`Policy`) and how much each client may use (`Config`). A gateway never dictates policy to other nodes.
-- The node may announce the capability (`RouterConfig::gateway`, flag 2 of [Routing Design](IM-Routing.md#routing-design)). The flag is signed by the announcing identity and is only a claim. A client picks a gateway by its own rules: `Node::best_gateway` chooses among identities its trust store authorizes for the gateway capability, `Node::announced_gateways` lists what the network claims, nearest first.
-- Operators carry the legal responsibility of their jurisdiction. The protocol provides quotas, policy and revocation. It provides no anonymity: the gateway sees the client identity and the destination, and the client sees nothing of the gateway's network.
-
-### 3. Protocol
-
-The client opens a stream channel ([Application Interface](#application-interface)) to the service `indiemesh/gateway/1`, directly or through an end-to-end session over relays ([Routing Design](IM-Routing.md#routing-design) step 6). Then:
-
-Request, sent by the client as the first bytes of the stream:
+**Protocol.** The client opens a stream channel to the service `indiemesh/gateway/1`, directly or through an end to end session over relays, and sends as first bytes:
 
 | Octets | Meaning |
 | --- | --- |
@@ -327,59 +110,49 @@ Request, sent by the client as the first bytes of the stream:
 | 4, 16 or 1 + n | Address, or length n (1 to 253) and name in ASCII letters, digits, `-`, `_`, `.` |
 | 2 | Port, big endian |
 
-Reply, sent by the gateway before any data:
+The gateway replies with version 1 and a status: 0 ok, 1 denied by policy, 2 unreachable, 3 busy, 4 malformed, 5 timeout. After status 0 the stream carries raw bytes both ways with half close; after any other status the gateway ends the stream. A request longer than 262 octets or with unknown fields gets status 4.
 
-| Octets | Meaning |
+**Destination policy.** Ports: the operator's list (default 80 and 443). Names: allow and deny suffix lists (`example.org` matches itself and `www.example.org`), deny first, folded to lower case. Private space (loopback, private, link local, 100.64.0.0/10, multicast, documentation, unspecified, broadcast, IPv6 unique local and link local, IPv4 mapped forms) is refused unless the operator allows it, checked on literal addresses and on every address a name resolves to, right before connecting, so a name cannot lead into the operator's network. DNS is resolved at the gateway, so the client's resolver learns nothing.
+
+**Quotas.** At most `max_sessions` in total, `max_per_client` per identity and `max_connecting` unfinished connects; beyond that the channel is rejected with Busy. A byte budget per client identity (`rate` per second with a `burst`) shared by all its tunnels and both directions; a client over budget is not read from, so back pressure reaches it through the channel window. Idle sessions end after `idle_timeout`; a client that does not finish after a final status is reset after five seconds. Buffers are 64 KiB per session and direction; connecting runs on a bounded number of short threads. The gateway keeps counters (`Stats`) and nothing else: no destinations, addresses or content. `revoke(peer)` ends all sessions of a client. Identities cost nothing, so a determined client can multiply its share; the global limits are the real bound, and a public gateway that needs more must charge in a resource that cannot be created for free.
+
+**SOCKS5 front end.** `socks::Proxy` lets unmodified programs use a gateway (RFC 1928): only no-authentication and CONNECT (BIND and UDP ASSOCIATE get "command not supported", unknown address types "address type not supported"); the listener must be loopback unless `allow_remote` (it has no authentication); names are not resolved locally, so nothing leaks to the local network; statuses map to reply codes (denied to "connection not allowed", unreachable to "host unreachable", timeout to "TTL expired", busy and malformed to "general failure", no gateway to "network unreachable"); bounds: 64 connections, 30 s setup, 300 s idle, 64 KiB per direction; it is polled with the node (`Proxy::poll` after `Node::poll`) and never blocks.
+
+**Choosing a gateway.** `gateway::client::Client::drive` after `Node::poll` counts tunnels that ended without an answer and selects the gateway for the proxy. Order: gateways the local trust store authorizes (`Node::trusted_gateways`, nearest first), then the network's announcements (`announced_gateways`, nearest first). A directly connected gateway is used as is, otherwise the client opens an end to end session and waits up to 20 s. Three tunnels in a row without an answer, loss of the peer or a refused or timed out session drop the gateway; it is not used again for 5 s, doubling per failure up to 300 s; a working tunnel clears the history (bounded at 64 entries). A client that wants a fixed gateway sets it on the proxy itself.
+
+**Tests.** Request encoding and every truncation, garbage and invalid names; address classification; policy matrices; 400 KB echo intact; name resolution at the gateway; refusal of private destinations by literal and by name; port and name policy; unreachable destinations; malformed requests; per-client share; unadmitted clients; revocation; idle end; rate measured over time; a client reaching a gateway across a relay after finding it by its flag. SOCKS5: connect by address and name, 300 KB with half close, status mapping, unsupported commands and types, foreign protocols, no gateway, loopback binding, connection limit, setup timeout, a vanishing program.
+
+## 5. Local access and security
+
+| Access path | Use |
 | --- | --- |
-| 1 | Version, 1 |
-| 1 | Status: 0 ok, 1 denied by policy, 2 unreachable, 3 busy, 4 malformed, 5 timeout |
+| Rust crate | In-process node for embedded software, tests, tools |
+| Local daemon | Control channel on loopback with a token ([IM-Clients](IM-Clients.md#3-control-channel)) for desktop and server programs |
+| C ABI version 1 (`im-capi`) | Opaque handles, explicit buffer lengths, no callbacks, no panics across the boundary; basis for Swift, Kotlin or JNI, Python |
+| SOCKS5 proxy | Existing programs reach internet services through a chosen gateway unchanged |
 
-After status 0 the stream carries raw bytes in both directions; each side's end of stream is passed on as a half close. After any other status the gateway ends the stream. A request longer than 262 octets or with unknown fields is answered with status 4.
+The C ABI covers links (TCP and UDP, client and server), listeners, channels in both modes (integer handles never reused), datagrams, bounded event polling, routing (`im_node_enable_routing`, routed sessions and datagrams), the gateway (`im_node_gateway_start`), the SOCKS5 proxy (`im_node_socks_start`), local trust (`im_trust_*`) and identity backup (`im_backup_*`); a C program in CI runs an echo between two nodes over reliable UDP. Not yet: system keystore access, Kotlin and Swift wrappers, independent loss recovery per channel (all channels of a link share one ordered stream).
 
-### 4. Destination policy
+Rules: the node owns all private keys and programs never see key material. Each program has its own quotas and, if it wants, its own identity; the platform decides which programs may use the node. Using a gateway and relaying for others are separate permissions that default to off, and a program cannot enable forwarding. Local blocking affects only that node; programs may add their own filtering. The interface never exposes link details or other programs' traffic.
 
-- Ports: the operator's list; the default allows 80 and 443.
-- Names: allow and deny lists of suffixes (`example.org` matches itself and `www.example.org`), deny first. Names are folded to lower case.
-- Private space: loopback, private, link local, shared (100.64.0.0/10), multicast, documentation, unspecified and broadcast addresses, IPv6 unique local and link local addresses, and IPv4 mapped addresses of those are refused unless the operator allows them. The check applies to literal addresses and to every address a name resolves to, so a name cannot lead into the operator's network. The check is made by the connecting thread right before connecting, on the addresses it resolved, which avoids a second lookup.
-- DNS is resolved at the gateway, so the client's resolver learns nothing and a client needs no uplink of its own.
+Security:
 
-### 5. Quotas and exposure
+- The interface is a trust boundary: every call is validated and sized, and a misbehaving program exhausts only its own quota.
+- Relays see source, destination and volume ([IM-Anonymity](IM-Anonymity.md)). Hashed service and topic ids hide names only from casual inspection; they can be guessed.
+- Any identity may connect to a listening service. Accept policy, quotas and program-level authentication are the program's defense; a valid identity proof is not authorization.
+- A program that forwards content is responsible for what it validates, under its operator's law.
+- The gateway cannot read mesh traffic between participants; it sees only what a program sends through it. Nothing here needs a central directory.
 
-- At most `max_sessions` sessions in total, `max_per_client` per identity and `max_connecting` unfinished connects. Beyond that the channel is rejected with Busy.
-- A byte budget per client identity, `rate` bytes per second with a `burst`, shared by all of its tunnels and both directions. A client over budget is not read from, so back pressure reaches it through the channel window ([Application Interface](#application-interface)).
-- Idle sessions end after `idle_timeout`. A client that does not finish after a final status is reset after five seconds.
-- Buffers are bounded per session (64 KiB each way). Connecting happens on a bounded number of short threads, DNS and connect timeouts included.
-- The gateway keeps counters (`Stats`) and nothing else: no destinations, no addresses, no content.
-- `revoke(peer)` ends all sessions of a client at once. Limits apply per identity, and identities cost nothing, so a determined client can multiply its share; the global limits are the real bound ([Principles](IM-Architecture.md#2-principles) principle 4). A public gateway that needs more must charge in a resource that cannot be created for free.
+## 6. Status and open points
 
-### 6. SOCKS5 front end
+Done: `Node` with listeners, channels in both modes with credit, datagrams, bounded events and the frame codec over open-profile TCP and UDP links (`serve_udp` serves many UDP initiators on one socket, the policy decides before the node signs, sessions are bounded); datagram-only UDP links (`open` returns `Unreliable`); routed sessions across relays, also across a simulated radio hop; service records, topics, local bridge, names, mailbox, gateway and SOCKS5; the C ABI; examples (`chat`, `minichain`, `webpage`); a ten node scenario test (hub, one gateway node, three nodes behind a lossy 200 octet radio medium: a tip reaches all nine with and without the gateway, a provider behind the radio is found by name and a block fetched over a routed session while tips flow). Not measured: airtime fairness between bulk and tips (the simulated medium has no per-class airtime model).
 
-`socks::Proxy` lets unmodified programs use a gateway. It listens on a loopback address of the node and speaks SOCKS5 (RFC 1928):
+Open:
 
-- Only the no-authentication method and only CONNECT are supported. BIND and UDP ASSOCIATE are answered with "command not supported", unknown address types with "address type not supported". Other protocol versions are dropped.
-- The listener must be loopback. The proxy has no authentication, so a listener on another address needs `allow_remote` and exposes the gateway to everyone who can reach it.
-- IPv4, IPv6 and host name requests become `Target`s. Names are not resolved locally, so the program's resolver is not used and nothing leaks to the local network.
-- Gateway statuses map to reply codes: denied to "connection not allowed", unreachable to "host unreachable", timeout to "TTL expired", busy and malformed to "general failure"; no gateway set or connected gives "network unreachable".
-- Bounds: connections (default 64), setup time (30 s), idle time (300 s), 64 KiB per direction per connection. A closed local socket is passed on as a half close.
-- The proxy is polled with the node (`Proxy::poll` after `Node::poll`) and never blocks. `set_gateway` names the connected peer that serves the gateway service.
-
-### 7. Choosing a gateway
-
-`gateway::client::Client` keeps one gateway for the proxy. `Client::drive` is the usual wiring after `Node::poll`: it counts tunnels that ended without an answer, selects and sets the proxy's gateway.
-
-- Order: gateways the local trust store authorizes (`Node::trusted_gateways`, nearest first), then the network's announcements (`announced_gateways`, nearest first). A trusted gateway counts once a route to it exists, so a client that starts with an announced one keeps it until it fails.
-- A directly connected gateway is used as is. Otherwise the client opens an end-to-end session (`connect_routed`) and waits up to 20 s.
-- Three tunnels in a row that end without an answer, loss of the peer, a refused or timed out session drop the gateway. It is not used again for 5 s, doubling per failure up to 300 s; a working tunnel clears the history. The memory is bounded at 64 entries. Dropped routed sessions are closed, links are left alone.
-- Nothing is chosen for the user beyond this: a client that wants a fixed gateway sets it on the proxy itself.
-
-### 8. Tests
-
-Request encoding round trip and every truncation, garbage and invalid names; address classification; policy matrices; echo through the gateway of 400 KB intact; name resolution at the gateway; refusal of private destinations by literal and by name; port and name policy; unreachable destinations and the gateway working afterwards; malformed requests; per-client share; unadmitted clients; revocation; idle end; the rate limit measured over time; a client reaching a gateway across a relay through an end-to-end session, after finding it by its announced flag. SOCKS5: connect by address and by name, 300 KB intact with half close, status mapping, unsupported commands and address types, no authentication, foreign protocols, no gateway, loopback binding, connection limit and setup timeout, a vanishing program.
-
-### 9. Open points
-
-- A trusted gateway that appears after another was selected does not displace it; there is no probing of gateway quality (latency, throughput) beyond hop metric and failures.
-- UDP and DNS-over-gateway as separate commands.
-- The IP tunnel.
-- Payment or proof of work for public gateways, and abuse handling beyond blocking identities.
-- The gateway runs in the caller's thread and uses blocking sockets only inside short connect threads; a production gateway needs an event loop and load testing. No independent review.
+1. Channel wire layout against real loss and reordering.
+2. Topics: lazy gossip, mesh maintenance, replay protection beyond the cache.
+3. Whether application identities derive from the node identity or are independent keys with a signed binding, for backup and migration.
+4. A registry-free naming pattern for people (local petnames, signed contact cards) beyond 3.4.
+5. Interface version policy and deprecation window.
+6. Gateway: a trusted gateway that appears later does not displace the current one; no probing of latency or throughput; UDP and DNS as separate commands; the IP tunnel; payment or proof of work for public gateways and abuse handling beyond blocking identities; a production gateway needs an event loop and load testing.
+7. The sealing construction needs a cryptographic review; no independent review of the gateway.

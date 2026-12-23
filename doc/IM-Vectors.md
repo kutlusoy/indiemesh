@@ -1,6 +1,6 @@
 # IndieMesh: Routing wire vectors
 
-Conformance vectors for [Routing Design](IM-Routing.md#routing-design). They are executed by `crates/im-route/tests/vectors.rs`: the encoders must produce exactly these octets and the decoders must accept them. An independent implementation must do the same. The identities are Ed25519 keys derived from a 32 octet seed whose every octet is 1 (node A) or 2 (node B). Ed25519 signatures are deterministic, so the announcement is fixed.
+Conformance vectors for [Routing Design](IM-Routing.md#1-decision-and-model). They are executed by `crates/im-route/tests/vectors.rs`: the encoders must produce exactly these octets and the decoders must accept them. An independent implementation must do the same. The identities are Ed25519 keys derived from a 32 octet seed whose every octet is 1 (node A) or 2 (node B). Ed25519 signatures are deterministic, so the announcement is fixed.
 
 | Name | Octets (hex) |
 | --- | --- |

@@ -37,12 +37,12 @@ The public network is open and permissionless. Anyone can join, relay, offer a s
 | Identity and address | Ed25519 key, `.indie` host name from the key | `im-core` | [IM-Identity](IM-Identity.md) | done |
 | Link security | open Noise XX handshake, authenticated records | `im-session` | [IM-Links](IM-Links.md#2-open-handshake) | done |
 | Links | TCP, UDP with a reliable stream, radio through the datagram adapter | `im-link` | [IM-Links](IM-Links.md) | IP done, radio simulated |
-| Discovery | beacons, address book and peer exchange | `im-discovery`, `im-app::book` | section 8, [IM-Routing](IM-Routing.md#address-book-and-peer-exchange) | done |
+| Discovery | beacons, address book and peer exchange | `im-discovery`, `im-app::book` | section 8, [IM-Routing](IM-Routing.md#9-address-book-and-peer-exchange) | done |
 | Routing | signed announcements, routes, forwarding, path MTU, bounds | `im-route` | [IM-Routing](IM-Routing.md) | done |
 | Services and topics | signed service records (frame 4), topic messages (frame 5) | `im-route` | [IM-Routing](IM-Routing.md) | done |
 | End to end | routed sessions, stream channels, datagrams | `im-app` | [IM-Applications](IM-Applications.md) | done |
 | Local bridge | `expose` and `dial`: unchanged TCP programs on the mesh | `im-app` | [IM-Applications](IM-Applications.md) | done |
-| Gateway | optional internet exit, SOCKS5 on the client side | `im-app` | [Gateway](IM-Applications.md#application-gateway) | done |
+| Gateway | optional internet exit, SOCKS5 on the client side | `im-app` | [Gateway](IM-Applications.md#4-gateway) | done |
 
 That is the whole protocol. Everything else is an application on it or an optional profile.
 
@@ -84,12 +84,12 @@ Pseudonymous today; anonymous towards relays only with a planned cell layer that
 
 A node that is on air or on a cable MUST be able to find neighbours with no list, no server and no setup. One beacon, on every link class:
 
-- **Content (about 16 octets):** magic, version, capability bits (relay, gateway, services present), a 4 octet short id derived from the identity, the port or radio channel to answer on. Unsigned: a beacon is a hint and is verified by the handshake, never trusted ([Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble) section 4). A forged beacon can only make a node attempt a handshake, which the admission limits bound.
+- **Content (about 16 octets):** magic, version, capability bits (relay, gateway, services present), a 4 octet short id derived from the identity, the port or radio channel to answer on. Unsigned: a beacon is a hint and is verified by the handshake, never trusted ([IM-Radio](IM-Radio.md#4-compact-profile)). A forged beacon can only make a node attempt a handshake, which the admission limits bound.
 - **Rhythm:** a randomised interval (IP: about 5 s while few neighbours are known and slowing to about 60 s when enough are, radio: minutes and per regional duty cycle), with a hard cap per link and per minute on received beacons.
 - **Link classes:**
   - **Cable and Wi-Fi (IP):** a UDP datagram to the link-local multicast group (IPv6 `ff02::`, IPv4 `224.0.0.x`) and to the IPv4 broadcast address of each interface. Cable and any wireless that carries IP use the same code.
   - **Wi-Fi without an access point and BLE:** the platform's own advertising (Wi-Fi Aware or Direct, BLE advertisements) carries the same payload; Android first.
-  - **LoRa, ESP-NOW:** the same payload as a broadcast frame, at the airtime budget of the region ([Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble) section 5).
+  - **LoRa, ESP-NOW:** the same payload as a broadcast frame, at the airtime budget of the region ([IM-Radio](IM-Radio.md#5-airtime-and-routing)).
 - **mDNS is dropped as the base mechanism.** It needs one more dependency, differs per platform and carries more than needed. The beacon replaces it; platform helpers (NSD on Android) MAY stay as an additional source.
 - **Beyond one link:** a node that has an internet path announces its reachable `ip:port` in its service record as a hint field, so islands joined by the internet can find each other; this is a hint, never a list that anybody maintains. Manual `connect` and the contact link stay for the rest.
 
@@ -103,7 +103,7 @@ What is in and out, with the reason:
 
 | Part | Verdict |
 | --- | --- |
-| Open handshake, routing, services, topics, routed sessions, bridge, gateway | **core**, in the wire freeze ([Wire format freeze](IM-Releases.md#wire-format-freeze-plan)) |
+| Open handshake, routing, services, topics, routed sessions, bridge, gateway | **core**, in the wire freeze ([Wire format freeze](IM-Releases.md#4-wire-format-freeze)) |
 | Announcement work (proof of work) | kept, default 0 bits; a knob, not a feature |
 | Sealed messages and mailboxes, names and petnames | **applications**: optional modules in `im-app`, not in the freeze |
 | Example programs | tests of the interface |

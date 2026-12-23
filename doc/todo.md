@@ -10,16 +10,16 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 
 ## Next
 
-- [ ] P2. Address book follow-ups: persist verified endpoints across restarts, learn the own public endpoint behind NAT from what neighbours report, carry the payload on radio links (size), beacon dials through the book.
+- [ ] P2. Address book, more reach with a small book: (a) share a random sample of verified endpoints instead of the newest, so knowledge spreads evenly; (b) keep two "far" links that rotate every ten minutes to a new network prefix, so clusters merge and partitions heal; (c) persist verified endpoints across restarts (the first dial after a start is the only bootstrap otherwise); (d) learn the own public endpoint from what neighbours see and pass it on; (e) carry the payload on radio links (size). The book stays small (256); reach comes from routing, the book only keeps the graph connected.
 
 - [ ] M2. Cell layer ([IM-Anonymity](IM-Anonymity.md#4-cell-layer)): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of "no relay learns both ends". Ship only after an outside review.
 - [ ] M5. Android: QR code and scan, Keystore wrapping of the identity, screenshots in CI; then no more screens.
-- [ ] K2. Compact radio profile ([Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble)): design, sizes, vectors.
+- [ ] K2. Compact radio profile ([IM-Radio](IM-Radio.md#4-compact-profile)): design, sizes, vectors.
 - [ ] K3. Serial dongle protocol and host driver, tested against a software dongle; the beacon on radio carriers.
 - [ ] B5. Fuzz targets for the decoders (`cargo-fuzz`, nightly), handshake transcript vectors.
 - [ ] Beacon: IPv6 link-local, the capability bits for gateway and services, BLE and Wi-Fi Aware carriers.
 - [ ] Closed handshake profile ([Records](IM-Links.md#3-records)) and the pinned TCP links: remove when nothing needs them (the open handshake replaces them), with their vectors.
-- [ ] Documents: IM-Architecture, IM-Identity, IM-Links and IM-Anonymity are rewritten; still to tighten against the code: IM-Routing, IM-Applications, IM-Clients, IM-Releases, IM-Radio.
+- [x] Documents: one per area, restructured and tightened against the code. Re-read each against the code before 1.0 (open: the 1.0 review).
 - [ ] Topics: lazy gossip. Names: a screen for suggestions. macOS keychain. QR code in the Qt window.
 
 ## Waiting

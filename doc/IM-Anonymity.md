@@ -28,7 +28,7 @@ What can be enforced is one property: **no relay learns both ends**.
 
 - No account, registry or name ties an address to a person; anybody makes a fresh key in a moment.
 - A service is found by its key, never by an IP address; the application layer carries no network address.
-- Application identities are separate from the node identity ([IM-Applications](IM-Applications.md#application-interface)).
+- Application identities are separate from the node identity ([IM-Applications](IM-Applications.md#1-interface-and-addresses)).
 - Sealed mailbox messages hide their content from the mailbox.
 - Gateways are chosen by the client and by local preference, not from a central list.
 
@@ -46,7 +46,7 @@ A relay sees source and destination because it must forward by destination. Hidi
 - **Policy.** Cells on by default across IP links when enough relays are known, plain routing otherwise with the state visible. Mailbox and topics are not layered in the first version.
 - **Gateways.** A client may reach a gateway through a cell path so the gateway sees the exit, not the client. Per-client quotas then become per-path, which conflicts with abuse limits and needs a decision.
 
-**Costs.** One new frame kind (so before the wire freeze or never), path choice in the router, a key per layer, padding, latency per hop, relays carrying strangers' traffic under the same fairness limits as everywhere ([IM-Routing](IM-Routing.md#routing-design)). A homemade anonymity protocol is not trusted without outside review; the cell construction and the sealed messages should be reviewed together.
+**Costs.** One new frame kind (so before the wire freeze or never), path choice in the router, a key per layer, padding, latency per hop, relays carrying strangers' traffic under the same fairness limits as everywhere ([IM-Routing](IM-Routing.md#1-decision-and-model)). A homemade anonymity protocol is not trusted without outside review; the cell construction and the sealed messages should be reviewed together.
 
 **Open before any code.** How a sender finds enough relays without a directory (an attacker flooding the table with identities biases selection; mitigations are a minimum age of announcements, per-neighbour table limits that exist, and preferring relays the user trusts), the cell size for small-MTU radios, whether the layer ships without cover traffic, the gateway abuse model, and the review.
 

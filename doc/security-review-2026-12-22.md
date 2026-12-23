@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Scope:** `im-route`, the routed handshake and `Node` routing in `im-app`, `gateway`, `socks`, `served`, `UdpListener` reliable mode and pacing in `im-link`, and `im-capi`.
-- **Method:** reading of the code against the bounds of [Routing Design](IM-Routing.md#routing-design), [Principles](IM-Architecture.md#2-principles), [Open handshake](IM-Links.md#2-open-handshake), [Reliable stream over UDP](IM-Links.md#6-reliable-stream-over-udp) and [Application gateway](IM-Applications.md#application-gateway), plus the adversarial tests listed below. This is an internal review by the authors of the code. It is not an audit.
+- **Method:** reading of the code against the bounds of [Routing Design](IM-Routing.md#1-decision-and-model), [Principles](IM-Architecture.md#2-principles), [Open handshake](IM-Links.md#2-open-handshake), [Reliable stream over UDP](IM-Links.md#6-reliable-stream-over-udp) and [Application gateway](IM-Applications.md#4-gateway), plus the adversarial tests listed below. This is an internal review by the authors of the code. It is not an audit.
 
 ## Findings
 
@@ -10,10 +10,10 @@
 | --- | --- | --- | --- |
 | 1 | `im-capi` | `im_node_poll` dropped events that did not fit the caller's buffer. An incoming channel request is not a hint, so it was lost and the channel stayed pending. | Fixed: surplus events stay queued; the queue is bounded (1024) and sheds only readable and writable hints first. Test `events_that_do_not_fit_stay_queued`. |
 | 2 | `im-route` | A neighbour could announce a metric below the cost of the link to it, so a lying neighbour looked closer than itself. | Fixed: the metric is raised to the link cost on receipt. Simulator scenarios for lying neighbours. |
-| 3 | `im-route` | A black hole neighbour drops traffic silently and the router cannot see it. | Accepted, documented in [Routing Design](IM-Routing.md#routing-design) section 6: remedies are local preference, blocking the neighbour and multipath (B4). |
+| 3 | `im-route` | A black hole neighbour drops traffic silently and the router cannot see it. | Accepted, documented in [Routing Design](IM-Routing.md#5-forwarding): remedies are local preference, blocking the neighbour and multipath (B4). |
 | 4 | Routed handshake | The first handshake message comes from an unauthenticated mesh source. An attacker can fill the 16 pending handshake slots with spoofed sources and delay new routed sessions. Established sessions are not affected. | Accepted, bounded: at most 16 slots, 5 s lifetime per slot, no work beyond one Diffie-Hellman operation per slot. Improved (B6): one neighbour may hold at most 4 of the 16 slots (the router now reports the neighbour a frame arrived from), so a flood through one link cannot starve the others. Spoofing through several links still fills the slots; the bound above holds. Test `one_neighbour_cannot_hold_all_handshake_slots`. |
 | 5 | Gateway | The operator's network could be reached by a name that resolves to a private address. | Not present: the address check runs on every resolved address right before connecting. Tests `the_default_policy_refuses_the_operators_own_network`. |
-| 6 | Gateway | Identities cost nothing, so per identity limits can be multiplied. | Accepted, documented in [Application gateway](IM-Applications.md#application-gateway) section 5: the global limits are the real bound. |
+| 6 | Gateway | Identities cost nothing, so per identity limits can be multiplied. | Accepted, documented in [Application gateway](IM-Applications.md#4-gateway): the global limits are the real bound. |
 | 7 | SOCKS5 | No authentication, so anything that reaches the listener can use the gateway. | By design: loopback only unless `allow_remote` is set. Documented. |
 | 8 | UDP listener | Reliable records could be delivered faster than the application reads. | Not present: at most `max_records_per_poll` records per session and poll leave the transport, the rest closes the window of the sender. |
 | 9 | `Node::serve_udp` | The identity could not be shared with the listener. | Not a vulnerability. The listener takes the key as a parameter now, so no second copy of the key exists. |

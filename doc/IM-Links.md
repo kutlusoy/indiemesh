@@ -100,7 +100,7 @@ Handshake inputs are bounded: up to 4 initial candidates before a response, up t
 
 ## 6. Reliable stream over UDP
 
-The channel layer of [applications](IM-Applications.md#application-interface) needs ordered, exactly-once delivery with backpressure. Over UDP and radio there is no operating system transport, so `im_link::udp::{transport, stream}` provides a small one inside an authenticated datagram session. Every packet is the plaintext of one session record; a retransmission is sealed again with a new sequence.
+The channel layer of [applications](IM-Applications.md#1-interface-and-addresses) needs ordered, exactly-once delivery with backpressure. Over UDP and radio there is no operating system transport, so `im_link::udp::{transport, stream}` provides a small one inside an authenticated datagram session. Every packet is the plaintext of one session record; a retransmission is sealed again with a new sequence.
 
 | Type | Value | Body |
 | --- | --- | --- |
