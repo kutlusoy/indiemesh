@@ -68,4 +68,41 @@
     <string name="simple_error_connect" formatted="false">Nie można połączyć z tym adresem. Sprawdź go i spróbuj ponownie.</string>
     <string name="simple_bridge_done" formatted="false">Gotowe.</string>
     <string name="simple_bridge_failed" formatted="false">Nie udało się. Sprawdź słowa i spróbuj ponownie.</string>
+    <string name="simple_settings_nick" formatted="false">Twój pseudonim</string>
+    <string name="simple_settings_nick_hint" formatted="false">Osoby w pobliżu widzą go jako nazwa@abc12345.indie. Zostaw puste, aby pozostać bez nazwy.</string>
+    <string name="simple_error_short" formatted="false">Nikt w pobliżu nie pasuje do tego krótkiego adresu. Użyj pełnego adresu.</string>
+    <string name="simple_service_pause" formatted="false">Wstrzymaj</string>
+    <string name="simple_service_resume" formatted="false">Wznów</string>
+    <string name="simple_service_stop" formatted="false">Zatrzymaj</string>
+    <string name="simple_service_paused" formatted="false">Wstrzymano</string>
+    <string name="simple_service_paused_battery" formatted="false">Wstrzymano, aby oszczędzać baterię</string>
+    <string name="simple_settings_guard" formatted="false">Wstrzymaj przy niskiej baterii</string>
+    <string name="simple_settings_guard_hint" formatted="false">Poniżej 15 procent bez ładowania i w trybie oszczędzania. Wznawia się podczas ładowania.</string>
+    <string name="simple_tray_open" formatted="false">Otwórz IndieMesh</string>
+    <string name="simple_tray_quit" formatted="false">Zakończ</string>
+    <string name="simple_scan_hint" formatted="false">Skieruj aparat na kod drugiej osoby.</string>
+    <string name="simple_scan_denied" formatted="false">Skanowanie wymaga aparatu. Adres nadal możesz wkleić.</string>
+    <string name="simple_error_not_contact" formatted="false">Czat działa tylko z kontaktami. Najpierw dodaj tę osobę.</string>
+    <string name="simple_error_chat" formatted="false">Nie można wysłać tej wiadomości (pusta, za długa lub za dużo oczekujących).</string>
+    <string name="simple_chat_open" formatted="false">Wiadomość</string>
+    <string name="simple_chat_send" formatted="false">Wyślij</string>
+    <string name="simple_chat_hint" formatted="false">Napisz wiadomość</string>
+    <string name="simple_chat_empty" formatted="false">Brak wiadomości.</string>
+    <string name="simple_chat_clear" formatted="false">Usuń czat</string>
+    <string name="simple_done" formatted="false">Gotowe.</string>
+    <string name="simple_chat_new" formatted="false">{count} nowych</string>
+    <string name="simple_error_invite" formatted="false">To zaproszenie jest nieprawidłowe.</string>
+    <string name="simple_error_room_ended" formatted="false">Ten pokój już się skończył.</string>
+    <string name="simple_error_room" formatted="false">Nie można (nazwa, czas, za dużo pokoi lub nieznany pokój).</string>
+    <string name="simple_room_rooms" formatted="false">Pokoje</string>
+    <string name="simple_room_new" formatted="false">Nowy pokój</string>
+    <string name="simple_room_name" formatted="false">Nazwa pokoju</string>
+    <string name="simple_room_hours" formatted="false">Czas w godzinach</string>
+    <string name="simple_room_join" formatted="false">Dołącz z zaproszeniem</string>
+    <string name="simple_room_invite" formatted="false">Wklej zaproszenie</string>
+    <string name="simple_room_share" formatted="false">Udostępnij zaproszenie</string>
+    <string name="simple_room_leave" formatted="false">Opuść pokój</string>
+    <string name="simple_room_empty" formatted="false">Brak pokoi.</string>
+    <string name="simple_room_members" formatted="false">{count} obecnych</string>
+    <string name="simple_room_ends" formatted="false">do {time}</string>
 </resources>

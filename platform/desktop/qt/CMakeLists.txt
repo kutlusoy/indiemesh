@@ -17,7 +17,10 @@ configure_file(resources.qrc ${CMAKE_CURRENT_BINARY_DIR}/resources.qrc COPYONLY)
 
 add_executable(indiemesh-gui
   main.cpp
+  background.cpp
+  background.h
   mainwindow.cpp
+  chatwindow.cpp
   mainwindow.h
   controlclient.cpp
   controlclient.h
@@ -27,6 +30,7 @@ add_executable(indiemesh-gui
 target_link_libraries(indiemesh-gui PRIVATE Qt6::Widgets Qt6::Network)
 target_compile_definitions(indiemesh-gui PRIVATE INDIEMESH_VERSION="${PROJECT_VERSION}")
 if(WIN32)
+  target_sources(indiemesh-gui PRIVATE app.rc)
   set_target_properties(indiemesh-gui PROPERTIES WIN32_EXECUTABLE ON)
 endif()
 

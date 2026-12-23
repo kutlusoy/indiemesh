@@ -1113,7 +1113,13 @@ pub unsafe extern "C" fn im_trust_caps(node: *const ImNode, peer: *const u8) -> 
 
 fn easy_code(error: &EasyError) -> i32 {
     match error {
-        EasyError::Address(_) | EasyError::OwnAddress | EasyError::Label => ERR_ARGUMENT,
+        EasyError::Address(_)
+        | EasyError::OwnAddress
+        | EasyError::Label
+        | EasyError::Short
+        | EasyError::NotContact
+        | EasyError::Chat(_)
+        | EasyError::Room(_) => ERR_ARGUMENT,
         EasyError::ContactLimit => ERR_LIMIT,
         EasyError::Blocked => ERR_STATE,
         EasyError::State(_) => ERR_ARGUMENT,

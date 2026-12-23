@@ -351,6 +351,14 @@ impl Node {
         Address::from_peer_id(&self.local)
     }
 
+    /// The name this node likes to be called, signed with its identity.
+    pub fn name_claim(
+        &self,
+        name: &str,
+    ) -> Result<crate::names::NameClaim, crate::names::NameError> {
+        crate::names::NameClaim::sign(&self.identity, name)
+    }
+
     pub fn peers(&self) -> impl Iterator<Item = PeerId> + '_ {
         self.peers.iter().map(|peer| peer.id)
     }

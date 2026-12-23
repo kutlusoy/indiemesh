@@ -72,6 +72,9 @@ final class SimpleHost {
     private boolean ticking;
     private boolean open;
     private int holders;
+    private boolean userPaused;
+    private boolean batteryPaused;
+    private Runnable listener;
     private WifiManager.MulticastLock multicast;
 
     private SimpleHost() {
@@ -135,28 +138,68 @@ final class SimpleHost {
         return Answer.parse(new String(out, 0, n, StandardCharsets.UTF_8));
     }
 
-    /** Starts the ticking; every call needs one `release`. */
+    /** Wants the node running; every call needs one `release`. */
     synchronized void hold() {
         holders++;
-        if (!open || ticking) return;
-        ticking = true;
-        if (multicast != null) {
-            try {
-                multicast.acquire();
-            } catch (RuntimeException ignored) {
-                // Nearby discovery then does not work; the rest does.
-            }
-        }
-        handler.post(tick);
+        refresh();
     }
 
     synchronized void release() {
         if (holders > 0) holders--;
-        if (holders == 0 && ticking) {
+        refresh();
+    }
+
+    /** The person paused the node (home screen or notification). */
+    synchronized void setUserPaused(boolean paused) {
+        userPaused = paused;
+        refresh();
+    }
+
+    /** The battery guard paused the node. */
+    synchronized void setBatteryPaused(boolean paused) {
+        batteryPaused = paused;
+        refresh();
+    }
+
+    synchronized boolean userPaused() {
+        return userPaused;
+    }
+
+    synchronized boolean batteryPaused() {
+        return batteryPaused;
+    }
+
+    synchronized boolean paused() {
+        return userPaused || batteryPaused;
+    }
+
+    synchronized boolean running() {
+        return ticking;
+    }
+
+    /** Called after the node started or stopped ticking. */
+    synchronized void onChange(Runnable listener) {
+        this.listener = listener;
+    }
+
+    private void refresh() {
+        boolean want = open && holders > 0 && !userPaused && !batteryPaused;
+        if (want && !ticking) {
+            ticking = true;
+            if (multicast != null) {
+                try {
+                    multicast.acquire();
+                } catch (RuntimeException ignored) {
+                    // Nearby discovery then does not work; the rest does.
+                }
+            }
+            handler.post(tick);
+        } else if (!want && ticking) {
             ticking = false;
             handler.removeCallbacks(tick);
             if (multicast != null && multicast.isHeld()) multicast.release();
         }
+        if (listener != null) listener.run();
     }
 
     /** Asks the node; fields are joined by tabs. Null when it did not answer. */

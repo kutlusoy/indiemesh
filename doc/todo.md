@@ -21,6 +21,27 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [x] Documents: one per area, restructured and tightened against the code. Re-read each against the code before 1.0 (open: the 1.0 review).
 - [ ] Topics: lazy gossip. Names: a screen for suggestions. macOS keychain.
 
+## UI and UX (feedback on 0.1.0-rc1)
+
+- [x] U1. Android: Pause and Stop in the notification, a Pause button on Home, the state in the notification, a battery guard and a watch that restarts the node (IM-Clients: android). Left: a run on a real device (does the system keep the service alive and show the actions), start after reboot (decide), a proper small icon with U4.
+- [x] U2. Desktop: the switch "Keep running in the background" writes a per user login entry and shows a tray icon (Open, Quit), close and minimise go to the tray, `--background` starts hidden, no administrator rights (IM-Clients: desktop). Left: seen only offscreen (no tray there), so try it on Windows and Linux; Pause for the desktop node; the icon file of the executable (U4).
+- [x] U3. People in reach are offered under "People nearby" in the Add screen by the nick they chose (`nick@abc12345.indie`), the own nickname is set in Settings, the Add screen takes the short form. They are deliberately not listed as contacts (a long list of strangers is impractical). Left: show the own short form on Home.
+- [x] U4. The "IM" mark: Android adaptive and notification icons, the Windows icon of `indiemesh-gui.exe`, the drawn window and tray icon, one script (`tools/icon.py`) and a CI check. Left: look at them on a device and in the Windows Explorer; an icon for `indiemesh.exe` and the Linux archive; a light variant of the launcher icon if wanted.
+- [x] U5. Screen review done (Qt screenshots of every screen in two languages, the Android code, the photos of rc1). Findings, nothing changed yet (they are U9):
+  - Nothing to do with a contact: no message, no call, no file. The list is a list of names. This is the biggest gap (U8 chat).
+  - Home: the empty text says "plus button" but the button reads "Add contact"; no Share button on the desktop; the own nick and short form are not shown; the long address is cut mid-word on a phone and there is no way to see which part matters.
+  - Contact: the catalogue has "Rename" and nothing uses it; the state is plain text, no dot; no last seen.
+  - Add: no title; "People nearby" is a label above an empty white box when nobody is near (say "Nobody nearby" instead); phone buttons set the address in capitals, which is hard to read; the documented "Add Anna?" confirmation with the address underneath does not exist (key `simple.add.confirm` unused); no hint what the name is for; the desktop cannot scan (say "scan this code with the phone" or paste).
+  - Backup: the button that confirms reads "Your account is saved." (the result text is used as its label); only the recovery code exists, "Backup file" and "Split among friends" (keys `simple.backup.file`, `simple.backup.friends`) are not built although IM-Backup has both; no warning to keep the code private.
+  - Settings: no language choice (the system language only); "Keep running in the background" has no hint what it does (tray on the desktop, notification on the phone); "Expert mode" has no hint; "Save" for the nick is far from the field and its name is unclear; no About (licence, source, version is there).
+  - Welcome and Restore: restore on the phone asks for a code only (no file, no friends), says nothing about the old phone still running; after a restore the app does not say which address came back.
+  - Errors: a warning box with a catalogue sentence is the only form; there is no way to see why a connect failed (expert only).
+  - Desktop window: no menu, no shortcuts, fixed small size; the tray exists only after the switch; Pause is missing.
+- [x] U6. Android: "Scan a code" in the Add screen reads the QR code with the camera (Camera2, decoder `rqrr` in `im-simple`). Left: try it on a device (the emulator has no code to scan), tablets and landscape, and whether the desktop needs a scanner (probably not: it shows its code).
+- [ ] U7. Expert view: today it shows the raw status lines and three fields (connect, offer, use). IM-Clients promises much more: neighbours and routes, quotas, gateway list, limits with defaults, manual links, trust editor, state export, log, SOCKS and gateway server. Build it page by page, smallest useful first (neighbours and routes, then limits and links).
+- [ ] U8. Chat: design written ([IM-Applications](IM-Applications.md#36-chat)); strangers are refused (decided). C1, C3, C4 and a first C5/C6 (also rooms) done (`im-app::chat`, control commands, Android screen, Qt window, `indiemesh chat`; tested with two real nodes on the command line, the screens are untested on devices; unread count done; missing: a notification per message on Android); next C2 deposit at a mailbox, then C3 to C7. Open: default history, room lifetime.
+- [ ] U9. Fix the U5 findings in this order: contact actions (with U8), Home texts and short form, Add screen (title, empty state, confirmation, readable addresses), Backup (button text, file, friends), Settings hints and language, Restore feedback, Contact rename.
+
 ## Waiting
 
 - [-] iOS wrapper and on-device checks (devices).

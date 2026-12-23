@@ -87,3 +87,27 @@ fn a_peer_cannot_name_somebody_else_and_a_silent_peer_says_nothing() {
     assert_eq!(ask(Some(other)), Err(NameError::BadSignature));
     assert!(!matches!(ask(None), Ok(Some(_))));
 }
+
+#[test]
+fn the_short_form_has_eight_characters_and_parses_back() {
+    let address =
+        Address::from_peer_id(&IdentityKey::from_seed(&[4; 32]).unwrap().peer_id().unwrap());
+    let key = short_key(&address);
+    let text = String::from_utf8(address.encode().to_vec()).unwrap();
+    assert_eq!(key, format!("{}{}", &text[..3], &text[51..]));
+    let shown = short_name(Some("Ali"), &address);
+    assert_eq!(shown, format!("Ali@{key}.indie"));
+    assert_eq!(parse_short(&shown), Some(("Ali".to_owned(), key.clone())));
+    assert_eq!(parse_short(&shown.to_uppercase()).map(|p| p.1), Some(key));
+    for bad in [
+        "",
+        "@abcdefgh.indie",
+        "ali@abcdefg.indie",
+        "ali@abcdefgh1.indie",
+        "ali@abcdefgh",
+        "ali@abcdefg1.indie",
+        "ali abcdefgh.indie",
+    ] {
+        assert_eq!(parse_short(bad), None, "{bad}");
+    }
+}

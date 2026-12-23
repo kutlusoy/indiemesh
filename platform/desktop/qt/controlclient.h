@@ -1,5 +1,6 @@
 #pragma once
 #include <QList>
+#include <QMap>
 #include <QPair>
 #include <QString>
 #include <QStringList>
@@ -17,17 +18,20 @@ struct Contact {
     QString address;
     bool blocked = false;
     bool online = false;
+    int unread = 0;
 };
 
 struct Home {
     bool valid = false;
     QString statusKey;
     QString address;
+    QString nick;
     bool backupDue = false;
     bool relay = true;
     bool bridge = false;
     bool expert = false;
     QList<Contact> contacts;
+    int unread = 0;
 };
 
 class ControlClient {
@@ -48,7 +52,8 @@ public:
     QString recoveryCode() const;
     void setSettings(bool bridge, bool expert) const;
     void setRelay(bool on) const;
-    // Address and socket of people seen on the local network.
+    Note setNick(const QString &nick) const;
+    // People in reach who are no contacts: address, TAB, the name they suggest.
     QStringList nearby() const;
     void quit() const;
 

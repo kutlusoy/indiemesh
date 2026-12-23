@@ -5,6 +5,7 @@
 
 pub mod book;
 pub mod bridge;
+pub mod chat;
 pub mod easy;
 mod frame;
 pub mod gateway;
@@ -13,6 +14,7 @@ pub mod mail;
 pub mod names;
 mod node;
 pub mod radio;
+pub mod room;
 mod routed;
 mod served;
 pub mod socks;

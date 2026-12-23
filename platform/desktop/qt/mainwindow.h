@@ -1,11 +1,13 @@
 #pragma once
 #include <QMainWindow>
+#include <QMap>
 #include <QProcess>
 #include <QTimer>
 
 #include "controlclient.h"
 #include "strings.h"
 
+class ChatWindow;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -13,11 +15,12 @@ class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 class QStackedWidget;
+class QSystemTrayIcon;
 
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage };
+    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage, RoomsPage };
 
     MainWindow(const QString &dataDir, const QString &lang);
     ~MainWindow() override;
@@ -30,6 +33,13 @@ public:
     // Texts that still show a raw catalogue key (for the self test).
     QStringList missingTexts();
     QWidget *pageWidget(Page page) const;
+    // True when the window can go to the tray (the person switched it on and a tray exists).
+    bool hidesToTray() const;
+    void setupTray();
+
+protected:
+    void closeEvent(QCloseEvent *event) override;
+    void changeEvent(QEvent *event) override;
 
 private slots:
     void refresh();
@@ -43,6 +53,8 @@ private:
     QWidget *buildBackup();
     QWidget *buildRestore();
     QWidget *buildSettings();
+    QWidget *buildRooms();
+    void refreshRooms();
     void applyTexts();
     void notify(const Note &note);
     void showError(QLabel *label, const Note &note);
@@ -56,19 +68,26 @@ private:
     QStackedWidget *stack_ = nullptr;
     QProcess node_;
     bool ownNode_ = false;
+    QSystemTrayIcon *tray_ = nullptr;
+    QAction *trayOpen_ = nullptr;
+    QAction *trayQuit_ = nullptr;
     QTimer timer_;
     Home last_;
     int selected_ = -1;
+    QMap<QString, ChatWindow *> chats_;
+    QMap<QString, ChatWindow *> roomWindows_;
 
     QLabel *welcomeTitle_, *welcomeBody_, *status_, *addressLabel_, *addressValue_, *backupBanner_, *qr_;
-    QPushButton *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
+    QPushButton *roomsButton_, *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
     QLabel *contactsTitle_;
     QListWidget *list_;
     QLineEdit *addAddress_, *addName_, *restoreCode_;
     QLabel *addError_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
     QLabel *contactName_, *contactAddress_, *contactState_;
-    QPushButton *contactBlock_, *contactRemove_, *contactBack_;
+    QLineEdit *nickEdit_;
+    QPushButton *contactChat_, *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
+    QLabel *nickLabel_, *nickHint_;
     QLabel *backupTitle_, *backupBody_;
     QPlainTextEdit *backupCode_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
@@ -78,4 +97,8 @@ private:
     QLabel *nearbyTitle_;
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;
+    QLabel *roomsTitle_, *roomsNewTitle_, *roomsJoinTitle_, *roomInfo_;
+    QListWidget *roomsList_;
+    QLineEdit *roomName_, *roomHours_, *roomInvite_;
+    QPushButton *roomCreate_, *roomJoin_, *roomsBack_, *roomsOpen_;
 };

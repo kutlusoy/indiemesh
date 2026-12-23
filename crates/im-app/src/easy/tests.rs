@@ -268,3 +268,78 @@ fn relaying_is_on_by_default_and_can_be_switched_while_running() {
     a.set_relaying(true);
     assert!(a.node().forwarding());
 }
+
+fn meet(a: &mut Easy, b: &mut Easy) {
+    a.poll(Duration::from_millis(1));
+    b.poll(Duration::from_millis(1));
+    connect(a, b);
+    for _ in 0..40 {
+        a.poll(Duration::from_millis(5));
+        b.poll(Duration::from_millis(5));
+    }
+}
+
+#[test]
+fn a_neighbour_is_offered_by_its_nick_but_is_no_contact() {
+    let (mut a, mut b) = (easy(1), easy(2));
+    b.set_nick("Berit").unwrap();
+    meet(&mut a, &mut b);
+    let b_address = Address::from_peer_id(&identity(2).peer_id().unwrap());
+    let key = names::short_key(&b_address);
+    assert_eq!(key.len(), 8);
+    let nearby = a.nearby();
+    assert_eq!(nearby.len(), 1);
+    assert_eq!(nearby[0].1, format!("Berit@{key}.indie"));
+    assert_eq!(nearby[0].0.encode(), b_address.encode());
+    assert!(a.contacts().is_empty());
+    assert!(a.trust().entries().next().is_none());
+    a.add_contact(&host_text(&b_address), "Berit").unwrap();
+    assert!(a.nearby().is_empty());
+}
+
+#[test]
+fn a_neighbour_without_a_nick_shows_its_short_address() {
+    let (mut a, mut b) = (easy(1), easy(2));
+    meet(&mut a, &mut b);
+    let b_address = Address::from_peer_id(&identity(2).peer_id().unwrap());
+    assert_eq!(a.nearby()[0].1, names::short_name(None, &b_address));
+}
+
+#[test]
+fn the_short_form_adds_the_one_person_met_and_nobody_else() {
+    let (mut a, mut b) = (easy(1), easy(2));
+    b.set_nick("Berit").unwrap();
+    meet(&mut a, &mut b);
+    let key = names::short_key(&Address::from_peer_id(&identity(2).peer_id().unwrap()));
+    a.add_contact(&format!("Berit@{key}.indie"), "").unwrap();
+    let list = a.contacts();
+    assert_eq!(list.len(), 1);
+    assert_eq!(list[0].label, "Berit");
+    assert_eq!(
+        list[0].address.encode(),
+        Address::from_peer_id(&identity(2).peer_id().unwrap()).encode()
+    );
+    // A stranger, or a wrong key, needs the full address.
+    let other = names::short_key(&Address::from_peer_id(&identity(3).peer_id().unwrap()));
+    assert!(matches!(
+        a.add_contact(&format!("x@{other}.indie"), "X"),
+        Err(EasyError::Short)
+    ));
+    assert!(matches!(
+        a.add_contact("x@abc.indie", "X"),
+        Err(EasyError::Address(_))
+    ));
+}
+
+#[test]
+fn the_own_nick_survives_a_restart_and_a_blank_one_clears_it() {
+    let mut a = easy(1);
+    a.set_nick("  Ali ").unwrap();
+    assert_eq!(a.nick(), Some("Ali"));
+    assert!(a.my_short().starts_with("Ali@"));
+    let again = Easy::restore(identity(1), &a.save()).unwrap();
+    assert_eq!(again.nick(), Some("Ali"));
+    assert!(a.set_nick(&"x".repeat(33)).is_err());
+    a.set_nick(" ").unwrap();
+    assert_eq!(a.nick(), None);
+}

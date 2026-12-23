@@ -15,7 +15,9 @@ const BRIDGE: u8 = 2;
 const EXPERT: u8 = 4;
 const BACKUP_MADE: u8 = 8;
 const REMINDER_SHOWN: u8 = 16;
-const KNOWN: u8 = 31;
+const NICK: u8 = 32;
+const CHAT: u8 = 64;
+const ROOMS: u8 = 128;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -67,6 +69,17 @@ impl Easy {
     /// the platform stores it like other private application data.
     pub fn save(&self) -> Vec<u8> {
         let mut flags = 0;
+        let chat = self.chat.save();
+        let chat = if self.chat.chats().is_empty() && self.chat.waiting_total() == 0 {
+            Vec::new()
+        } else {
+            chat
+        };
+        let rooms = if self.rooms.list(0).is_empty() {
+            Vec::new()
+        } else {
+            self.rooms.save()
+        };
         let settings = self.settings;
         for (on, bit) in [
             (settings.relaying, RELAYING),
@@ -74,6 +87,9 @@ impl Easy {
             (settings.expert, EXPERT),
             (self.backup.made, BACKUP_MADE),
             (self.backup.last_shown_ms.is_some(), REMINDER_SHOWN),
+            (self.nick.is_some(), NICK),
+            (!chat.is_empty(), CHAT),
+            (!rooms.is_empty(), ROOMS),
         ] {
             if on {
                 flags |= bit;
@@ -98,6 +114,18 @@ impl Easy {
             out.push(label.len() as u8);
             out.extend_from_slice(label);
         }
+        if let Some(nick) = &self.nick {
+            out.push(nick.len() as u8);
+            out.extend_from_slice(nick.as_bytes());
+        }
+        if !chat.is_empty() {
+            out.extend_from_slice(&(chat.len() as u32).to_be_bytes());
+            out.extend_from_slice(&chat);
+        }
+        if !rooms.is_empty() {
+            out.extend_from_slice(&(rooms.len() as u32).to_be_bytes());
+            out.extend_from_slice(&rooms);
+        }
         out
     }
 
@@ -113,9 +141,6 @@ impl Easy {
         }
         let s = |e| EasyError::State(e);
         let flags = r.u8().map_err(s)?;
-        if flags & !KNOWN != 0 {
-            return Err(s(StateError::Flags));
-        }
         let shown = r.u64().map_err(s)?;
         if flags & REMINDER_SHOWN == 0 && shown != 0 {
             return Err(s(StateError::Flags));
@@ -169,6 +194,23 @@ impl Easy {
                     .map_err(|_| s(StateError::Contact))?;
             }
             easy.labels.insert(peer, label.to_owned());
+        }
+        if flags & NICK != 0 {
+            let length = usize::from(r.u8().map_err(s)?);
+            let nick = std::str::from_utf8(r.take(length).map_err(s)?)
+                .map_err(|_| s(StateError::Contact))?;
+            easy.set_nick(nick).map_err(|_| s(StateError::Contact))?;
+        }
+        if flags & CHAT != 0 {
+            let length = r.u32().map_err(s)? as usize;
+            easy.chat = super::Chat::restore(r.take(length).map_err(s)?)
+                .map_err(|_| s(StateError::Contact))?;
+        }
+        if flags & ROOMS != 0 {
+            let length = r.u32().map_err(s)? as usize;
+            let now_ms = super::seconds().saturating_mul(1000);
+            easy.rooms = super::Rooms::restore(r.take(length).map_err(s)?, now_ms)
+                .map_err(|_| s(StateError::Contact))?;
         }
         if !r.0.is_empty() {
             return Err(s(StateError::Trailing));

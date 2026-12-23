@@ -32,7 +32,9 @@ import java.util.concurrent.Executors;
  * It holds no protocol or state logic and writes no sentence of its own.
  */
 public final class SimpleActivity extends Activity {
-    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, BACKUP, SETTINGS, EXPERT }
+    private static final int SCAN = 1;
+
+    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SETTINGS, EXPERT }
 
     private static final long REFRESH_MS = 2_000;
 
@@ -45,6 +47,16 @@ public final class SimpleActivity extends Activity {
     /** An `indiemesh:` link that opened the app: the Add screen starts with it. */
     private String pendingLink;
     private boolean destroyed;
+    private final Runnable chatRefresh = new Runnable() {
+        @Override public void run() {
+            if (screen == Screen.CHAT) loadChat();
+        }
+    };
+    /** The open conversation: a contact (chat-*) or a room (room-*). */
+    private boolean chatRoom;
+    private TextView chatLog;
+    private ScrollView chatScroll;
+    private int chatShown = -1;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (screen == Screen.HOME) show(Screen.HOME);
@@ -60,6 +72,14 @@ public final class SimpleActivity extends Activity {
             if (pendingLink != null && screen == Screen.HOME) show(Screen.ADD);
         } else {
             show(Screen.WELCOME);
+        }
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request == SCAN && result == RESULT_OK && data != null) {
+            pendingLink = data.getStringExtra(ScanActivity.RESULT);
+            if (SimpleHost.hasAccount(this)) show(Screen.ADD);
         }
     }
 
@@ -95,6 +115,12 @@ public final class SimpleActivity extends Activity {
             case CONTACT:
             case BACKUP:
             case SETTINGS:
+                show(Screen.HOME);
+                break;
+            case CHAT:
+                show(chatRoom ? Screen.ROOMS : Screen.CONTACT);
+                break;
+            case ROOMS:
                 show(Screen.HOME);
                 break;
             case EXPERT:
@@ -223,6 +249,7 @@ public final class SimpleActivity extends Activity {
 
     private void show(Screen next) {
         ui.removeCallbacks(refresh);
+        ui.removeCallbacks(chatRefresh);
         screen = next;
         switch (next) {
             case WELCOME: welcome(); break;
@@ -230,6 +257,8 @@ public final class SimpleActivity extends Activity {
             case HOME: home(); break;
             case ADD: add(); break;
             case CONTACT: contact(); break;
+            case CHAT: chat(); break;
+            case ROOMS: rooms(); break;
             case BACKUP: backup(); break;
             case SETTINGS: settings(); break;
             case EXPERT: expert(); break;
@@ -290,6 +319,12 @@ public final class SimpleActivity extends Activity {
         contacts.setOrientation(LinearLayout.VERTICAL);
         page.addView(contacts);
         button(page, t("simple.home.add"), v -> show(Screen.ADD));
+        button(page, t("simple.room.rooms"), v -> show(Screen.ROOMS));
+        Button pause = button(page, "", v -> {
+            SimpleHost host = SimpleHost.get();
+            host.setUserPaused(!host.userPaused());
+            show(Screen.HOME);
+        });
         button(page, t("simple.settings.title"), v -> show(Screen.SETTINGS));
         setContentView(scroll(page));
 
@@ -300,7 +335,11 @@ public final class SimpleActivity extends Activity {
                 ui.postDelayed(refresh, REFRESH_MS);
                 return;
             }
-            status.setText(t(answer.field("status")));
+            SimpleHost host = SimpleHost.get();
+            pause.setText(t(host.userPaused() ? "simple.service.resume" : "simple.service.pause"));
+            status.setText(host.userPaused() ? t("simple.service.paused")
+                    : host.batteryPaused() ? t("simple.service.paused_battery")
+                    : t(answer.field("status")));
             String mine = answer.field("address");
             address.setText(t("simple.home.my_address") + "\n" + mine);
             ask(() -> SimpleHost.get().ask("qr"), qr -> {
@@ -313,6 +352,10 @@ public final class SimpleActivity extends Activity {
                 hint.setOnClickListener(v -> show(Screen.BACKUP));
                 button(banner, t("simple.backup.title"), v -> show(Screen.BACKUP));
             }
+            java.util.Map<String, Integer> unread = new java.util.HashMap<>();
+            for (String[] line : answer.lines) {
+                if (line.length >= 3 && line[0].equals("unread")) unread.put(line[1], parse(line[2]));
+            }
             int count = 0;
             for (String[] line : answer.lines) {
                 if (line.length < 4 || !line[0].equals("contact")) continue;
@@ -322,6 +365,11 @@ public final class SimpleActivity extends Activity {
                         : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
                 String name = line[1];
                 String who = line[2];
+                Integer news = unread.get(who);
+                if (news != null && news > 0) {
+                    state = SimpleText.get(this, "simple.chat.new",
+                            Collections.singletonMap("count", String.valueOf(news))) + " \u2022 " + state;
+                }
                 button(contacts, name + "\n" + state, v -> {
                     contactName = name;
                     contactAddress = who;
@@ -364,6 +412,8 @@ public final class SimpleActivity extends Activity {
     private void add() {
         LinearLayout page = page();
         title(page, t("simple.home.add"));
+        button(page, t("simple.add.scan"), v -> startActivityForResult(
+                new Intent(this, ScanActivity.class), SCAN));
         EditText address = field(page, t("simple.add.paste"), false);
         if (pendingLink != null) {
             address.setText(pendingLink);
@@ -392,9 +442,13 @@ public final class SimpleActivity extends Activity {
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
             if (answer == null || screen != Screen.ADD) return;
             for (String[] line : answer.lines) {
-                if (line.length < 2 || !line[0].equals("nearby")) continue;
+                if (line.length < 3 || !line[0].equals("nearby")) continue;
                 String who = line[1];
-                button(nearby, who, v -> address.setText(who));
+                String nick = line[2].contains("@") ? line[2].substring(0, line[2].indexOf('@')) : "";
+                button(nearby, line[2], v -> {
+                    address.setText(who);
+                    if (name.getText().length() == 0) name.setText(nick);
+                });
             }
         });
     }
@@ -405,6 +459,10 @@ public final class SimpleActivity extends Activity {
         TextView address = text(page, contactAddress);
         address.setTextIsSelectable(true);
         TextView state = text(page, "");
+        button(page, t("simple.chat.open"), v -> {
+            chatRoom = false;
+            show(Screen.CHAT);
+        });
         Button toggle = button(page, "", v -> { });
         button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
@@ -439,6 +497,184 @@ public final class SimpleActivity extends Activity {
                                 ask(() -> SimpleHost.get().ask("block", contactAddress), a -> show(Screen.CONTACT)))
                         .setNegativeButton(t("simple.expert.cancel"), null).show());
             }
+        });
+    }
+
+    private static String unescape(String text) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\\' && i + 1 < text.length()) {
+                char n = text.charAt(++i);
+                out.append(n == 'n' ? '\n' : n == 't' ? '\t' : n);
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    private static String escape(String text) {
+        return text.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "");
+    }
+
+    private void chat() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(16), dp(16), dp(8));
+        title(root, contactName);
+        chatScroll = new ScrollView(this);
+        chatLog = new TextView(this);
+        chatLog.setTextSize(16);
+        chatLog.setPadding(0, dp(6), 0, dp(6));
+        chatLog.setTextIsSelectable(true);
+        chatScroll.addView(chatLog);
+        root.addView(chatScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        EditText input = new EditText(this);
+        input.setHint(t("simple.chat.hint"));
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setMaxLines(4);
+        row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button send = new Button(this);
+        send.setText(t("simple.chat.send"));
+        send.setOnClickListener(v -> {
+            String message = input.getText().toString().trim();
+            if (message.isEmpty()) return;
+            ask(() -> SimpleHost.get().ask(chatRoom ? "room-send" : "chat-send", contactAddress, escape(message)), answer -> {
+                if (answer != null && answer.ok) {
+                    input.setText("");
+                    loadChat();
+                } else {
+                    note(answer);
+                }
+            });
+        });
+        row.addView(send);
+        root.addView(row);
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        Button clear = new Button(this);
+        clear.setText(t(chatRoom ? "simple.room.leave" : "simple.chat.clear"));
+        clear.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage(t(chatRoom ? "simple.room.leave" : "simple.chat.clear") + ": " + contactName)
+                .setPositiveButton(t(chatRoom ? "simple.room.leave" : "simple.chat.clear"), (d, w) -> {
+                    if (chatRoom) {
+                        ask(() -> SimpleHost.get().ask("room-leave", contactAddress), a -> show(Screen.ROOMS));
+                    } else {
+                        ask(() -> SimpleHost.get().ask("chat-clear", contactAddress), a -> loadChat());
+                    }
+                })
+                .setNegativeButton(t("simple.expert.cancel"), null).show());
+        Button back = new Button(this);
+        back.setText(t("simple.dialog.back"));
+        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.CONTACT));
+        bottom.addView(clear, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bottom.addView(back, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        if (chatRoom) {
+            Button invite = new Button(this);
+            invite.setText(t("simple.room.share"));
+            invite.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("room-invite", contactAddress), a -> {
+                if (a != null && a.ok && a.values.containsKey("invite")) share(a.values.get("invite"));
+            }));
+            root.addView(invite);
+        }
+        root.addView(bottom);
+        setContentView(root);
+        chatShown = -1;
+        loadChat();
+    }
+
+    private void loadChat() {
+        ask(() -> SimpleHost.get().ask(chatRoom ? "room-log" : "chat-log", contactAddress, "0"), answer -> {
+            if (answer == null || screen != Screen.CHAT) return;
+            java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
+            StringBuilder out = new StringBuilder();
+            int count = 0;
+            for (String[] line : answer.lines) {
+                if (line.length < (chatRoom ? 6 : 5) || !line[0].equals("msg")) continue;
+                int flags = parse(line[2]);
+                boolean mine = (flags & 1) != 0;
+                String mark = !mine || chatRoom ? "" : (flags & 2) != 0 ? " \u2713" : " \u2026";
+                String body = unescape(line[chatRoom ? 5 : 4]);
+                if (chatRoom && !mine) body = line[4] + ": " + body;
+                long ms = 0;
+                try { ms = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }
+                out.append(mine ? "> " : "< ").append(body).append("  ")
+                        .append(clock.format(new java.util.Date(ms))).append(mark).append("\n\n");
+                count++;
+            }
+            if (count > 0) ask(() -> SimpleHost.get().ask(chatRoom ? "room-read" : "chat-read", contactAddress), a -> { });
+            chatLog.setText(count == 0 ? t("simple.chat.empty") : out.toString().trim());
+            if (count != chatShown) {
+                chatShown = count;
+                chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+            }
+            ui.postDelayed(chatRefresh, REFRESH_MS);
+        });
+    }
+
+    private void rooms() {
+        LinearLayout page = page();
+        title(page, t("simple.room.rooms"));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        page.addView(list);
+        text(page, t("simple.room.new"));
+        EditText name = field(page, t("simple.room.name"), false);
+        EditText hours = field(page, t("simple.room.hours"), false);
+        hours.setInputType(InputType.TYPE_CLASS_NUMBER);
+        hours.setText("24");
+        button(page, t("simple.room.new"), v -> ask(
+                () -> SimpleHost.get().ask("room-new", name.getText().toString().trim(),
+                        hours.getText().toString().trim()), answer -> {
+                    if (answer != null && answer.ok) {
+                        if (answer.values.containsKey("invite")) share(answer.values.get("invite"));
+                        show(Screen.ROOMS);
+                    } else {
+                        note(answer);
+                    }
+                }));
+        text(page, t("simple.room.join"));
+        EditText invite = field(page, t("simple.room.invite"), false);
+        button(page, t("simple.room.join"), v -> ask(
+                () -> SimpleHost.get().ask("room-join", invite.getText().toString().trim()), answer -> {
+                    if (answer != null && answer.ok) show(Screen.ROOMS); else note(answer);
+                }));
+        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
+        setContentView(scroll(page));
+        ask(() -> SimpleHost.get().ask("rooms"), answer -> {
+            if (answer == null || screen != Screen.ROOMS) return;
+            int count = 0;
+            java.text.DateFormat when = java.text.DateFormat.getDateTimeInstance(
+                    java.text.DateFormat.SHORT, java.text.DateFormat.SHORT);
+            for (String[] line : answer.lines) {
+                if (line.length < 6 || !line[0].equals("room")) continue;
+                count++;
+                String id = line[1];
+                String title = line[2];
+                long end = 0;
+                try { end = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }
+                int unread = parse(line[5]);
+                String info = SimpleText.get(this, "simple.room.members",
+                        Collections.singletonMap("count", line[4])) + " \u2022 "
+                        + SimpleText.get(this, "simple.room.ends",
+                        Collections.singletonMap("time", when.format(new java.util.Date(end))));
+                if (unread > 0) {
+                    info = SimpleText.get(this, "simple.chat.new",
+                            Collections.singletonMap("count", String.valueOf(unread))) + " \u2022 " + info;
+                }
+                button(list, title + "\n" + info, v -> {
+                    contactName = title;
+                    contactAddress = id;
+                    chatRoom = true;
+                    show(Screen.CHAT);
+                });
+            }
+            if (count == 0) text(list, t("simple.room.empty"));
         });
     }
 
@@ -480,7 +716,21 @@ public final class SimpleActivity extends Activity {
         text(page, t("simple.settings.relay.hint")).setTextSize(13);
         CheckBox bridge = check(page, t("simple.settings.bridge"));
         CheckBox background = check(page, t("simple.settings.background"));
+        CheckBox guard = check(page, t("simple.settings.guard"));
+        text(page, t("simple.settings.guard.hint")).setTextSize(13);
+        guard.setChecked(prefs().getBoolean("guard", true));
+        guard.setOnCheckedChangeListener((b, on) -> {
+            prefs().edit().putBoolean("guard", on).apply();
+            if (!on) SimpleHost.get().setBatteryPaused(false);
+        });
         CheckBox expert = check(page, t("simple.settings.expert"));
+        text(page, t("simple.settings.nick"));
+        EditText nick = field(page, t("simple.settings.nick"), false);
+        text(page, t("simple.settings.nick.hint")).setTextSize(13);
+        button(page, t("simple.dialog.save"), v -> {
+            String name = nick.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("nick", name), this::note);
+        });
         text(page, SimpleText.get(this, "simple.version",
                 Collections.singletonMap("version", versionName())));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
@@ -488,6 +738,7 @@ public final class SimpleActivity extends Activity {
         background.setChecked(prefs().getBoolean("background", false));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.SETTINGS) return;
+            nick.setText(answer.field("nick"));
             relay.setChecked("1".equals(answer.field("relay")));
             bridge.setChecked("1".equals(answer.field("bridge")));
             expert.setChecked("1".equals(answer.field("expert")));

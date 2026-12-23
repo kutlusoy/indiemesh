@@ -2,7 +2,7 @@
 //! transport: the desktop daemon reaches them through a local socket, the
 //! Android app through a function call.
 
-use crate::model::{App, Note};
+use crate::model::{address_text, App, Note};
 
 /// What the commands can ask of the network side.
 pub trait Dialer {
@@ -17,8 +17,8 @@ pub trait Dialer {
     fn dial(&mut self, _app: &mut App, _address: &str, _name: &str, _port: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
-    /// Direct neighbours that are not contacts yet, as address text.
-    fn nearby(&self, _app: &App) -> Vec<String> {
+    /// People in reach who are not contacts: address text and the name they suggested.
+    fn nearby(&self, _app: &App) -> Vec<(String, String)> {
         Vec::new()
     }
 }
@@ -44,6 +44,7 @@ pub fn run(
         ("version", []) => format!("ok\t{}\n", crate::VERSION),
         ("home", []) => home(app),
         ("add", [address, name]) => note(&app.add_contact(address, name)),
+        ("nick", [name]) => note(&app.set_nick(name)),
         ("block", [address]) => note(&app.block(address)),
         ("unblock", [address]) => note(&app.unblock(address)),
         ("remove", [address]) => note(&app.remove_contact(address)),
@@ -52,8 +53,44 @@ pub fn run(
         ("dial", [address, name, port]) => note(&net.dial(app, address, name, port)),
         ("nearby", []) => {
             let mut out = String::from("ok\n");
-            for address in net.nearby(app) {
-                out.push_str(&format!("nearby\t{address}\n"));
+            for (address, name) in net.nearby(app) {
+                let name = name.replace(['\t', '\n', '\r'], " ");
+                out.push_str(&format!("nearby\t{address}\t{name}\n"));
+            }
+            out
+        }
+        ("chat-send", [address, text]) => note(&app.chat_send(address, &unescape(text))),
+        ("chat-read", [address]) => note(&app.chat_read(address)),
+        ("chat-clear", [address]) => note(&app.chat_clear(address)),
+        ("chat-log", [address, since]) => chat_log(app, address, since),
+        ("chats", []) => {
+            let mut out = String::from("ok\n");
+            for (address, newest) in app.easy().chats() {
+                out.push_str(&format!("chat\t{}\t{newest}\n", address_text(&address)));
+            }
+            out
+        }
+        ("room-new", [name, hours]) => note(&app.room_new(name, hours)),
+        ("room-join", [link]) => note(&app.room_join(link)),
+        ("room-leave", [id]) => note(&app.room_leave(id)),
+        ("room-send", [id, text]) => note(&app.room_send(id, &unescape(text))),
+        ("room-read", [id]) => note(&app.room_read(id)),
+        ("room-invite", [id]) => match app.easy().room_invite(id) {
+            Ok(link) => format!("ok\tsimple.done\tinvite={link}\n"),
+            Err(_) => err("simple.error.room"),
+        },
+        ("room-log", [id, since]) => room_log(app, id, since),
+        ("rooms", []) => {
+            let mut out = String::from("ok\n");
+            for room in app.easy().rooms() {
+                out.push_str(&format!(
+                    "room\t{}\t{}\t{}\t{}\t{}\n",
+                    im_app::room::id_text(&room.id),
+                    room.name.replace(['\t', '\n', '\r'], " "),
+                    room.end_ms,
+                    room.members,
+                    room.unread
+                ));
             }
             out
         }
@@ -81,6 +118,103 @@ pub fn run(
         }
         _ => err("simple.error.retry"),
     }
+}
+
+/// What `chat-log` may fill of an answer.
+const ANSWER_ROOM: usize = 12_000;
+
+/// A text on one line: backslash, line break and tab are written out.
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+pub fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some(other) => out.push(other),
+            None => {}
+        }
+    }
+    out
+}
+
+/// `ok`, then `msg COUNTER FLAGS TIME_MS TEXT` per message (flags: 1 sent by
+/// me, 2 delivered), oldest first.
+fn chat_log(app: &App, address: &str, since: &str) -> String {
+    let Ok(since) = since.parse::<u64>() else {
+        return err("simple.error.retry");
+    };
+    match app.easy().chat_log(address, since) {
+        Ok(list) => {
+            // The newest messages that fit an answer (the apps read at most 16 KiB).
+            let mut lines = Vec::new();
+            let mut size = 0;
+            for e in list.iter().rev() {
+                let flags = u8::from(e.outgoing) | (u8::from(e.delivered) << 1);
+                let line = format!(
+                    "msg\t{}\t{flags}\t{}\t{}\n",
+                    e.counter,
+                    e.time_ms,
+                    escape(&e.text)
+                );
+                size += line.len();
+                if size > ANSWER_ROOM {
+                    break;
+                }
+                lines.push(line);
+            }
+            lines.reverse();
+            format!("ok\n{}", lines.concat())
+        }
+        Err(_) => err("simple.error.address"),
+    }
+}
+
+/// `ok`, then `msg COUNTER FLAGS TIME_MS AUTHOR TEXT` (flags: 1 mine).
+fn room_log(app: &App, id: &str, since: &str) -> String {
+    let Ok(since) = since.parse::<u64>() else {
+        return err("simple.error.retry");
+    };
+    let Ok(list) = app.easy().room_log(id, since) else {
+        return err("simple.error.room");
+    };
+    let mut lines = Vec::new();
+    let mut size = 0;
+    for (e, who) in list.iter().rev() {
+        let line = format!(
+            "msg\t{}\t{}\t{}\t{}\t{}\n",
+            e.counter,
+            u8::from(e.author.is_none()),
+            e.time_ms,
+            who.replace(['\t', '\n', '\r'], " "),
+            escape(&e.text)
+        );
+        size += line.len();
+        if size > ANSWER_ROOM {
+            break;
+        }
+        lines.push(line);
+    }
+    lines.reverse();
+    format!("ok\n{}", lines.concat())
 }
 
 /// The own contact link as a QR code: `ok`, then one line of 0 and 1 per row.
@@ -131,14 +265,19 @@ pub fn note_line(note: &Note) -> String {
 fn home(app: &App) -> String {
     let home = app.home();
     let mut out = format!(
-        "ok\nstatus\t{}\naddress\t{}\nbackup\t{}\nrelay\t{}\nbridge\t{}\nexpert\t{}\n",
+        "ok\nstatus\t{}\naddress\t{}\nnick\t{}\nshort\t{}\nbackup\t{}\nrelay\t{}\nbridge\t{}\nexpert\t{}\n",
         home.status_key,
         home.my_address,
+        home.my_nick.replace(['\t', '\n', '\r'], " "),
+        home.my_short.replace(['\t', '\n', '\r'], " "),
         u8::from(home.offer_backup),
         u8::from(app.easy().settings().relaying),
         u8::from(app.easy().settings().internet_bridge),
         u8::from(app.easy().settings().expert)
     );
+    for (address, count) in app.easy().unread() {
+        out.push_str(&format!("unread\t{}\t{count}\n", address_text(&address)));
+    }
     for row in home.contacts {
         let flags = u8::from(row.blocked) | (u8::from(row.online) << 1);
         let name = row.name.replace(['\t', '\n', '\r'], " ");
@@ -179,6 +318,47 @@ mod tests {
             .unwrap();
         let link = format!("indiemesh:{}", mine.trim_end_matches(".indie"));
         assert!(ask("add", &[&link, "Me"], &mut quit).starts_with("ok") || true);
+        assert_eq!(ask("nick", &["Ali"], &mut quit), "ok\tsimple.done\n");
+        let home = ask("home", &[], &mut quit);
+        assert!(home.contains("\nnick\tAli\n") && home.contains("\nshort\tAli@"));
+        assert_eq!(ask("nick", &[""], &mut quit), "ok\tsimple.done\n");
+        assert_eq!(unescape(&escape("a\\b\nc\td")), "a\\b\nc\td");
+        assert_eq!(ask("chats", &[], &mut quit), "ok\n");
+        assert_eq!(
+            ask("chat-send", &[mine, "hi"], &mut quit),
+            "err\tsimple.error.not_contact\n"
+        );
+        let made = ask("room-new", &["Picnic", "2"], &mut quit);
+        let link = made.trim_end().split_once("invite=").unwrap().1.to_owned();
+        let rooms = ask("rooms", &[], &mut quit);
+        let id = rooms
+            .lines()
+            .nth(1)
+            .unwrap()
+            .split('\t')
+            .nth(1)
+            .unwrap()
+            .to_owned();
+        assert!(rooms.contains("\tPicnic\t"));
+        assert!(ask("room-invite", &[&id], &mut quit).contains(&link));
+        assert_eq!(
+            ask("room-send", &[&id, "hi\\nthere"], &mut quit),
+            "ok\tsimple.done\n"
+        );
+        assert!(ask("room-log", &[&id, "0"], &mut quit).contains("\thi\\nthere\n"));
+        assert_eq!(
+            ask("room-join", &["nonsense"], &mut quit),
+            "err\tsimple.error.invite\n"
+        );
+        assert_eq!(
+            ask("room-new", &["", "2"], &mut quit),
+            "err\tsimple.error.room\n"
+        );
+        assert_eq!(ask("room-leave", &[&id], &mut quit), "ok\tsimple.done\n");
+        assert_eq!(
+            ask("room-leave", &[&id], &mut quit),
+            "err\tsimple.error.room\n"
+        );
         assert_eq!(ask("nonsense", &[], &mut quit), "err\tsimple.error.retry\n");
         assert!(!quit);
         assert_eq!(ask("quit", &[], &mut quit), "ok\n");

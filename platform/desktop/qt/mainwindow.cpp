@@ -1,6 +1,11 @@
 #include "mainwindow.h"
+#include "chatwindow.h"
 
+#include "background.h"
+
+#include <QAction>
 #include <QApplication>
+#include <QCloseEvent>
 #include <QCheckBox>
 #include <QClipboard>
 #include <QCoreApplication>
@@ -14,7 +19,9 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QMenu>
 #include <QStackedWidget>
+#include <QSystemTrayIcon>
 #include <QThread>
 #include <QVBoxLayout>
 
@@ -55,6 +62,9 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildBackup());
     stack_->addWidget(buildRestore());
     stack_->addWidget(buildSettings());
+    stack_->addWidget(buildRooms());
+    background_->setChecked(background::autostart());
+    setupTray();
     applyTexts();
     connect(&timer_, &QTimer::timeout, this, &MainWindow::refresh);
     timer_.start(1000);
@@ -119,6 +129,11 @@ QWidget *MainWindow::buildHome() {
     list_ = new QListWidget;
     add_ = new QPushButton;
     settings_ = new QPushButton;
+    roomsButton_ = new QPushButton;
+    connect(roomsButton_, &QPushButton::clicked, this, [this] {
+        refreshRooms();
+        showPage(RoomsPage);
+    });
     connect(copy_, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(last_.address); });
     connect(add_, &QPushButton::clicked, this, [this] {
         addAddress_->clear();
@@ -126,13 +141,17 @@ QWidget *MainWindow::buildHome() {
         addError_->clear();
         nearbyList_->clear();
         for (const QString &entry : client_.nearby()) {
-            auto *item = new QListWidgetItem(entry.left(12) + QStringLiteral("..."));
-            item->setData(Qt::UserRole, entry);
+            auto *item = new QListWidgetItem(entry.section(QLatin1Char('\t'), 1));
+            item->setData(Qt::UserRole, entry.section(QLatin1Char('\t'), 0, 0));
+            item->setData(Qt::UserRole + 1, entry.section(QLatin1Char('\t'), 1).section(QLatin1Char('@'), 0, 0));
             nearbyList_->addItem(item);
         }
         showPage(AddPage);
     });
-    connect(settings_, &QPushButton::clicked, this, [this] { showPage(SettingsPage); });
+    connect(settings_, &QPushButton::clicked, this, [this] {
+        nickEdit_->setText(last_.nick);
+        showPage(SettingsPage);
+    });
     connect(backupNow_, &QPushButton::clicked, this, [this] {
         backupCode_->setPlainText(client_.recoveryCode());
         showPage(BackupPage);
@@ -141,7 +160,7 @@ QWidget *MainWindow::buildHome() {
         if (row >= 0) openContact(row);
     });
     return column({status_, addressLabel_, addressValue_, qr_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
-                   add_, settings_});
+                   add_, roomsButton_, settings_});
 }
 
 QWidget *MainWindow::buildAdd() {
@@ -153,6 +172,8 @@ QWidget *MainWindow::buildAdd() {
     nearbyList_->setMaximumHeight(120);
     connect(nearbyList_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         addAddress_->setText(item->data(Qt::UserRole).toString());
+        const QString nick = item->data(Qt::UserRole + 1).toString();
+        if (addName_->text().isEmpty() && !nick.contains(QLatin1String(".."))) addName_->setText(nick);
     });
     addConfirm_ = new QPushButton;
     addBack_ = new QPushButton;
@@ -169,11 +190,101 @@ QWidget *MainWindow::buildAdd() {
     return column({nearbyTitle_, nearbyList_, addAddress_, addName_, addError_, addConfirm_, addBack_});
 }
 
+QWidget *MainWindow::buildRooms() {
+    roomsTitle_ = label(true);
+    roomsNewTitle_ = label();
+    roomsJoinTitle_ = label();
+    roomInfo_ = label();
+    roomInfo_->setTextInteractionFlags(Qt::TextSelectableByMouse);
+    roomsList_ = new QListWidget;
+    roomsList_->setMaximumHeight(140);
+    roomName_ = new QLineEdit;
+    roomHours_ = new QLineEdit(QStringLiteral("24"));
+    roomInvite_ = new QLineEdit;
+    roomCreate_ = new QPushButton;
+    roomJoin_ = new QPushButton;
+    roomsBack_ = new QPushButton;
+    roomsOpen_ = new QPushButton;
+    auto open = [this](const QString &id, const QString &name) {
+        ChatWindow *&window = roomWindows_[id];
+        if (!window) window = new ChatWindow(client_, strings_, id, name, true);
+        window->show();
+        window->raise();
+        window->activateWindow();
+    };
+    connect(roomsList_, &QListWidget::itemActivated, this, [open](QListWidgetItem *item) {
+        open(item->data(Qt::UserRole).toString(), item->data(Qt::UserRole + 1).toString());
+    });
+    connect(roomsOpen_, &QPushButton::clicked, this, [this, open] {
+        if (QListWidgetItem *item = roomsList_->currentItem())
+            open(item->data(Qt::UserRole).toString(), item->data(Qt::UserRole + 1).toString());
+    });
+    connect(roomCreate_, &QPushButton::clicked, this, [this] {
+        QString answer;
+        if (!client_.request({QStringLiteral("room-new"), roomName_->text().trimmed(), roomHours_->text().trimmed()}, &answer)) return;
+        const Note note = ControlClient::parseNote(answer);
+        const int at = answer.indexOf(QStringLiteral("invite="));
+        if (note.ok && at >= 0) {
+            const QString link = answer.mid(at + 7).trimmed();
+            QGuiApplication::clipboard()->setText(link);
+            roomInfo_->setText(link);
+            roomName_->clear();
+        } else {
+            showError(roomInfo_, note);
+        }
+        refreshRooms();
+    });
+    connect(roomJoin_, &QPushButton::clicked, this, [this] {
+        QString answer;
+        if (!client_.request({QStringLiteral("room-join"), roomInvite_->text().trimmed()}, &answer)) return;
+        const Note note = ControlClient::parseNote(answer);
+        if (note.ok) {
+            roomInvite_->clear();
+            roomInfo_->clear();
+        } else {
+            showError(roomInfo_, note);
+        }
+        refreshRooms();
+    });
+    connect(roomsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
+    return column({roomsTitle_, roomsList_, roomsOpen_, roomsNewTitle_, roomName_, roomHours_, roomCreate_, roomInfo_,
+                   roomsJoinTitle_, roomInvite_, roomJoin_, roomsBack_});
+}
+
+void MainWindow::refreshRooms() {
+    QString answer;
+    if (!client_.request({QStringLiteral("rooms")}, &answer)) return;
+    const int row = roomsList_->currentRow();
+    const QSignalBlocker block(roomsList_);
+    roomsList_->clear();
+    for (const QString &line : answer.split(QLatin1Char('\n'))) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() < 6 || f.at(0) != QLatin1String("room")) continue;
+        QString text = f.at(2) + QStringLiteral("  (") +
+                       strings_.format(QStringLiteral("simple.room.members"), {{QStringLiteral("count"), f.at(4)}});
+        if (f.at(5).toInt() > 0)
+            text += QStringLiteral(" \u2022 ") + strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), f.at(5)}});
+        text += QLatin1Char(')');
+        auto *item = new QListWidgetItem(text);
+        item->setData(Qt::UserRole, f.at(1));
+        item->setData(Qt::UserRole + 1, f.at(2));
+        roomsList_->addItem(item);
+    }
+    if (roomsList_->count() == 0) {
+        auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.room.empty")));
+        item->setFlags(Qt::NoItemFlags);
+        roomsList_->addItem(item);
+    } else if (row >= 0 && row < roomsList_->count()) {
+        roomsList_->setCurrentRow(row);
+    }
+}
+
 QWidget *MainWindow::buildContact() {
     contactName_ = label(true);
     contactAddress_ = label();
     contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     contactState_ = label();
+    contactChat_ = new QPushButton;
     contactBlock_ = new QPushButton;
     contactRemove_ = new QPushButton;
     contactBack_ = new QPushButton;
@@ -198,8 +309,17 @@ QWidget *MainWindow::buildContact() {
         showPage(HomePage);
         refresh();
     });
+    connect(contactChat_, &QPushButton::clicked, this, [this] {
+        if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
+        const Contact c = last_.contacts.at(selected_);
+        ChatWindow *&window = chats_[c.address];
+        if (!window) window = new ChatWindow(client_, strings_, c.address, c.name);
+        window->show();
+        window->raise();
+        window->activateWindow();
+    });
     connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({contactName_, contactAddress_, contactState_, contactBlock_, contactRemove_, contactBack_});
+    return column({contactName_, contactAddress_, contactState_, contactChat_, contactBlock_, contactRemove_, contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -247,7 +367,12 @@ QWidget *MainWindow::buildSettings() {
     expert_ = new QCheckBox;
     expertInfo_ = label();
     versionLabel_ = label();
+    nickLabel_ = label();
+    nickHint_ = label();
+    nickEdit_ = new QLineEdit;
+    nickSave_ = new QPushButton;
     settingsBack_ = new QPushButton;
+    connect(nickSave_, &QPushButton::clicked, this, [this] { notify(client_.setNick(nickEdit_->text().trimmed())); });
     connect(relay_, &QCheckBox::clicked, this, [this](bool on) { client_.setRelay(on); });
     connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expert_->isChecked()); });
     connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
@@ -267,7 +392,7 @@ QWidget *MainWindow::buildSettings() {
         expertInfo_->setVisible(on);
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, expert_, expertInfo_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, expert_, expertInfo_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -283,10 +408,24 @@ void MainWindow::applyTexts() {
     contactsTitle_->setText(t("simple.contact.title"));
     add_->setText(t("simple.home.add"));
     settings_->setText(t("simple.settings.title"));
+    roomsButton_->setText(t("simple.room.rooms"));
     addAddress_->setPlaceholderText(t("simple.add.paste"));
     addName_->setPlaceholderText(t("simple.add.name"));
     addConfirm_->setText(t("simple.home.add"));
     addBack_->setText(t("simple.dialog.back"));
+    roomsTitle_->setText(t("simple.room.rooms"));
+    roomsNewTitle_->setText(t("simple.room.new"));
+    roomsJoinTitle_->setText(t("simple.room.join"));
+    roomName_->setPlaceholderText(t("simple.room.name"));
+    roomHours_->setPlaceholderText(t("simple.room.hours"));
+    roomInvite_->setPlaceholderText(t("simple.room.invite"));
+    roomCreate_->setText(t("simple.room.new"));
+    roomJoin_->setText(t("simple.room.join"));
+    roomsOpen_->setText(t("simple.chat.open"));
+    roomsBack_->setText(t("simple.dialog.back"));
+    for (ChatWindow *w : roomWindows_) w->applyTexts();
+    contactChat_->setText(t("simple.chat.open"));
+    for (ChatWindow *w : chats_) w->applyTexts();
     contactBlock_->setText(t("simple.contact.block"));
     contactRemove_->setText(t("simple.contact.remove"));
     contactBack_->setText(t("simple.dialog.back"));
@@ -304,11 +443,17 @@ void MainWindow::applyTexts() {
     relayHint_->setText(t("simple.settings.relay.hint"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
+    if (trayOpen_) trayOpen_->setText(t("simple.tray.open"));
+    if (trayQuit_) trayQuit_->setText(t("simple.tray.quit"));
     nearbyTitle_->setText(t("simple.add.nearby"));
     expert_->setText(t("simple.settings.expert"));
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
     settingsBack_->setText(t("simple.dialog.back"));
+    nickLabel_->setText(t("simple.settings.nick"));
+    nickEdit_->setPlaceholderText(t("simple.settings.nick"));
+    nickHint_->setText(t("simple.settings.nick.hint"));
+    nickSave_->setText(t("simple.dialog.save"));
     refresh();
 }
 
@@ -355,6 +500,15 @@ void MainWindow::refresh() {
         status_->setText(strings_.get(QStringLiteral("simple.error.no_node")));
         return;
     }
+    if (home.unread > last_.unread && tray_ && tray_->isVisible()) {
+        tray_->showMessage(QStringLiteral("IndieMesh"),
+                           strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), home.unread}}));
+    }
+    if (tray_) {
+        tray_->setToolTip(home.unread > 0 ? QStringLiteral("IndieMesh \u2022 ")
+                              + strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), home.unread}})
+                                          : QStringLiteral("IndieMesh"));
+    }
     last_ = home;
     status_->setText(strings_.get(home.statusKey));
     if (addressValue_->text() != home.address) {
@@ -367,6 +521,7 @@ void MainWindow::refresh() {
     bridge_->setChecked(home.bridge);
     expert_->setChecked(home.expert);
     expertInfo_->setVisible(home.expert);
+    if (current() == RoomsPage) refreshRooms();
     if (current() == HomePage) {
         const QSignalBlocker block(list_);
         list_->clear();
@@ -375,7 +530,10 @@ void MainWindow::refresh() {
             const QString state = strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
                                                         : c.online ? QStringLiteral("simple.contact.online")
                                                                    : QStringLiteral("simple.contact.offline"));
-            list_->addItem(c.name + QStringLiteral("  (") + state + QLatin1Char(')'));
+            const QString news = c.unread > 0
+                ? strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), c.unread}}) + QStringLiteral(" \u2022 ")
+                : QString();
+            list_->addItem(c.name + QStringLiteral("  (") + news + state + QLatin1Char(')'));
         }
         if (home.contacts.isEmpty()) {
             auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.home.empty")));
@@ -406,15 +564,60 @@ void MainWindow::showError(QLabel *target, const Note &note) {
     target->setText(strings_.format(note.key, note.args));
 }
 
+void MainWindow::setupTray() {
+    QApplication::setQuitOnLastWindowClosed(false);
+    if (!QSystemTrayIcon::isSystemTrayAvailable()) return;
+    tray_ = new QSystemTrayIcon(background::icon(palette().window().color().lightness() < 128), this);
+    tray_->setToolTip(QStringLiteral("IndieMesh"));
+    auto *menu = new QMenu(this);
+    trayOpen_ = menu->addAction(QString());
+    trayQuit_ = menu->addAction(QString());
+    tray_->setContextMenu(menu);
+    connect(trayOpen_, &QAction::triggered, this, [this] {
+        showNormal();
+        raise();
+        activateWindow();
+    });
+    connect(trayQuit_, &QAction::triggered, this, [this] {
+        tray_->hide();
+        QApplication::quit();
+    });
+    connect(tray_, &QSystemTrayIcon::activated, this, [this](QSystemTrayIcon::ActivationReason reason) {
+        if (reason == QSystemTrayIcon::Trigger || reason == QSystemTrayIcon::DoubleClick) trayOpen_->trigger();
+    });
+    tray_->setVisible(background_->isChecked());
+}
+
+bool MainWindow::hidesToTray() const {
+    return tray_ && tray_->isVisible() && background_->isChecked();
+}
+
+void MainWindow::closeEvent(QCloseEvent *event) {
+    if (hidesToTray()) {
+        hide();
+        event->ignore();
+        return;
+    }
+    event->accept();
+    QApplication::quit();
+}
+
+void MainWindow::changeEvent(QEvent *event) {
+    QMainWindow::changeEvent(event);
+    if (event->type() == QEvent::WindowStateChange && isMinimized() && hidesToTray()) {
+        QTimer::singleShot(0, this, [this] { hide(); });
+    }
+}
+
 void MainWindow::toggleBackground(bool on) {
-    // The service commands of the node program do the work (doc/IM-Clients.md).
-    QProcess p;
-    p.start(nodeProgram(), {QStringLiteral("service"), on ? QStringLiteral("install") : QStringLiteral("uninstall")});
-    const bool ok = p.waitForFinished(30000) && p.exitCode() == 0;
-    if (!ok) {
+    // A login entry for this user and the tray icon: no administrator rights.
+    // The service of the node program stays for servers (doc/IM-Clients.md).
+    if (!background::setAutostart(on)) {
         background_->setChecked(!on);
         QMessageBox::warning(this, QStringLiteral("IndieMesh"), strings_.get(QStringLiteral("simple.settings.background.failed")));
+        return;
     }
+    if (tray_) tray_->setVisible(on);
 }
 
 void MainWindow::restoreAccount() {

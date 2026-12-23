@@ -13,6 +13,25 @@ const EC: [(usize, usize, usize); 6] = [
 ];
 const ALIGN: [usize; 6] = [0, 18, 22, 26, 30, 34];
 
+/// Largest image `decode` looks at (a 4 megapixel camera frame).
+const MAX_PIXELS: usize = 4_000_000;
+
+/// The text of the first QR code in a grey image: one octet per pixel, row
+/// after row. For the camera of the Add screen; `None` when there is no
+/// readable code.
+pub fn decode(width: usize, height: usize, luma: &[u8]) -> Option<String> {
+    let pixels = width.checked_mul(height)?;
+    if width < 21 || height < 21 || pixels > MAX_PIXELS || luma.len() != pixels {
+        return None;
+    }
+    let mut image =
+        rqrr::PreparedImage::prepare_from_greyscale(width, height, |x, y| luma[y * width + x]);
+    image
+        .detect_grids()
+        .into_iter()
+        .find_map(|grid| grid.decode().ok().map(|(_, text)| text))
+}
+
 pub struct Code {
     pub size: usize,
     modules: Vec<bool>,

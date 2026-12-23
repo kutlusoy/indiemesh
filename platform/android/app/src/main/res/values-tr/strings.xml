@@ -68,4 +68,41 @@
     <string name="simple_error_connect" formatted="false">Bu adrese ulaşılamadı. Kontrol edip tekrar deneyin.</string>
     <string name="simple_bridge_done" formatted="false">Tamam.</string>
     <string name="simple_bridge_failed" formatted="false">Olmadı. Sözcükleri kontrol edip tekrar deneyin.</string>
+    <string name="simple_settings_nick" formatted="false">Takma adın</string>
+    <string name="simple_settings_nick_hint" formatted="false">Yakındakiler bunu ad@abc12345.indie olarak görür. Adsız kalmak için boş bırak.</string>
+    <string name="simple_error_short" formatted="false">Yakında bu kısa adrese uyan kimse yok. Tam adresi kullan.</string>
+    <string name="simple_service_pause" formatted="false">Duraklat</string>
+    <string name="simple_service_resume" formatted="false">Sürdür</string>
+    <string name="simple_service_stop" formatted="false">Durdur</string>
+    <string name="simple_service_paused" formatted="false">Duraklatıldı</string>
+    <string name="simple_service_paused_battery" formatted="false">Pil tasarrufu için duraklatıldı</string>
+    <string name="simple_settings_guard" formatted="false">Pil azken duraklat</string>
+    <string name="simple_settings_guard_hint" formatted="false">Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder.</string>
+    <string name="simple_tray_open" formatted="false">IndieMesh’i aç</string>
+    <string name="simple_tray_quit" formatted="false">Çık</string>
+    <string name="simple_scan_hint" formatted="false">Kamerayı diğer kişinin koduna tut.</string>
+    <string name="simple_scan_denied" formatted="false">Taramak için kamera gerekir. Adresi yine de yapıştırabilirsin.</string>
+    <string name="simple_error_not_contact" formatted="false">Sohbet yalnızca kişilerle çalışır. Önce bu kişiyi ekleyin.</string>
+    <string name="simple_error_chat" formatted="false">Bu ileti gönderilemez (boş, çok uzun veya çok fazla bekleyen var).</string>
+    <string name="simple_chat_open" formatted="false">İleti</string>
+    <string name="simple_chat_send" formatted="false">Gönder</string>
+    <string name="simple_chat_hint" formatted="false">İleti yazın</string>
+    <string name="simple_chat_empty" formatted="false">Henüz ileti yok.</string>
+    <string name="simple_chat_clear" formatted="false">Sohbeti sil</string>
+    <string name="simple_done" formatted="false">Tamam.</string>
+    <string name="simple_chat_new" formatted="false">{count} yeni</string>
+    <string name="simple_error_invite" formatted="false">Bu davet geçerli değil.</string>
+    <string name="simple_error_room_ended" formatted="false">Bu oda sona erdi.</string>
+    <string name="simple_error_room" formatted="false">Yapılamaz (ad, süre, çok fazla oda veya bilinmeyen oda).</string>
+    <string name="simple_room_rooms" formatted="false">Odalar</string>
+    <string name="simple_room_new" formatted="false">Yeni oda</string>
+    <string name="simple_room_name" formatted="false">Oda adı</string>
+    <string name="simple_room_hours" formatted="false">Süre (saat)</string>
+    <string name="simple_room_join" formatted="false">Davetle katıl</string>
+    <string name="simple_room_invite" formatted="false">Davet yapıştırın</string>
+    <string name="simple_room_share" formatted="false">Daveti paylaş</string>
+    <string name="simple_room_leave" formatted="false">Odadan ayrıl</string>
+    <string name="simple_room_empty" formatted="false">Henüz oda yok.</string>
+    <string name="simple_room_members" formatted="false">{count} burada</string>
+    <string name="simple_room_ends" formatted="false">{time} ’e kadar</string>
 </resources>

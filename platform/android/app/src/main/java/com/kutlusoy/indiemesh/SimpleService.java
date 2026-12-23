@@ -5,17 +5,44 @@ import android.app.NotificationChannel;
 import android.app.NotificationManager;
 import android.app.PendingIntent;
 import android.app.Service;
+import android.content.BroadcastReceiver;
 import android.content.Context;
 import android.content.Intent;
+import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
+import android.graphics.drawable.Icon;
+import android.os.BatteryManager;
 import android.os.Build;
 import android.os.IBinder;
+import android.os.PowerManager;
 
-/** Keeps the simple mode node running while the app is closed, when the user switched that on. */
+import java.util.concurrent.Executors;
+import java.util.concurrent.ScheduledExecutorService;
+import java.util.concurrent.TimeUnit;
+
+/**
+ * Keeps the node running while the app is closed, when the user switched that on
+ * (IM-Clients: android). The notification always shows the state and offers Pause and
+ * Stop. The battery guard pauses the node on a low battery and in power saving mode;
+ * the watch restarts a node that is not running although it should.
+ */
 public final class SimpleService extends Service {
+    static final String PAUSE = "com.kutlusoy.indiemesh.PAUSE";
+    static final String RESUME = "com.kutlusoy.indiemesh.RESUME";
+    static final String STOP = "com.kutlusoy.indiemesh.STOP";
     private static final String CHANNEL = "simple";
     private static final int ID = 7;
+    private static final int LOW = 15;
+    private static final int OK = 25;
+    private static final long WATCH_SECONDS = 15;
+
     private boolean holding;
+    private ScheduledExecutorService watch;
+    private final BroadcastReceiver power = new BroadcastReceiver() {
+        @Override public void onReceive(Context context, Intent intent) {
+            guard();
+        }
+    };
 
     static void start(Context context) {
         context.startForegroundService(new Intent(context, SimpleService.class));
@@ -26,33 +53,155 @@ public final class SimpleService extends Service {
     }
 
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
+        String action = intent == null ? null : intent.getAction();
+        if (STOP.equals(action)) {
+            quit();
+            return START_NOT_STICKY;
+        }
+        SimpleHost host = SimpleHost.get();
+        if (PAUSE.equals(action)) host.setUserPaused(true);
+        if (RESUME.equals(action)) host.setUserPaused(false);
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(
                 CHANNEL, SimpleText.get(this, "simple.settings.background"),
                 NotificationManager.IMPORTANCE_LOW));
-        PendingIntent open = PendingIntent.getActivity(this, 0,
-                new Intent(this, SimpleActivity.class), PendingIntent.FLAG_IMMUTABLE);
-        Notification notification = new Notification.Builder(this, CHANNEL)
-                .setSmallIcon(android.R.drawable.ic_dialog_info)
-                .setContentTitle(getString(R.string.app_name))
-                .setContentText(SimpleText.get(this, "simple.settings.background"))
-                .setContentIntent(open)
-                .setOngoing(true)
-                .build();
+        Notification notification = notification(SimpleText.get(this, "simple.settings.background"));
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
             startForeground(ID, notification);
         }
-        SimpleHost host = SimpleHost.get();
         if (host.open(this) && !holding) {
             holding = true;
             host.hold();
         }
+        if (watch == null) {
+            registerReceiver(power, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+            registerReceiver(power, new IntentFilter(PowerManager.ACTION_POWER_SAVE_MODE_CHANGED));
+            host.onChange(() -> {
+                if (watch != null) watch.execute(this::show);
+            });
+            watch = Executors.newSingleThreadScheduledExecutor();
+            watch.scheduleWithFixedDelay(this::supervise, 0, WATCH_SECONDS, TimeUnit.SECONDS);
+        }
+        guard();
         return START_STICKY;
     }
 
+    /** Pauses on a low battery, resumes when charging or recovered. */
+    private void guard() {
+        SimpleHost host = SimpleHost.get();
+        boolean on = getSharedPreferences("simple", MODE_PRIVATE).getBoolean("guard", true);
+        Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
+        if (!on || battery == null) {
+            host.setBatteryPaused(false);
+            return;
+        }
+        int scale = Math.max(1, battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100));
+        int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / scale;
+        boolean charging = battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
+        boolean saver = getSystemService(PowerManager.class).isPowerSaveMode();
+        boolean paused = host.batteryPaused();
+        if (!paused) paused = !charging && (level <= LOW || saver);
+        else if (charging || (level >= OK && !saver)) paused = false;
+        host.setBatteryPaused(paused);
+    }
+
+    /** Every few seconds: the state in the notification, and a node that stopped is started again. */
+    private void supervise() {
+        SimpleHost host = SimpleHost.get();
+        if (!host.paused() && !host.running()) {
+            if (holding) {
+                holding = false;
+                host.release();
+            }
+            if (host.open(this)) {
+                holding = true;
+                host.hold();
+            }
+        }
+        show();
+    }
+
+    private void show() {
+        SimpleHost host = SimpleHost.get();
+        String line;
+        if (host.userPaused()) {
+            line = SimpleText.get(this, "simple.service.paused");
+        } else if (host.batteryPaused()) {
+            line = SimpleText.get(this, "simple.service.paused_battery");
+        } else {
+            SimpleHost.Answer home = host.ask("home");
+            line = home == null ? SimpleText.get(this, "simple.error.no_node")
+                    : SimpleText.get(this, home.field("status"));
+            int news = 0;
+            if (home != null) {
+                for (String[] row : home.lines) {
+                    if (row.length >= 3 && row[0].equals("unread")) {
+                        try { news += Integer.parseInt(row[2]); } catch (NumberFormatException ignored) { }
+                    }
+                }
+            }
+            if (news > 0) {
+                line = SimpleText.get(this, "simple.chat.new",
+                        java.util.Collections.singletonMap("count", String.valueOf(news))) + " \u2022 " + line;
+            }
+        }
+        getSystemService(NotificationManager.class).notify(ID, notification(line));
+    }
+
+    private Notification notification(String line) {
+        SimpleHost host = SimpleHost.get();
+        PendingIntent open = PendingIntent.getActivity(this, 0,
+                new Intent(this, SimpleActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        boolean paused = host.userPaused();
+        Notification.Builder builder = new Notification.Builder(this, CHANNEL)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(line)
+                .setContentIntent(open)
+                .setOnlyAlertOnce(true)
+                .setOngoing(true);
+        builder.addAction(new Notification.Action.Builder(
+                Icon.createWithResource(this, paused
+                        ? android.R.drawable.ic_media_play : android.R.drawable.ic_media_pause),
+                SimpleText.get(this, paused ? "simple.service.resume" : "simple.service.pause"),
+                action(paused ? RESUME : PAUSE)).build());
+        builder.addAction(new Notification.Action.Builder(
+                Icon.createWithResource(this, android.R.drawable.ic_menu_close_clear_cancel),
+                SimpleText.get(this, "simple.service.stop"), action(STOP)).build());
+        return builder.build();
+    }
+
+    private PendingIntent action(String name) {
+        Intent intent = new Intent(this, SimpleService.class).setAction(name);
+        return PendingIntent.getService(this, name.hashCode(), intent, PendingIntent.FLAG_IMMUTABLE);
+    }
+
+    /** Stop: the node and the app end completely. */
+    private void quit() {
+        getSharedPreferences("simple", MODE_PRIVATE).edit().putBoolean("background", false).apply();
+        if (holding) {
+            holding = false;
+            SimpleHost.get().release();
+        }
+        stopForeground(STOP_FOREGROUND_REMOVE);
+        stopSelf();
+        android.os.Process.killProcess(android.os.Process.myPid());
+    }
+
     @Override public void onDestroy() {
+        if (watch != null) {
+            watch.shutdownNow();
+            watch = null;
+            SimpleHost.get().onChange(null);
+            SimpleHost.get().setBatteryPaused(false);
+            try {
+                unregisterReceiver(power);
+            } catch (IllegalArgumentException ignored) {
+                // Already gone.
+            }
+        }
         if (holding) {
             holding = false;
             SimpleHost.get().release();

@@ -68,4 +68,41 @@
     <string name="simple_error_connect" formatted="false">Не удалось связаться с этим адресом. Проверьте его и попробуйте снова.</string>
     <string name="simple_bridge_done" formatted="false">Готово.</string>
     <string name="simple_bridge_failed" formatted="false">Не получилось. Проверьте слова и попробуйте снова.</string>
+    <string name="simple_settings_nick" formatted="false">Ваш псевдоним</string>
+    <string name="simple_settings_nick_hint" formatted="false">Люди рядом видят его как имя@abc12345.indie. Оставьте пустым, чтобы остаться без имени.</string>
+    <string name="simple_error_short" formatted="false">Рядом нет никого с таким коротким адресом. Используйте полный адрес.</string>
+    <string name="simple_service_pause" formatted="false">Пауза</string>
+    <string name="simple_service_resume" formatted="false">Продолжить</string>
+    <string name="simple_service_stop" formatted="false">Остановить</string>
+    <string name="simple_service_paused" formatted="false">На паузе</string>
+    <string name="simple_service_paused_battery" formatted="false">На паузе для экономии заряда</string>
+    <string name="simple_settings_guard" formatted="false">Пауза при низком заряде</string>
+    <string name="simple_settings_guard_hint" formatted="false">Ниже 15 процентов без зарядки и в режиме экономии. При зарядке продолжается.</string>
+    <string name="simple_tray_open" formatted="false">Открыть IndieMesh</string>
+    <string name="simple_tray_quit" formatted="false">Выйти</string>
+    <string name="simple_scan_hint" formatted="false">Наведите камеру на код другого человека.</string>
+    <string name="simple_scan_denied" formatted="false">Для сканирования нужна камера. Адрес всё равно можно вставить.</string>
+    <string name="simple_error_not_contact" formatted="false">Чат работает только с контактами. Сначала добавьте этого человека.</string>
+    <string name="simple_error_chat" formatted="false">Это сообщение нельзя отправить (пустое, слишком длинное или слишком много в очереди).</string>
+    <string name="simple_chat_open" formatted="false">Сообщение</string>
+    <string name="simple_chat_send" formatted="false">Отправить</string>
+    <string name="simple_chat_hint" formatted="false">Напишите сообщение</string>
+    <string name="simple_chat_empty" formatted="false">Сообщений пока нет.</string>
+    <string name="simple_chat_clear" formatted="false">Удалить чат</string>
+    <string name="simple_done" formatted="false">Готово.</string>
+    <string name="simple_chat_new" formatted="false">новых: {count}</string>
+    <string name="simple_error_invite" formatted="false">Это приглашение недействительно.</string>
+    <string name="simple_error_room_ended" formatted="false">Эта комната закрыта.</string>
+    <string name="simple_error_room" formatted="false">Не получилось (имя, срок, слишком много комнат или нет такой комнаты).</string>
+    <string name="simple_room_rooms" formatted="false">Комнаты</string>
+    <string name="simple_room_new" formatted="false">Новая комната</string>
+    <string name="simple_room_name" formatted="false">Название комнаты</string>
+    <string name="simple_room_hours" formatted="false">Срок в часах</string>
+    <string name="simple_room_join" formatted="false">Войти по приглашению</string>
+    <string name="simple_room_invite" formatted="false">Вставьте приглашение</string>
+    <string name="simple_room_share" formatted="false">Поделиться приглашением</string>
+    <string name="simple_room_leave" formatted="false">Покинуть комнату</string>
+    <string name="simple_room_empty" formatted="false">Комнат пока нет.</string>
+    <string name="simple_room_members" formatted="false">{count} на связи</string>
+    <string name="simple_room_ends" formatted="false">до {time}</string>
 </resources>

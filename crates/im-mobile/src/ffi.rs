@@ -124,6 +124,42 @@ pub unsafe extern "C" fn im_simple_request(
     .unwrap_or(INTERNAL)
 }
 
+/// Reads a QR code from a grey camera image (one octet per pixel, row after
+/// row). Writes the text to `output` and returns its length; 0 when there is
+/// no readable code; -1 bad arguments, -4 the text does not fit.
+///
+/// # Safety
+/// Both pointers must reference valid, disjoint buffers of the indicated sizes
+/// (`luma`: `width * height` octets).
+#[no_mangle]
+pub unsafe extern "C" fn im_qr_decode(
+    luma: *const u8,
+    width: usize,
+    height: usize,
+    output: *mut u8,
+    output_len: usize,
+) -> i32 {
+    let Some(pixels) = width.checked_mul(height) else {
+        return INVALID;
+    };
+    if luma.is_null() || output.is_null() || pixels == 0 || pixels > 4_000_000 || output_len == 0 {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let luma = unsafe { slice::from_raw_parts(luma, pixels) };
+        let output = unsafe { slice::from_raw_parts_mut(output, output_len) };
+        match im_simple::qr::decode(width, height, luma) {
+            None => 0,
+            Some(text) if text.len() <= output.len() => {
+                output[..text.len()].copy_from_slice(text.as_bytes());
+                text.len() as i32
+            }
+            Some(_) => -4,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
 /// Restores an account from a recovery code into the data folder, before the
 /// node is opened. Writes a note line (as for requests) and returns its
 /// length; -1 bad arguments, -2 the node is open, -3 failed, -4 too small.
@@ -206,6 +242,23 @@ mod tests {
             .unwrap_or_else(|e| e.into_inner());
         unsafe {
             let mut out = [0u8; 256];
+            assert_eq!(
+                im_qr_decode(std::ptr::null(), 30, 30, out.as_mut_ptr(), 256),
+                INVALID
+            );
+            assert_eq!(
+                im_qr_decode(out.as_ptr(), 0, 30, out.as_mut_ptr(), 256),
+                INVALID
+            );
+            assert_eq!(
+                im_qr_decode(out.as_ptr(), usize::MAX, 2, out.as_mut_ptr(), 256),
+                INVALID
+            );
+            let blank = [255u8; 900];
+            assert_eq!(
+                im_qr_decode(blank.as_ptr(), 30, 30, out.as_mut_ptr(), 256),
+                0
+            );
             assert_eq!(im_simple_set_key(std::ptr::null(), 32), INVALID);
             assert_eq!(im_simple_set_key(out.as_ptr(), 31), INVALID);
             assert_eq!(

@@ -80,6 +80,24 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleRequest(
     return result;
 }
 
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_qrDecode(
+        JNIEnv *env, jclass type, jbyteArray luma_array, jint width, jint height,
+        jbyteArray output_array) {
+    (void)type;
+    if (luma_array == NULL || output_array == NULL || width < 1 || height < 1) return -1;
+    jsize output_len = (*env)->GetArrayLength(env, output_array);
+    if (output_len < 1 || output_len > 4096) return -1;
+    if ((int64_t)(*env)->GetArrayLength(env, luma_array) != (int64_t)width * height) return -1;
+    jbyte *luma = (*env)->GetByteArrayElements(env, luma_array, NULL);
+    if (luma == NULL) return -7;
+    uint8_t output[4096];
+    jint result = im_qr_decode((const uint8_t *)luma, (size_t)width, (size_t)height, output,
+                               (size_t)output_len);
+    (*env)->ReleaseByteArrayElements(env, luma_array, luma, JNI_ABORT);
+    if (result > 0) (*env)->SetByteArrayRegion(env, output_array, 0, result, (jbyte *)output);
+    return result;
+}
+
 JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleTick(
         JNIEnv *env, jclass type, jint millis) {
     (void)env;

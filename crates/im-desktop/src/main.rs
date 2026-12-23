@@ -23,6 +23,11 @@ usage: indiemesh [--data-dir DIR] <command>
   dial ADDRESS NAME PORT   make NAME of that person appear on 127.0.0.1:PORT
   relay on|off             help others reach each other (on by default)
   contacts                 list contacts
+  chat ADDRESS [TEXT]      send a text to a contact, or show the conversation
+  room new NAME HOURS      make a temporary room, prints its invite
+  room join INVITE | leave ID | invite ID | send ID TEXT | log ID
+  room                     list the rooms
+  chat ADDRESS [TEXT]      send a text to a contact, or show the conversation
   contacts add ADDRESS NAME
   contacts block|unblock|remove ADDRESS
   backup                   print the recovery code (keep it secret)
@@ -158,8 +163,80 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             Ok(answer) => {
                 for line in answer.lines().skip(1) {
                     let f: Vec<&str> = line.split('\t').collect();
-                    if let ["nearby", address] = f.as_slice() {
-                        println!("{address}");
+                    if let ["nearby", address, name] = f.as_slice() {
+                        println!("{address}\t{name}");
+                    }
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
+        ["chat", address, words @ ..] if !words.is_empty() => {
+            let text = im_simple::command::escape(&words.join(" "));
+            note(&["chat-send", address, &text])
+        }
+        ["chat", address] => match ask(dir, &["chat-log", address, "0"]) {
+            Ok(answer) => {
+                for line in answer.lines().skip(1) {
+                    let f: Vec<&str> = line.split('\t').collect();
+                    if let ["msg", _, flags, _, text] = f.as_slice() {
+                        let mine = flags.parse::<u8>().unwrap_or(0) & 1 != 0;
+                        let text = im_simple::command::unescape(text).replace('\n', " / ");
+                        println!("{} {text}", if mine { ">" } else { "<" });
+                    }
+                }
+                let _ = ask(dir, &["chat-read", address]);
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
+        ["room", "new", name, hours] => match ask(dir, &["room-new", name, hours]) {
+            Ok(answer) => match answer.trim_end().split_once("invite=") {
+                Some((_, link)) => {
+                    println!("{link}");
+                    ExitCode::SUCCESS
+                }
+                None => note(&["room-new", name, hours]),
+            },
+            Err(e) => fail(&e),
+        },
+        ["room", "join", link] => note(&["room-join", link]),
+        ["room", "leave", id] => note(&["room-leave", id]),
+        ["room", "invite", id] => match ask(dir, &["room-invite", id]) {
+            Ok(answer) => {
+                match answer.trim_end().split_once("invite=") {
+                    Some((_, link)) => println!("{link}"),
+                    None => eprintln!("no such room"),
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
+        ["room", "send", id, words @ ..] if !words.is_empty() => {
+            let text = im_simple::command::escape(&words.join(" "));
+            note(&["room-send", id, &text])
+        }
+        ["room", "log", id] => match ask(dir, &["room-log", id, "0"]) {
+            Ok(answer) => {
+                for line in answer.lines().skip(1) {
+                    let f: Vec<&str> = line.split('\t').collect();
+                    if let ["msg", _, flags, _, who, text] = f.as_slice() {
+                        let who = if *flags == "1" { "me" } else { who };
+                        let text = im_simple::command::unescape(text).replace('\n', " / ");
+                        println!("{who}: {text}");
+                    }
+                }
+                let _ = ask(dir, &["room-read", id]);
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
+        ["room"] | ["rooms"] => match ask(dir, &["rooms"]) {
+            Ok(answer) => {
+                for line in answer.lines().skip(1) {
+                    let f: Vec<&str> = line.split('\t').collect();
+                    if let ["room", id, name, _, members, unread] = f.as_slice() {
+                        println!("{id}\t{name}\t{members} here\t{unread} new");
                     }
                 }
                 ExitCode::SUCCESS

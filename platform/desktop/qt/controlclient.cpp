@@ -69,20 +69,27 @@ Note ControlClient::parseNote(const QString &answer) {
 
 Home ControlClient::parseHome(const QString &answer) {
     Home home;
+    QMap<QString, int> news;
     const QStringList lines = answer.split(QLatin1Char('\n'));
     if (lines.isEmpty() || lines.first() != QLatin1String("ok")) return home;
     for (int i = 1; i < lines.size(); ++i) {
         const QStringList f = lines.at(i).split(QLatin1Char('\t'));
         if (f.size() == 2 && f[0] == QLatin1String("status")) home.statusKey = f[1];
         else if (f.size() == 2 && f[0] == QLatin1String("address")) home.address = f[1];
+        else if (f.size() == 2 && f[0] == QLatin1String("nick")) home.nick = f[1];
         else if (f.size() == 2 && f[0] == QLatin1String("backup")) home.backupDue = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("relay")) home.relay = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("bridge")) home.bridge = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("expert")) home.expert = f[1] == QLatin1String("1");
+        else if (f.size() == 3 && f[0] == QLatin1String("unread")) news.insert(f[1], f[2].toInt());
         else if (f.size() == 4 && f[0] == QLatin1String("contact")) {
             const int flags = f[3].toInt();
             home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0});
         }
+    }
+    for (Contact &c : home.contacts) {
+        c.unread = news.value(c.address, 0);
+        home.unread += c.unread;
     }
     home.valid = !home.statusKey.isEmpty();
     return home;
@@ -134,6 +141,12 @@ void ControlClient::setRelay(bool on) const {
     request({QStringLiteral("relay"), on ? QStringLiteral("1") : QStringLiteral("0")}, &answer);
 }
 
+Note ControlClient::setNick(const QString &nick) const {
+    QString answer;
+    if (!request({QStringLiteral("nick"), nick}, &answer)) return {false, QStringLiteral("simple.error.retry"), {}};
+    return parseNote(answer);
+}
+
 QStringList ControlClient::nearby() const {
     QStringList out;
     QString answer;
@@ -141,7 +154,7 @@ QStringList ControlClient::nearby() const {
     const QStringList lines = answer.split(QLatin1Char('\n'));
     for (const QString &line : lines) {
         const QStringList f = line.split(QLatin1Char('\t'));
-        if (f.size() == 2 && f[0] == QLatin1String("nearby")) out.append(f[1]);
+        if (f.size() == 3 && f[0] == QLatin1String("nearby")) out.append(f[1] + QLatin1Char('\t') + f[2]);
     }
     return out;
 }
