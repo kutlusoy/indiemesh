@@ -5,6 +5,7 @@
 
 use crate::model::{App, Note};
 use im_app::{
+    book::{self, Book, Endpoint, Payload},
     bridge::{Config as BridgeConfig, Dial, Expose},
     Event, Node, ServiceId,
 };
@@ -34,6 +35,14 @@ const BEACON_YIELD: Duration = Duration::from_secs(20);
 /// Neighbours the node makes by itself from beacons; more come by hand or by the mesh.
 const MAX_AUTO_PEERS: usize = 8;
 const QUIET_AT: usize = 4;
+/// With fewer neighbours than this the node dials from its address book.
+const WANT_PEERS: usize = 4;
+const BOOK_DIAL_EVERY: Duration = Duration::from_secs(10);
+const BOOK_DIAL_TIMEOUT: Duration = Duration::from_secs(1);
+/// The book goes to every neighbour this often, or sooner (but not within
+/// the gap) when an endpoint was verified that the neighbours do not know.
+const BOOK_SHARE_EVERY: Duration = Duration::from_secs(180);
+const BOOK_GAP: Duration = Duration::from_secs(5);
 const MAX_KNOWN: usize = 16;
 const MTU: usize = 1200;
 const MAX_UDP_SESSIONS: usize = 64;
@@ -60,6 +69,17 @@ pub struct Net {
     last_beacon_dial: Instant,
     exposed: Vec<Expose>,
     dialed: Vec<(Dial, Instant)>,
+    book: Book,
+    /// When each neighbour was last sent the book, and last sent one.
+    sent_book: Vec<(PeerId, Instant)>,
+    heard_book: Vec<(PeerId, Instant)>,
+    last_book_dial: Instant,
+    book_dial_every: Duration,
+    book_wait: Duration,
+    book_gap: Duration,
+    book_news: bool,
+    /// The listening endpoints each neighbour named.
+    advertised: Vec<(PeerId, [SocketAddr; 2])>,
 }
 
 fn read_conf(dir: &Path) -> (Option<u16>, Option<u16>) {
@@ -139,6 +159,15 @@ impl Net {
             last_beacon_dial: Instant::now() - BEACON_DIAL_EVERY,
             exposed: Vec::new(),
             dialed: Vec::new(),
+            book: Book::default(),
+            sent_book: Vec::new(),
+            heard_book: Vec::new(),
+            last_book_dial: Instant::now() - BOOK_DIAL_EVERY,
+            book_dial_every: BOOK_DIAL_EVERY,
+            book_wait: BOOK_DIAL_EVERY,
+            book_gap: BOOK_GAP,
+            book_news: false,
+            advertised: Vec::new(),
         };
         Ok(net)
     }
@@ -164,6 +193,7 @@ impl Net {
                 .accept_tcp(stream, |_| true, HANDSHAKE_TIMEOUT);
         }
         self.beacon_step(app);
+        self.book_step(app);
         let alone = app.easy().node().peers().next().is_none();
         if alone && !self.known.is_empty() && self.last_redial.elapsed() >= REDIAL_EVERY {
             self.last_redial = Instant::now();
@@ -171,6 +201,19 @@ impl Net {
             self.next_known += 1;
             let _ = dial(app, &target, None, HANDSHAKE_TIMEOUT);
         }
+    }
+
+    /// Faster book timing, for tests.
+    pub fn set_book_timing(&mut self, dial_every: Duration, gap: Duration) {
+        self.book_dial_every = dial_every;
+        self.book_wait = dial_every;
+        self.book.set_retry(dial_every * 3);
+        self.book_gap = gap;
+    }
+
+    /// Endpoints in the address book (for tests and the status line).
+    pub fn book_len(&self) -> usize {
+        self.book.len()
     }
 
     /// Sends and reads beacons, and connects to one neighbour that was heard
@@ -209,15 +252,121 @@ impl Net {
             })
         {
             *at = now;
+            let addr = *endpoint;
             self.last_beacon_dial = now;
-            let target = format!("udp:{endpoint}");
-            let _ = dial(app, &target, None, BEACON_DIAL_TIMEOUT);
+            if dial(app, &format!("udp:{addr}"), None, BEACON_DIAL_TIMEOUT).is_ok() {
+                self.verified(Endpoint { addr, udp: true }, now);
+            }
+        }
+    }
+
+    /// Shares the address book with neighbours and, with few neighbours,
+    /// dials one endpoint from it (IM-Routing: address book).
+    fn book_step(&mut self, app: &mut App) {
+        let now = Instant::now();
+        let node = app.easy_mut().node_mut();
+        let peers: Vec<PeerId> = node.peers().collect();
+        self.sent_book.retain(|(p, _)| peers.contains(p));
+        self.heard_book.retain(|(p, _)| peers.contains(p));
+        self.advertised.retain(|(p, _)| peers.contains(p));
+        let news = std::mem::take(&mut self.book_news);
+        for peer in &peers {
+            let due = self
+                .sent_book
+                .iter()
+                .find(|(p, _)| p == peer)
+                .is_none_or(|(_, at)| {
+                    let age = now.duration_since(*at);
+                    age >= BOOK_SHARE_EVERY || (news && age >= self.book_gap)
+                });
+            let Some(remote) = node.remote(*peer) else {
+                continue;
+            };
+            if !due {
+                continue;
+            }
+            let payload = Payload {
+                tcp_port: self.tcp_port,
+                udp_port: self.udp_port,
+                entries: self.book.share(!book::is_public(remote.ip()), now),
+            };
+            // Datagram-only links refuse it; that is fine.
+            let _ = node.send_peers(*peer, &payload.encode());
+            match self.sent_book.iter_mut().find(|(p, _)| p == peer) {
+                Some(entry) => entry.1 = now,
+                None => self.sent_book.push((*peer, now)),
+            }
+        }
+        if peers.len() >= WANT_PEERS || self.last_book_dial.elapsed() < self.book_wait {
+            return;
+        }
+        let mut connected: Vec<SocketAddr> = peers.iter().filter_map(|p| node.remote(*p)).collect();
+        connected.extend(self.advertised.iter().flat_map(|(_, a)| *a));
+        let Some(endpoint) = self.book.next_dial(&connected, now) else {
+            return;
+        };
+        self.last_book_dial = now;
+        // Jitter: two nodes that dial each other at the same moment block each
+        // other's handshake, so their next tries must not stay in step.
+        let mut byte = [0u8; 1];
+        let _ = getrandom::fill(&mut byte);
+        self.book_wait = self.book_dial_every + self.book_dial_every * u32::from(byte[0]) / 256;
+        match dial(app, &endpoint.text(), None, BOOK_DIAL_TIMEOUT) {
+            Ok(_) => self.verified(endpoint, now),
+            Err(()) => self.book.mark_fail(endpoint, now),
+        }
+    }
+
+    fn verified(&mut self, endpoint: Endpoint, now: Instant) {
+        if self.book.mark_ok(endpoint, now) {
+            self.book_news = true;
+        }
+    }
+
+    /// Takes what a neighbour told: its own listening ports at the address
+    /// it is connected from, and the endpoints it passed on. All of it is a
+    /// hint that only a dial can confirm.
+    fn learn_from(&mut self, app: &App, peer: PeerId, data: &[u8]) {
+        let now = Instant::now();
+        let Some(remote) = app.easy().node().remote(peer) else {
+            return;
+        };
+        match self.heard_book.iter().position(|(p, _)| *p == peer) {
+            Some(i) if now.duration_since(self.heard_book[i].1) < self.book_gap => return,
+            Some(i) => self.heard_book[i].1 = now,
+            None if self.heard_book.len() < 64 => self.heard_book.push((peer, now)),
+            None => return,
+        }
+        let Some(payload) = Payload::decode(data) else {
+            return;
+        };
+        let lan = !book::is_public(remote.ip());
+        let own = [
+            SocketAddr::new(remote.ip(), payload.tcp_port),
+            SocketAddr::new(remote.ip(), payload.udp_port),
+        ];
+        match self.advertised.iter_mut().find(|(p, _)| *p == peer) {
+            Some(entry) => entry.1 = own,
+            None => self.advertised.push((peer, own)),
+        }
+        for (addr, udp) in [(own[0], false), (own[1], true)] {
+            self.book.learn(peer, Endpoint { addr, udp }, lan, now);
+        }
+        for (endpoint, _age) in payload.entries {
+            self.book.learn(peer, endpoint, lan, now);
         }
     }
 
     /// Moves the bytes of the bridges (`expose` and `dial`). Call it after
     /// every `App::tick` with the events it returned.
     pub fn bridge(&mut self, app: &mut App, events: &[Event]) {
+        for event in events {
+            match event {
+                Event::Connected(peer) => self.sent_book.retain(|(p, _)| p != peer),
+                Event::Peers { peer, data } => self.learn_from(app, *peer, data),
+                _ => {}
+            }
+        }
         let node = app.easy_mut().node_mut();
         for expose in &mut self.exposed {
             expose.poll(node, events);
@@ -320,13 +469,27 @@ impl Dialer for Net {
 
     fn connect(&mut self, app: &mut App, target: &str) -> Note {
         match dial(app, target, None, HANDSHAKE_TIMEOUT) {
-            Ok(()) => {
+            Ok(_) => {
                 self.remember(target);
+                if let Some(endpoint) = endpoint_of(target) {
+                    self.verified(endpoint, Instant::now());
+                }
                 Note::success("simple.connect.done")
             }
             Err(()) => Note::failure("simple.error.connect"),
         }
     }
+}
+
+fn endpoint_of(target: &str) -> Option<Endpoint> {
+    let (udp, text) = match target.strip_prefix("udp:") {
+        Some(rest) => (true, rest),
+        None => (false, target),
+    };
+    Some(Endpoint {
+        addr: text.parse().ok()?,
+        udp,
+    })
 }
 
 /// `host:port` connects over TCP, `udp:host:port` over UDP.
@@ -335,7 +498,7 @@ fn dial(
     target: &str,
     expected: Option<PeerId>,
     timeout: Duration,
-) -> Result<(), ()> {
+) -> Result<PeerId, ()> {
     let (udp, text) = match target.strip_prefix("udp:") {
         Some(rest) => (true, rest),
         None => (false, target),
@@ -354,13 +517,11 @@ fn dial(
         let socket = UdpSocket::bind(bind).map_err(|_| ())?;
         socket.connect(remote).map_err(|_| ())?;
         node.connect_udp(socket, expected, MTU, timeout)
-            .map(|_| ())
             .map_err(|_| ())
     } else {
-        let stream = TcpStream::connect_timeout(&remote, DIAL_TIMEOUT).map_err(|_| ())?;
-        node.connect_tcp(stream, expected, timeout)
-            .map(|_| ())
-            .map_err(|_| ())
+        let stream =
+            TcpStream::connect_timeout(&remote, timeout.min(DIAL_TIMEOUT)).map_err(|_| ())?;
+        node.connect_tcp(stream, expected, timeout).map_err(|_| ())
     }
 }
 

@@ -55,6 +55,10 @@ pub enum Frame<'a> {
     Route {
         data: &'a [u8],
     },
+    /// Addresses of other nodes between direct neighbours (IM-Routing: address book).
+    Peers {
+        data: &'a [u8],
+    },
 }
 
 const OPEN: u8 = 1;
@@ -66,6 +70,7 @@ const FIN: u8 = 6;
 const RESET: u8 = 7;
 const DATAGRAM: u8 = 8;
 const ROUTE: u8 = 9;
+const PEERS: u8 = 10;
 
 fn put(out: &mut [u8], kind: u8, channel: u32, body: &[&[u8]]) -> Result<usize, FrameError> {
     let length = HEADER_LEN + body.iter().map(|part| part.len()).sum::<usize>();
@@ -104,6 +109,7 @@ impl Frame<'_> {
             Self::Reset { channel } => put(out, RESET, channel, &[]),
             Self::Datagram { service, data } => put(out, DATAGRAM, 0, &[service.as_bytes(), data]),
             Self::Route { data } => put(out, ROUTE, 0, &[data]),
+            Self::Peers { data } => put(out, PEERS, 0, &[data]),
         }
     }
 }
@@ -129,11 +135,15 @@ pub fn decode(bytes: &[u8]) -> Result<Frame<'_>, FrameError> {
             data,
         });
     }
-    if bytes[0] == ROUTE {
+    if bytes[0] == ROUTE || bytes[0] == PEERS {
         if channel != 0 || body.is_empty() {
             return Err(FrameError::InvalidLength);
         }
-        return Ok(Frame::Route { data: body });
+        return Ok(if bytes[0] == ROUTE {
+            Frame::Route { data: body }
+        } else {
+            Frame::Peers { data: body }
+        });
     }
     if channel == 0 {
         return Err(FrameError::InvalidChannel);

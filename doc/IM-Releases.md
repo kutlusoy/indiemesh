@@ -90,7 +90,7 @@ Two levels exist today:
 - **Suite version.** The Noise prologue of the open handshake is `IndieMesh/IM-0036/v1`. Both ends bind it into the handshake hash, so peers on different suites cannot complete a session. Everything that runs inside an authenticated session (application frames, routed frames, the reliable transport) is covered by the suite version. A change to any of those formats that is not backward compatible MUST bump the prologue.
 - **Per format version.** Routing announcements carry a version octet (now 2). The gateway request carries one (1) and its service name ends in `/1`. Backup files and the recovery code carry a format octet, addresses a version octet (1), and the domain separation labels contain `v1`.
 
-Gap: application frames (kinds 1 to 9) and the transport packets (DATA, ACK, PING, CLOSE) carry no version of their own. This is acceptable only because the suite version protects them. The plan keeps it that way and does not add version octets, which would cost octets on every record on radio links.
+Gap: application frames (kinds 1 to 10) and the transport packets (DATA, ACK, PING, CLOSE) carry no version of their own. This is acceptable only because the suite version protects them. The plan keeps it that way and does not add version octets, which would cost octets on every record on radio links.
 
 ### 4. Inventory
 
@@ -99,6 +99,7 @@ Gap: application frames (kinds 1 to 9) and the transport packets (DATA, ACK, PIN
 | Peer identity encoding | [Identity](IM-Identity.md#1-identity) | type octets inside the encoding | yes (identity) | candidate |
 | Destination identifier | [Routing Design](IM-Routing.md#routing-design) section 3 | label `v1` | yes | candidate |
 | Routing announcement | [Routing Design](IM-Routing.md#routing-design) section 4 | version octet 2 | yes, with and without work | candidate (changed on 2026-12-22 for the work nonce) |
+| Address book payload (frame kind 10) | [Address book](IM-Routing.md#address-book-and-peer-exchange) | none, covered by the suite version | yes (unit test) | candidate |
 | Routing data and error frames | [Routing Design](IM-Routing.md#routing-design) section 6 | none, covered by the routing header kind | yes | candidate |
 | Open handshake (Noise XX, proofs) | [Open handshake](IM-Links.md#2-open-handshake) | prologue `v1` | yes | candidate |
 | Stateless Retry and cookie | [Open handshake](IM-Links.md#2-open-handshake) | tag octet, label `v1` | yes | candidate |

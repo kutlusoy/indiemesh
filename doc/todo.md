@@ -10,7 +10,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 
 ## Next
 
-- [ ] P1. Address book and peer exchange (doc/IM-Routing.md, last part): frame, bounded book, dial from the book, public-endpoint report, test with five nodes where only one pair can reach each other directly. Decided 2026-12-23; first in line.
+- [ ] P2. Address book follow-ups: persist verified endpoints across restarts, learn the own public endpoint behind NAT from what neighbours report, carry the payload on radio links (size), beacon dials through the book.
 
 - [ ] M2. Cell layer ([IM-Anonymity](IM-Anonymity.md#4-cell-layer)): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of "no relay learns both ends". Ship only after an outside review.
 - [ ] M5. Android: QR code and scan, Keystore wrapping of the identity, screenshots in CI; then no more screens.

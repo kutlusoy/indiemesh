@@ -65,7 +65,7 @@ Applications talk to a service of a remote identity through channels multiplexed
 
 | Field | Size | Meaning |
 | --- | --- | --- |
-| Type | 1 | OPEN, ACCEPT, REJECT, DATA, CREDIT, FIN, RESET, DATAGRAM |
+| Type | 1 | OPEN, ACCEPT, REJECT, DATA, CREDIT, FIN, RESET, DATAGRAM, ROUTE (9, routing frames between neighbours), PEERS (10, address book between neighbours, channel 0) |
 | Channel | 4 | Chosen by the opener; odd values for the endpoint with the smaller peer identifier (byte-wise comparison of the 38 octet identifiers), even for the other, so that both sides can open channels without collisions. Zero is reserved for datagrams |
 | Body | variable | OPEN: service identifier (16) and mode; REJECT: reason; CREDIT: additional bytes the sender may transmit; DATA, DATAGRAM: payload |
 

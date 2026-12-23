@@ -44,6 +44,8 @@ fn every_frame_round_trips() {
         service: service(),
         data: b"ping",
     });
+    round(Frame::Route { data: b"route" });
+    round(Frame::Peers { data: b"peers" });
 }
 
 #[test]

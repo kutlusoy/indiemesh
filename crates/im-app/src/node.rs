@@ -164,6 +164,12 @@ pub enum Event {
     /// key signed it, so `publisher` is authentic; the message may still be
     /// old, because relays do not know the time.
     Topic(TopicMessage),
+    /// A direct peer sent an address book payload (`send_peers`). The content
+    /// is unverified; see `book::Payload::decode`.
+    Peers {
+        peer: PeerId,
+        data: Vec<u8>,
+    },
 }
 
 /// A verified message of a topic (IM-Applications: programs).
@@ -228,6 +234,10 @@ struct Peer {
     channels: HashMap<u32, Chan>,
     next_id: u32,
     neighbour: Option<NeighbourId>,
+    /// This node dialed the link. Of two links between the same pair, the one
+    /// dialed by the smaller identifier survives on both ends.
+    /// `None` when the embedder attached the link and the direction is unknown.
+    outbound: Option<bool>,
 }
 
 impl Peer {
@@ -273,6 +283,8 @@ pub struct Node {
     /// Earliest next dial and failures so far, per discovered identity.
     dial_backoff: HashMap<PeerId, (u64, u32)>,
     udp_server: Option<UdpServer>,
+    /// Where each direct peer was reached from or to (IM-Routing: address book).
+    remotes: HashMap<PeerId, SocketAddr>,
 }
 
 struct UdpServer {
@@ -326,6 +338,7 @@ impl Node {
             relay_preferred: HashSet::new(),
             dial_backoff: HashMap::new(),
             udp_server: None,
+            remotes: HashMap::new(),
         })
     }
 
@@ -339,6 +352,18 @@ impl Node {
 
     pub fn peers(&self) -> impl Iterator<Item = PeerId> + '_ {
         self.peers.iter().map(|peer| peer.id)
+    }
+
+    /// The network address a direct peer is connected to, if it has one.
+    pub fn remote(&self, peer: PeerId) -> Option<SocketAddr> {
+        self.remotes.get(&peer).copied()
+    }
+
+    /// Sends an address book payload (`book::Payload`) to a direct peer; the
+    /// peer answers with `Event::Peers`. Only reliable links carry it.
+    pub fn send_peers(&mut self, peer: PeerId, data: &[u8]) -> Result<(), Error> {
+        let index = self.index(peer)?;
+        self.transmit(index, &Frame::Peers { data })
     }
 
     pub fn listen(&mut self, service: ServiceId) -> Result<(), Error> {
@@ -361,8 +386,11 @@ impl Node {
         timeout: Duration,
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
+        let remote = stream.peer_addr().ok();
         let link = TcpLink::initiate_open(stream, &self.identity, expected, timeout)?;
-        self.attach(link)
+        let id = self.add(Link::Tcp(Box::new(link)), Some(true))?;
+        self.note_remote(id, remote);
+        Ok(id)
     }
 
     /// Accepts an unknown initiator; `policy` decides on its identity.
@@ -376,8 +404,17 @@ impl Node {
         F: FnOnce(PeerId) -> bool,
     {
         self.check_capacity()?;
+        let remote = stream.peer_addr().ok();
         let link = TcpLink::accept_open(&self.admission, stream, &self.identity, policy, timeout)?;
-        self.attach(link)
+        let id = self.add(Link::Tcp(Box::new(link)), Some(false))?;
+        self.note_remote(id, remote);
+        Ok(id)
+    }
+
+    fn note_remote(&mut self, peer: PeerId, remote: Option<SocketAddr>) {
+        if let Some(remote) = remote {
+            self.remotes.insert(peer, remote);
+        }
     }
 
     fn check_capacity(&self) -> Result<(), Error> {
@@ -389,17 +426,17 @@ impl Node {
 
     /// Adds an authenticated link. One link per peer.
     pub fn attach(&mut self, link: TcpLink) -> Result<PeerId, Error> {
-        self.add(Link::Tcp(Box::new(link)))
+        self.add(Link::Tcp(Box::new(link)), None)
     }
 
     /// Adds an authenticated datagram link. It carries datagrams only.
     pub fn attach_udp_datagrams(&mut self, link: UdpLink) -> Result<PeerId, Error> {
-        self.add(Link::Udp(Box::new(link)))
+        self.add(Link::Udp(Box::new(link)), None)
     }
 
     /// Adds an authenticated reliable UDP link (IM-Links: reliable stream).
     pub fn attach_udp(&mut self, link: UdpStreamLink) -> Result<PeerId, Error> {
-        self.add(Link::UdpStream(Box::new(link)))
+        self.add(Link::UdpStream(Box::new(link)), None)
     }
 
     /// Open-profile handshake over UDP as initiator, with ordered and
@@ -412,8 +449,11 @@ impl Node {
         timeout: Duration,
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
+        let remote = socket.peer_addr().ok();
         let link = UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?;
-        self.attach_udp(link)
+        let id = self.add(Link::UdpStream(Box::new(link)), Some(true))?;
+        self.note_remote(id, remote);
+        Ok(id)
     }
 
     /// Accepts an unknown UDP initiator on a connected socket; `policy`
@@ -438,7 +478,7 @@ impl Node {
             mtu,
             timeout,
         )?;
-        self.attach_udp(link)
+        self.add(Link::UdpStream(Box::new(link)), Some(false))
     }
 
     /// Like `connect_udp`, but datagrams only: no ordering, no retransmission
@@ -479,15 +519,35 @@ impl Node {
         self.attach_udp_datagrams(link)
     }
 
-    fn add(&mut self, link: Link) -> Result<PeerId, Error> {
-        self.check_capacity()?;
+    fn add(&mut self, link: Link, outbound: Option<bool>) -> Result<PeerId, Error> {
         let id = link.peer();
         if id == self.local {
             return Err(Error::SelfConnection);
         }
-        if self.peers.iter().any(|peer| peer.id == id) {
-            return Err(Error::DuplicatePeer);
+        if let Some(index) = self.peers.iter().position(|peer| peer.id == id) {
+            // Two nodes that dial each other at the same moment make two
+            // links. Both ends keep the one the smaller identifier dialed,
+            // so they agree without talking.
+            let lower = self.local.as_bytes().min(id.as_bytes());
+            let dialer = |outbound: bool| {
+                if outbound {
+                    self.local.as_bytes()
+                } else {
+                    id.as_bytes()
+                }
+            };
+            let old = &self.peers[index];
+            let replace = matches!((outbound, old.outbound), (Some(new), Some(old))
+                    if dialer(new) == lower && dialer(old) != lower)
+                && !matches!(link, Link::Routed(_))
+                && !matches!(old.link, Link::Routed(_));
+            if !replace {
+                return Err(Error::DuplicatePeer);
+            }
+            self.peers[index].link.close();
+            self.drop_peer(index);
         }
+        self.check_capacity()?;
         let parity = Peer::parity(self.local, id);
         let neighbour = match &mut self.routing {
             // A session over the mesh is no neighbour: it rides on the router.
@@ -511,6 +571,7 @@ impl Node {
             channels: HashMap::new(),
             next_id: parity,
             neighbour,
+            outbound,
         });
         Ok(id)
     }
@@ -532,6 +593,7 @@ impl Node {
 
     fn drop_peer(&mut self, index: usize) {
         let peer = self.peers.remove(index);
+        self.remotes.remove(&peer.id);
         if let (Link::Served(_), Some(server)) = (&peer.link, &mut self.udp_server) {
             server.listener.close(peer.id);
         }
@@ -900,7 +962,7 @@ impl Node {
             .unwrap_or_default();
         for event in events {
             match event {
-                listener::Event::Accepted { peer, .. } => {
+                listener::Event::Accepted { peer, address } => {
                     if let Some(index) = self
                         .peers
                         .iter()
@@ -908,8 +970,11 @@ impl Node {
                     {
                         self.drop_peer(index);
                     }
-                    match self.add(Link::Served(Box::new(ServedLink::new(peer)))) {
-                        Ok(_) => self.push_event(Event::Connected(peer)),
+                    match self.add(Link::Served(Box::new(ServedLink::new(peer))), Some(false)) {
+                        Ok(_) => {
+                            self.remotes.insert(peer, address);
+                            self.push_event(Event::Connected(peer));
+                        }
                         Err(_) => {
                             if let Some(server) = self.udp_server.as_mut() {
                                 server.listener.close(peer);
@@ -1353,7 +1418,7 @@ impl Node {
                 if let Ok(link) =
                     RoutedLink::new(source, *session, proof, routed::session_mtu(room))
                 {
-                    if let Ok(peer) = self.add(Link::Routed(Box::new(link))) {
+                    if let Ok(peer) = self.add(Link::Routed(Box::new(link)), None) {
                         self.push_event(Event::Connected(peer));
                     }
                 }
@@ -1724,6 +1789,12 @@ impl Node {
                     let now = routing.now();
                     routing.router.receive(neighbour, data, now);
                 }
+            }
+            Frame::Peers { data } => {
+                self.push_event(Event::Peers {
+                    peer,
+                    data: data.to_vec(),
+                });
             }
             Frame::Datagram { service, data } => {
                 if self.listeners.contains(&service) {

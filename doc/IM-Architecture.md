@@ -37,7 +37,7 @@ The public network is open and permissionless. Anyone can join, relay, offer a s
 | Identity and address | Ed25519 key, `.indie` host name from the key | `im-core` | [IM-Identity](IM-Identity.md) | done |
 | Link security | open Noise XX handshake, authenticated records | `im-session` | [IM-Links](IM-Links.md#2-open-handshake) | done |
 | Links | TCP, UDP with a reliable stream, radio through the datagram adapter | `im-link` | [IM-Links](IM-Links.md) | IP done, radio simulated |
-| Discovery | beacons, address book (planned) | `im-discovery` | section 8, [IM-Routing](IM-Routing.md#address-book-and-peer-exchange) | beacon done |
+| Discovery | beacons, address book and peer exchange | `im-discovery`, `im-app::book` | section 8, [IM-Routing](IM-Routing.md#address-book-and-peer-exchange) | done |
 | Routing | signed announcements, routes, forwarding, path MTU, bounds | `im-route` | [IM-Routing](IM-Routing.md) | done |
 | Services and topics | signed service records (frame 4), topic messages (frame 5) | `im-route` | [IM-Routing](IM-Routing.md) | done |
 | End to end | routed sessions, stream channels, datagrams | `im-app` | [IM-Applications](IM-Applications.md) | done |

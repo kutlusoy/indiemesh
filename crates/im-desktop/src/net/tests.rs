@@ -261,3 +261,66 @@ fn two_nodes_find_each_other_by_beacon_without_any_address() {
         "{seen_b:?}"
     );
 }
+
+/// Five nodes, each told about only the one before it. The address book must
+/// connect the rest without any further help.
+#[test]
+fn the_address_book_connects_a_chain_of_nodes() {
+    use std::sync::atomic::AtomicUsize;
+    const N: usize = 5;
+    let stop = Arc::new(AtomicBool::new(false));
+    let counts: Vec<Arc<AtomicUsize>> = (0..N).map(|_| Arc::new(AtomicUsize::new(0))).collect();
+    let ports: Arc<std::sync::Mutex<Vec<Option<u16>>>> =
+        Arc::new(std::sync::Mutex::new(vec![None; N]));
+    let handles: Vec<_> = (0..N)
+        .map(|i| {
+            let (stop, count, ports) = (stop.clone(), counts[i].clone(), ports.clone());
+            thread::spawn(move || {
+                let d = dir(&format!("book{i}"));
+                let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+                let beacons = im_discovery::beacon::Config {
+                    port: 0,
+                    ..Default::default()
+                };
+                let mut net = Net::start_with(&d, &mut app, LOCAL, None, beacons).unwrap();
+                net.set_book_timing(Duration::from_millis(1500), Duration::from_millis(200));
+                ports.lock().unwrap()[i] = Some(net.ports().0);
+                let mut told = false;
+                while !stop.load(Ordering::Relaxed) {
+                    let events = app.tick(Duration::from_millis(5));
+                    net.bridge(&mut app, &events);
+                    net.step(&mut app);
+                    count.store(app.easy().node().peers().count(), Ordering::Relaxed);
+                    // Only the one before is told about, once it is up.
+                    let before = i.checked_sub(1).and_then(|j| ports.lock().unwrap()[j]);
+                    if let (false, Some(port)) = (told, before) {
+                        told = net.connect(&mut app, &format!("127.0.0.1:{port}")).ok;
+                    }
+                }
+                let known = net.book_len();
+                let _ = fs::remove_dir_all(d);
+                known
+            })
+        })
+        .collect();
+    let end = Instant::now() + Duration::from_secs(40);
+    let connected = |counts: &[Arc<AtomicUsize>]| {
+        // A chain has 1 link at its ends and 2 inside: more means the book worked.
+        counts
+            .iter()
+            .map(|c| c.load(Ordering::Relaxed))
+            .sum::<usize>()
+            > 2 * (N - 1) + 2
+    };
+    while !connected(&counts) && Instant::now() < end {
+        thread::sleep(Duration::from_millis(100));
+    }
+    let total: usize = counts.iter().map(|c| c.load(Ordering::Relaxed)).sum();
+    stop.store(true, Ordering::Relaxed);
+    let books: Vec<usize> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    let peers: Vec<usize> = counts.iter().map(|c| c.load(Ordering::Relaxed)).collect();
+    assert!(
+        total > 2 * (N - 1) + 2,
+        "links {total}, peers {peers:?}, books {books:?}"
+    );
+}
