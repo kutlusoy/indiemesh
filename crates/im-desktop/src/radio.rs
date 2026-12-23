@@ -6,8 +6,9 @@ use im_core::identity::PeerId;
 use im_radio::{frame::Region, Dongle, Error, Info, RadioPort, Received, Wire, ESP_NOW};
 use serialport::{SerialPort, SerialPortType};
 use std::{
+    collections::VecDeque,
     io,
-    sync::{Arc, Mutex},
+    sync::{Arc, Mutex, Weak},
     time::{Duration, Instant},
 };
 
@@ -18,6 +19,10 @@ const SCAN_EVERY: Duration = Duration::from_secs(5);
 const BEACON_EVERY: Duration = Duration::from_secs(3);
 const BEACON_TAG: u8 = 0x42;
 const BEACON_LEN: usize = 33;
+/// Frames kept for a link that does not read.
+const QUEUE_MAX: usize = 64;
+/// Radio neighbours per dongle.
+const MAX_NEIGHBOURS: usize = 4;
 pub const HANDSHAKE: Duration = Duration::from_secs(4);
 
 pub type Port = Box<dyn RadioPort + Send>;
@@ -39,20 +44,75 @@ impl Wire for Serial {
     }
 }
 
-/// The dongle is shared so that it survives a failed handshake: the link
-/// owns one handle, the radio keeps the other.
-#[derive(Clone)]
-struct Shared(Arc<Mutex<Port>>);
+type Queue = Arc<Mutex<VecDeque<Received>>>;
 
-impl RadioPort for Shared {
+/// One dongle, several readers. Every frame is heard by all links of the
+/// radio: each one keeps what authenticates for it and drops the rest, so a
+/// frame read for one is passed on to the queues of the others.
+struct Hub {
+    port: Port,
+    queues: Vec<Weak<Mutex<VecDeque<Received>>>>,
+}
+
+#[derive(Clone)]
+struct Shared(Arc<Mutex<Hub>>);
+
+struct Handle {
+    hub: Shared,
+    queue: Queue,
+}
+
+impl Shared {
+    fn new(port: Port) -> Self {
+        Self(Arc::new(Mutex::new(Hub {
+            port,
+            queues: Vec::new(),
+        })))
+    }
+
+    fn handle(&self) -> Handle {
+        let queue = Queue::default();
+        let mut hub = self.0.lock().unwrap();
+        hub.queues.retain(|q| q.strong_count() > 0);
+        hub.queues.push(Arc::downgrade(&queue));
+        Handle {
+            hub: self.clone(),
+            queue,
+        }
+    }
+}
+
+impl RadioPort for Handle {
     fn info(&self) -> Info {
-        self.0.lock().unwrap().info()
+        self.hub.0.lock().unwrap().port.info()
     }
+
     fn send(&mut self, frame: &[u8]) -> Result<(), Error> {
-        self.0.lock().unwrap().send(frame)
+        self.hub.0.lock().unwrap().port.send(frame)
     }
+
     fn receive(&mut self, wait: Duration) -> Result<Option<Received>, Error> {
-        self.0.lock().unwrap().receive(wait)
+        let mut hub = self.hub.0.lock().unwrap();
+        if let Some(frame) = self.queue.lock().unwrap().pop_front() {
+            return Ok(Some(frame));
+        }
+        let Some(frame) = hub.port.receive(wait)? else {
+            return Ok(None);
+        };
+        for queue in hub.queues.iter().filter_map(Weak::upgrade) {
+            if Arc::ptr_eq(&queue, &self.queue) {
+                continue;
+            }
+            let mut queue = queue.lock().unwrap();
+            if queue.len() < QUEUE_MAX {
+                queue.push_back(Received {
+                    rssi: frame.rssi,
+                    snr: frame.snr,
+                    data: frame.data.clone(),
+                });
+            }
+        }
+        Ok(Some(frame))
     }
 }
 
@@ -81,11 +141,12 @@ pub fn find(want: Option<&str>) -> Option<Port> {
 
 pub struct Radio {
     find: Box<dyn FnMut() -> Option<Port> + Send>,
-    port: Option<Shared>,
+    hub: Option<Shared>,
+    own: Option<Handle>,
     last_scan: Instant,
     last_beacon: Instant,
-    /// The neighbour of the current link.
-    linked: Option<PeerId>,
+    /// The neighbours this radio has links to.
+    linked: Vec<PeerId>,
 }
 
 pub enum Action {
@@ -97,59 +158,61 @@ impl Radio {
     pub fn new(find: Box<dyn FnMut() -> Option<Port> + Send>) -> Self {
         Self {
             find,
-            port: None,
+            hub: None,
+            own: None,
             last_scan: Instant::now() - SCAN_EVERY,
             last_beacon: Instant::now() - BEACON_EVERY,
-            linked: None,
+            linked: Vec::new(),
         }
-    }
-
-    pub fn linked(&self) -> Option<PeerId> {
-        self.linked
     }
 
     pub fn has_dongle(&self) -> bool {
-        self.port.is_some()
+        self.hub.is_some()
     }
 
-    /// One turn. `alive` tells whether the node still has the radio link.
-    /// Returns a handshake to run when another node was heard.
-    pub fn step(&mut self, me: PeerId, alive: bool) -> Option<Action> {
-        if self.linked.is_some() {
-            if alive {
-                return None;
-            }
-            self.linked = None;
-        }
-        if self.port.is_none() {
+    /// One turn. `alive` tells whether the node still has a link to a peer.
+    /// Returns a handshake to run when a node was heard that has no link yet.
+    pub fn step(&mut self, me: PeerId, alive: impl Fn(PeerId) -> bool) -> Option<Action> {
+        self.linked.retain(|p| alive(*p));
+        if self.hub.is_none() {
             if self.last_scan.elapsed() < SCAN_EVERY {
                 return None;
             }
             self.last_scan = Instant::now();
-            self.port = (self.find)().map(|p| Shared(Arc::new(Mutex::new(p))));
+            let hub = Shared::new((self.find)()?);
+            self.own = Some(hub.handle());
+            self.hub = Some(hub);
         }
-        let port = self.port.as_mut()?;
-        if self.last_beacon.elapsed() >= BEACON_EVERY {
+        let own = self.own.as_mut()?;
+        let lost = if self.last_beacon.elapsed() >= BEACON_EVERY {
             self.last_beacon = Instant::now();
             let mut beacon = vec![BEACON_TAG];
             beacon.extend_from_slice(&me.public_key());
-            if port.send(&beacon).is_err() {
-                self.port = None;
-                return None;
-            }
-        }
-        let frame = match port.receive(Duration::from_millis(5)) {
+            own.send(&beacon).is_err()
+        } else {
+            false
+        };
+        let heard = if lost {
+            Err(Error::Protocol)
+        } else {
+            own.receive(Duration::from_millis(5))
+        };
+        let frame = match heard {
             Ok(Some(frame)) => frame,
             Ok(None) => return None,
             Err(_) => {
-                self.port = None;
+                self.hub = None;
+                self.own = None;
+                self.linked.clear();
                 return None;
             }
         };
-        let peer = beacon_of(&frame.data).filter(|p| *p != me)?;
-        self.last_beacon = Instant::now();
-        let handle: Port = Box::new(port.clone());
-        self.linked = Some(peer);
+        let peer = beacon_of(&frame.data).filter(|p| *p != me && !self.linked.contains(p))?;
+        if self.linked.len() >= MAX_NEIGHBOURS {
+            return None;
+        }
+        let handle: Port = Box::new(self.hub.as_ref()?.handle());
+        self.linked.push(peer);
         Some(if me.as_bytes() < peer.as_bytes() {
             Action::Connect(handle, peer)
         } else {
@@ -157,9 +220,9 @@ impl Radio {
         })
     }
 
-    /// The handshake failed: the radio stays, the next beacon tries again.
-    pub fn failed(&mut self) {
-        self.linked = None;
+    /// The handshake failed: the next beacon of that node tries again.
+    pub fn failed(&mut self, peer: PeerId) {
+        self.linked.retain(|p| *p != peer);
     }
 }
 

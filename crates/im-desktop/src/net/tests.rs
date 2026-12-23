@@ -349,7 +349,7 @@ fn verified_endpoints_survive_a_restart() {
 }
 
 #[test]
-fn two_nodes_find_each_other_over_a_radio_and_link() {
+fn three_nodes_on_one_radio_medium_link_with_each_other() {
     use im_radio::{
         frame::Region,
         soft::{Medium, Soft},
@@ -362,40 +362,44 @@ fn two_nodes_find_each_other_over_a_radio_and_link() {
         budget: u32::MAX,
         cost: 300,
     };
-    let mut dongles = Vec::new();
-    for _ in 0..2 {
-        let mut d = Dongle::open(Soft::new(&air, info)).unwrap();
-        d.set_region(Region::Open).unwrap();
-        dongles.push(d);
-    }
-    let stop = Arc::new(AtomicBool::new(false));
-    let run = |name: &'static str, dongle: Dongle<Soft>, stop: Arc<AtomicBool>| {
-        thread::spawn(move || {
-            let d = dir(name);
-            let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
-            let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
-            let mut dongle = Some(dongle);
-            net.set_radio_finder(Box::new(move || {
-                dongle.take().map(|d| Box::new(d) as radio::Port)
-            }));
-            let mut linked = false;
-            let end = Instant::now() + Duration::from_secs(25);
-            while !stop.load(Ordering::Relaxed) && Instant::now() < end {
-                app.tick(Duration::from_millis(5));
-                net.step(&mut app);
-                linked |= app.easy().node().peers().next().is_some();
-                if linked {
-                    break;
-                }
-            }
-            let _ = fs::remove_dir_all(d);
-            linked
+    let dongles: Vec<_> = (0..3)
+        .map(|_| {
+            let mut d = Dongle::open(Soft::new(&air, info)).unwrap();
+            d.set_region(Region::Open).unwrap();
+            d
         })
-    };
-    let b = dongles.pop().unwrap();
-    let a = dongles.pop().unwrap();
-    let ha = run("radio-a", a, stop.clone());
-    let hb = run("radio-b", b, stop.clone());
-    let (ra, rb) = (ha.join().unwrap(), hb.join().unwrap());
-    assert!(ra && rb, "linked a={ra} b={rb}");
+        .collect();
+    let handles: Vec<_> = dongles
+        .into_iter()
+        .enumerate()
+        .map(|(i, dongle)| {
+            thread::spawn(move || {
+                let d = dir(["radio-a", "radio-b", "radio-c"][i]);
+                let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+                let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+                let mut dongle = Some(dongle);
+                net.set_radio_finder(Box::new(move || {
+                    dongle.take().map(|d| Box::new(d) as radio::Port)
+                }));
+                // Stay until the others are linked too, then report.
+                let end = Instant::now() + Duration::from_secs(40);
+                let mut full = None;
+                while Instant::now() < end {
+                    app.tick(Duration::from_millis(5));
+                    net.step(&mut app);
+                    if app.easy().node().peers().count() == 2 && full.is_none() {
+                        full = Some(Instant::now() + Duration::from_secs(4));
+                    }
+                    if full.is_some_and(|t| Instant::now() > t) {
+                        break;
+                    }
+                }
+                let count = app.easy().node().peers().count();
+                let _ = fs::remove_dir_all(d);
+                count
+            })
+        })
+        .collect();
+    let counts: Vec<usize> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    assert_eq!(counts, vec![2, 2, 2]);
 }

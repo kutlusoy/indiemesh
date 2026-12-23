@@ -236,21 +236,18 @@ impl Net {
     fn radio_step(&mut self, app: &mut App) {
         let node = app.easy_mut().node_mut();
         let me = node.peer_id();
-        let alive = self
-            .radio
-            .linked()
-            .is_some_and(|p| node.peers().any(|q| q == p));
-        let result = match self.radio.step(me, alive) {
+        let peers: Vec<PeerId> = node.peers().collect();
+        let (result, peer) = match self.radio.step(me, |p| peers.contains(&p)) {
             None => return,
             Some(radio::Action::Connect(port, peer)) => {
-                node.connect_radio(port, peer, radio::HANDSHAKE)
+                (node.connect_radio(port, peer, radio::HANDSHAKE), peer)
             }
             Some(radio::Action::Accept(port, peer)) => {
-                node.accept_radio(port, peer, radio::HANDSHAKE)
+                (node.accept_radio(port, peer, radio::HANDSHAKE), peer)
             }
         };
         if result.is_err() {
-            self.radio.failed();
+            self.radio.failed(peer);
         }
     }
 
