@@ -2,10 +2,12 @@
 //! IM-Releases: freeze). Another implementation must produce and accept them.
 
 use crate::{
+    chat,
     frame::Frame,
     gateway::{Status, Target},
     routed, Mode, Reason, ServiceId,
 };
+use im_core::identity::PeerId;
 
 fn hex(bytes: &[u8]) -> String {
     bytes.iter().map(|b| format!("{b:02x}")).collect()
@@ -18,8 +20,46 @@ fn frame(f: Frame<'_>) -> Vec<u8> {
 }
 
 fn vectors() -> Vec<(&'static str, Vec<u8>)> {
+    use crate::room::{self, Invite};
+    use im_core::identity::IdentityKey;
     let service = ServiceId::from_name("chat/1");
+    let a = IdentityKey::from_seed(&[1; 32]).unwrap().peer_id().unwrap();
+    let b = IdentityKey::from_seed(&[2; 32]).unwrap().peer_id().unwrap();
+    let invite = Invite {
+        id: [3; 16],
+        key: [4; 32],
+        end_ms: (1_767_225_600 + 60 * 60) * 1000,
+        name: "Hike".into(),
+    };
+    let tag = |label: &[u8], first: &PeerId, second: Option<&PeerId>| {
+        let mut parts: Vec<&[u8]> = vec![label, &invite.id, first.as_bytes()];
+        if let Some(second) = second {
+            parts.push(second.as_bytes());
+        }
+        room::hmac(&invite.key, &parts).to_vec()
+    };
+    let mut join = vec![1, 1];
+    join.extend_from_slice(&invite.id);
+    join.extend(tag(room::JOIN_LABEL, &a, Some(&b)));
+    let mut joined = vec![1, 3];
+    joined.extend_from_slice(&invite.id);
+    joined.extend(tag(room::JOINED_LABEL, &a, Some(&b)));
     vec![
+        ("service_id_chat", chat::service().as_bytes().to_vec()),
+        ("service_id_room", room::service().as_bytes().to_vec()),
+        (
+            "chat_text",
+            chat::encode([7; 8], 1_800_000_000_000, "hello"),
+        ),
+        ("chat_ack", chat::ack([7; 8])),
+        ("room_invite", invite.link().into_bytes()),
+        ("room_presence_tag", tag(room::PRESENCE, &a, None)),
+        ("room_join", join),
+        ("room_joined", joined),
+        (
+            "room_message",
+            room::message_record(&invite.id, [9; 8], 1_800_000_000_000, "hi"),
+        ),
         ("service_id_chat_1", service.as_bytes().to_vec()),
         (
             "frame_open",
@@ -96,6 +136,15 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
 }
 
 const PINNED: &[(&str, &str)] = &[
+    ("service_id_chat", "859d5f7ffcfe87fda3c18347be18a98c"),
+    ("service_id_room", "52eeebc6f1aec44efc15d795efb7e469"),
+    ("chat_text", "01010707070707070707000001a3185c5000000568656c6c6f"),
+    ("chat_ack", "01020707070707070707"),
+    ("room_invite", "696e6469656d6573682d726f6f6d3a6165627167617964616d627167617964616d627167617964616d62716962616561716361696261656171636169626165617163616962616561716361696261656171636169626165617163616962616161616164796263696e6676776b"),
+    ("room_presence_tag", "de1c2c22b297c8a3a60fec234f5343ca"),
+    ("room_join", "010103030303030303030303030303030303d89e2c05a2b3a2b0dc4ca8bab3315906"),
+    ("room_joined", "010303030303030303030303030303030303216bb76c8fb89266e9244d83c0922bf1"),
+    ("room_message", "0102030303030303030303030303030303030909090909090909000001a3185c500000026869"),
     ("service_id_chat_1", "fbe6265ea27a7db86fd4aee381216cbc"),
     (
         "frame_open",
