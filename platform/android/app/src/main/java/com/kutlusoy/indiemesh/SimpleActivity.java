@@ -477,15 +477,17 @@ public final class SimpleActivity extends Activity {
         button(page, t("simple.home.add"), v -> {
             String a = address.getText().toString().trim();
             String n = name.getText().toString().trim();
-            if (a.contains("\t") || n.contains("\t")) return;
-            ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
-                if (answer != null && answer.ok) {
-                    note(answer);
-                    show(Screen.HOME);
-                } else {
-                    note(answer);
-                }
-            });
+            if (a.contains("\t") || n.contains("\t") || a.isEmpty()) return;
+            java.util.Map<String, String> who = new java.util.HashMap<>();
+            who.put("name", n.isEmpty() ? a : n);
+            who.put("address", a);
+            new AlertDialog.Builder(this).setMessage(SimpleText.get(this, "simple.add.confirm", who))
+                .setPositiveButton(t("simple.home.add"), (d, w) ->
+                    ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
+                        note(answer);
+                        if (answer != null && answer.ok) show(Screen.HOME);
+                    }))
+                .setNegativeButton(t("simple.dialog.back"), null).show();
         });
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setContentView(scroll(page));

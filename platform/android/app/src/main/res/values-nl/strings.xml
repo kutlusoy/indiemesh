@@ -25,7 +25,9 @@
     <string name="simple_add_scan" formatted="false">Code scannen</string>
     <string name="simple_add_nearby" formatted="false">Mensen in de buurt</string>
     <string name="simple_add_paste" formatted="false">Adres plakken</string>
-    <string name="simple_add_confirm" formatted="false">{name} toevoegen?</string>
+    <string name="simple_add_confirm" formatted="false">{name} toevoegen?
+{address}
+Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_add_name" formatted="false">Naam</string>
     <string name="simple_add_done" formatted="false">{name} is toegevoegd.</string>
     <string name="simple_error_address" formatted="false">Dit is geen adres. Controleer het en probeer opnieuw.</string>

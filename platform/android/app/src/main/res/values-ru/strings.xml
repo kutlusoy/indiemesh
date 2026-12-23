@@ -25,7 +25,9 @@
     <string name="simple_add_scan" formatted="false">Сканировать код</string>
     <string name="simple_add_nearby" formatted="false">Люди рядом</string>
     <string name="simple_add_paste" formatted="false">Вставить адрес</string>
-    <string name="simple_add_confirm" formatted="false">Добавить {name}?</string>
+    <string name="simple_add_confirm" formatted="false">Добавить {name}?
+{address}
+Проверьте, что это адрес, который назвал друг.</string>
     <string name="simple_add_name" formatted="false">Имя</string>
     <string name="simple_add_done" formatted="false">{name} добавлен.</string>
     <string name="simple_error_address" formatted="false">Это не адрес. Проверьте его и попробуйте снова.</string>

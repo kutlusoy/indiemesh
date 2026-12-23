@@ -23,7 +23,7 @@
   "simple.add.scan": "Kod tara",
   "simple.add.nearby": "Yakındaki insanlar",
   "simple.add.paste": "Adres yapıştır",
-  "simple.add.confirm": "{name} eklensin mi?",
+  "simple.add.confirm": "{name} eklensin mi?\n{address}\nBunun arkadaşınızın verdiği adres olduğunu kontrol edin.",
   "simple.add.name": "Ad",
   "simple.add.done": "{name} eklendi.",
   "simple.error.address": "Bu bir adres değil. Kontrol edip tekrar deneyin.",

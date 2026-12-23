@@ -23,7 +23,7 @@
   "simple.add.scan": "Code scannen",
   "simple.add.nearby": "Mensen in de buurt",
   "simple.add.paste": "Adres plakken",
-  "simple.add.confirm": "{name} toevoegen?",
+  "simple.add.confirm": "{name} toevoegen?\n{address}\nControleer of dit het adres is dat je vriend je gaf.",
   "simple.add.name": "Naam",
   "simple.add.done": "{name} is toegevoegd.",
   "simple.error.address": "Dit is geen adres. Controleer het en probeer opnieuw.",

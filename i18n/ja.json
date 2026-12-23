@@ -23,7 +23,7 @@
   "simple.add.scan": "コードをスキャン",
   "simple.add.nearby": "近くの人",
   "simple.add.paste": "アドレスを貼り付け",
-  "simple.add.confirm": "{name} を追加しますか？",
+  "simple.add.confirm": "{name} を追加しますか？\n{address}\n友人から聞いたアドレスか確認してください。",
   "simple.add.name": "名前",
   "simple.add.done": "{name} を追加しました。",
   "simple.error.address": "アドレスではありません。確認してもう一度お試しください。",

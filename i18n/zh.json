@@ -23,7 +23,7 @@
   "simple.add.scan": "扫描二维码",
   "simple.add.nearby": "附近的人",
   "simple.add.paste": "粘贴地址",
-  "simple.add.confirm": "添加 {name}？",
+  "simple.add.confirm": "添加 {name}？\n{address}\n请确认这是朋友给你的地址。",
   "simple.add.name": "名称",
   "simple.add.done": "已添加 {name}。",
   "simple.error.address": "这不是有效地址。请检查后重试。",

@@ -25,7 +25,9 @@
     <string name="simple_add_scan" formatted="false">Scanner un code</string>
     <string name="simple_add_nearby" formatted="false">Personnes proches</string>
     <string name="simple_add_paste" formatted="false">Coller une adresse</string>
-    <string name="simple_add_confirm" formatted="false">Ajouter {name} ?</string>
+    <string name="simple_add_confirm" formatted="false">Ajouter {name} ?
+{address}
+Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_add_name" formatted="false">Nom</string>
     <string name="simple_add_done" formatted="false">{name} a été ajouté.</string>
     <string name="simple_error_address" formatted="false">Ce n\'est pas une adresse. Vérifiez-la et réessayez.</string>

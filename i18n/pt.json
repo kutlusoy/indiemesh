@@ -23,7 +23,7 @@
   "simple.add.scan": "Escanear um código",
   "simple.add.nearby": "Pessoas próximas",
   "simple.add.paste": "Colar um endereço",
-  "simple.add.confirm": "Adicionar {name}?",
+  "simple.add.confirm": "Adicionar {name}?\n{address}\nVerifique se é o endereço que o seu amigo lhe deu.",
   "simple.add.name": "Nome",
   "simple.add.done": "{name} foi adicionado.",
   "simple.error.address": "Isto não é um endereço. Verifique e tente novamente.",

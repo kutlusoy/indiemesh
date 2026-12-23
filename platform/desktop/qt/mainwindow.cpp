@@ -191,7 +191,12 @@ QWidget *MainWindow::buildAdd() {
     addConfirm_ = new QPushButton;
     addBack_ = new QPushButton;
     connect(addConfirm_, &QPushButton::clicked, this, [this] {
-        const Note note = client_.add(addAddress_->text().trimmed(), addName_->text().trimmed());
+        const QString address = addAddress_->text().trimmed();
+        if (address.isEmpty()) return;
+        const QString given = addName_->text().trimmed();
+        const QString who = strings_.format(QStringLiteral("simple.add.confirm"), {{QStringLiteral("name"), given.isEmpty() ? address : given}, {QStringLiteral("address"), address}});
+        if (QMessageBox::question(this, QString(), who) != QMessageBox::Yes) return;
+        const Note note = client_.add(address, given);
         if (note.ok) {
             showPage(HomePage);
             refresh();

@@ -25,7 +25,9 @@
     <string name="simple_add_scan" formatted="false">Scan a code</string>
     <string name="simple_add_nearby" formatted="false">People nearby</string>
     <string name="simple_add_paste" formatted="false">Paste an address</string>
-    <string name="simple_add_confirm" formatted="false">Add {name}?</string>
+    <string name="simple_add_confirm" formatted="false">Add {name}?
+{address}
+Check that the address is the one your friend told you.</string>
     <string name="simple_add_name" formatted="false">Name</string>
     <string name="simple_add_done" formatted="false">{name} was added.</string>
     <string name="simple_error_address" formatted="false">This is not an address. Check it and try again.</string>
