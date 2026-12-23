@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">Копировать</string>
     <string name="simple_home_share" formatted="false">Поделиться</string>
     <string name="simple_home_add" formatted="false">Добавить контакт</string>
-    <string name="simple_home_empty" formatted="false">Контактов пока нет. Добавьте кого-нибудь кнопкой плюс.</string>
+    <string name="simple_home_empty" formatted="false">Контактов пока нет. Нажмите «Добавить контакт» ниже.</string>
     <string name="simple_contact_online" formatted="false">В сети</string>
     <string name="simple_contact_offline" formatted="false">Вне зоны досягаемости</string>
     <string name="simple_contact_blocked" formatted="false">Заблокирован</string>
@@ -105,4 +105,10 @@
     <string name="simple_room_empty" formatted="false">Комнат пока нет.</string>
     <string name="simple_room_members" formatted="false">{count} на связи</string>
     <string name="simple_room_ends" formatted="false">до {time}</string>
+    <string name="simple_backup_confirm" formatted="false">Я сохранил(а)</string>
+    <string name="simple_backup_warn" formatted="false">Держите код в секрете: у кого он есть, тот может занять ваш аккаунт.</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows и Linux: остаётся в трее и запускается вместе с вами. Android: уведомление показывает состояние.</string>
+    <string name="simple_settings_expert_hint" formatted="false">Показывает технические подробности и сырой статус.</string>
+    <string name="simple_add_nobody" formatted="false">Сейчас рядом никого нет.</string>
+    <string name="simple_home_my_name" formatted="false">Другие видят вас как</string>
 </resources>

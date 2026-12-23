@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">Copia</string>
     <string name="simple_home_share" formatted="false">Condividi</string>
     <string name="simple_home_add" formatted="false">Aggiungi contatto</string>
-    <string name="simple_home_empty" formatted="false">Ancora nessun contatto. Aggiungi qualcuno con il pulsante più.</string>
+    <string name="simple_home_empty" formatted="false">Ancora nessun contatto. Usa «Aggiungi contatto» qui sotto.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Fuori portata</string>
     <string name="simple_contact_blocked" formatted="false">Bloccato</string>
@@ -105,4 +105,10 @@
     <string name="simple_room_empty" formatted="false">Ancora nessuna stanza.</string>
     <string name="simple_room_members" formatted="false">{count} presenti</string>
     <string name="simple_room_ends" formatted="false">fino a {time}</string>
+    <string name="simple_backup_confirm" formatted="false">L\'ho salvato</string>
+    <string name="simple_backup_warn" formatted="false">Tieni il codice riservato: chi lo ha può prendere il tuo account.</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows e Linux: resta nella barra e parte con te. Android: una notifica mostra lo stato.</string>
+    <string name="simple_settings_expert_hint" formatted="false">Mostra dettagli tecnici e lo stato grezzo.</string>
+    <string name="simple_add_nobody" formatted="false">Nessuno nelle vicinanze al momento.</string>
+    <string name="simple_home_my_name" formatted="false">Gli altri ti vedono come</string>
 </resources>

@@ -11,7 +11,7 @@
   "simple.home.copy": "Kopiuj",
   "simple.home.share": "Udostępnij",
   "simple.home.add": "Dodaj kontakt",
-  "simple.home.empty": "Brak kontaktów. Dodaj kogoś przyciskiem plus.",
+  "simple.home.empty": "Brak kontaktów. Użyj poniżej „Dodaj kontakt”.",
   "simple.contact.online": "Online",
   "simple.contact.offline": "Poza zasięgiem",
   "simple.contact.blocked": "Zablokowany",
@@ -102,5 +102,11 @@
   "simple.room.leave": "Opuść pokój",
   "simple.room.empty": "Brak pokoi.",
   "simple.room.members": "{count} obecnych",
-  "simple.room.ends": "do {time}"
+  "simple.room.ends": "do {time}",
+  "simple.backup.confirm": "Zapisałem(-am)",
+  "simple.backup.warn": "Zachowaj kod w tajemnicy: kto go ma, może przejąć twoje konto.",
+  "simple.settings.background.hint": "Windows i Linux: zostaje w zasobniku i startuje z systemem. Android: powiadomienie pokazuje stan.",
+  "simple.settings.expert.hint": "Pokazuje szczegóły techniczne i surowy stan.",
+  "simple.add.nobody": "Teraz nikogo w pobliżu.",
+  "simple.home.my_name": "Inni widzą cię jako"
 }

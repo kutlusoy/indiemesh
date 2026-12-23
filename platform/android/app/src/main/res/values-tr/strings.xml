@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">Kopyala</string>
     <string name="simple_home_share" formatted="false">Paylaş</string>
     <string name="simple_home_add" formatted="false">Kişi ekle</string>
-    <string name="simple_home_empty" formatted="false">Henüz kişi yok. Artı düğmesiyle birini ekleyin.</string>
+    <string name="simple_home_empty" formatted="false">Henüz kişi yok. Aşağıdaki \"Kişi ekle\"yi kullanın.</string>
     <string name="simple_contact_online" formatted="false">Çevrimiçi</string>
     <string name="simple_contact_offline" formatted="false">Menzil dışında</string>
     <string name="simple_contact_blocked" formatted="false">Engellendi</string>
@@ -105,4 +105,10 @@
     <string name="simple_room_empty" formatted="false">Henüz oda yok.</string>
     <string name="simple_room_members" formatted="false">{count} burada</string>
     <string name="simple_room_ends" formatted="false">{time} ’e kadar</string>
+    <string name="simple_backup_confirm" formatted="false">Kaydettim</string>
+    <string name="simple_backup_warn" formatted="false">Kodu gizli tutun: onu bilen hesabınızı devralabilir.</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows ve Linux: tepside kalır ve sizinle başlar. Android: bildirim durumu gösterir.</string>
+    <string name="simple_settings_expert_hint" formatted="false">Teknik ayrıntıları ve ham durumu gösterir.</string>
+    <string name="simple_add_nobody" formatted="false">Şu anda yakında kimse yok.</string>
+    <string name="simple_home_my_name" formatted="false">Başkaları sizi şöyle görür</string>
 </resources>

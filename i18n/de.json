@@ -11,7 +11,7 @@
   "simple.home.copy": "Kopieren",
   "simple.home.share": "Teilen",
   "simple.home.add": "Kontakt hinzufügen",
-  "simple.home.empty": "Noch keine Kontakte. Füge jemanden mit dem Plus hinzu.",
+  "simple.home.empty": "Noch keine Kontakte. Nutze unten \"Kontakt hinzufügen\".",
   "simple.contact.online": "Online",
   "simple.contact.offline": "Nicht in Reichweite",
   "simple.contact.blocked": "Gesperrt",
@@ -102,5 +102,11 @@
   "simple.room.leave": "Raum verlassen",
   "simple.room.empty": "Noch keine Räume.",
   "simple.room.members": "{count} da",
-  "simple.room.ends": "bis {time}"
+  "simple.room.ends": "bis {time}",
+  "simple.backup.confirm": "Ich habe es gesichert",
+  "simple.backup.warn": "Halte den Code geheim: Wer ihn hat, kann dein Konto übernehmen.",
+  "simple.settings.background.hint": "Windows und Linux: bleibt im Tray und startet mit dir. Android: eine Benachrichtigung zeigt den Zustand.",
+  "simple.settings.expert.hint": "Zeigt technische Einzelheiten und den Rohstatus.",
+  "simple.add.nobody": "Gerade niemand in der Nähe.",
+  "simple.home.my_name": "Andere sehen dich als"
 }

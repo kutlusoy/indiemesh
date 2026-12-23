@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">Kopiëren</string>
     <string name="simple_home_share" formatted="false">Delen</string>
     <string name="simple_home_add" formatted="false">Contact toevoegen</string>
-    <string name="simple_home_empty" formatted="false">Nog geen contacten. Voeg iemand toe met de plusknop.</string>
+    <string name="simple_home_empty" formatted="false">Nog geen contacten. Gebruik hieronder \"Contact toevoegen\".</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Buiten bereik</string>
     <string name="simple_contact_blocked" formatted="false">Geblokkeerd</string>
@@ -105,4 +105,10 @@
     <string name="simple_room_empty" formatted="false">Nog geen ruimtes.</string>
     <string name="simple_room_members" formatted="false">{count} aanwezig</string>
     <string name="simple_room_ends" formatted="false">tot {time}</string>
+    <string name="simple_backup_confirm" formatted="false">Ik heb het bewaard</string>
+    <string name="simple_backup_warn" formatted="false">Houd de code geheim: wie hem heeft, kan je account overnemen.</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows en Linux: blijft in het systeemvak en start met je mee. Android: een melding toont de status.</string>
+    <string name="simple_settings_expert_hint" formatted="false">Toont technische details en de ruwe status.</string>
+    <string name="simple_add_nobody" formatted="false">Op dit moment niemand in de buurt.</string>
+    <string name="simple_home_my_name" formatted="false">Anderen zien je als</string>
 </resources>

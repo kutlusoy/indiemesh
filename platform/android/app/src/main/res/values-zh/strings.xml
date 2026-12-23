@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">复制</string>
     <string name="simple_home_share" formatted="false">分享</string>
     <string name="simple_home_add" formatted="false">添加联系人</string>
-    <string name="simple_home_empty" formatted="false">还没有联系人。点加号添加。</string>
+    <string name="simple_home_empty" formatted="false">还没有联系人。请使用下方的“添加联系人”。</string>
     <string name="simple_contact_online" formatted="false">在线</string>
     <string name="simple_contact_offline" formatted="false">不在范围内</string>
     <string name="simple_contact_blocked" formatted="false">已屏蔽</string>
@@ -105,4 +105,10 @@
     <string name="simple_room_empty" formatted="false">还没有房间。</string>
     <string name="simple_room_members" formatted="false">在线 {count} 人</string>
     <string name="simple_room_ends" formatted="false">至 {time}</string>
+    <string name="simple_backup_confirm" formatted="false">我已保存</string>
+    <string name="simple_backup_warn" formatted="false">请保密此代码：拥有它的人可以接管你的账户。</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows 和 Linux：驻留托盘并随你启动。Android：通知栏显示状态。</string>
+    <string name="simple_settings_expert_hint" formatted="false">显示技术细节和原始状态。</string>
+    <string name="simple_add_nobody" formatted="false">附近暂时没有人。</string>
+    <string name="simple_home_my_name" formatted="false">别人看到的你是</string>
 </resources>

@@ -15,6 +15,7 @@
 #include <QImage>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPlainTextEdit>
@@ -119,6 +120,8 @@ QWidget *MainWindow::buildHome() {
     status_ = label(true);
     addressLabel_ = label();
     addressValue_ = label();
+    myName_ = label();
+    nobody_ = label();
     addressValue_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     qr_ = new QLabel;
     qr_->setAlignment(Qt::AlignCenter);
@@ -146,6 +149,11 @@ QWidget *MainWindow::buildHome() {
             item->setData(Qt::UserRole + 1, entry.section(QLatin1Char('\t'), 1).section(QLatin1Char('@'), 0, 0));
             nearbyList_->addItem(item);
         }
+        if (nearbyList_->count() == 0) {
+            auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.add.nobody")));
+            item->setFlags(Qt::NoItemFlags);
+            nearbyList_->addItem(item);
+        }
         showPage(AddPage);
     });
     connect(settings_, &QPushButton::clicked, this, [this] {
@@ -159,7 +167,7 @@ QWidget *MainWindow::buildHome() {
     connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row >= 0) openContact(row);
     });
-    return column({status_, addressLabel_, addressValue_, qr_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
+    return column({status_, addressLabel_, addressValue_, myName_, qr_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
                    add_, roomsButton_, settings_});
 }
 
@@ -285,6 +293,7 @@ QWidget *MainWindow::buildContact() {
     contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     contactState_ = label();
     contactChat_ = new QPushButton;
+    contactRename_ = new QPushButton;
     contactBlock_ = new QPushButton;
     contactRemove_ = new QPushButton;
     contactBack_ = new QPushButton;
@@ -309,6 +318,16 @@ QWidget *MainWindow::buildContact() {
         showPage(HomePage);
         refresh();
     });
+    connect(contactRename_, &QPushButton::clicked, this, [this] {
+        if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
+        const Contact c = last_.contacts.at(selected_);
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, strings_.get(QStringLiteral("simple.contact.rename")), strings_.get(QStringLiteral("simple.add.name")), QLineEdit::Normal, c.name, &ok).trimmed();
+        if (!ok || name.isEmpty()) return;
+        notify(client_.simple(QStringLiteral("rename"), c.address, name));
+        showPage(HomePage);
+        refresh();
+    });
     connect(contactChat_, &QPushButton::clicked, this, [this] {
         if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
         const Contact c = last_.contacts.at(selected_);
@@ -319,7 +338,7 @@ QWidget *MainWindow::buildContact() {
         window->activateWindow();
     });
     connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({contactName_, contactAddress_, contactState_, contactChat_, contactBlock_, contactRemove_, contactBack_});
+    return column({contactName_, contactAddress_, contactState_, contactChat_, contactRename_, contactBlock_, contactRemove_, contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -392,7 +411,9 @@ QWidget *MainWindow::buildSettings() {
         expertInfo_->setVisible(on);
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, expert_, expertInfo_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
+    backgroundHint_ = label();
+    expertHint_ = label();
+    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -425,14 +446,15 @@ void MainWindow::applyTexts() {
     roomsBack_->setText(t("simple.dialog.back"));
     for (ChatWindow *w : roomWindows_) w->applyTexts();
     contactChat_->setText(t("simple.chat.open"));
+    contactRename_->setText(t("simple.contact.rename"));
     for (ChatWindow *w : chats_) w->applyTexts();
     contactBlock_->setText(t("simple.contact.block"));
     contactRemove_->setText(t("simple.contact.remove"));
     contactBack_->setText(t("simple.dialog.back"));
     backupTitle_->setText(t("simple.backup.title"));
-    backupBody_->setText(t("simple.backup.body"));
+    backupBody_->setText(t("simple.backup.body") + QStringLiteral("\n\n") + t("simple.backup.warn"));
     backupCopy_->setText(t("simple.home.copy"));
-    backupDone_->setText(t("simple.backup.done"));
+    backupDone_->setText(t("simple.backup.confirm"));
     backupLater_->setText(t("simple.backup.later"));
     restoreTitle_->setText(t("simple.restore.title"));
     restoreCode_->setPlaceholderText(t("simple.restore.code"));
@@ -443,10 +465,14 @@ void MainWindow::applyTexts() {
     relayHint_->setText(t("simple.settings.relay.hint"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
+    background_->setToolTip(t("simple.settings.background.hint"));
+    backgroundHint_->setText(t("simple.settings.background.hint"));
+    expertHint_->setText(t("simple.settings.expert.hint"));
     if (trayOpen_) trayOpen_->setText(t("simple.tray.open"));
     if (trayQuit_) trayQuit_->setText(t("simple.tray.quit"));
     nearbyTitle_->setText(t("simple.add.nearby"));
     expert_->setText(t("simple.settings.expert"));
+    expert_->setToolTip(t("simple.settings.expert.hint"));
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
     settingsBack_->setText(t("simple.dialog.back"));
@@ -510,6 +536,8 @@ void MainWindow::refresh() {
                                           : QStringLiteral("IndieMesh"));
     }
     last_ = home;
+    myName_->setText(home.shortName.isEmpty() ? QString() : strings_.get(QStringLiteral("simple.home.my_name")) + QStringLiteral(": ") + home.shortName);
+    myName_->setVisible(!home.shortName.isEmpty());
     status_->setText(strings_.get(home.statusKey));
     if (addressValue_->text() != home.address) {
         addressValue_->setText(home.address);

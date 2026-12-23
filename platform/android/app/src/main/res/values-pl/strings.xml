@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">Kopiuj</string>
     <string name="simple_home_share" formatted="false">Udostępnij</string>
     <string name="simple_home_add" formatted="false">Dodaj kontakt</string>
-    <string name="simple_home_empty" formatted="false">Brak kontaktów. Dodaj kogoś przyciskiem plus.</string>
+    <string name="simple_home_empty" formatted="false">Brak kontaktów. Użyj poniżej „Dodaj kontakt”.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Poza zasięgiem</string>
     <string name="simple_contact_blocked" formatted="false">Zablokowany</string>
@@ -105,4 +105,10 @@
     <string name="simple_room_empty" formatted="false">Brak pokoi.</string>
     <string name="simple_room_members" formatted="false">{count} obecnych</string>
     <string name="simple_room_ends" formatted="false">do {time}</string>
+    <string name="simple_backup_confirm" formatted="false">Zapisałem(-am)</string>
+    <string name="simple_backup_warn" formatted="false">Zachowaj kod w tajemnicy: kto go ma, może przejąć twoje konto.</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows i Linux: zostaje w zasobniku i startuje z systemem. Android: powiadomienie pokazuje stan.</string>
+    <string name="simple_settings_expert_hint" formatted="false">Pokazuje szczegóły techniczne i surowy stan.</string>
+    <string name="simple_add_nobody" formatted="false">Teraz nikogo w pobliżu.</string>
+    <string name="simple_home_my_name" formatted="false">Inni widzą cię jako</string>
 </resources>

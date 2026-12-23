@@ -86,13 +86,13 @@ private:
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
     QLabel *contactName_, *contactAddress_, *contactState_;
     QLineEdit *nickEdit_;
-    QPushButton *contactChat_, *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
+    QPushButton *contactRename_, *contactChat_, *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
     QLabel *nickLabel_, *nickHint_;
     QLabel *backupTitle_, *backupBody_;
     QPlainTextEdit *backupCode_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
-    QLabel *relayHint_;
+    QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
     QCheckBox *relay_, *bridge_, *expert_, *background_;
     QLabel *nearbyTitle_;
     QListWidget *nearbyList_;

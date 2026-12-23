@@ -11,7 +11,7 @@
   "simple.home.copy": "Копировать",
   "simple.home.share": "Поделиться",
   "simple.home.add": "Добавить контакт",
-  "simple.home.empty": "Контактов пока нет. Добавьте кого-нибудь кнопкой плюс.",
+  "simple.home.empty": "Контактов пока нет. Нажмите «Добавить контакт» ниже.",
   "simple.contact.online": "В сети",
   "simple.contact.offline": "Вне зоны досягаемости",
   "simple.contact.blocked": "Заблокирован",
@@ -102,5 +102,11 @@
   "simple.room.leave": "Покинуть комнату",
   "simple.room.empty": "Комнат пока нет.",
   "simple.room.members": "{count} на связи",
-  "simple.room.ends": "до {time}"
+  "simple.room.ends": "до {time}",
+  "simple.backup.confirm": "Я сохранил(а)",
+  "simple.backup.warn": "Держите код в секрете: у кого он есть, тот может занять ваш аккаунт.",
+  "simple.settings.background.hint": "Windows и Linux: остаётся в трее и запускается вместе с вами. Android: уведомление показывает состояние.",
+  "simple.settings.expert.hint": "Показывает технические подробности и сырой статус.",
+  "simple.add.nobody": "Сейчас рядом никого нет.",
+  "simple.home.my_name": "Другие видят вас как"
 }

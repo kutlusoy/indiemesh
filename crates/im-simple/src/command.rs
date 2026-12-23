@@ -44,6 +44,7 @@ pub fn run(
         ("version", []) => format!("ok\t{}\n", crate::VERSION),
         ("home", []) => home(app),
         ("add", [address, name]) => note(&app.add_contact(address, name)),
+        ("rename", [address, name]) => note(&app.rename_contact(address, name)),
         ("nick", [name]) => note(&app.set_nick(name)),
         ("block", [address]) => note(&app.block(address)),
         ("unblock", [address]) => note(&app.unblock(address)),
@@ -358,6 +359,10 @@ mod tests {
         assert_eq!(
             ask("room-leave", &[&id], &mut quit),
             "err\tsimple.error.room\n"
+        );
+        assert_eq!(
+            ask("rename", &[mine, "X"], &mut quit),
+            "err\tsimple.error.not_contact\n"
         );
         assert_eq!(ask("nonsense", &[], &mut quit), "err\tsimple.error.retry\n");
         assert!(!quit);

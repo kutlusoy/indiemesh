@@ -243,6 +243,11 @@ impl App {
         }
     }
 
+    pub fn rename_contact(&mut self, address: &str, name: &str) -> Note {
+        let result = self.easy.rename_contact(address, name);
+        self.room_note(result)
+    }
+
     pub fn chat_read(&mut self, address: &str) -> Note {
         match self.easy.chat_read(address) {
             Ok(()) => Note::ok("simple.done"),

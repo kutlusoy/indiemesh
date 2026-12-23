@@ -11,7 +11,7 @@
   "simple.home.copy": "Kopiëren",
   "simple.home.share": "Delen",
   "simple.home.add": "Contact toevoegen",
-  "simple.home.empty": "Nog geen contacten. Voeg iemand toe met de plusknop.",
+  "simple.home.empty": "Nog geen contacten. Gebruik hieronder \"Contact toevoegen\".",
   "simple.contact.online": "Online",
   "simple.contact.offline": "Buiten bereik",
   "simple.contact.blocked": "Geblokkeerd",
@@ -102,5 +102,11 @@
   "simple.room.leave": "Ruimte verlaten",
   "simple.room.empty": "Nog geen ruimtes.",
   "simple.room.members": "{count} aanwezig",
-  "simple.room.ends": "tot {time}"
+  "simple.room.ends": "tot {time}",
+  "simple.backup.confirm": "Ik heb het bewaard",
+  "simple.backup.warn": "Houd de code geheim: wie hem heeft, kan je account overnemen.",
+  "simple.settings.background.hint": "Windows en Linux: blijft in het systeemvak en start met je mee. Android: een melding toont de status.",
+  "simple.settings.expert.hint": "Toont technische details en de ruwe status.",
+  "simple.add.nobody": "Op dit moment niemand in de buurt.",
+  "simple.home.my_name": "Anderen zien je als"
 }

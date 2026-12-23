@@ -343,3 +343,21 @@ fn the_own_nick_survives_a_restart_and_a_blank_one_clears_it() {
     a.set_nick(" ").unwrap();
     assert_eq!(a.nick(), None);
 }
+
+#[test]
+fn a_contact_can_be_renamed_and_a_stranger_cannot() {
+    let mut a = easy(1);
+    a.add_contact(&address_of(2), "Berit").unwrap();
+    a.rename_contact(&address_of(2), " Bea ").unwrap();
+    assert_eq!(a.contacts()[0].label, "Bea");
+    assert!(matches!(
+        a.rename_contact(&address_of(2), "  "),
+        Err(EasyError::Label)
+    ));
+    assert!(matches!(
+        a.rename_contact(&address_of(3), "Tom"),
+        Err(EasyError::NotContact)
+    ));
+    let again = Easy::restore(identity(1), &a.save()).unwrap();
+    assert_eq!(again.contacts()[0].label, "Bea");
+}

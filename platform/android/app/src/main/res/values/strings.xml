@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">Copy</string>
     <string name="simple_home_share" formatted="false">Share</string>
     <string name="simple_home_add" formatted="false">Add contact</string>
-    <string name="simple_home_empty" formatted="false">No contacts yet. Add someone with the plus button.</string>
+    <string name="simple_home_empty" formatted="false">No contacts yet. Use \"Add contact\" below.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Not in reach</string>
     <string name="simple_contact_blocked" formatted="false">Blocked</string>
@@ -105,4 +105,10 @@
     <string name="simple_room_empty" formatted="false">No rooms yet.</string>
     <string name="simple_room_members" formatted="false">{count} here</string>
     <string name="simple_room_ends" formatted="false">until {time}</string>
+    <string name="simple_backup_confirm" formatted="false">I have saved it</string>
+    <string name="simple_backup_warn" formatted="false">Keep the code private: anyone who has it can take over your account.</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows and Linux: stays in the tray and starts with you. Android: a notification shows the state.</string>
+    <string name="simple_settings_expert_hint" formatted="false">Shows technical details and the raw status.</string>
+    <string name="simple_add_nobody" formatted="false">Nobody nearby right now.</string>
+    <string name="simple_home_my_name" formatted="false">Others see you as</string>
 </resources>

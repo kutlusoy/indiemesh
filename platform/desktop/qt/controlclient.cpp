@@ -77,6 +77,7 @@ Home ControlClient::parseHome(const QString &answer) {
         if (f.size() == 2 && f[0] == QLatin1String("status")) home.statusKey = f[1];
         else if (f.size() == 2 && f[0] == QLatin1String("address")) home.address = f[1];
         else if (f.size() == 2 && f[0] == QLatin1String("nick")) home.nick = f[1];
+        else if (f.size() == 2 && f[0] == QLatin1String("short")) home.shortName = f[1];
         else if (f.size() == 2 && f[0] == QLatin1String("backup")) home.backupDue = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("relay")) home.relay = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("bridge")) home.bridge = f[1] == QLatin1String("1");
@@ -107,9 +108,11 @@ Note ControlClient::add(const QString &address, const QString &name) const {
     return parseNote(answer);
 }
 
-Note ControlClient::simple(const QString &command, const QString &address) const {
+Note ControlClient::simple(const QString &command, const QString &address, const QString &extra) const {
     QString answer;
-    if (!request({command, address}, &answer)) return {false, QStringLiteral("simple.error.retry"), {}};
+    QStringList fields{command, address};
+    if (!extra.isNull()) fields << extra;
+    if (!request(fields, &answer)) return {false, QStringLiteral("simple.error.retry"), {}};
     return parseNote(answer);
 }
 

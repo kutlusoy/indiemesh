@@ -11,7 +11,7 @@
   "simple.home.copy": "Copy",
   "simple.home.share": "Share",
   "simple.home.add": "Add contact",
-  "simple.home.empty": "No contacts yet. Add someone with the plus button.",
+  "simple.home.empty": "No contacts yet. Use \"Add contact\" below.",
   "simple.contact.online": "Online",
   "simple.contact.offline": "Not in reach",
   "simple.contact.blocked": "Blocked",
@@ -102,5 +102,11 @@
   "simple.room.leave": "Leave room",
   "simple.room.empty": "No rooms yet.",
   "simple.room.members": "{count} here",
-  "simple.room.ends": "until {time}"
+  "simple.room.ends": "until {time}",
+  "simple.backup.confirm": "I have saved it",
+  "simple.backup.warn": "Keep the code private: anyone who has it can take over your account.",
+  "simple.settings.background.hint": "Windows and Linux: stays in the tray and starts with you. Android: a notification shows the state.",
+  "simple.settings.expert.hint": "Shows technical details and the raw status.",
+  "simple.add.nobody": "Nobody nearby right now.",
+  "simple.home.my_name": "Others see you as"
 }

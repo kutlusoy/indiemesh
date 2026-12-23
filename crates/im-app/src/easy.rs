@@ -355,6 +355,26 @@ impl Easy {
         Ok(address)
     }
 
+    /// Gives a contact a new name.
+    pub fn rename_contact(&mut self, text: &str, label: &str) -> Result<(), EasyError> {
+        let label = label.trim();
+        if label.is_empty() || label.chars().count() > MAX_LABEL || label.len() > MAX_LABEL_BYTES {
+            return Err(EasyError::Label);
+        }
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        let known = self
+            .trust
+            .get(&peer)
+            .is_some_and(|e| matches!(e.level(), Level::Verified | Level::Blocked));
+        if !known {
+            return Err(EasyError::NotContact);
+        }
+        self.labels.insert(peer, label.to_owned());
+        Ok(())
+    }
+
     /// The one person met since the start whose short key this is.
     fn resolve_short(&self, key: &str) -> Result<Address, EasyError> {
         let mut found = self

@@ -299,6 +299,7 @@ public final class SimpleActivity extends Activity {
         TextView status = title(page, "");
         TextView address = text(page, "");
         address.setTextIsSelectable(true);
+        TextView myName = text(page, "");
         ImageView code = new ImageView(this);
         code.setAdjustViewBounds(true);
         code.setMaxHeight(dp(240));
@@ -347,6 +348,10 @@ public final class SimpleActivity extends Activity {
             });
             copy.setOnClickListener(v -> copy(mine));
             share.setOnClickListener(v -> share(mine));
+            String shortForm = answer.field("short");
+            if (shortForm != null && !shortForm.isEmpty()) {
+                myName.setText(t("simple.home.my_name") + ": " + shortForm);
+            }
             if ("1".equals(answer.field("backup"))) {
                 TextView hint = text(banner, t("simple.backup.body"));
                 hint.setOnClickListener(v -> show(Screen.BACKUP));
@@ -441,6 +446,11 @@ public final class SimpleActivity extends Activity {
         setContentView(scroll(page));
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
             if (answer == null || screen != Screen.ADD) return;
+            boolean any = false;
+            for (String[] line : answer.lines) {
+                if (line.length >= 3 && line[0].equals("nearby")) any = true;
+            }
+            if (!any) text(nearby, t("simple.add.nobody"));
             for (String[] line : answer.lines) {
                 if (line.length < 3 || !line[0].equals("nearby")) continue;
                 String who = line[1];
@@ -462,6 +472,24 @@ public final class SimpleActivity extends Activity {
         button(page, t("simple.chat.open"), v -> {
             chatRoom = false;
             show(Screen.CHAT);
+        });
+        button(page, t("simple.contact.rename"), v -> {
+            EditText rename = new EditText(this);
+            rename.setSingleLine(true);
+            rename.setText(contactName);
+            new AlertDialog.Builder(this).setTitle(t("simple.contact.rename")).setView(rename)
+                    .setPositiveButton(t("simple.dialog.save"), (d, w) -> {
+                        String fresh = rename.getText().toString().trim();
+                        ask(() -> SimpleHost.get().ask("rename", contactAddress, fresh), a -> {
+                            if (a != null && a.ok) {
+                                contactName = fresh;
+                                show(Screen.CONTACT);
+                            } else {
+                                note(a);
+                            }
+                        });
+                    })
+                    .setNegativeButton(t("simple.expert.cancel"), null).show();
         });
         Button toggle = button(page, "", v -> { });
         button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
@@ -682,6 +710,7 @@ public final class SimpleActivity extends Activity {
         LinearLayout page = page();
         title(page, t("simple.backup.title"));
         text(page, t("simple.backup.body"));
+        text(page, t("simple.backup.warn"));
         text(page, t("simple.backup.code"));
         TextView code = text(page, "");
         code.setTextIsSelectable(true);
@@ -716,6 +745,7 @@ public final class SimpleActivity extends Activity {
         text(page, t("simple.settings.relay.hint")).setTextSize(13);
         CheckBox bridge = check(page, t("simple.settings.bridge"));
         CheckBox background = check(page, t("simple.settings.background"));
+        text(page, t("simple.settings.background.hint"));
         CheckBox guard = check(page, t("simple.settings.guard"));
         text(page, t("simple.settings.guard.hint")).setTextSize(13);
         guard.setChecked(prefs().getBoolean("guard", true));
@@ -724,6 +754,7 @@ public final class SimpleActivity extends Activity {
             if (!on) SimpleHost.get().setBatteryPaused(false);
         });
         CheckBox expert = check(page, t("simple.settings.expert"));
+        text(page, t("simple.settings.expert.hint"));
         text(page, t("simple.settings.nick"));
         EditText nick = field(page, t("simple.settings.nick"), false);
         text(page, t("simple.settings.nick.hint")).setTextSize(13);

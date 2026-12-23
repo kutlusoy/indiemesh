@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">コピー</string>
     <string name="simple_home_share" formatted="false">共有</string>
     <string name="simple_home_add" formatted="false">連絡先を追加</string>
-    <string name="simple_home_empty" formatted="false">連絡先はまだありません。プラスボタンで追加してください。</string>
+    <string name="simple_home_empty" formatted="false">連絡先はまだありません。下の「連絡先を追加」を使ってください。</string>
     <string name="simple_contact_online" formatted="false">オンライン</string>
     <string name="simple_contact_offline" formatted="false">圏外</string>
     <string name="simple_contact_blocked" formatted="false">ブロック中</string>
@@ -105,4 +105,10 @@
     <string name="simple_room_empty" formatted="false">ルームはまだありません。</string>
     <string name="simple_room_members" formatted="false">{count} 人</string>
     <string name="simple_room_ends" formatted="false">{time} まで</string>
+    <string name="simple_backup_confirm" formatted="false">保存しました</string>
+    <string name="simple_backup_warn" formatted="false">コードは秘密にしてください。持っている人はあなたのアカウントを使えます。</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows と Linux：トレイに常駐し、一緒に起動します。Android：通知で状態を表示します。</string>
+    <string name="simple_settings_expert_hint" formatted="false">技術的な詳細と生の状態を表示します。</string>
+    <string name="simple_add_nobody" formatted="false">今は近くに誰もいません。</string>
+    <string name="simple_home_my_name" formatted="false">他の人からはこう見えます</string>
 </resources>

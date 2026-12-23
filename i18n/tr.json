@@ -11,7 +11,7 @@
   "simple.home.copy": "Kopyala",
   "simple.home.share": "Paylaş",
   "simple.home.add": "Kişi ekle",
-  "simple.home.empty": "Henüz kişi yok. Artı düğmesiyle birini ekleyin.",
+  "simple.home.empty": "Henüz kişi yok. Aşağıdaki \"Kişi ekle\"yi kullanın.",
   "simple.contact.online": "Çevrimiçi",
   "simple.contact.offline": "Menzil dışında",
   "simple.contact.blocked": "Engellendi",
@@ -102,5 +102,11 @@
   "simple.room.leave": "Odadan ayrıl",
   "simple.room.empty": "Henüz oda yok.",
   "simple.room.members": "{count} burada",
-  "simple.room.ends": "{time} ’e kadar"
+  "simple.room.ends": "{time} ’e kadar",
+  "simple.backup.confirm": "Kaydettim",
+  "simple.backup.warn": "Kodu gizli tutun: onu bilen hesabınızı devralabilir.",
+  "simple.settings.background.hint": "Windows ve Linux: tepside kalır ve sizinle başlar. Android: bildirim durumu gösterir.",
+  "simple.settings.expert.hint": "Teknik ayrıntıları ve ham durumu gösterir.",
+  "simple.add.nobody": "Şu anda yakında kimse yok.",
+  "simple.home.my_name": "Başkaları sizi şöyle görür"
 }
