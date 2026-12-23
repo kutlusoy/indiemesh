@@ -18,6 +18,7 @@ usage: indiemesh [--data-dir DIR] <command>
   address                  print your address
   qr                       show your address as a QR code in the terminal
   connect HOST:PORT        connect to a node (udp:HOST:PORT for UDP)
+  network                  list direct neighbours and the number of known routes
   nearby                   list direct neighbours that are not contacts
   expose NAME HOST:PORT    offer a local TCP service (loopback) under NAME
   dial ADDRESS NAME PORT   make NAME of that person appear on 127.0.0.1:PORT
@@ -162,6 +163,15 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
         ["relay", state @ ("on" | "off")] => {
             note(&["relay", if *state == "on" { "1" } else { "0" }])
         }
+        ["network"] => match ask(dir, &["network"]) {
+            Ok(answer) => {
+                for line in answer.lines().skip(1) {
+                    println!("{}", line.replace('\t', "  "));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
         ["nearby"] => match ask(dir, &["nearby"]) {
             Ok(answer) => {
                 for line in answer.lines().skip(1) {

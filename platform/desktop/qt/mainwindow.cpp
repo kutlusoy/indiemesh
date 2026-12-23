@@ -669,6 +669,19 @@ void MainWindow::refresh() {
     bridge_->setChecked(home.bridge);
     expert_->setChecked(home.expert);
     expertInfo_->setVisible(home.expert);
+    if (home.expert && current() == SettingsPage) {
+        QString answer;
+        QString text = client_.dataDir();
+        if (client_.request({QStringLiteral("network")}, &answer)) {
+            text += QStringLiteral("\n\n") + strings_.get(QStringLiteral("expert.neighbours"));
+            for (const QString &line : answer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() >= 3 && f.at(0) == QLatin1String("neighbour")) text += QStringLiteral("\n") + f.at(1) + QStringLiteral("  ") + f.at(2);
+                if (f.size() == 2 && f.at(0) == QLatin1String("routes")) text += QStringLiteral("\n") + strings_.get(QStringLiteral("expert.routes")) + QStringLiteral(": ") + f.at(1);
+            }
+        }
+        expertInfo_->setText(text);
+    }
     if (current() == RoomsPage) refreshRooms();
     if (current() == HomePage) {
         const QSignalBlocker block(list_);

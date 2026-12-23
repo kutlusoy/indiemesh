@@ -125,4 +125,6 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_backup_total" formatted="false">Delen in totaal</string>
     <string name="simple_backup_share" formatted="false">Deel {n}</string>
     <string name="simple_restore_done" formatted="false">Je account is terug. Je adres staat op het beginscherm. Gebruik het niet tegelijk op het oude apparaat.</string>
+    <string name="expert_neighbours" formatted="false">Buren</string>
+    <string name="expert_routes" formatted="false">Bekende routes</string>
 </resources>

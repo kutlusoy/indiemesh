@@ -120,5 +120,7 @@
   "simple.backup.needed": "Geri yüklemek için gereken",
   "simple.backup.total": "Toplam parça",
   "simple.backup.share": "Parça {n}",
-  "simple.restore.done": "Hesabınız geri geldi. Adresiniz ana ekranda. Eski cihazda aynı anda kullanmaya devam etmeyin."
+  "simple.restore.done": "Hesabınız geri geldi. Adresiniz ana ekranda. Eski cihazda aynı anda kullanmaya devam etmeyin.",
+  "expert.neighbours": "Komşular",
+  "expert.routes": "Bilinen rotalar"
 }

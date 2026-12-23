@@ -961,6 +961,18 @@ public final class SimpleActivity extends Activity {
             }
             state.setText(out.toString());
         });
+        TextView network = text(page, "");
+        network.setTypeface(android.graphics.Typeface.MONOSPACE);
+        network.setTextSize(12);
+        ask(() -> SimpleHost.get().ask("network"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            StringBuilder out = new StringBuilder(t("expert.neighbours")).append('\n');
+            for (String[] line : answer.lines) {
+                if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line[2]).append('\n');
+            }
+            out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
+            network.setText(out.toString());
+        });
     }
 
     private CheckBox check(LinearLayout page, String label) {

@@ -125,4 +125,6 @@
     <string name="simple_backup_total" formatted="false">全体の数</string>
     <string name="simple_backup_share" formatted="false">{n} 番目</string>
     <string name="simple_restore_done" formatted="false">アカウントが戻りました。アドレスはホーム画面にあります。古い端末で同時に使い続けないでください。</string>
+    <string name="expert_neighbours" formatted="false">隣接ノード</string>
+    <string name="expert_routes" formatted="false">既知の経路</string>
 </resources>

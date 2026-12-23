@@ -125,4 +125,6 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_backup_total" formatted="false">Teile insgesamt</string>
     <string name="simple_backup_share" formatted="false">Teil {n}</string>
     <string name="simple_restore_done" formatted="false">Dein Konto ist zurück. Deine Adresse steht auf dem Startbildschirm. Nutze es nicht gleichzeitig weiter auf dem alten Gerät.</string>
+    <string name="expert_neighbours" formatted="false">Nachbarn</string>
+    <string name="expert_routes" formatted="false">Bekannte Routen</string>
 </resources>

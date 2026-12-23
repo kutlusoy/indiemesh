@@ -120,5 +120,7 @@
   "simple.backup.needed": "Necesarias para recuperar",
   "simple.backup.total": "Partes en total",
   "simple.backup.share": "Parte {n}",
-  "simple.restore.done": "Tu cuenta ha vuelto. Tu dirección está en la pantalla de inicio. No la sigas usando a la vez en el dispositivo anterior."
+  "simple.restore.done": "Tu cuenta ha vuelto. Tu dirección está en la pantalla de inicio. No la sigas usando a la vez en el dispositivo anterior.",
+  "expert.neighbours": "Vecinos",
+  "expert.routes": "Rutas conocidas"
 }

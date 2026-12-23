@@ -120,5 +120,7 @@
   "simple.backup.needed": "Zum Wiederherstellen nötig",
   "simple.backup.total": "Teile insgesamt",
   "simple.backup.share": "Teil {n}",
-  "simple.restore.done": "Dein Konto ist zurück. Deine Adresse steht auf dem Startbildschirm. Nutze es nicht gleichzeitig weiter auf dem alten Gerät."
+  "simple.restore.done": "Dein Konto ist zurück. Deine Adresse steht auf dem Startbildschirm. Nutze es nicht gleichzeitig weiter auf dem alten Gerät.",
+  "expert.neighbours": "Nachbarn",
+  "expert.routes": "Bekannte Routen"
 }

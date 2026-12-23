@@ -125,4 +125,6 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_backup_total" formatted="false">Parts en tout</string>
     <string name="simple_backup_share" formatted="false">Part {n}</string>
     <string name="simple_restore_done" formatted="false">Votre compte est de retour. Votre adresse est sur l\'écran d\'accueil. Ne l\'utilisez pas en même temps sur l\'ancien appareil.</string>
+    <string name="expert_neighbours" formatted="false">Voisins</string>
+    <string name="expert_routes" formatted="false">Routes connues</string>
 </resources>

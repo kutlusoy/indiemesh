@@ -125,4 +125,6 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_backup_total" formatted="false">Shares in all</string>
     <string name="simple_backup_share" formatted="false">Share {n}</string>
     <string name="simple_restore_done" formatted="false">Your account is back. Your address is on the home screen. Do not keep using it on the old device at the same time.</string>
+    <string name="expert_neighbours" formatted="false">Neighbours</string>
+    <string name="expert_routes" formatted="false">Known routes</string>
 </resources>

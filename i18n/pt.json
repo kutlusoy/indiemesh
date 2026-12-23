@@ -120,5 +120,7 @@
   "simple.backup.needed": "Necessárias para restaurar",
   "simple.backup.total": "Partes no total",
   "simple.backup.share": "Parte {n}",
-  "simple.restore.done": "A sua conta voltou. O seu endereço está no ecrã inicial. Não a continue a usar ao mesmo tempo no aparelho antigo."
+  "simple.restore.done": "A sua conta voltou. O seu endereço está no ecrã inicial. Não a continue a usar ao mesmo tempo no aparelho antigo.",
+  "expert.neighbours": "Vizinhos",
+  "expert.routes": "Rotas conhecidas"
 }

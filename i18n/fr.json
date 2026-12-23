@@ -120,5 +120,7 @@
   "simple.backup.needed": "Nécessaires pour restaurer",
   "simple.backup.total": "Parts en tout",
   "simple.backup.share": "Part {n}",
-  "simple.restore.done": "Votre compte est de retour. Votre adresse est sur l'écran d'accueil. Ne l'utilisez pas en même temps sur l'ancien appareil."
+  "simple.restore.done": "Votre compte est de retour. Votre adresse est sur l'écran d'accueil. Ne l'utilisez pas en même temps sur l'ancien appareil.",
+  "expert.neighbours": "Voisins",
+  "expert.routes": "Routes connues"
 }

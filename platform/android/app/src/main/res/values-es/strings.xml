@@ -125,4 +125,6 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_backup_total" formatted="false">Partes en total</string>
     <string name="simple_backup_share" formatted="false">Parte {n}</string>
     <string name="simple_restore_done" formatted="false">Tu cuenta ha vuelto. Tu dirección está en la pantalla de inicio. No la sigas usando a la vez en el dispositivo anterior.</string>
+    <string name="expert_neighbours" formatted="false">Vecinos</string>
+    <string name="expert_routes" formatted="false">Rutas conocidas</string>
 </resources>

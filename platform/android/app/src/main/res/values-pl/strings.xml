@@ -125,4 +125,6 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_backup_total" formatted="false">Części w sumie</string>
     <string name="simple_backup_share" formatted="false">Część {n}</string>
     <string name="simple_restore_done" formatted="false">Twoje konto wróciło. Adres jest na ekranie głównym. Nie używaj go jednocześnie na starym urządzeniu.</string>
+    <string name="expert_neighbours" formatted="false">Sąsiedzi</string>
+    <string name="expert_routes" formatted="false">Znane trasy</string>
 </resources>

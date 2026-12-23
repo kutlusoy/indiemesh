@@ -125,4 +125,6 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_backup_total" formatted="false">Toplam parça</string>
     <string name="simple_backup_share" formatted="false">Parça {n}</string>
     <string name="simple_restore_done" formatted="false">Hesabınız geri geldi. Adresiniz ana ekranda. Eski cihazda aynı anda kullanmaya devam etmeyin.</string>
+    <string name="expert_neighbours" formatted="false">Komşular</string>
+    <string name="expert_routes" formatted="false">Bilinen rotalar</string>
 </resources>

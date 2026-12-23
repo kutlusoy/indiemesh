@@ -458,6 +458,27 @@ impl Easy {
             .collect()
     }
 
+    /// Direct neighbours for the expert view: a name (contact label, else the
+    /// suggested name) and where the link goes, and how many destinations
+    /// the routing table knows.
+    pub fn network(&self) -> (Vec<(String, Option<std::net::SocketAddr>)>, usize) {
+        let labels: Vec<Contact> = self.contacts();
+        let list = self
+            .node
+            .peers()
+            .map(|peer| {
+                let address = Address::from_peer_id(&peer);
+                let name = labels
+                    .iter()
+                    .find(|c| c.address == address)
+                    .map(|c| c.label.clone())
+                    .unwrap_or_else(|| names::short_name(self.names.name_of(&peer), &address));
+                (name, self.node.remote(peer))
+            })
+            .collect();
+        (list, self.node.known_destinations())
+    }
+
     /// Sends a text to a contact (see `chat`); it waits if the contact is away.
     pub fn chat_send(&mut self, text: &str, message: &str) -> Result<(), EasyError> {
         let peer = parse_address(text)
