@@ -26,6 +26,19 @@ The routing frame (129 octets plus record overhead) fits ESP-NOW and LoRa at mod
 
 The host sees every radio through one small interface: `mtu()`, `cost()` (metric from class and current rate), `airtime_budget()`, `send(frame)` (one bounded frame, no delivery guarantee, like UDP; [IM-Links](IM-Links.md#6-reliable-stream-over-udp) adds reliability where an application needs it), `receive(out, deadline)` and a neighbour list (short link addresses with signal quality). `im-app` gets a link variant that wraps a `RadioPort`, treated like UDP: unreliable, small MTU, one lost frame does not end the link.
 
+**Serial protocol** (`im-radio`). Each message is COBS encoded and ended by a zero octet; decoded it is type (1), body, CRC-16/CCITT-FALSE over both (2). A bad frame is dropped and the stream resynchronises at the next zero.
+
+| Type | Direction | Body |
+| --- | --- | --- |
+| 1 Ask | host to dongle | none |
+| 2 Info | dongle to host | class (1 LoRa, 2 ESP-NOW), MTU (2), budget in octets per hour (4), cost (2) |
+| 3 SetRegion | host to dongle | 1 EU868, 2 US915, 3 AS923, 4 open carrier |
+| 4 Send | host to dongle | one frame of at most 255 octets |
+| 5 Refused | dongle to host | 1 no region, 2 budget spent, 3 too large |
+| 6 Recv | dongle to host | RSSI (1), SNR (1), frame |
+
+The host driver `Dongle` implements `RadioPort` over any byte `Wire`; `soft::Soft` is the same protocol as a software dongle on a shared `Medium`, used by the tests and as the check for a firmware port. Not yet: an `im-app` link variant that wraps a `RadioPort`, and a serial port `Wire`.
+
 **Dongle model.** Most phones and PCs cannot drive LoRa or ESP-NOW, so a radio is a small device on USB or BLE speaking one framed serial protocol (length prefixed, checksummed). One host driver serves every radio; only the firmware differs per chip. An ESP32 with LoRa can run the node itself (the `no_std` core builds for bare metal), then it is its own host.
 
 ## 4. Compact profile
@@ -63,7 +76,7 @@ The open handshake ([IM-Links](IM-Links.md#2-open-handshake)) takes four flights
 
 - **K1, K1b (done).** A simulated radio medium on loopback (200 octet MTU, loss, airtime budget) carries a datagram link in the `im-app` tests: routes form across IP and radio hops, routed datagrams arrive despite loss, an exhausted budget silences only the radio hop. The session record size follows the path MTU down to 96 octets. A later switch to a path with smaller datagrams is not handled.
 - **K2 (done).** Compact handshake in `im_session::compact` with tests; vectors and review remain.
-- **K3** Serial dongle protocol and host driver (with the `RadioPort` trait), tested against a software dongle.
+- **K3 (done).** Serial protocol, `RadioPort` and host driver in `im-radio`, tested against a software dongle. Left: the link variant in `im-app` and a real serial `Wire`.
 - **K4** ESP32 firmware (ESP-NOW, then LoRa) on the `no_std` core. Needs hardware.
 - **K5** BLE link on Android (L2CAP, discovery). Needs devices.
 - **K6** Measurements of airtime, memory and energy. Needs hardware.
