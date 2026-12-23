@@ -203,3 +203,21 @@ No step may weaken an earlier guarantee. Steps 5 and 6 are not implemented. Anno
 - Trickle algorithm: https://www.rfc-editor.org/rfc/rfc6206.html
 - Reticulum manual: https://reticulum.network/manual/
 - Noise Protocol Framework: https://noiseprotocol.org/noise.html
+
+## Address book and peer exchange
+
+Status: design, not implemented. Decided with the owner on 2026-12-23: nodes that can reach each other connect without asking, then exchange the addresses that are reachable from outside, so that every node can reach every other node, directly or through relays. No server holds the list; every node holds a part of it.
+
+**What is exchanged.** An address is a transport endpoint (`tcp:ip:port` or `udp:ip:port`, later radio and BLE carriers), never an identity claim. A node lists only endpoints it has verified: its own public endpoints (where it accepted a connection from outside) and endpoints of peers it connected to successfully in the last days. Private ranges (RFC 1918, link-local, loopback) are not exchanged beyond the local network, so an exchange never leaks a home network.
+
+**When.** Right after a link is up and then every few minutes, as a small bounded frame (new frame kind, in the freeze): at most 16 endpoints, each with the age of its last success. It is a gossip of hints, not a promise.
+
+**What the receiver does.** It treats every entry as unverified. It keeps at most 256 entries in the address book, bounded per source and per network prefix so one peer cannot fill the book. A hint is used only by dialing it with the open handshake; the identity is learned there, and a dial that fails ages the entry out. Entries of peers that answered are kept longest and are the ones passed on.
+
+**Keeping the mesh connected.** A node keeps 4 to 8 neighbours (fewer on radio). When it has fewer, it dials the best entries of its book, preferring different network prefixes so the mesh does not form clusters. Neighbours reachable by beacon, by the book or by hand are the same kind of link.
+
+**Reaching everybody.** Routing announcements already carry identities across relays. The address book only provides the links that make the graph connected; once connected, a node reaches any other by its address, directly or through relays. A node that is behind a NAT and cannot be dialed still joins by dialing out, and is reached through the relays it connected to.
+
+**Abuse bounds.** Rate limit per source, no amplification (a request is answered with at most one frame), no identity needed to take part, no list is authoritative. The cost of a hint is one failed dial, bounded by the dial rate of the node.
+
+Open points: the frame format and its size on radio links, whether entries carry a signature of the endpoint's owner (probably not: the dial proves it), and how a node learns its own public endpoint behind NAT (from what its neighbours report).

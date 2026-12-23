@@ -10,6 +10,8 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 
 ## Next
 
+- [ ] P1. Address book and peer exchange (doc/routing.md, last part): frame, bounded book, dial from the book, public-endpoint report, test with five nodes where only one pair can reach each other directly. Decided 2026-12-23; first in line.
+
 - [ ] M2. Cell layer ([Scope Review and Refocus](architecture.md#scope-review-and-refocus) section 4.3): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of "no relay learns both ends". Ship only after an outside review.
 - [ ] M5. Android: QR code and scan, Keystore wrapping of the identity, screenshots in CI; then no more screens.
 - [ ] K2. Compact radio profile ([Radio Mesh (LoRa, ESP-NOW, BLE)](radio.md#radio-mesh-lora-esp-now-ble)): design, sizes, vectors.
