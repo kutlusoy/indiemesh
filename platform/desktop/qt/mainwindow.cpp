@@ -26,6 +26,7 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QMenu>
+#include <QShortcut>
 #include <QStackedWidget>
 #include <QSystemTrayIcon>
 #include <QThread>
@@ -171,6 +172,11 @@ QWidget *MainWindow::buildHome() {
     });
     connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row >= 0) openContact(row);
+    });
+    new QShortcut(QKeySequence::New, this, [this] { if (stack_->currentIndex() == HomePage) add_->click(); });
+    new QShortcut(QKeySequence::Preferences, this, [this] { if (stack_->currentIndex() == HomePage) settings_->click(); });
+    new QShortcut(QKeySequence(Qt::Key_Escape), this, [this] {
+        if (stack_->currentIndex() != HomePage && stack_->currentIndex() != Welcome) showPage(HomePage);
     });
     return column({status_, addressLabel_, addressValue_, myName_, qr_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
                    add_, roomsButton_, settings_});
