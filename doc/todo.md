@@ -16,9 +16,8 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [ ] M5. Android: QR code and scan, Keystore wrapping of the identity, screenshots in CI; then no more screens.
 - [ ] K2. Compact radio profile ([IM-Radio](IM-Radio.md#4-compact-profile)): design, sizes, vectors.
 - [ ] K3. Serial dongle protocol and host driver, tested against a software dongle; the beacon on radio carriers.
-- [ ] B5. Fuzz targets for the decoders (`cargo-fuzz`, nightly), handshake transcript vectors.
+- [ ] B5. Real fuzzing with `cargo-fuzz` (nightly) on top of the random-input test `crates/im-app/tests/decoders.rs`; handshake transcript vectors.
 - [ ] Beacon: IPv6 link-local, the capability bits for gateway and services, BLE and Wi-Fi Aware carriers.
-- [ ] Closed handshake profile ([Records](IM-Links.md#3-records)) and the pinned TCP links: remove when nothing needs them (the open handshake replaces them), with their vectors.
 - [x] Documents: one per area, restructured and tightened against the code. Re-read each against the code before 1.0 (open: the 1.0 review).
 - [ ] Topics: lazy gossip. Names: a screen for suggestions. macOS keychain. QR code in the Qt window.
 
