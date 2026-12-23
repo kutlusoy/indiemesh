@@ -30,12 +30,14 @@ The host sees every radio through one small interface: `mtu()`, `cost()` (metric
 
 ## 4. Compact profile
 
-To be designed and reviewed. The open handshake ([IM-Links](IM-Links.md#2-open-handshake)) does not fit a 51 to 222 octet frame at a few kbit/s.
+The open handshake ([IM-Links](IM-Links.md#2-open-handshake)) takes four flights and 428 octets, too much for 51 to 222 octet frames at a few kbit/s. Two nodes that already know each other use a shorter one.
 
-- **Pre-authenticated neighbours.** Two nodes first meet over a richer path (Wi-Fi, BLE, a QR contact) or accept the first key they see (trust on first use, a local decision) and cache each other's identity. Later radio sessions use a short handshake against the cached key with ephemeral keys, in the style of Noise IK, sized to a few frames.
-- **Link addressing.** A 4 octet short id derived from the peer identifier, local to the link; the full identity appears only inside the handshake.
+- **Pre-authenticated neighbours.** Two nodes first meet over a richer path (Wi-Fi, BLE, a QR contact, or the open handshake over fragments) or accept the first key they see (trust on first use, a local decision) and cache each other's identity. Radio sessions between them use the compact handshake. A stranger is not served on radio; it must meet the node over another path first.
+- **Handshake.** `im_session::compact`, Noise `IK` with the prologue `IndieMesh/IM-0036/v1/compact`: message 1 is 96 octets (`e`, the encrypted static key, tag), message 2 is 48 octets (`e`, tag), 144 octets in two flights. Each message fits one frame down to 96 octets (LoRa at SF9 and faster); at SF10 to SF12 (51 octets) message 1 needs two frames from the fragment layer. The static keys are the X25519 forms of the identities (as in the sealed messages), so holding the key proves the identity and no signature travels. The responder maps the proven static key to a cached identity and refuses all others.
+- **Limits.** The initiator's identity is hidden from passive observers but not from someone who later learns the responder's key. Message 1 can be replayed to make the responder answer; the replaying party cannot read or send records, so the responder delivers nothing before the first record of the initiator opens. Classical level (X25519); the end to end session on top uses the full handshake, so the radio hop sees ciphertext only.
+- **Link addressing.** A 4 octet short id derived from the peer identifier, local to the link; the full identity appears only inside the cache.
 - **Beacons** are short unsigned hints (short id, capabilities), verified by the handshake ([IM-Architecture](IM-Architecture.md#8-bootstrap-by-beacons)).
-- **Security level.** Classical (X25519, Ed25519). The end to end session on top still uses the full handshake, so the radio hop sees ciphertext only. The reduced level of the hop is documented and needs its own review.
+- **Open.** Pinned vectors and outside review before the wire freeze; the link address format and how a radio link starts the handshake (K3).
 
 ## 5. Airtime and routing
 
@@ -60,7 +62,7 @@ To be designed and reviewed. The open handshake ([IM-Links](IM-Links.md#2-open-h
 ## 8. Steps
 
 - **K1, K1b (done).** A simulated radio medium on loopback (200 octet MTU, loss, airtime budget) carries a datagram link in the `im-app` tests: routes form across IP and radio hops, routed datagrams arrive despite loss, an exhausted budget silences only the radio hop. The session record size follows the path MTU down to 96 octets. A later switch to a path with smaller datagrams is not handled.
-- **K2** Compact profile: design, size on paper, vectors, review notes. Host only.
+- **K2 (done).** Compact handshake in `im_session::compact` with tests; vectors and review remain.
 - **K3** Serial dongle protocol and host driver (with the `RadioPort` trait), tested against a software dongle.
 - **K4** ESP32 firmware (ESP-NOW, then LoRa) on the `no_std` core. Needs hardware.
 - **K5** BLE link on Android (L2CAP, discovery). Needs devices.

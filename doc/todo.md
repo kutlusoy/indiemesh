@@ -14,7 +14,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 
 - [ ] M2. Cell layer ([IM-Anonymity](IM-Anonymity.md#4-cell-layer)): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of "no relay learns both ends". Ship only after an outside review.
 - [ ] M5. Android: QR code and scan, Keystore wrapping of the identity, screenshots in CI; then no more screens.
-- [ ] K2. Compact radio profile ([IM-Radio](IM-Radio.md#4-compact-profile)): design, sizes, vectors.
+- [ ] K2. Compact radio handshake ([IM-Radio](IM-Radio.md#4-compact-profile)): built; pinned vectors and outside review before the wire freeze.
 - [ ] K3. Serial dongle protocol and host driver, tested against a software dongle; the beacon on radio carriers.
 - [ ] B5. Real fuzzing with `cargo-fuzz` (nightly) on top of the random-input test `crates/im-app/tests/decoders.rs`; handshake transcript vectors.
 - [ ] Beacon: IPv6 link-local, the gateway bit (when the daemon runs a gateway), BLE and Wi-Fi Aware carriers.
