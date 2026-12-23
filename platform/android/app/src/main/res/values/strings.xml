@@ -11,6 +11,7 @@
     <string name="simple_status_internet" formatted="false">Connected, with an internet bridge</string>
     <string name="simple_home_my_address" formatted="false">Your address</string>
     <string name="simple_home_copy" formatted="false">Copy</string>
+    <string name="simple_home_share" formatted="false">Share</string>
     <string name="simple_home_add" formatted="false">Add contact</string>
     <string name="simple_home_empty" formatted="false">No contacts yet. Add someone with the plus button.</string>
     <string name="simple_contact_online" formatted="false">Online</string>

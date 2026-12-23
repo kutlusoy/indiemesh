@@ -104,6 +104,11 @@ fn err(key: &str) -> String {
 }
 
 fn note(note: &Note) -> String {
+    note_line(note)
+}
+
+/// A note as the one line of the answers.
+pub fn note_line(note: &Note) -> String {
     let mut out = format!("{}\t{}", if note.ok { "ok" } else { "err" }, note.key);
     for (name, value) in &note.args {
         out.push_str(&format!(

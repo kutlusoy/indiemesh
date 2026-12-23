@@ -330,3 +330,30 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleClose(
     (void)type;
     return im_simple_close();
 }
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleRestore(
+        JNIEnv *env, jclass type, jbyteArray dir_array, jbyteArray code_array,
+        jbyteArray output_array) {
+    (void)type;
+    if (dir_array == NULL || code_array == NULL || !exact(env, output_array, 256)) return -1;
+    jsize dir_len = (*env)->GetArrayLength(env, dir_array);
+    jsize code_len = (*env)->GetArrayLength(env, code_array);
+    if (dir_len < 1 || dir_len > 4096 || code_len < 1 || code_len > 8192) return -1;
+    uint8_t dir[4096];
+    uint8_t code[8192];
+    uint8_t output[256];
+    (*env)->GetByteArrayRegion(env, dir_array, 0, dir_len, (jbyte *)dir);
+    if ((*env)->ExceptionCheck(env)) return -7;
+    (*env)->GetByteArrayRegion(env, code_array, 0, code_len, (jbyte *)code);
+    if ((*env)->ExceptionCheck(env)) {
+        clear_bytes(code, sizeof(code));
+        return -7;
+    }
+    jint result = im_simple_restore(dir, (size_t)dir_len, code, (size_t)code_len,
+                                    output, sizeof(output));
+    if (result >= 0) {
+        (*env)->SetByteArrayRegion(env, output_array, 0, result, (jbyte *)output);
+    }
+    clear_bytes(code, sizeof(code));
+    return result;
+}

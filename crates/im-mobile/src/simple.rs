@@ -45,6 +45,16 @@ pub fn open(dir: &Path, locale: &str) -> Result<(), Error> {
     Ok(())
 }
 
+/// Restores the account of a recovery code into the data folder `dir`; the
+/// node must not be open. The answer is a note line as for `request`.
+pub fn restore(dir: &Path, code: &str) -> Result<String, Error> {
+    if lock().is_some() {
+        return Err(Error::AlreadyOpen);
+    }
+    let store = Store::for_user(dir).map_err(|_| Error::Failed)?;
+    Ok(command::note_line(&App::restore(&store, code)))
+}
+
 /// One request line `command TAB argument TAB ...`; the answer is the text
 /// of IM-0048 section 2.
 pub fn request(line: &str) -> Result<String, Error> {

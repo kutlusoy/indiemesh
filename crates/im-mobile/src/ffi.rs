@@ -611,6 +611,54 @@ pub unsafe extern "C" fn im_simple_request(
     .unwrap_or(INTERNAL)
 }
 
+/// Restores an account from a recovery code into the data folder, before the
+/// node is opened. Writes a note line (as for requests) and returns its
+/// length; -1 bad arguments, -2 the node is open, -3 failed, -4 too small.
+///
+/// # Safety
+/// All pointers must reference valid buffers of the indicated lengths;
+/// `output` is disjoint from the others.
+#[no_mangle]
+pub unsafe extern "C" fn im_simple_restore(
+    dir: *const u8,
+    dir_len: usize,
+    code: *const u8,
+    code_len: usize,
+    output: *mut u8,
+    output_len: usize,
+) -> i32 {
+    if dir.is_null()
+        || code.is_null()
+        || output.is_null()
+        || dir_len == 0
+        || dir_len > 4096
+        || code_len == 0
+        || code_len > 8192
+        || output_len == 0
+    {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let dir = unsafe { slice::from_raw_parts(dir, dir_len) };
+        let code = Zeroizing::new(unsafe { slice::from_raw_parts(code, code_len) }.to_vec());
+        let output = unsafe { slice::from_raw_parts_mut(output, output_len) };
+        output.fill(0);
+        let (Ok(dir), Ok(code)) = (std::str::from_utf8(dir), std::str::from_utf8(&code)) else {
+            return INVALID;
+        };
+        match crate::simple::restore(std::path::Path::new(dir), code) {
+            Ok(answer) if answer.len() <= output.len() => {
+                output[..answer.len()].copy_from_slice(answer.as_bytes());
+                answer.len() as i32
+            }
+            Ok(_) => -4,
+            Err(crate::simple::Error::AlreadyOpen) => -2,
+            Err(_) => -3,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
 /// Lets the node work for `millis` (at most 1000). 0, or -2 when not open.
 #[no_mangle]
 pub extern "C" fn im_simple_tick(millis: u32) -> i32 {
@@ -695,6 +743,18 @@ mod tests {
                 INVALID
             );
             assert_eq!(im_simple_tick(2), 0);
+            let bad = b"not a code";
+            assert_eq!(
+                im_simple_restore(
+                    d.as_ptr(),
+                    d.len(),
+                    bad.as_ptr(),
+                    bad.len(),
+                    out.as_mut_ptr(),
+                    out.len()
+                ),
+                -2
+            );
             assert_eq!(im_simple_close(), 0);
             assert_eq!(im_simple_tick(1), -2);
             let _ = std::fs::remove_dir_all(&dir);

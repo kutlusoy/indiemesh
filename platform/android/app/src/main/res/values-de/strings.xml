@@ -11,6 +11,7 @@
     <string name="simple_status_internet" formatted="false">Verbunden, mit Internet-Brücke</string>
     <string name="simple_home_my_address" formatted="false">Deine Adresse</string>
     <string name="simple_home_copy" formatted="false">Kopieren</string>
+    <string name="simple_home_share" formatted="false">Teilen</string>
     <string name="simple_home_add" formatted="false">Kontakt hinzufügen</string>
     <string name="simple_home_empty" formatted="false">Noch keine Kontakte. Füge jemanden mit dem Plus hinzu.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
