@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">打开备份文件</string>
     <string name="simple_restore_password" formatted="false">密码（仅用于备份文件）</string>
     <string name="simple_backup_file_hint" formatted="false">请选择你能记住的密码。没有密码文件无用，同时拥有两者的人可以接管你的账户。</string>
+    <string name="simple_error_share" formatted="false">请选择需要几份（至少 2）和总共几份（最多 9）。</string>
+    <string name="simple_backup_friends_hint" formatted="false">给每位朋友一份。{total} 份中任意 {needed} 份可恢复账户，更少则无法得知任何信息。不要把它们都发给同一个人。</string>
+    <string name="simple_backup_needed" formatted="false">恢复所需份数</string>
+    <string name="simple_backup_total" formatted="false">总份数</string>
+    <string name="simple_backup_share" formatted="false">第 {n} 份</string>
 </resources>

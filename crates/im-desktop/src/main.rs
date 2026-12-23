@@ -33,6 +33,7 @@ usage: indiemesh [--data-dir DIR] <command>
   backup                   print the recovery code (keep it secret)
   backup done              mark the backup as made
   stop                     stop a running node
+  backup shares NEEDED TOTAL  split the account among friends (restore with NEEDED shares)
   backup file PASSWORD     print a backup file (text) locked with the password
   restore CODE [PASSWORD]  use the account of a recovery code or a backup file text
                            (node must be stopped)
@@ -266,6 +267,24 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             Err(e) => fail(&e),
         },
         ["backup", "done"] => note(&["backup-done"]),
+        ["backup", "shares", needed, total] => match ask(dir, &["backup-shares", needed, total]) {
+            Ok(answer) => {
+                let mut any = false;
+                for line in answer.lines() {
+                    let f: Vec<&str> = line.split('\t').collect();
+                    if let ["share", n, share] = f.as_slice() {
+                        println!("{n}\t{share}");
+                        any = true;
+                    }
+                }
+                if any {
+                    ExitCode::SUCCESS
+                } else {
+                    fail(&text.get("simple.error.share"))
+                }
+            }
+            Err(e) => fail(&e),
+        },
         ["backup", "file", password] => match ask(dir, &["backup-file", password]) {
             Ok(answer) => match answer.trim_end().split_once("file=") {
                 Some((_, file)) => {

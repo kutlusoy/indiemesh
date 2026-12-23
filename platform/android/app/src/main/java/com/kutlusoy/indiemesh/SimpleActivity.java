@@ -37,9 +37,11 @@ public final class SimpleActivity extends Activity {
     private static final int OPEN_FILE = 3;
     /** The text of a backup file waiting to be written by the file picker. */
     private String pendingFile;
+    private int sharesNeeded = 2;
+    private int sharesTotal = 3;
     private EditText restoreCode;
 
-    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SETTINGS, EXPERT }
+    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, EXPERT }
 
     private static final long REFRESH_MS = 2_000;
 
@@ -139,6 +141,9 @@ public final class SimpleActivity extends Activity {
 
     @Override public void onBackPressed() {
         switch (screen) {
+            case SHARES:
+                show(Screen.BACKUP);
+                break;
             case ADD:
             case CONTACT:
             case BACKUP:
@@ -288,6 +293,7 @@ public final class SimpleActivity extends Activity {
             case CHAT: chat(); break;
             case ROOMS: rooms(); break;
             case BACKUP: backup(); break;
+            case SHARES: shares(); break;
             case SETTINGS: settings(); break;
             case EXPERT: expert(); break;
         }
@@ -759,6 +765,18 @@ public final class SimpleActivity extends Activity {
         text(page, t("simple.backup.file.hint"));
         EditText filePassword = field(page, t("simple.backup.password"), false);
         filePassword.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        text(page, t("simple.backup.friends"));
+        EditText needed = field(page, t("simple.backup.needed"), false);
+        needed.setInputType(InputType.TYPE_CLASS_NUMBER);
+        needed.setText(String.valueOf(sharesNeeded));
+        EditText total = field(page, t("simple.backup.total"), false);
+        total.setInputType(InputType.TYPE_CLASS_NUMBER);
+        total.setText(String.valueOf(sharesTotal));
+        button(page, t("simple.backup.friends"), v -> {
+            sharesNeeded = parse(needed.getText().toString());
+            sharesTotal = parse(total.getText().toString());
+            show(Screen.SHARES);
+        });
         button(page, t("simple.backup.file"), v -> {
             String word = filePassword.getText().toString();
             if (word.isEmpty()) return;
@@ -793,6 +811,35 @@ public final class SimpleActivity extends Activity {
                     show(Screen.HOME);
                 });
             });
+        });
+    }
+
+    private void shares() {
+        LinearLayout page = page();
+        title(page, t("simple.backup.friends"));
+        java.util.Map<String, String> counts = new java.util.HashMap<>();
+        counts.put("needed", String.valueOf(sharesNeeded));
+        counts.put("total", String.valueOf(sharesTotal));
+        text(page, SimpleText.get(this, "simple.backup.friends.hint", counts));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        page.addView(list);
+        button(page, t("simple.dialog.back"), v -> ask(() -> SimpleHost.get().ask("backup-done"), a -> show(Screen.HOME)));
+        setContentView(scroll(page));
+        ask(() -> SimpleHost.get().ask("backup-shares", String.valueOf(sharesNeeded), String.valueOf(sharesTotal)), answer -> {
+            if (answer == null || !answer.ok || screen != Screen.SHARES) {
+                note(answer);
+                show(Screen.BACKUP);
+                return;
+            }
+            for (String[] line : answer.lines) {
+                if (line.length < 3 || !line[0].equals("share")) continue;
+                String number = line[1];
+                String value = line[2];
+                String label = SimpleText.get(this, "simple.backup.share", Collections.singletonMap("n", number));
+                text(list, label + ": " + value).setTextIsSelectable(true);
+                button(list, label + " \u2192 " + t("simple.home.share"), v -> share(value));
+            }
         });
     }
 

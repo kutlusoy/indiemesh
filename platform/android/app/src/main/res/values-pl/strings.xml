@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Otwórz plik kopii</string>
     <string name="simple_restore_password" formatted="false">Hasło (tylko dla pliku kopii)</string>
     <string name="simple_backup_file_hint" formatted="false">Wybierz hasło, które zapamiętasz. Bez niego plik jest bezużyteczny, a kto ma jedno i drugie, może przejąć twoje konto.</string>
+    <string name="simple_error_share" formatted="false">Wybierz, ile jest potrzebnych (co najmniej 2) i ile w sumie (najwyżej 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Daj każdemu znajomemu jedną część. Dowolne {needed} z {total} przywrócą konto; mniej nic nie ujawnia. Nie wysyłaj wszystkich jednej osobie.</string>
+    <string name="simple_backup_needed" formatted="false">Potrzebne do odzyskania</string>
+    <string name="simple_backup_total" formatted="false">Części w sumie</string>
+    <string name="simple_backup_share" formatted="false">Część {n}</string>
 </resources>

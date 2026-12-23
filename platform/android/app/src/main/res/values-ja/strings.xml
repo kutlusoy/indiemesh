@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">バックアップファイルを開く</string>
     <string name="simple_restore_password" formatted="false">パスワード（バックアップファイルのみ）</string>
     <string name="simple_backup_file_hint" formatted="false">覚えられるパスワードを選んでください。パスワードがないとファイルは使えず、両方を持つ人はアカウントを使えます。</string>
+    <string name="simple_error_share" formatted="false">必要な数（2以上）と全体の数（9以下）を選んでください。</string>
+    <string name="simple_backup_friends_hint" formatted="false">友人に1つずつ渡してください。{total}個のうち{needed}個でアカウントを復元でき、それ未満では何も分かりません。全部を1人に送らないでください。</string>
+    <string name="simple_backup_needed" formatted="false">復元に必要な数</string>
+    <string name="simple_backup_total" formatted="false">全体の数</string>
+    <string name="simple_backup_share" formatted="false">{n} 番目</string>
 </resources>

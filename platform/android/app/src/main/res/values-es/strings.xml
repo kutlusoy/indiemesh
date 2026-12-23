@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Abrir archivo de copia</string>
     <string name="simple_restore_password" formatted="false">Contraseña (solo para un archivo de copia)</string>
     <string name="simple_backup_file_hint" formatted="false">Elige una contraseña que recuerdes. Sin ella el archivo no sirve, y quien tenga ambos puede quedarse con tu cuenta.</string>
+    <string name="simple_error_share" formatted="false">Elige cuántas hacen falta (al menos 2) y cuántas en total (como máximo 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Da una parte a cada amigo. Cualquiera {needed} de {total} recuperan tu cuenta; menos no revelan nada. No las envíes todas a una persona.</string>
+    <string name="simple_backup_needed" formatted="false">Necesarias para recuperar</string>
+    <string name="simple_backup_total" formatted="false">Partes en total</string>
+    <string name="simple_backup_share" formatted="false">Parte {n}</string>
 </resources>

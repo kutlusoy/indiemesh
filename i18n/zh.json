@@ -114,5 +114,10 @@
   "simple.backup.password": "文件密码",
   "simple.restore.file": "打开备份文件",
   "simple.restore.password": "密码（仅用于备份文件）",
-  "simple.backup.file.hint": "请选择你能记住的密码。没有密码文件无用，同时拥有两者的人可以接管你的账户。"
+  "simple.backup.file.hint": "请选择你能记住的密码。没有密码文件无用，同时拥有两者的人可以接管你的账户。",
+  "simple.error.share": "请选择需要几份（至少 2）和总共几份（最多 9）。",
+  "simple.backup.friends.hint": "给每位朋友一份。{total} 份中任意 {needed} 份可恢复账户，更少则无法得知任何信息。不要把它们都发给同一个人。",
+  "simple.backup.needed": "恢复所需份数",
+  "simple.backup.total": "总份数",
+  "simple.backup.share": "第 {n} 份"
 }

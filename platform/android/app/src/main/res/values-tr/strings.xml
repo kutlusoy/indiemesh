@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Yedek dosyasını aç</string>
     <string name="simple_restore_password" formatted="false">Parola (yalnızca yedek dosyası için)</string>
     <string name="simple_backup_file_hint" formatted="false">Hatırlayabileceğiniz bir parola seçin. Onsuz dosya işe yaramaz, ikisine sahip olan hesabınızı devralabilir.</string>
+    <string name="simple_error_share" formatted="false">Kaç tanesinin gerektiğini (en az 2) ve toplamı (en çok 9) seçin.</string>
+    <string name="simple_backup_friends_hint" formatted="false">Her arkadaşa bir parça verin. {total} parçadan herhangi {needed} tanesi hesabınızı geri getirir; daha azı hiçbir şey göstermez. Hepsini tek kişiye göndermeyin.</string>
+    <string name="simple_backup_needed" formatted="false">Geri yüklemek için gereken</string>
+    <string name="simple_backup_total" formatted="false">Toplam parça</string>
+    <string name="simple_backup_share" formatted="false">Parça {n}</string>
 </resources>

@@ -114,5 +114,10 @@
   "simple.backup.password": "Wachtwoord voor het bestand",
   "simple.restore.file": "Back-upbestand openen",
   "simple.restore.password": "Wachtwoord (alleen voor een back-upbestand)",
-  "simple.backup.file.hint": "Kies een wachtwoord dat je kunt onthouden. Zonder is het bestand nutteloos, en wie beide heeft kan je account overnemen."
+  "simple.backup.file.hint": "Kies een wachtwoord dat je kunt onthouden. Zonder is het bestand nutteloos, en wie beide heeft kan je account overnemen.",
+  "simple.error.share": "Kies hoeveel er nodig zijn (minstens 2) en hoeveel in totaal (hoogstens 9).",
+  "simple.backup.friends.hint": "Geef elke vriend één deel. Willekeurige {needed} van {total} brengen je account terug; minder onthult niets. Stuur ze niet allemaal naar één persoon.",
+  "simple.backup.needed": "Nodig om te herstellen",
+  "simple.backup.total": "Delen in totaal",
+  "simple.backup.share": "Deel {n}"
 }

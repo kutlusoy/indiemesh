@@ -114,5 +114,10 @@
   "simple.backup.password": "Palavra-passe do ficheiro",
   "simple.restore.file": "Abrir ficheiro de cópia",
   "simple.restore.password": "Palavra-passe (só para um ficheiro de cópia)",
-  "simple.backup.file.hint": "Escolha uma palavra-passe de que se lembre. Sem ela o ficheiro é inútil, e quem tiver ambos pode assumir a sua conta."
+  "simple.backup.file.hint": "Escolha uma palavra-passe de que se lembre. Sem ela o ficheiro é inútil, e quem tiver ambos pode assumir a sua conta.",
+  "simple.error.share": "Escolha quantas são precisas (pelo menos 2) e quantas no total (no máximo 9).",
+  "simple.backup.friends.hint": "Dê uma parte a cada amigo. Quaisquer {needed} de {total} recuperam a sua conta; menos não revelam nada. Não as envie todas a uma pessoa.",
+  "simple.backup.needed": "Necessárias para restaurar",
+  "simple.backup.total": "Partes no total",
+  "simple.backup.share": "Parte {n}"
 }

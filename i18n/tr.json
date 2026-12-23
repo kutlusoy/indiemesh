@@ -114,5 +114,10 @@
   "simple.backup.password": "Dosya parolası",
   "simple.restore.file": "Yedek dosyasını aç",
   "simple.restore.password": "Parola (yalnızca yedek dosyası için)",
-  "simple.backup.file.hint": "Hatırlayabileceğiniz bir parola seçin. Onsuz dosya işe yaramaz, ikisine sahip olan hesabınızı devralabilir."
+  "simple.backup.file.hint": "Hatırlayabileceğiniz bir parola seçin. Onsuz dosya işe yaramaz, ikisine sahip olan hesabınızı devralabilir.",
+  "simple.error.share": "Kaç tanesinin gerektiğini (en az 2) ve toplamı (en çok 9) seçin.",
+  "simple.backup.friends.hint": "Her arkadaşa bir parça verin. {total} parçadan herhangi {needed} tanesi hesabınızı geri getirir; daha azı hiçbir şey göstermez. Hepsini tek kişiye göndermeyin.",
+  "simple.backup.needed": "Geri yüklemek için gereken",
+  "simple.backup.total": "Toplam parça",
+  "simple.backup.share": "Parça {n}"
 }

@@ -11,6 +11,7 @@
 #include <QSettings>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDialog>
 #include <QDir>
 #include <QFile>
 #include <QFileDialog>
@@ -358,6 +359,42 @@ QWidget *MainWindow::buildBackup() {
     backupPassword_ = new QLineEdit;
     backupPassword_->setEchoMode(QLineEdit::Password);
     backupFile_ = new QPushButton;
+    sharesNeeded_ = new QLineEdit(QStringLiteral("2"));
+    sharesTotal_ = new QLineEdit(QStringLiteral("3"));
+    sharesButton_ = new QPushButton;
+    connect(sharesButton_, &QPushButton::clicked, this, [this] {
+        QString answer;
+        if (!client_.request({QStringLiteral("backup-shares"), sharesNeeded_->text().trimmed(), sharesTotal_->text().trimmed()}, &answer)) return;
+        QStringList lines;
+        for (const QString &line : answer.split(QLatin1Char('\n'))) {
+            const QStringList f = line.split(QLatin1Char('\t'));
+            if (f.size() == 3 && f.at(0) == QLatin1String("share"))
+                lines << strings_.format(QStringLiteral("simple.backup.share"), {{QStringLiteral("n"), f.at(1)}}) + QStringLiteral(": ") + f.at(2);
+        }
+        if (lines.isEmpty()) {
+            notify(ControlClient::parseNote(answer));
+            return;
+        }
+        QDialog dialog(this);
+        auto *box = new QVBoxLayout(&dialog);
+        auto *hint = new QLabel(strings_.format(QStringLiteral("simple.backup.friends.hint"),
+                                                {{QStringLiteral("needed"), sharesNeeded_->text().trimmed()}, {QStringLiteral("total"), sharesTotal_->text().trimmed()}}));
+        hint->setWordWrap(true);
+        auto *text = new QPlainTextEdit(lines.join(QStringLiteral("\n\n")));
+        text->setReadOnly(true);
+        auto *copy = new QPushButton(strings_.get(QStringLiteral("simple.home.copy")));
+        auto *close = new QPushButton(strings_.get(QStringLiteral("simple.dialog.back")));
+        box->addWidget(hint);
+        box->addWidget(text);
+        box->addWidget(copy);
+        box->addWidget(close);
+        connect(copy, &QPushButton::clicked, &dialog, [text] { QApplication::clipboard()->setText(text->toPlainText()); });
+        connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+        dialog.resize(480, 360);
+        dialog.exec();
+        client_.backupDone();
+        refresh();
+    });
     connect(backupFile_, &QPushButton::clicked, this, [this] {
         const QString password = backupPassword_->text();
         if (password.isEmpty()) return;
@@ -394,7 +431,7 @@ QWidget *MainWindow::buildBackup() {
         showPage(HomePage);
         refresh();
     });
-    return column({backupTitle_, backupBody_, backupCode_, backupCopy_, backupFileHint_, backupPassword_, backupFile_, backupDone_, backupLater_});
+    return column({backupTitle_, backupBody_, backupCode_, backupCopy_, backupFileHint_, backupPassword_, backupFile_, sharesNeeded_, sharesTotal_, sharesButton_, backupDone_, backupLater_});
 }
 
 QWidget *MainWindow::buildRestore() {
@@ -507,6 +544,9 @@ void MainWindow::applyTexts() {
     backupFileHint_->setText(t("simple.backup.file.hint"));
     backupPassword_->setPlaceholderText(t("simple.backup.password"));
     backupFile_->setText(t("simple.backup.file"));
+    sharesNeeded_->setPlaceholderText(t("simple.backup.needed"));
+    sharesTotal_->setPlaceholderText(t("simple.backup.total"));
+    sharesButton_->setText(t("simple.backup.friends"));
     restorePassword_->setPlaceholderText(t("simple.restore.password"));
     restoreFile_->setText(t("simple.restore.file"));
     restoreTitle_->setText(t("simple.restore.title"));

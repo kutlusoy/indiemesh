@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Abrir ficheiro de cópia</string>
     <string name="simple_restore_password" formatted="false">Palavra-passe (só para um ficheiro de cópia)</string>
     <string name="simple_backup_file_hint" formatted="false">Escolha uma palavra-passe de que se lembre. Sem ela o ficheiro é inútil, e quem tiver ambos pode assumir a sua conta.</string>
+    <string name="simple_error_share" formatted="false">Escolha quantas são precisas (pelo menos 2) e quantas no total (no máximo 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Dê uma parte a cada amigo. Quaisquer {needed} de {total} recuperam a sua conta; menos não revelam nada. Não as envie todas a uma pessoa.</string>
+    <string name="simple_backup_needed" formatted="false">Necessárias para restaurar</string>
+    <string name="simple_backup_total" formatted="false">Partes no total</string>
+    <string name="simple_backup_share" formatted="false">Parte {n}</string>
 </resources>

@@ -100,6 +100,24 @@ pub fn run(
             Ok(file) => format!("ok\tsimple.done\tfile={file}\n"),
             Err(_) => err("simple.error.retry"),
         },
+        ("backup-shares", [needed, total]) => {
+            let (Ok(needed), Ok(total)) = (needed.parse::<u8>(), total.parse::<u8>()) else {
+                return err("simple.error.share");
+            };
+            if needed < 2 || total < needed || total > 9 {
+                return err("simple.error.share");
+            }
+            match app.backup_shares(needed, total) {
+                Ok(shares) => {
+                    let mut out = String::from("ok\n");
+                    for (n, share) in shares.iter().enumerate() {
+                        out.push_str(&format!("share\t{}\t{share}\n", n + 1));
+                    }
+                    out
+                }
+                Err(_) => err("simple.error.retry"),
+            }
+        }
         ("recovery-code", []) => match app.recovery_code() {
             Ok(code) => format!("ok\t{code}\n"),
             Err(_) => err("simple.error.retry"),

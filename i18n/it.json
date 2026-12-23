@@ -114,5 +114,10 @@
   "simple.backup.password": "Password del file",
   "simple.restore.file": "Apri file di backup",
   "simple.restore.password": "Password (solo per un file di backup)",
-  "simple.backup.file.hint": "Scegli una password che ricordi. Senza il file è inutile, e chi ha entrambi può prendere il tuo account."
+  "simple.backup.file.hint": "Scegli una password che ricordi. Senza il file è inutile, e chi ha entrambi può prendere il tuo account.",
+  "simple.error.share": "Scegli quante ne servono (almeno 2) e quante in tutto (al massimo 9).",
+  "simple.backup.friends.hint": "Dai una parte a ogni amico. Bastano {needed} su {total} per riavere il tuo account; meno non rivelano nulla. Non mandarle tutte a una persona.",
+  "simple.backup.needed": "Necessarie per ripristinare",
+  "simple.backup.total": "Parti in tutto",
+  "simple.backup.share": "Parte {n}"
 }

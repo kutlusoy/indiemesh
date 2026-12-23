@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Apri file di backup</string>
     <string name="simple_restore_password" formatted="false">Password (solo per un file di backup)</string>
     <string name="simple_backup_file_hint" formatted="false">Scegli una password che ricordi. Senza il file è inutile, e chi ha entrambi può prendere il tuo account.</string>
+    <string name="simple_error_share" formatted="false">Scegli quante ne servono (almeno 2) e quante in tutto (al massimo 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Dai una parte a ogni amico. Bastano {needed} su {total} per riavere il tuo account; meno non rivelano nulla. Non mandarle tutte a una persona.</string>
+    <string name="simple_backup_needed" formatted="false">Necessarie per ripristinare</string>
+    <string name="simple_backup_total" formatted="false">Parti in tutto</string>
+    <string name="simple_backup_share" formatted="false">Parte {n}</string>
 </resources>

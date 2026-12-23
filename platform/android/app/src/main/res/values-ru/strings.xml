@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Открыть файл резервной копии</string>
     <string name="simple_restore_password" formatted="false">Пароль (только для файла резервной копии)</string>
     <string name="simple_backup_file_hint" formatted="false">Выберите пароль, который вы запомните. Без него файл бесполезен, а у кого есть и то и другое, тот может занять ваш аккаунт.</string>
+    <string name="simple_error_share" formatted="false">Выберите, сколько нужно (не меньше 2) и сколько всего (не больше 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Дайте каждому другу по одной части. Любые {needed} из {total} вернут аккаунт, меньшее число ничего не раскрывает. Не отправляйте все одному человеку.</string>
+    <string name="simple_backup_needed" formatted="false">Нужно для восстановления</string>
+    <string name="simple_backup_total" formatted="false">Всего частей</string>
+    <string name="simple_backup_share" formatted="false">Часть {n}</string>
 </resources>

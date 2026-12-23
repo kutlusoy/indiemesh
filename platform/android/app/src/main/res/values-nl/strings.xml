@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Back-upbestand openen</string>
     <string name="simple_restore_password" formatted="false">Wachtwoord (alleen voor een back-upbestand)</string>
     <string name="simple_backup_file_hint" formatted="false">Kies een wachtwoord dat je kunt onthouden. Zonder is het bestand nutteloos, en wie beide heeft kan je account overnemen.</string>
+    <string name="simple_error_share" formatted="false">Kies hoeveel er nodig zijn (minstens 2) en hoeveel in totaal (hoogstens 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Geef elke vriend één deel. Willekeurige {needed} van {total} brengen je account terug; minder onthult niets. Stuur ze niet allemaal naar één persoon.</string>
+    <string name="simple_backup_needed" formatted="false">Nodig om te herstellen</string>
+    <string name="simple_backup_total" formatted="false">Delen in totaal</string>
+    <string name="simple_backup_share" formatted="false">Deel {n}</string>
 </resources>

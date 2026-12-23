@@ -114,5 +114,10 @@
   "simple.backup.password": "Hasło do pliku",
   "simple.restore.file": "Otwórz plik kopii",
   "simple.restore.password": "Hasło (tylko dla pliku kopii)",
-  "simple.backup.file.hint": "Wybierz hasło, które zapamiętasz. Bez niego plik jest bezużyteczny, a kto ma jedno i drugie, może przejąć twoje konto."
+  "simple.backup.file.hint": "Wybierz hasło, które zapamiętasz. Bez niego plik jest bezużyteczny, a kto ma jedno i drugie, może przejąć twoje konto.",
+  "simple.error.share": "Wybierz, ile jest potrzebnych (co najmniej 2) i ile w sumie (najwyżej 9).",
+  "simple.backup.friends.hint": "Daj każdemu znajomemu jedną część. Dowolne {needed} z {total} przywrócą konto; mniej nic nie ujawnia. Nie wysyłaj wszystkich jednej osobie.",
+  "simple.backup.needed": "Potrzebne do odzyskania",
+  "simple.backup.total": "Części w sumie",
+  "simple.backup.share": "Część {n}"
 }

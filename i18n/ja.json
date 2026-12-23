@@ -114,5 +114,10 @@
   "simple.backup.password": "ファイルのパスワード",
   "simple.restore.file": "バックアップファイルを開く",
   "simple.restore.password": "パスワード（バックアップファイルのみ）",
-  "simple.backup.file.hint": "覚えられるパスワードを選んでください。パスワードがないとファイルは使えず、両方を持つ人はアカウントを使えます。"
+  "simple.backup.file.hint": "覚えられるパスワードを選んでください。パスワードがないとファイルは使えず、両方を持つ人はアカウントを使えます。",
+  "simple.error.share": "必要な数（2以上）と全体の数（9以下）を選んでください。",
+  "simple.backup.friends.hint": "友人に1つずつ渡してください。{total}個のうち{needed}個でアカウントを復元でき、それ未満では何も分かりません。全部を1人に送らないでください。",
+  "simple.backup.needed": "復元に必要な数",
+  "simple.backup.total": "全体の数",
+  "simple.backup.share": "{n} 番目"
 }

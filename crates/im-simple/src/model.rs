@@ -345,6 +345,10 @@ impl App {
         self.store.backup_file(password)
     }
 
+    pub fn backup_shares(&self, needed: u8, total: u8) -> io::Result<Vec<String>> {
+        self.store.backup_shares(needed, total)
+    }
+
     pub fn recovery_code(&self) -> io::Result<String> {
         self.store.recovery_code()
     }

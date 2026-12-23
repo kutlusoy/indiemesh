@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Open backup file</string>
     <string name="simple_restore_password" formatted="false">Password (only for a backup file)</string>
     <string name="simple_backup_file_hint" formatted="false">Choose a password you can remember. Without it the file is useless, and anyone who has both can take over your account.</string>
+    <string name="simple_error_share" formatted="false">Choose how many are needed (at least 2) and how many in all (at most 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Give each friend one share. Any {needed} of {total} bring your account back; fewer show nothing. Do not send them all to one person.</string>
+    <string name="simple_backup_needed" formatted="false">Needed to restore</string>
+    <string name="simple_backup_total" formatted="false">Shares in all</string>
+    <string name="simple_backup_share" formatted="false">Share {n}</string>
 </resources>

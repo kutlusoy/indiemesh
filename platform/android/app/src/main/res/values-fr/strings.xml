@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Ouvrir le fichier de sauvegarde</string>
     <string name="simple_restore_password" formatted="false">Mot de passe (seulement pour un fichier de sauvegarde)</string>
     <string name="simple_backup_file_hint" formatted="false">Choisissez un mot de passe dont vous vous souviendrez. Sans lui le fichier est inutile, et celui qui a les deux peut prendre votre compte.</string>
+    <string name="simple_error_share" formatted="false">Choisissez combien sont nécessaires (au moins 2) et combien en tout (au plus 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Donnez une part à chaque ami. {needed} parts sur {total} rendent votre compte ; moins ne révèlent rien. Ne les envoyez pas toutes à la même personne.</string>
+    <string name="simple_backup_needed" formatted="false">Nécessaires pour restaurer</string>
+    <string name="simple_backup_total" formatted="false">Parts en tout</string>
+    <string name="simple_backup_share" formatted="false">Part {n}</string>
 </resources>

@@ -114,5 +114,10 @@
   "simple.backup.password": "Password for the file",
   "simple.restore.file": "Open backup file",
   "simple.restore.password": "Password (only for a backup file)",
-  "simple.backup.file.hint": "Choose a password you can remember. Without it the file is useless, and anyone who has both can take over your account."
+  "simple.backup.file.hint": "Choose a password you can remember. Without it the file is useless, and anyone who has both can take over your account.",
+  "simple.error.share": "Choose how many are needed (at least 2) and how many in all (at most 9).",
+  "simple.backup.friends.hint": "Give each friend one share. Any {needed} of {total} bring your account back; fewer show nothing. Do not send them all to one person.",
+  "simple.backup.needed": "Needed to restore",
+  "simple.backup.total": "Shares in all",
+  "simple.backup.share": "Share {n}"
 }

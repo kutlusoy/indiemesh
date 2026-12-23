@@ -117,4 +117,9 @@
     <string name="simple_restore_file" formatted="false">Sicherungsdatei öffnen</string>
     <string name="simple_restore_password" formatted="false">Passwort (nur für eine Sicherungsdatei)</string>
     <string name="simple_backup_file_hint" formatted="false">Wähle ein Passwort, das du dir merken kannst. Ohne es ist die Datei nutzlos, und wer beides hat, kann dein Konto übernehmen.</string>
+    <string name="simple_error_share" formatted="false">Wähle, wie viele nötig sind (mindestens 2) und wie viele es insgesamt gibt (höchstens 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Gib jedem Freund einen Teil. Beliebige {needed} von {total} stellen dein Konto wieder her, weniger verraten nichts. Schicke nicht alle an eine Person.</string>
+    <string name="simple_backup_needed" formatted="false">Zum Wiederherstellen nötig</string>
+    <string name="simple_backup_total" formatted="false">Teile insgesamt</string>
+    <string name="simple_backup_share" formatted="false">Teil {n}</string>
 </resources>
