@@ -79,5 +79,7 @@
   "simple.tray.open": "Ouvrir IndieMesh",
   "simple.tray.quit": "Quitter",
   "simple.scan.hint": "Dirige la caméra vers le code de l’autre personne.",
-  "simple.scan.denied": "Le scan a besoin de la caméra. Tu peux toujours coller l’adresse."
+  "simple.scan.denied": "Le scan a besoin de la caméra. Tu peux toujours coller l’adresse.",
+  "simple.error.not_contact": "Le chat ne fonctionne qu'avec des contacts. Ajoutez d'abord cette personne.",
+  "simple.error.chat": "Ce message ne peut pas être envoyé (vide, trop long ou trop de messages en attente)."
 }

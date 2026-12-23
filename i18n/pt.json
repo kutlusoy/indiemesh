@@ -79,5 +79,7 @@
   "simple.tray.open": "Abrir IndieMesh",
   "simple.tray.quit": "Sair",
   "simple.scan.hint": "Aponta a câmara para o código da outra pessoa.",
-  "simple.scan.denied": "Digitalizar precisa da câmara. Podes sempre colar o endereço."
+  "simple.scan.denied": "Digitalizar precisa da câmara. Podes sempre colar o endereço.",
+  "simple.error.not_contact": "O chat só funciona com contactos. Adicione primeiro esta pessoa.",
+  "simple.error.chat": "Não é possível enviar esta mensagem (vazia, demasiado longa ou demasiadas em espera)."
 }

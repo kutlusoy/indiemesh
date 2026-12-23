@@ -79,5 +79,7 @@
   "simple.tray.open": "Apri IndieMesh",
   "simple.tray.quit": "Esci",
   "simple.scan.hint": "Inquadra il codice dell’altra persona.",
-  "simple.scan.denied": "Per la scansione serve la fotocamera. Puoi comunque incollare l’indirizzo."
+  "simple.scan.denied": "Per la scansione serve la fotocamera. Puoi comunque incollare l’indirizzo.",
+  "simple.error.not_contact": "La chat funziona solo con i contatti. Aggiungi prima questa persona.",
+  "simple.error.chat": "Questo messaggio non può essere inviato (vuoto, troppo lungo o troppi in attesa)."
 }

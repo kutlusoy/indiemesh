@@ -16,7 +16,8 @@ const EXPERT: u8 = 4;
 const BACKUP_MADE: u8 = 8;
 const REMINDER_SHOWN: u8 = 16;
 const NICK: u8 = 32;
-const KNOWN: u8 = 63;
+const CHAT: u8 = 64;
+const KNOWN: u8 = 127;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -68,6 +69,12 @@ impl Easy {
     /// the platform stores it like other private application data.
     pub fn save(&self) -> Vec<u8> {
         let mut flags = 0;
+        let chat = self.chat.save();
+        let chat = if self.chat.chats().is_empty() && self.chat.waiting_total() == 0 {
+            Vec::new()
+        } else {
+            chat
+        };
         let settings = self.settings;
         for (on, bit) in [
             (settings.relaying, RELAYING),
@@ -76,6 +83,7 @@ impl Easy {
             (self.backup.made, BACKUP_MADE),
             (self.backup.last_shown_ms.is_some(), REMINDER_SHOWN),
             (self.nick.is_some(), NICK),
+            (!chat.is_empty(), CHAT),
         ] {
             if on {
                 flags |= bit;
@@ -103,6 +111,10 @@ impl Easy {
         if let Some(nick) = &self.nick {
             out.push(nick.len() as u8);
             out.extend_from_slice(nick.as_bytes());
+        }
+        if !chat.is_empty() {
+            out.extend_from_slice(&(chat.len() as u32).to_be_bytes());
+            out.extend_from_slice(&chat);
         }
         out
     }
@@ -181,6 +193,11 @@ impl Easy {
             let nick = std::str::from_utf8(r.take(length).map_err(s)?)
                 .map_err(|_| s(StateError::Contact))?;
             easy.set_nick(nick).map_err(|_| s(StateError::Contact))?;
+        }
+        if flags & CHAT != 0 {
+            let length = r.u32().map_err(s)? as usize;
+            easy.chat = super::Chat::restore(r.take(length).map_err(s)?)
+                .map_err(|_| s(StateError::Contact))?;
         }
         if !r.0.is_empty() {
             return Err(s(StateError::Trailing));

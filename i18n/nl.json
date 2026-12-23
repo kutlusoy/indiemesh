@@ -79,5 +79,7 @@
   "simple.tray.open": "IndieMesh openen",
   "simple.tray.quit": "Afsluiten",
   "simple.scan.hint": "Richt de camera op de code van de ander.",
-  "simple.scan.denied": "Scannen heeft de camera nodig. Je kunt het adres ook plakken."
+  "simple.scan.denied": "Scannen heeft de camera nodig. Je kunt het adres ook plakken.",
+  "simple.error.not_contact": "Chat werkt alleen met contacten. Voeg deze persoon eerst toe.",
+  "simple.error.chat": "Dit bericht kan niet worden verstuurd (leeg, te lang of te veel wachtend)."
 }

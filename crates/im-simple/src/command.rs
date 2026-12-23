@@ -2,7 +2,7 @@
 //! transport: the desktop daemon reaches them through a local socket, the
 //! Android app through a function call.
 
-use crate::model::{App, Note};
+use crate::model::{address_text, App, Note};
 
 /// What the commands can ask of the network side.
 pub trait Dialer {
@@ -59,6 +59,16 @@ pub fn run(
             }
             out
         }
+        ("chat-send", [address, text]) => note(&app.chat_send(address, &unescape(text))),
+        ("chat-clear", [address]) => note(&app.chat_clear(address)),
+        ("chat-log", [address, since]) => chat_log(app, address, since),
+        ("chats", []) => {
+            let mut out = String::from("ok\n");
+            for (address, newest) in app.easy().chats() {
+                out.push_str(&format!("chat\t{}\t{newest}\n", address_text(&address)));
+            }
+            out
+        }
         ("qr", []) => qr(app),
         ("recovery-code", []) => match app.recovery_code() {
             Ok(code) => format!("ok\t{code}\n"),
@@ -82,6 +92,63 @@ pub fn run(
             "ok\n".into()
         }
         _ => err("simple.error.retry"),
+    }
+}
+
+/// A text on one line: backslash, line break and tab are written out.
+pub fn escape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    for c in text.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '\n' => out.push_str("\\n"),
+            '\t' => out.push_str("\\t"),
+            '\r' => {}
+            c => out.push(c),
+        }
+    }
+    out
+}
+
+pub fn unescape(text: &str) -> String {
+    let mut out = String::with_capacity(text.len());
+    let mut chars = text.chars();
+    while let Some(c) = chars.next() {
+        if c != '\\' {
+            out.push(c);
+            continue;
+        }
+        match chars.next() {
+            Some('n') => out.push('\n'),
+            Some('t') => out.push('\t'),
+            Some(other) => out.push(other),
+            None => {}
+        }
+    }
+    out
+}
+
+/// `ok`, then `msg COUNTER FLAGS TIME_MS TEXT` per message (flags: 1 sent by
+/// me, 2 delivered), oldest first.
+fn chat_log(app: &App, address: &str, since: &str) -> String {
+    let Ok(since) = since.parse::<u64>() else {
+        return err("simple.error.retry");
+    };
+    match app.easy().chat_log(address, since) {
+        Ok(list) => {
+            let mut out = String::from("ok\n");
+            for e in list {
+                let flags = u8::from(e.outgoing) | (u8::from(e.delivered) << 1);
+                out.push_str(&format!(
+                    "msg\t{}\t{flags}\t{}\t{}\n",
+                    e.counter,
+                    e.time_ms,
+                    escape(&e.text)
+                ));
+            }
+            out
+        }
+        Err(_) => err("simple.error.address"),
     }
 }
 
@@ -190,6 +257,12 @@ mod tests {
         let home = ask("home", &[], &mut quit);
         assert!(home.contains("\nnick\tAli\n") && home.contains("\nshort\tAli@"));
         assert_eq!(ask("nick", &[""], &mut quit), "ok\tsimple.contact.online\n");
+        assert_eq!(unescape(&escape("a\\b\nc\td")), "a\\b\nc\td");
+        assert_eq!(ask("chats", &[], &mut quit), "ok\n");
+        assert_eq!(
+            ask("chat-send", &[mine, "hi"], &mut quit),
+            "err\tsimple.error.not_contact\n"
+        );
         assert_eq!(ask("nonsense", &[], &mut quit), "err\tsimple.error.retry\n");
         assert!(!quit);
         assert_eq!(ask("quit", &[], &mut quit), "ok\n");

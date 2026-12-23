@@ -79,5 +79,7 @@
   "simple.tray.open": "Open IndieMesh",
   "simple.tray.quit": "Quit",
   "simple.scan.hint": "Point the camera at the code of the other person.",
-  "simple.scan.denied": "Scanning needs the camera. You can still paste the address."
+  "simple.scan.denied": "Scanning needs the camera. You can still paste the address.",
+  "simple.error.not_contact": "Chat works with contacts only. Add this person first.",
+  "simple.error.chat": "This message cannot be sent (empty, too long, or too many waiting)."
 }

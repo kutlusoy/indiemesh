@@ -82,4 +82,6 @@
     <string name="simple_tray_quit" formatted="false">Çık</string>
     <string name="simple_scan_hint" formatted="false">Kamerayı diğer kişinin koduna tut.</string>
     <string name="simple_scan_denied" formatted="false">Taramak için kamera gerekir. Adresi yine de yapıştırabilirsin.</string>
+    <string name="simple_error_not_contact" formatted="false">Sohbet yalnızca kişilerle çalışır. Önce bu kişiyi ekleyin.</string>
+    <string name="simple_error_chat" formatted="false">Bu ileti gönderilemez (boş, çok uzun veya çok fazla bekleyen var).</string>
 </resources>

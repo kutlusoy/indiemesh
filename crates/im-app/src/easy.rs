@@ -5,6 +5,7 @@
 //! `node_mut`.
 
 use crate::{
+    chat::{self, Chat},
     names::{self, NameQuery, NameServer, Suggestions},
     Config, Error, Event, Node, RouterConfig,
 };
@@ -74,6 +75,10 @@ pub enum EasyError {
     /// A short form (`nick@abc12345.indie`) that matches nobody met, or
     /// several people: the full address is needed.
     Short,
+    /// Chat is for contacts only.
+    NotContact,
+    /// The text cannot be sent (empty, too long, outbox full).
+    Chat(chat::ChatError),
     /// The person is blocked; unblock first.
     Blocked,
     /// The saved state is damaged or from a newer version.
@@ -183,6 +188,7 @@ pub struct Easy {
     queries: Vec<NameQuery>,
     asked: HashSet<PeerId>,
     seen: Vec<PeerId>,
+    chat: Chat,
 }
 
 fn seconds() -> u64 {
@@ -233,6 +239,7 @@ impl Easy {
             queries: Vec::new(),
             asked: HashSet::new(),
             seen: Vec::new(),
+            chat: Chat::new(),
         })
     }
 
@@ -253,6 +260,7 @@ impl Easy {
             queries: Vec::new(),
             asked: HashSet::new(),
             seen: Vec::new(),
+            chat: Chat::new(),
         })
     }
 
@@ -424,6 +432,55 @@ impl Easy {
             .collect()
     }
 
+    /// Sends a text to a contact (see `chat`); it waits if the contact is away.
+    pub fn chat_send(&mut self, text: &str, message: &str) -> Result<(), EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        let known = self
+            .trust
+            .get(&peer)
+            .is_some_and(|e| e.level() == Level::Verified);
+        if !known {
+            return Err(EasyError::NotContact);
+        }
+        let now_ms = seconds().saturating_mul(1000);
+        self.chat
+            .send(peer, message, now_ms)
+            .map(|_| ())
+            .map_err(EasyError::Chat)
+    }
+
+    /// True once after the chats changed, so that the caller saves the state.
+    pub fn chat_changed(&mut self) -> bool {
+        self.chat.take_changed()
+    }
+
+    /// The messages of one conversation with a counter above `since`.
+    pub fn chat_log(&self, text: &str, since: u64) -> Result<Vec<chat::Entry>, EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        Ok(self.chat.log(&peer, since).into_iter().cloned().collect())
+    }
+
+    /// Conversations, newest first, with the counter of the newest message.
+    pub fn chats(&self) -> Vec<(Address, u64)> {
+        self.chat
+            .chats()
+            .into_iter()
+            .map(|(peer, newest)| (Address::from_peer_id(&peer), newest))
+            .collect()
+    }
+
+    pub fn chat_clear(&mut self, text: &str) -> Result<(), EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        self.chat.clear(&peer);
+        Ok(())
+    }
+
     /// Contacts and blocked people, sorted by label.
     pub fn contacts(&self) -> Vec<Contact> {
         let online: Vec<PeerId> = self.node.peers().collect();
@@ -453,6 +510,8 @@ impl Easy {
     pub fn poll(&mut self, time: Duration) -> Vec<Event> {
         let events = self.node.poll(time);
         self.meet(&events);
+        let now_ms = seconds().saturating_mul(1000);
+        self.chat.poll(&mut self.node, &self.trust, &events, now_ms);
         events
     }
 

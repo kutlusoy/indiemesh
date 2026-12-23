@@ -70,6 +70,8 @@ fn error_note(error: &EasyError) -> Note {
         EasyError::ContactLimit => "simple.error.full",
         EasyError::Blocked => "simple.error.blocked",
         EasyError::Short => "simple.error.short",
+        EasyError::NotContact => "simple.error.not_contact",
+        EasyError::Chat(_) => "simple.error.chat",
         EasyError::State(_) | EasyError::Node(_) => "simple.error.retry",
     })
 }
@@ -178,7 +180,31 @@ impl App {
 
     /// Lets the node work. Call it regularly from the window loop.
     pub fn tick(&mut self, budget: Duration) -> Vec<im_app::Event> {
-        self.easy.poll(budget)
+        let events = self.easy.poll(budget);
+        if self.easy.chat_changed() {
+            self.persist();
+        }
+        events
+    }
+
+    pub fn chat_send(&mut self, address: &str, text: &str) -> Note {
+        match self.easy.chat_send(address, text) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.contact.online")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn chat_clear(&mut self, address: &str) -> Note {
+        match self.easy.chat_clear(address) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.contact.online")
+            }
+            Err(error) => error_note(&error),
+        }
     }
 
     fn persist(&self) {

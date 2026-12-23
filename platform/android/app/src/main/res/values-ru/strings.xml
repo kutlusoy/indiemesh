@@ -82,4 +82,6 @@
     <string name="simple_tray_quit" formatted="false">Выйти</string>
     <string name="simple_scan_hint" formatted="false">Наведите камеру на код другого человека.</string>
     <string name="simple_scan_denied" formatted="false">Для сканирования нужна камера. Адрес всё равно можно вставить.</string>
+    <string name="simple_error_not_contact" formatted="false">Чат работает только с контактами. Сначала добавьте этого человека.</string>
+    <string name="simple_error_chat" formatted="false">Это сообщение нельзя отправить (пустое, слишком длинное или слишком много в очереди).</string>
 </resources>

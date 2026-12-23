@@ -82,4 +82,6 @@
     <string name="simple_tray_quit" formatted="false">Zakończ</string>
     <string name="simple_scan_hint" formatted="false">Skieruj aparat na kod drugiej osoby.</string>
     <string name="simple_scan_denied" formatted="false">Skanowanie wymaga aparatu. Adres nadal możesz wkleić.</string>
+    <string name="simple_error_not_contact" formatted="false">Czat działa tylko z kontaktami. Najpierw dodaj tę osobę.</string>
+    <string name="simple_error_chat" formatted="false">Nie można wysłać tej wiadomości (pusta, za długa lub za dużo oczekujących).</string>
 </resources>

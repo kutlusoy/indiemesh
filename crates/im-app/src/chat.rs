@@ -83,6 +83,7 @@ pub struct Chat {
     inbound: Vec<ChannelId>,
     seen: HashMap<PeerId, VecDeque<[u8; 8]>>,
     counter: u64,
+    dirty: bool,
 }
 
 fn valid(text: &str) -> bool {
@@ -181,6 +182,7 @@ impl Chat {
         text: &str,
     ) -> u64 {
         self.counter += 1;
+        self.dirty = true;
         let list = self.history.entry(peer).or_default();
         list.push_back(Entry {
             counter: self.counter,
@@ -220,8 +222,19 @@ impl Chat {
         self.outbox.iter().filter(|q| q.peer == *peer).count()
     }
 
+    /// True once after something worth saving changed.
+    pub fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.dirty)
+    }
+
+    /// Texts waiting for anybody.
+    pub fn waiting_total(&self) -> usize {
+        self.outbox.len()
+    }
+
     /// Forgets a conversation, its waiting texts included.
     pub fn clear(&mut self, peer: &PeerId) {
+        self.dirty = true;
         self.history.remove(peer);
         self.outbox.retain(|q| q.peer != *peer);
         self.seen.remove(peer);
@@ -346,6 +359,7 @@ impl Chat {
                                 .and_then(|l| l.iter_mut().find(|e| e.outgoing && e.id == id))
                             {
                                 entry.delivered = true;
+                                self.dirty = true;
                             }
                         }
                     }

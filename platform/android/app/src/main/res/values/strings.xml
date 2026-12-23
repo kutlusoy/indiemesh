@@ -82,4 +82,6 @@
     <string name="simple_tray_quit" formatted="false">Quit</string>
     <string name="simple_scan_hint" formatted="false">Point the camera at the code of the other person.</string>
     <string name="simple_scan_denied" formatted="false">Scanning needs the camera. You can still paste the address.</string>
+    <string name="simple_error_not_contact" formatted="false">Chat works with contacts only. Add this person first.</string>
+    <string name="simple_error_chat" formatted="false">This message cannot be sent (empty, too long, or too many waiting).</string>
 </resources>

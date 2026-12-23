@@ -82,4 +82,6 @@
     <string name="simple_tray_quit" formatted="false">退出</string>
     <string name="simple_scan_hint" formatted="false">请将相机对准对方的二维码。</string>
     <string name="simple_scan_denied" formatted="false">扫描需要相机。你仍然可以粘贴地址。</string>
+    <string name="simple_error_not_contact" formatted="false">聊天仅限联系人。请先添加此人。</string>
+    <string name="simple_error_chat" formatted="false">无法发送此消息（为空、过长或等待中的太多）。</string>
 </resources>
