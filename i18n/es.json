@@ -88,5 +88,19 @@
   "simple.chat.empty": "Aún no hay mensajes.",
   "simple.chat.clear": "Borrar chat",
   "simple.done": "Hecho.",
-  "simple.chat.new": "{count} nuevos"
+  "simple.chat.new": "{count} nuevos",
+  "simple.error.invite": "Esta invitación no es válida.",
+  "simple.error.room_ended": "Esta sala ha terminado.",
+  "simple.error.room": "No se puede (nombre, duración, demasiadas salas o sala desconocida).",
+  "simple.room.rooms": "Salas",
+  "simple.room.new": "Nueva sala",
+  "simple.room.name": "Nombre de la sala",
+  "simple.room.hours": "Duración en horas",
+  "simple.room.join": "Unirse con invitación",
+  "simple.room.invite": "Pega una invitación",
+  "simple.room.share": "Compartir invitación",
+  "simple.room.leave": "Salir de la sala",
+  "simple.room.empty": "Aún no hay salas.",
+  "simple.room.members": "{count} aquí",
+  "simple.room.ends": "hasta {time}"
 }

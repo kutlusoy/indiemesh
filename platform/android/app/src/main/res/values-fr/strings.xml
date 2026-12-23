@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">Supprimer le chat</string>
     <string name="simple_done" formatted="false">Fait.</string>
     <string name="simple_chat_new" formatted="false">{count} nouveaux</string>
+    <string name="simple_error_invite" formatted="false">Cette invitation n\'est pas valide.</string>
+    <string name="simple_error_room_ended" formatted="false">Ce salon est terminé.</string>
+    <string name="simple_error_room" formatted="false">Impossible (nom, durée, trop de salons ou salon inconnu).</string>
+    <string name="simple_room_rooms" formatted="false">Salons</string>
+    <string name="simple_room_new" formatted="false">Nouveau salon</string>
+    <string name="simple_room_name" formatted="false">Nom du salon</string>
+    <string name="simple_room_hours" formatted="false">Durée en heures</string>
+    <string name="simple_room_join" formatted="false">Rejoindre avec une invitation</string>
+    <string name="simple_room_invite" formatted="false">Collez une invitation</string>
+    <string name="simple_room_share" formatted="false">Partager l\'invitation</string>
+    <string name="simple_room_leave" formatted="false">Quitter le salon</string>
+    <string name="simple_room_empty" formatted="false">Pas encore de salons.</string>
+    <string name="simple_room_members" formatted="false">{count} ici</string>
+    <string name="simple_room_ends" formatted="false">jusqu\'à {time}</string>
 </resources>

@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">Usuń czat</string>
     <string name="simple_done" formatted="false">Gotowe.</string>
     <string name="simple_chat_new" formatted="false">{count} nowych</string>
+    <string name="simple_error_invite" formatted="false">To zaproszenie jest nieprawidłowe.</string>
+    <string name="simple_error_room_ended" formatted="false">Ten pokój już się skończył.</string>
+    <string name="simple_error_room" formatted="false">Nie można (nazwa, czas, za dużo pokoi lub nieznany pokój).</string>
+    <string name="simple_room_rooms" formatted="false">Pokoje</string>
+    <string name="simple_room_new" formatted="false">Nowy pokój</string>
+    <string name="simple_room_name" formatted="false">Nazwa pokoju</string>
+    <string name="simple_room_hours" formatted="false">Czas w godzinach</string>
+    <string name="simple_room_join" formatted="false">Dołącz z zaproszeniem</string>
+    <string name="simple_room_invite" formatted="false">Wklej zaproszenie</string>
+    <string name="simple_room_share" formatted="false">Udostępnij zaproszenie</string>
+    <string name="simple_room_leave" formatted="false">Opuść pokój</string>
+    <string name="simple_room_empty" formatted="false">Brak pokoi.</string>
+    <string name="simple_room_members" formatted="false">{count} obecnych</string>
+    <string name="simple_room_ends" formatted="false">do {time}</string>
 </resources>

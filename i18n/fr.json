@@ -88,5 +88,19 @@
   "simple.chat.empty": "Pas encore de messages.",
   "simple.chat.clear": "Supprimer le chat",
   "simple.done": "Fait.",
-  "simple.chat.new": "{count} nouveaux"
+  "simple.chat.new": "{count} nouveaux",
+  "simple.error.invite": "Cette invitation n'est pas valide.",
+  "simple.error.room_ended": "Ce salon est terminé.",
+  "simple.error.room": "Impossible (nom, durée, trop de salons ou salon inconnu).",
+  "simple.room.rooms": "Salons",
+  "simple.room.new": "Nouveau salon",
+  "simple.room.name": "Nom du salon",
+  "simple.room.hours": "Durée en heures",
+  "simple.room.join": "Rejoindre avec une invitation",
+  "simple.room.invite": "Collez une invitation",
+  "simple.room.share": "Partager l'invitation",
+  "simple.room.leave": "Quitter le salon",
+  "simple.room.empty": "Pas encore de salons.",
+  "simple.room.members": "{count} ici",
+  "simple.room.ends": "jusqu'à {time}"
 }

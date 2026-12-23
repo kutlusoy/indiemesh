@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">Borrar chat</string>
     <string name="simple_done" formatted="false">Hecho.</string>
     <string name="simple_chat_new" formatted="false">{count} nuevos</string>
+    <string name="simple_error_invite" formatted="false">Esta invitación no es válida.</string>
+    <string name="simple_error_room_ended" formatted="false">Esta sala ha terminado.</string>
+    <string name="simple_error_room" formatted="false">No se puede (nombre, duración, demasiadas salas o sala desconocida).</string>
+    <string name="simple_room_rooms" formatted="false">Salas</string>
+    <string name="simple_room_new" formatted="false">Nueva sala</string>
+    <string name="simple_room_name" formatted="false">Nombre de la sala</string>
+    <string name="simple_room_hours" formatted="false">Duración en horas</string>
+    <string name="simple_room_join" formatted="false">Unirse con invitación</string>
+    <string name="simple_room_invite" formatted="false">Pega una invitación</string>
+    <string name="simple_room_share" formatted="false">Compartir invitación</string>
+    <string name="simple_room_leave" formatted="false">Salir de la sala</string>
+    <string name="simple_room_empty" formatted="false">Aún no hay salas.</string>
+    <string name="simple_room_members" formatted="false">{count} aquí</string>
+    <string name="simple_room_ends" formatted="false">hasta {time}</string>
 </resources>

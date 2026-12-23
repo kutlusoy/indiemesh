@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">Delete chat</string>
     <string name="simple_done" formatted="false">Done.</string>
     <string name="simple_chat_new" formatted="false">{count} new</string>
+    <string name="simple_error_invite" formatted="false">This invite is not valid.</string>
+    <string name="simple_error_room_ended" formatted="false">This room is over.</string>
+    <string name="simple_error_room" formatted="false">This cannot be done (name, time, too many rooms, or no such room).</string>
+    <string name="simple_room_rooms" formatted="false">Rooms</string>
+    <string name="simple_room_new" formatted="false">New room</string>
+    <string name="simple_room_name" formatted="false">Room name</string>
+    <string name="simple_room_hours" formatted="false">Lasts hours</string>
+    <string name="simple_room_join" formatted="false">Join with an invite</string>
+    <string name="simple_room_invite" formatted="false">Paste an invite</string>
+    <string name="simple_room_share" formatted="false">Share invite</string>
+    <string name="simple_room_leave" formatted="false">Leave room</string>
+    <string name="simple_room_empty" formatted="false">No rooms yet.</string>
+    <string name="simple_room_members" formatted="false">{count} here</string>
+    <string name="simple_room_ends" formatted="false">until {time}</string>
 </resources>

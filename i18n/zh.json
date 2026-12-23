@@ -88,5 +88,19 @@
   "simple.chat.empty": "还没有消息。",
   "simple.chat.clear": "删除聊天",
   "simple.done": "完成。",
-  "simple.chat.new": "{count} 条新消息"
+  "simple.chat.new": "{count} 条新消息",
+  "simple.error.invite": "此邀请无效。",
+  "simple.error.room_ended": "此房间已结束。",
+  "simple.error.room": "无法完成（名称、时长、房间过多或房间不存在）。",
+  "simple.room.rooms": "房间",
+  "simple.room.new": "新建房间",
+  "simple.room.name": "房间名称",
+  "simple.room.hours": "时长（小时）",
+  "simple.room.join": "通过邀请加入",
+  "simple.room.invite": "粘贴邀请",
+  "simple.room.share": "分享邀请",
+  "simple.room.leave": "离开房间",
+  "simple.room.empty": "还没有房间。",
+  "simple.room.members": "在线 {count} 人",
+  "simple.room.ends": "至 {time}"
 }

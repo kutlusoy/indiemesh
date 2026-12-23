@@ -88,5 +88,19 @@
   "simple.chat.empty": "Henüz ileti yok.",
   "simple.chat.clear": "Sohbeti sil",
   "simple.done": "Tamam.",
-  "simple.chat.new": "{count} yeni"
+  "simple.chat.new": "{count} yeni",
+  "simple.error.invite": "Bu davet geçerli değil.",
+  "simple.error.room_ended": "Bu oda sona erdi.",
+  "simple.error.room": "Yapılamaz (ad, süre, çok fazla oda veya bilinmeyen oda).",
+  "simple.room.rooms": "Odalar",
+  "simple.room.new": "Yeni oda",
+  "simple.room.name": "Oda adı",
+  "simple.room.hours": "Süre (saat)",
+  "simple.room.join": "Davetle katıl",
+  "simple.room.invite": "Davet yapıştırın",
+  "simple.room.share": "Daveti paylaş",
+  "simple.room.leave": "Odadan ayrıl",
+  "simple.room.empty": "Henüz oda yok.",
+  "simple.room.members": "{count} burada",
+  "simple.room.ends": "{time} ’e kadar"
 }

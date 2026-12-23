@@ -88,5 +88,19 @@
   "simple.chat.empty": "Nog geen berichten.",
   "simple.chat.clear": "Chat wissen",
   "simple.done": "Klaar.",
-  "simple.chat.new": "{count} nieuw"
+  "simple.chat.new": "{count} nieuw",
+  "simple.error.invite": "Deze uitnodiging is ongeldig.",
+  "simple.error.room_ended": "Deze ruimte is afgelopen.",
+  "simple.error.room": "Dat kan niet (naam, duur, te veel ruimtes of onbekende ruimte).",
+  "simple.room.rooms": "Ruimtes",
+  "simple.room.new": "Nieuwe ruimte",
+  "simple.room.name": "Naam van de ruimte",
+  "simple.room.hours": "Duur in uren",
+  "simple.room.join": "Deelnemen met uitnodiging",
+  "simple.room.invite": "Plak een uitnodiging",
+  "simple.room.share": "Uitnodiging delen",
+  "simple.room.leave": "Ruimte verlaten",
+  "simple.room.empty": "Nog geen ruimtes.",
+  "simple.room.members": "{count} aanwezig",
+  "simple.room.ends": "tot {time}"
 }

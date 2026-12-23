@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">Sohbeti sil</string>
     <string name="simple_done" formatted="false">Tamam.</string>
     <string name="simple_chat_new" formatted="false">{count} yeni</string>
+    <string name="simple_error_invite" formatted="false">Bu davet geçerli değil.</string>
+    <string name="simple_error_room_ended" formatted="false">Bu oda sona erdi.</string>
+    <string name="simple_error_room" formatted="false">Yapılamaz (ad, süre, çok fazla oda veya bilinmeyen oda).</string>
+    <string name="simple_room_rooms" formatted="false">Odalar</string>
+    <string name="simple_room_new" formatted="false">Yeni oda</string>
+    <string name="simple_room_name" formatted="false">Oda adı</string>
+    <string name="simple_room_hours" formatted="false">Süre (saat)</string>
+    <string name="simple_room_join" formatted="false">Davetle katıl</string>
+    <string name="simple_room_invite" formatted="false">Davet yapıştırın</string>
+    <string name="simple_room_share" formatted="false">Daveti paylaş</string>
+    <string name="simple_room_leave" formatted="false">Odadan ayrıl</string>
+    <string name="simple_room_empty" formatted="false">Henüz oda yok.</string>
+    <string name="simple_room_members" formatted="false">{count} burada</string>
+    <string name="simple_room_ends" formatted="false">{time} ’e kadar</string>
 </resources>

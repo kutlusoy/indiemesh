@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">Chat wissen</string>
     <string name="simple_done" formatted="false">Klaar.</string>
     <string name="simple_chat_new" formatted="false">{count} nieuw</string>
+    <string name="simple_error_invite" formatted="false">Deze uitnodiging is ongeldig.</string>
+    <string name="simple_error_room_ended" formatted="false">Deze ruimte is afgelopen.</string>
+    <string name="simple_error_room" formatted="false">Dat kan niet (naam, duur, te veel ruimtes of onbekende ruimte).</string>
+    <string name="simple_room_rooms" formatted="false">Ruimtes</string>
+    <string name="simple_room_new" formatted="false">Nieuwe ruimte</string>
+    <string name="simple_room_name" formatted="false">Naam van de ruimte</string>
+    <string name="simple_room_hours" formatted="false">Duur in uren</string>
+    <string name="simple_room_join" formatted="false">Deelnemen met uitnodiging</string>
+    <string name="simple_room_invite" formatted="false">Plak een uitnodiging</string>
+    <string name="simple_room_share" formatted="false">Uitnodiging delen</string>
+    <string name="simple_room_leave" formatted="false">Ruimte verlaten</string>
+    <string name="simple_room_empty" formatted="false">Nog geen ruimtes.</string>
+    <string name="simple_room_members" formatted="false">{count} aanwezig</string>
+    <string name="simple_room_ends" formatted="false">tot {time}</string>
 </resources>

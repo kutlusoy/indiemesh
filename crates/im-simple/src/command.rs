@@ -70,6 +70,30 @@ pub fn run(
             }
             out
         }
+        ("room-new", [name, hours]) => note(&app.room_new(name, hours)),
+        ("room-join", [link]) => note(&app.room_join(link)),
+        ("room-leave", [id]) => note(&app.room_leave(id)),
+        ("room-send", [id, text]) => note(&app.room_send(id, &unescape(text))),
+        ("room-read", [id]) => note(&app.room_read(id)),
+        ("room-invite", [id]) => match app.easy().room_invite(id) {
+            Ok(link) => format!("ok\tsimple.done\tinvite={link}\n"),
+            Err(_) => err("simple.error.room"),
+        },
+        ("room-log", [id, since]) => room_log(app, id, since),
+        ("rooms", []) => {
+            let mut out = String::from("ok\n");
+            for room in app.easy().rooms() {
+                out.push_str(&format!(
+                    "room\t{}\t{}\t{}\t{}\t{}\n",
+                    im_app::room::id_text(&room.id),
+                    room.name.replace(['\t', '\n', '\r'], " "),
+                    room.end_ms,
+                    room.members,
+                    room.unread
+                ));
+            }
+            out
+        }
         ("qr", []) => qr(app),
         ("recovery-code", []) => match app.recovery_code() {
             Ok(code) => format!("ok\t{code}\n"),
@@ -162,6 +186,35 @@ fn chat_log(app: &App, address: &str, since: &str) -> String {
         }
         Err(_) => err("simple.error.address"),
     }
+}
+
+/// `ok`, then `msg COUNTER FLAGS TIME_MS AUTHOR TEXT` (flags: 1 mine).
+fn room_log(app: &App, id: &str, since: &str) -> String {
+    let Ok(since) = since.parse::<u64>() else {
+        return err("simple.error.retry");
+    };
+    let Ok(list) = app.easy().room_log(id, since) else {
+        return err("simple.error.room");
+    };
+    let mut lines = Vec::new();
+    let mut size = 0;
+    for (e, who) in list.iter().rev() {
+        let line = format!(
+            "msg\t{}\t{}\t{}\t{}\t{}\n",
+            e.counter,
+            u8::from(e.author.is_none()),
+            e.time_ms,
+            who.replace(['\t', '\n', '\r'], " "),
+            escape(&e.text)
+        );
+        size += line.len();
+        if size > ANSWER_ROOM {
+            break;
+        }
+        lines.push(line);
+    }
+    lines.reverse();
+    format!("ok\n{}", lines.concat())
 }
 
 /// The own contact link as a QR code: `ok`, then one line of 0 and 1 per row.
@@ -274,6 +327,37 @@ mod tests {
         assert_eq!(
             ask("chat-send", &[mine, "hi"], &mut quit),
             "err\tsimple.error.not_contact\n"
+        );
+        let made = ask("room-new", &["Picnic", "2"], &mut quit);
+        let link = made.trim_end().split_once("invite=").unwrap().1.to_owned();
+        let rooms = ask("rooms", &[], &mut quit);
+        let id = rooms
+            .lines()
+            .nth(1)
+            .unwrap()
+            .split('\t')
+            .nth(1)
+            .unwrap()
+            .to_owned();
+        assert!(rooms.contains("\tPicnic\t"));
+        assert!(ask("room-invite", &[&id], &mut quit).contains(&link));
+        assert_eq!(
+            ask("room-send", &[&id, "hi\\nthere"], &mut quit),
+            "ok\tsimple.done\n"
+        );
+        assert!(ask("room-log", &[&id, "0"], &mut quit).contains("\thi\\nthere\n"));
+        assert_eq!(
+            ask("room-join", &["nonsense"], &mut quit),
+            "err\tsimple.error.invite\n"
+        );
+        assert_eq!(
+            ask("room-new", &["", "2"], &mut quit),
+            "err\tsimple.error.room\n"
+        );
+        assert_eq!(ask("room-leave", &[&id], &mut quit), "ok\tsimple.done\n");
+        assert_eq!(
+            ask("room-leave", &[&id], &mut quit),
+            "err\tsimple.error.room\n"
         );
         assert_eq!(ask("nonsense", &[], &mut quit), "err\tsimple.error.retry\n");
         assert!(!quit);

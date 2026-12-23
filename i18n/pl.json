@@ -88,5 +88,19 @@
   "simple.chat.empty": "Brak wiadomości.",
   "simple.chat.clear": "Usuń czat",
   "simple.done": "Gotowe.",
-  "simple.chat.new": "{count} nowych"
+  "simple.chat.new": "{count} nowych",
+  "simple.error.invite": "To zaproszenie jest nieprawidłowe.",
+  "simple.error.room_ended": "Ten pokój już się skończył.",
+  "simple.error.room": "Nie można (nazwa, czas, za dużo pokoi lub nieznany pokój).",
+  "simple.room.rooms": "Pokoje",
+  "simple.room.new": "Nowy pokój",
+  "simple.room.name": "Nazwa pokoju",
+  "simple.room.hours": "Czas w godzinach",
+  "simple.room.join": "Dołącz z zaproszeniem",
+  "simple.room.invite": "Wklej zaproszenie",
+  "simple.room.share": "Udostępnij zaproszenie",
+  "simple.room.leave": "Opuść pokój",
+  "simple.room.empty": "Brak pokoi.",
+  "simple.room.members": "{count} obecnych",
+  "simple.room.ends": "do {time}"
 }

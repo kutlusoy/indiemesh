@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">チャットを削除</string>
     <string name="simple_done" formatted="false">完了しました。</string>
     <string name="simple_chat_new" formatted="false">新着 {count}</string>
+    <string name="simple_error_invite" formatted="false">この招待は無効です。</string>
+    <string name="simple_error_room_ended" formatted="false">このルームは終了しました。</string>
+    <string name="simple_error_room" formatted="false">できません（名前、期間、ルームが多すぎる、または不明なルーム）。</string>
+    <string name="simple_room_rooms" formatted="false">ルーム</string>
+    <string name="simple_room_new" formatted="false">新しいルーム</string>
+    <string name="simple_room_name" formatted="false">ルーム名</string>
+    <string name="simple_room_hours" formatted="false">期間（時間）</string>
+    <string name="simple_room_join" formatted="false">招待で参加</string>
+    <string name="simple_room_invite" formatted="false">招待を貼り付け</string>
+    <string name="simple_room_share" formatted="false">招待を共有</string>
+    <string name="simple_room_leave" formatted="false">ルームを退出</string>
+    <string name="simple_room_empty" formatted="false">ルームはまだありません。</string>
+    <string name="simple_room_members" formatted="false">{count} 人</string>
+    <string name="simple_room_ends" formatted="false">{time} まで</string>
 </resources>

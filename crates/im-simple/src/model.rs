@@ -72,6 +72,9 @@ fn error_note(error: &EasyError) -> Note {
         EasyError::Short => "simple.error.short",
         EasyError::NotContact => "simple.error.not_contact",
         EasyError::Chat(_) => "simple.error.chat",
+        EasyError::Room(im_app::room::RoomError::Invite) => "simple.error.invite",
+        EasyError::Room(im_app::room::RoomError::Ended) => "simple.error.room_ended",
+        EasyError::Room(_) => "simple.error.room",
         EasyError::State(_) | EasyError::Node(_) => "simple.error.retry",
     })
 }
@@ -189,6 +192,49 @@ impl App {
 
     pub fn chat_send(&mut self, address: &str, text: &str) -> Note {
         match self.easy.chat_send(address, text) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn room_new(&mut self, name: &str, hours: &str) -> Note {
+        let Ok(hours) = hours.parse::<u32>() else {
+            return Note::error("simple.error.room");
+        };
+        match self.easy.room_new(name, hours) {
+            Ok(link) => {
+                self.persist();
+                Note::ok("simple.done").with("invite", &link)
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn room_join(&mut self, link: &str) -> Note {
+        let result = self.easy.room_join(link);
+        self.room_note(result)
+    }
+
+    pub fn room_leave(&mut self, id: &str) -> Note {
+        let result = self.easy.room_leave(id);
+        self.room_note(result)
+    }
+
+    pub fn room_send(&mut self, id: &str, text: &str) -> Note {
+        let result = self.easy.room_send(id, text);
+        self.room_note(result)
+    }
+
+    pub fn room_read(&mut self, id: &str) -> Note {
+        let result = self.easy.room_read(id);
+        self.room_note(result)
+    }
+
+    fn room_note(&mut self, result: Result<(), EasyError>) -> Note {
+        match result {
             Ok(()) => {
                 self.persist();
                 Note::ok("simple.done")

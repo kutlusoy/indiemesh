@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">删除聊天</string>
     <string name="simple_done" formatted="false">完成。</string>
     <string name="simple_chat_new" formatted="false">{count} 条新消息</string>
+    <string name="simple_error_invite" formatted="false">此邀请无效。</string>
+    <string name="simple_error_room_ended" formatted="false">此房间已结束。</string>
+    <string name="simple_error_room" formatted="false">无法完成（名称、时长、房间过多或房间不存在）。</string>
+    <string name="simple_room_rooms" formatted="false">房间</string>
+    <string name="simple_room_new" formatted="false">新建房间</string>
+    <string name="simple_room_name" formatted="false">房间名称</string>
+    <string name="simple_room_hours" formatted="false">时长（小时）</string>
+    <string name="simple_room_join" formatted="false">通过邀请加入</string>
+    <string name="simple_room_invite" formatted="false">粘贴邀请</string>
+    <string name="simple_room_share" formatted="false">分享邀请</string>
+    <string name="simple_room_leave" formatted="false">离开房间</string>
+    <string name="simple_room_empty" formatted="false">还没有房间。</string>
+    <string name="simple_room_members" formatted="false">在线 {count} 人</string>
+    <string name="simple_room_ends" formatted="false">至 {time}</string>
 </resources>

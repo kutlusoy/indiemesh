@@ -1118,7 +1118,8 @@ fn easy_code(error: &EasyError) -> i32 {
         | EasyError::Label
         | EasyError::Short
         | EasyError::NotContact
-        | EasyError::Chat(_) => ERR_ARGUMENT,
+        | EasyError::Chat(_)
+        | EasyError::Room(_) => ERR_ARGUMENT,
         EasyError::ContactLimit => ERR_LIMIT,
         EasyError::Blocked => ERR_STATE,
         EasyError::State(_) => ERR_ARGUMENT,

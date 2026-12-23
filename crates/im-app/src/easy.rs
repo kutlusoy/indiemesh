@@ -7,6 +7,7 @@
 use crate::{
     chat::{self, Chat},
     names::{self, NameQuery, NameServer, Suggestions},
+    room::{self, Rooms},
     Config, Error, Event, Node, RouterConfig,
 };
 mod state;
@@ -79,6 +80,8 @@ pub enum EasyError {
     NotContact,
     /// The text cannot be sent (empty, too long, outbox full).
     Chat(chat::ChatError),
+    /// A room cannot be made, joined or written to.
+    Room(room::RoomError),
     /// The person is blocked; unblock first.
     Blocked,
     /// The saved state is damaged or from a newer version.
@@ -189,6 +192,7 @@ pub struct Easy {
     asked: HashSet<PeerId>,
     seen: Vec<PeerId>,
     chat: Chat,
+    rooms: Rooms,
 }
 
 fn seconds() -> u64 {
@@ -240,6 +244,7 @@ impl Easy {
             asked: HashSet::new(),
             seen: Vec::new(),
             chat: Chat::new(),
+            rooms: Rooms::new(),
         })
     }
 
@@ -261,6 +266,7 @@ impl Easy {
             asked: HashSet::new(),
             seen: Vec::new(),
             chat: Chat::new(),
+            rooms: Rooms::new(),
         })
     }
 
@@ -451,6 +457,65 @@ impl Easy {
             .map_err(EasyError::Chat)
     }
 
+    /// A new room for `hours`; the invite link to hand out.
+    pub fn room_new(&mut self, name: &str, hours: u32) -> Result<String, EasyError> {
+        let now_ms = seconds().saturating_mul(1000);
+        self.rooms
+            .create(name, hours, now_ms)
+            .map(|invite| invite.link())
+            .map_err(EasyError::Room)
+    }
+
+    pub fn room_join(&mut self, link: &str) -> Result<(), EasyError> {
+        let now_ms = seconds().saturating_mul(1000);
+        self.rooms
+            .join(link, now_ms)
+            .map(|_| ())
+            .map_err(EasyError::Room)
+    }
+
+    pub fn room_leave(&mut self, id: &str) -> Result<(), EasyError> {
+        self.rooms.leave(id).map_err(EasyError::Room)
+    }
+
+    pub fn room_invite(&self, id: &str) -> Result<String, EasyError> {
+        self.rooms.invite(id).map_err(EasyError::Room)
+    }
+
+    pub fn room_send(&mut self, id: &str, text: &str) -> Result<(), EasyError> {
+        let now_ms = seconds().saturating_mul(1000);
+        self.rooms.send(id, text, now_ms).map_err(EasyError::Room)
+    }
+
+    pub fn room_read(&mut self, id: &str) -> Result<(), EasyError> {
+        self.rooms.read(id).map_err(EasyError::Room)
+    }
+
+    pub fn rooms(&self) -> Vec<room::Info> {
+        self.rooms.list(seconds().saturating_mul(1000))
+    }
+
+    /// The texts of a room with the name of each author: the label of a
+    /// contact, else the name suggested, else the short address.
+    pub fn room_log(&self, id: &str, since: u64) -> Result<Vec<(room::Entry, String)>, EasyError> {
+        let list = self.rooms.log(id, since).map_err(EasyError::Room)?;
+        Ok(list
+            .into_iter()
+            .map(|entry| {
+                let who = entry.author.map_or_else(String::new, |peer| {
+                    match self.labels.get(&peer).filter(|l| !l.is_empty()) {
+                        Some(label) => label.clone(),
+                        None => names::short_name(
+                            self.names.name_of(&peer),
+                            &Address::from_peer_id(&peer),
+                        ),
+                    }
+                });
+                (entry.clone(), who)
+            })
+            .collect())
+    }
+
     /// Marks a conversation as read.
     pub fn chat_read(&mut self, text: &str) -> Result<(), EasyError> {
         let peer = parse_address(text)
@@ -471,7 +536,8 @@ impl Easy {
 
     /// True once after the chats changed, so that the caller saves the state.
     pub fn chat_changed(&mut self) -> bool {
-        self.chat.take_changed()
+        let rooms = self.rooms.take_changed();
+        self.chat.take_changed() || rooms
     }
 
     /// The messages of one conversation with a counter above `since`.
@@ -530,6 +596,7 @@ impl Easy {
         self.meet(&events);
         let now_ms = seconds().saturating_mul(1000);
         self.chat.poll(&mut self.node, &self.trust, &events, now_ms);
+        self.rooms.poll(&mut self.node, &events, now_ms);
         events
     }
 

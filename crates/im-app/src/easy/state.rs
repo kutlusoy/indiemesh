@@ -17,7 +17,7 @@ const BACKUP_MADE: u8 = 8;
 const REMINDER_SHOWN: u8 = 16;
 const NICK: u8 = 32;
 const CHAT: u8 = 64;
-const KNOWN: u8 = 127;
+const ROOMS: u8 = 128;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -75,6 +75,11 @@ impl Easy {
         } else {
             chat
         };
+        let rooms = if self.rooms.list(0).is_empty() {
+            Vec::new()
+        } else {
+            self.rooms.save()
+        };
         let settings = self.settings;
         for (on, bit) in [
             (settings.relaying, RELAYING),
@@ -84,6 +89,7 @@ impl Easy {
             (self.backup.last_shown_ms.is_some(), REMINDER_SHOWN),
             (self.nick.is_some(), NICK),
             (!chat.is_empty(), CHAT),
+            (!rooms.is_empty(), ROOMS),
         ] {
             if on {
                 flags |= bit;
@@ -116,6 +122,10 @@ impl Easy {
             out.extend_from_slice(&(chat.len() as u32).to_be_bytes());
             out.extend_from_slice(&chat);
         }
+        if !rooms.is_empty() {
+            out.extend_from_slice(&(rooms.len() as u32).to_be_bytes());
+            out.extend_from_slice(&rooms);
+        }
         out
     }
 
@@ -131,9 +141,6 @@ impl Easy {
         }
         let s = |e| EasyError::State(e);
         let flags = r.u8().map_err(s)?;
-        if flags & !KNOWN != 0 {
-            return Err(s(StateError::Flags));
-        }
         let shown = r.u64().map_err(s)?;
         if flags & REMINDER_SHOWN == 0 && shown != 0 {
             return Err(s(StateError::Flags));
@@ -197,6 +204,12 @@ impl Easy {
         if flags & CHAT != 0 {
             let length = r.u32().map_err(s)? as usize;
             easy.chat = super::Chat::restore(r.take(length).map_err(s)?)
+                .map_err(|_| s(StateError::Contact))?;
+        }
+        if flags & ROOMS != 0 {
+            let length = r.u32().map_err(s)? as usize;
+            let now_ms = super::seconds().saturating_mul(1000);
+            easy.rooms = super::Rooms::restore(r.take(length).map_err(s)?, now_ms)
                 .map_err(|_| s(StateError::Contact))?;
         }
         if !r.0.is_empty() {

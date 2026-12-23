@@ -88,5 +88,19 @@
   "simple.chat.empty": "No messages yet.",
   "simple.chat.clear": "Delete chat",
   "simple.done": "Done.",
-  "simple.chat.new": "{count} new"
+  "simple.chat.new": "{count} new",
+  "simple.error.invite": "This invite is not valid.",
+  "simple.error.room_ended": "This room is over.",
+  "simple.error.room": "This cannot be done (name, time, too many rooms, or no such room).",
+  "simple.room.rooms": "Rooms",
+  "simple.room.new": "New room",
+  "simple.room.name": "Room name",
+  "simple.room.hours": "Lasts hours",
+  "simple.room.join": "Join with an invite",
+  "simple.room.invite": "Paste an invite",
+  "simple.room.share": "Share invite",
+  "simple.room.leave": "Leave room",
+  "simple.room.empty": "No rooms yet.",
+  "simple.room.members": "{count} here",
+  "simple.room.ends": "until {time}"
 }

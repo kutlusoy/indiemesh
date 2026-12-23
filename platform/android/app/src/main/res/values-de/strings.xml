@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">Chat löschen</string>
     <string name="simple_done" formatted="false">Erledigt.</string>
     <string name="simple_chat_new" formatted="false">{count} neu</string>
+    <string name="simple_error_invite" formatted="false">Diese Einladung ist ungültig.</string>
+    <string name="simple_error_room_ended" formatted="false">Dieser Raum ist beendet.</string>
+    <string name="simple_error_room" formatted="false">Das geht nicht (Name, Dauer, zu viele Räume oder Raum unbekannt).</string>
+    <string name="simple_room_rooms" formatted="false">Räume</string>
+    <string name="simple_room_new" formatted="false">Neuer Raum</string>
+    <string name="simple_room_name" formatted="false">Raumname</string>
+    <string name="simple_room_hours" formatted="false">Dauer in Stunden</string>
+    <string name="simple_room_join" formatted="false">Mit Einladung beitreten</string>
+    <string name="simple_room_invite" formatted="false">Einladung einfügen</string>
+    <string name="simple_room_share" formatted="false">Einladung teilen</string>
+    <string name="simple_room_leave" formatted="false">Raum verlassen</string>
+    <string name="simple_room_empty" formatted="false">Noch keine Räume.</string>
+    <string name="simple_room_members" formatted="false">{count} da</string>
+    <string name="simple_room_ends" formatted="false">bis {time}</string>
 </resources>

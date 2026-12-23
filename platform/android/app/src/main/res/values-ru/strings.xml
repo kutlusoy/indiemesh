@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">Удалить чат</string>
     <string name="simple_done" formatted="false">Готово.</string>
     <string name="simple_chat_new" formatted="false">новых: {count}</string>
+    <string name="simple_error_invite" formatted="false">Это приглашение недействительно.</string>
+    <string name="simple_error_room_ended" formatted="false">Эта комната закрыта.</string>
+    <string name="simple_error_room" formatted="false">Не получилось (имя, срок, слишком много комнат или нет такой комнаты).</string>
+    <string name="simple_room_rooms" formatted="false">Комнаты</string>
+    <string name="simple_room_new" formatted="false">Новая комната</string>
+    <string name="simple_room_name" formatted="false">Название комнаты</string>
+    <string name="simple_room_hours" formatted="false">Срок в часах</string>
+    <string name="simple_room_join" formatted="false">Войти по приглашению</string>
+    <string name="simple_room_invite" formatted="false">Вставьте приглашение</string>
+    <string name="simple_room_share" formatted="false">Поделиться приглашением</string>
+    <string name="simple_room_leave" formatted="false">Покинуть комнату</string>
+    <string name="simple_room_empty" formatted="false">Комнат пока нет.</string>
+    <string name="simple_room_members" formatted="false">{count} на связи</string>
+    <string name="simple_room_ends" formatted="false">до {time}</string>
 </resources>

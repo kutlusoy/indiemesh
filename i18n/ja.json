@@ -88,5 +88,19 @@
   "simple.chat.empty": "メッセージはまだありません。",
   "simple.chat.clear": "チャットを削除",
   "simple.done": "完了しました。",
-  "simple.chat.new": "新着 {count}"
+  "simple.chat.new": "新着 {count}",
+  "simple.error.invite": "この招待は無効です。",
+  "simple.error.room_ended": "このルームは終了しました。",
+  "simple.error.room": "できません（名前、期間、ルームが多すぎる、または不明なルーム）。",
+  "simple.room.rooms": "ルーム",
+  "simple.room.new": "新しいルーム",
+  "simple.room.name": "ルーム名",
+  "simple.room.hours": "期間（時間）",
+  "simple.room.join": "招待で参加",
+  "simple.room.invite": "招待を貼り付け",
+  "simple.room.share": "招待を共有",
+  "simple.room.leave": "ルームを退出",
+  "simple.room.empty": "ルームはまだありません。",
+  "simple.room.members": "{count} 人",
+  "simple.room.ends": "{time} まで"
 }

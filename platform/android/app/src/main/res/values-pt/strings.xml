@@ -91,4 +91,18 @@
     <string name="simple_chat_clear" formatted="false">Apagar chat</string>
     <string name="simple_done" formatted="false">Concluído.</string>
     <string name="simple_chat_new" formatted="false">{count} novas</string>
+    <string name="simple_error_invite" formatted="false">Este convite não é válido.</string>
+    <string name="simple_error_room_ended" formatted="false">Esta sala terminou.</string>
+    <string name="simple_error_room" formatted="false">Não é possível (nome, duração, demasiadas salas ou sala desconhecida).</string>
+    <string name="simple_room_rooms" formatted="false">Salas</string>
+    <string name="simple_room_new" formatted="false">Nova sala</string>
+    <string name="simple_room_name" formatted="false">Nome da sala</string>
+    <string name="simple_room_hours" formatted="false">Duração em horas</string>
+    <string name="simple_room_join" formatted="false">Entrar com convite</string>
+    <string name="simple_room_invite" formatted="false">Cole um convite</string>
+    <string name="simple_room_share" formatted="false">Partilhar convite</string>
+    <string name="simple_room_leave" formatted="false">Sair da sala</string>
+    <string name="simple_room_empty" formatted="false">Ainda sem salas.</string>
+    <string name="simple_room_members" formatted="false">{count} presentes</string>
+    <string name="simple_room_ends" formatted="false">até {time}</string>
 </resources>

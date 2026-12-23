@@ -88,5 +88,19 @@
   "simple.chat.empty": "Noch keine Nachrichten.",
   "simple.chat.clear": "Chat löschen",
   "simple.done": "Erledigt.",
-  "simple.chat.new": "{count} neu"
+  "simple.chat.new": "{count} neu",
+  "simple.error.invite": "Diese Einladung ist ungültig.",
+  "simple.error.room_ended": "Dieser Raum ist beendet.",
+  "simple.error.room": "Das geht nicht (Name, Dauer, zu viele Räume oder Raum unbekannt).",
+  "simple.room.rooms": "Räume",
+  "simple.room.new": "Neuer Raum",
+  "simple.room.name": "Raumname",
+  "simple.room.hours": "Dauer in Stunden",
+  "simple.room.join": "Mit Einladung beitreten",
+  "simple.room.invite": "Einladung einfügen",
+  "simple.room.share": "Einladung teilen",
+  "simple.room.leave": "Raum verlassen",
+  "simple.room.empty": "Noch keine Räume.",
+  "simple.room.members": "{count} da",
+  "simple.room.ends": "bis {time}"
 }

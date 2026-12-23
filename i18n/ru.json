@@ -88,5 +88,19 @@
   "simple.chat.empty": "Сообщений пока нет.",
   "simple.chat.clear": "Удалить чат",
   "simple.done": "Готово.",
-  "simple.chat.new": "новых: {count}"
+  "simple.chat.new": "новых: {count}",
+  "simple.error.invite": "Это приглашение недействительно.",
+  "simple.error.room_ended": "Эта комната закрыта.",
+  "simple.error.room": "Не получилось (имя, срок, слишком много комнат или нет такой комнаты).",
+  "simple.room.rooms": "Комнаты",
+  "simple.room.new": "Новая комната",
+  "simple.room.name": "Название комнаты",
+  "simple.room.hours": "Срок в часах",
+  "simple.room.join": "Войти по приглашению",
+  "simple.room.invite": "Вставьте приглашение",
+  "simple.room.share": "Поделиться приглашением",
+  "simple.room.leave": "Покинуть комнату",
+  "simple.room.empty": "Комнат пока нет.",
+  "simple.room.members": "{count} на связи",
+  "simple.room.ends": "до {time}"
 }
