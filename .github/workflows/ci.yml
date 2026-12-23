@@ -87,6 +87,22 @@ jobs:
           rustup default ${{ env.RUST_VERSION }}
           cargo build --workspace --exclude im-app --exclude im-capi --exclude im-simple --exclude im-desktop --exclude im-mobile --exclude im-radio --release --locked --target riscv32imac-unknown-none-elf
 
+  small-linux:
+    name: Core (static programs for boards and routers)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target aarch64-unknown-linux-musl --target armv7-unknown-linux-musleabihf
+          rustup default ${{ env.RUST_VERSION }}
+          for t in aarch64-unknown-linux-musl armv7-unknown-linux-musleabihf; do
+            RUSTFLAGS="-C linker=rust-lld" cargo build -p im-desktop --release --locked --target "$t"
+            file "target/$t/release/indiemesh" | grep -q "statically linked"
+          done
+
   conformance:
     name: Core (vectors and checks)
     runs-on: ubuntu-24.04

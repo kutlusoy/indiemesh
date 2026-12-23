@@ -31,8 +31,8 @@ A node is one program, so it runs on more than phones and PCs. Status is meant h
 | --- | --- | --- |
 | Android phone | Endpoint and relay while it is on; background service | works (app) |
 | Windows or Linux PC | Endpoint, stationary relay, window or `indiemesh` in a terminal | works |
-| Raspberry Pi or any small Linux board | Always-on relay at home or on a roof, no screen: `indiemesh run` as a service, `indiemesh relay on` | possible (build with Rust, same code as the PC) |
-| Router with OpenWrt, DD-WRT or similar | Relay on the router that already has Wi-Fi and cable; needs a cross build of `indiemesh` for its CPU; memory use is not measured yet | possible, untested |
+| Raspberry Pi (3 and newer) or any small ARM Linux board | Always-on relay at home or on a roof, no screen: `indiemesh run`, `indiemesh relay on` | static program in the release (arm64 and armv7); builds in CI, not yet run on a board |
+| Router with OpenWrt, DD-WRT or similar and an ARM CPU | Relay on the router that already has Wi-Fi and cable: copy the static program, start it | same file as the Pi; untested, memory use not measured. Older MIPS routers are not covered |
 | ESP32 (ESP-NOW, no router and no internet) | Standalone relay or leaf on a battery or solar panel | planned (firmware K4, [IM-Radio](doc/IM-Radio.md)) |
 | ESP32 or similar with a LoRa board | Long range links of kilometres, very slow | planned (firmware K4) |
 | USB radio dongle on a PC or phone | Adds LoRa or ESP-NOW to a device that has none | protocol and driver done, dongle firmware planned |
