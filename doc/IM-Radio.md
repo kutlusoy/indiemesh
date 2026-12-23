@@ -1,0 +1,69 @@
+# Radio mesh
+
+The network must also run where there is no IP network: between radios (LoRa, ESP-NOW, BLE) and over carriers that are not the internet. Nothing here has run on a radio yet; the approach is fixed so the first steps can be built and tested on the host.
+
+Contents: [1 Principles](#1-principles); [2 Link classes](#2-link-classes); [3 Radio port](#3-radio-port); [4 Compact profile](#4-compact-profile); [5 Airtime and routing](#5-airtime-and-routing); [6 Other carriers](#6-other-carriers); [7 Roles](#7-roles); [8 Steps](#8-steps).
+
+## 1. Principles
+
+1. **One network, one routing layer.** A radio link is another kind of link under [IM-Routing](IM-Routing.md#1-decision-and-model). A message may cross Wi-Fi, LoRa and BLE hops; the end to end session does not know. No radio logic enters `im-core`, `im-route` or `im-session`.
+2. **Open and permissionless.** No provisioning, no shared network key. Bluetooth SIG Mesh is not used: its provisioning assumes an owner who admits devices. BLE carries ordinary IndieMesh links.
+3. **Relaying is on by default** within the airtime budget; the owner can switch it off.
+4. **Airtime is the scarce resource.** Every radio link has a budget (duty cycle, bytes per hour) the router obeys; excess is queued fairly or dropped, never sent past the legal or physical limit.
+
+## 2. Link classes
+
+| Class | Typical MTU | Rate | Range | Notes |
+| --- | --- | --- | --- | --- |
+| IP (TCP, UDP) | 1200 and up | high | any | exists |
+| BLE (L2CAP, GATT fallback) | 100 to 500 | 0.1 to 1 Mbit/s | 10 to 100 m | phones; connection based |
+| ESP-NOW (ESP32) | up to 250 | about 1 Mbit/s | 100 to 500 m | no pairing, broadcast and unicast |
+| LoRa | 51 to 222 by spreading factor | 0.3 to 12 kbit/s | km | duty cycle (EU 868 MHz: 1 % per sub band) |
+
+The routing frame (129 octets plus record overhead) fits ESP-NOW and LoRa at moderate spreading factors; slower LoRa needs the compact profile.
+
+## 3. Radio port
+
+The host sees every radio through one small interface: `mtu()`, `cost()` (metric from class and current rate), `airtime_budget()`, `send(frame)` (one bounded frame, no delivery guarantee, like UDP; [IM-Links](IM-Links.md#6-reliable-stream-over-udp) adds reliability where an application needs it), `receive(out, deadline)` and a neighbour list (short link addresses with signal quality). `im-app` gets a link variant that wraps a `RadioPort`, treated like UDP: unreliable, small MTU, one lost frame does not end the link.
+
+**Dongle model.** Most phones and PCs cannot drive LoRa or ESP-NOW, so a radio is a small device on USB or BLE speaking one framed serial protocol (length prefixed, checksummed). One host driver serves every radio; only the firmware differs per chip. An ESP32 with LoRa can run the node itself (the `no_std` core builds for bare metal), then it is its own host.
+
+## 4. Compact profile
+
+To be designed and reviewed. The open handshake ([IM-Links](IM-Links.md#2-open-handshake)) does not fit a 51 to 222 octet frame at a few kbit/s.
+
+- **Pre-authenticated neighbours.** Two nodes first meet over a richer path (Wi-Fi, BLE, a QR contact) or accept the first key they see (trust on first use, a local decision) and cache each other's identity. Later radio sessions use a short handshake against the cached key with ephemeral keys, in the style of Noise IK, sized to a few frames.
+- **Link addressing.** A 4 octet short id derived from the peer identifier, local to the link; the full identity appears only inside the handshake.
+- **Beacons** are short unsigned hints (short id, capabilities), verified by the handshake ([IM-Architecture](IM-Architecture.md#8-bootstrap-by-beacons)).
+- **Security level.** Classical (X25519, Ed25519). The end to end session on top still uses the full handshake, so the radio hop sees ciphertext only. The reduced level of the hop is documented and needs its own review.
+
+## 5. Airtime and routing
+
+- Announcement interval and queue depth are per link class: minutes on LoRa, 20 s on IP, with stronger duplicate suppression on radio.
+- One budget per radio link, spent fairly across sources; unicast preferred over broadcast; flooding is never used for data.
+- The driver needs the region (frequency plan, duty cycle, power). Until the owner sets it, a LoRa radio only listens.
+- The address book payload ([IM-Routing](IM-Routing.md#9-address-book-and-peer-exchange)) is IP only for now; radio neighbours are found by beacon and routing.
+
+## 6. Other carriers
+
+- **AREDN** (amateur radio high speed mesh) is an IP network, so it works as a plain IP link with no special code. It is routed, so the broadcast beacon does not cross its subnets; use explicit beacon targets or `connect`. On amateur bands encrypting content is prohibited in most countries (for example US Part 97, Germany) and station identification is required, which does not fit IndieMesh's end to end encrypted, anonymous traffic. Use AREDN hardware on licence free channels or leave IndieMesh off the amateur bands.
+- **NoModem** (ESP32-S3 software LTE phone, AGPL and GPL code) is not useful now: it may transmit only in a cabled authorized lab, supports one cell, links end after about a minute, MTU 80. It could someday be the uplink of a gateway. Nothing of it is copied here; the MIT license does not allow absorbing AGPL code. If wanted later, it stays unmodified in its own repository and an adapter program, AGPL as a whole in its own repository, talks to IndieMesh only over an IP link (get a legal opinion first). Transmitting on LTE frequencies without the operator's permission is illegal in most countries and not supported.
+
+## 7. Roles
+
+| Device | Radios | Role |
+| --- | --- | --- |
+| ESP32 with LoRa board | ESP-NOW, LoRa | standalone relay or leaf, solar or battery |
+| Phone | BLE directly, LoRa through a dongle | endpoint, and relay while charging |
+| PC, Raspberry Pi | USB dongle | stationary relay, gateway when online |
+
+## 8. Steps
+
+- **K1, K1b (done).** A simulated radio medium on loopback (200 octet MTU, loss, airtime budget) carries a datagram link in the `im-app` tests: routes form across IP and radio hops, routed datagrams arrive despite loss, an exhausted budget silences only the radio hop. The session record size follows the path MTU down to 96 octets. A later switch to a path with smaller datagrams is not handled.
+- **K2** Compact profile: design, size on paper, vectors, review notes. Host only.
+- **K3** Serial dongle protocol and host driver (with the `RadioPort` trait), tested against a software dongle.
+- **K4** ESP32 firmware (ESP-NOW, then LoRa) on the `no_std` core. Needs hardware.
+- **K5** BLE link on Android (L2CAP, discovery). Needs devices.
+- **K6** Measurements of airtime, memory and energy. Needs hardware.
+
+Exit: two ESP32 class devices exchange authenticated messages over a radio link, and a relay forwards between two different radio types.

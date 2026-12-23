@@ -1,0 +1,148 @@
+# Apps for people
+
+Simple and expert mode, the desktop apps, the local control channel and the Android app.
+
+Reference implementation: `crates/im-simple` (model, texts, store, commands), `crates/im-desktop` (daemon, control socket, network glue, command line, service), `crates/im-mobile` (FFI for Android), `platform/desktop/qt` (window), `platform/android` (app).
+
+Contents: [1 Simple and expert mode](#1-simple-and-expert-mode); [2 Desktop](#2-desktop); [3 Control channel](#3-control-channel); [4 Android](#4-android); [5 Testing and plan](#5-testing-and-plan).
+
+## 1. Simple and expert mode
+
+The apps are made for ordinary people. The default is the **simple mode**: nothing to configure, no technical terms, every common task in one or two steps. The **expert mode** gives full control, is reachable from the settings and never required. Both use the same node, protocol and keys; the mode is a view and a set of defaults. Simple does not mean weaker: the network stays open ([IM-Architecture](IM-Architecture.md#2-principles)), and the simple mode never hides a risk the user would want to know about; it decides what the user cannot judge and asks only what they can answer.
+
+**Principles.** It works on first start (no account, server address, key handling or port). Few words, no jargon (the terms of this repository do not appear). Ask only what the user can answer ("Add Anna?", not "accept suite v1?"). Every error says what happened and offers one next step as a button, with no codes. Safe by default and reversible: dangerous actions (delete identity, share the backup, become a gateway) confirm in plain words. Expert mode only adds. The app says whether it is connected to nearby people, to a faraway part of the mesh, or to the internet through someone, in one status line.
+
+**What the simple mode does by itself.**
+
+| Task | Behaviour |
+| --- | --- |
+| Identity | Created at first start, kept in the platform's protected store ([IM-Identity](IM-Identity.md#4-backup-and-recovery)). |
+| Backup | Offered once after first use (recovery code or file, two plain choices), reminded after a set number of days until made, then never again. |
+| Finding people | Beacons and the address book ([IM-Architecture](IM-Architecture.md#8-bootstrap-by-beacons), [IM-Routing](IM-Routing.md#9-address-book-and-peer-exchange)) while the app is open; nothing to switch, and no identity is shown to bystanders. |
+| Connecting | Add a person by scanning a code, tapping a nearby entry or typing the one-line address; the app finds the route itself. |
+| Internet | If a gateway is reachable, apps that ask may use it, preferring trusted gateways then the best measured. The user sees "Internet via the mesh: on or off". |
+| Battery and data | A fixed conservative policy; nothing to tune. |
+| Relaying | On by default within the node's limits; a phone relays only while charging or without power saving; one switch ("Help others reach each other") turns it off. |
+
+**Words.**
+
+| Technical term | Simple mode shows |
+| --- | --- |
+| Identity, key | Your account |
+| Address | Your address, a person's address |
+| Trust | "Known contact", "Blocked" |
+| Gateway | "Internet bridge" |
+| Backup code, file, shares | "Recovery code", "Backup file", "Split among friends" (shares are not offered in the simple mode) |
+| Session, handshake | not shown |
+| Route, hop | "Reached through 2 others" only when relevant |
+| Service, channel, topic | the name of the app or feature using it |
+
+**Screens.** Welcome (first start only: one sentence, "Start", no sign-up; restore is offered here too); Home (status line, own address as QR code and copy button, contacts with a status dot, a plus button); Add contact (scan, nearby people or paste; all end in "Add Anna?" with the typed label and the address beneath); Contact (rename, block; blocking says "They can no longer reach you. Others can."); Backup and restore (from Home, not a settings tree); Settings (relaying, internet bridge, "Expert mode"). Adding a contact, making a backup, restoring and switching the bridge need at most two taps.
+
+**Expert mode** is switched on with a confirmation ("You get full control. Wrong settings can make the app work worse.") and adds, without changing the simple screens: node state (neighbours, routes, quotas, gateway list, link quality), limits and policies as editable fields with defaults and a "restore defaults" action, manual links (TCP or UDP address, listen port, radio), the trust store editor, export and import of full state and raw backup formats, a log, and the SOCKS5 proxy and gateway server. Its settings persist when the mode is switched off; turning it off resets nothing. Expert text keys use the prefix `expert.`.
+
+**Common behaviour.**
+
+- **Language.** All text lives in `i18n/*.json`, one catalogue for all platforms: English, German, Spanish, French, Italian, Turkish, Russian, Portuguese, Polish, Dutch, Chinese and Japanese. Right-to-left scripts such as Arabic need layout work and are not shipped yet. A new language is one file plus one line in each platform list; no sentence is assembled from fragments. `tools/strings.py check` (in CI) requires every key in every language with the same placeholders and rejects the technical terms of the table (English and German only) in `simple.*` keys.
+- **Accessibility:** screen reader labels, large touch targets, no information by colour alone, scalable text.
+- **No tracking:** the apps send nothing to any server of the project; there is none.
+- **Screenshots** are allowed; a screen showing a recovery code may block them with an explanation.
+
+**Facade.** One facade in `im-app::easy` (and the C ABI) gives the simple mode its operations: `start()` (identity, discovery, routing, optional relaying, idempotent), `status()` (not connected, nearby only, mesh, mesh with internet bridge, plus counts), `add_contact`, `contacts`, `block`, `backup_offer`, `settings` and `set_expert`. It composes `Node`, the trust store, discovery, routing and backup and adds no protocol.
+
+## 2. Desktop
+
+One program **`indiemesh`** (Rust, `im-desktop`) is the daemon, the command line and the service. `indiemesh run` is the daemon; every other subcommand is a client of a running daemon over the control channel (section 3). The Qt window is a client too: it holds no node and no protocol code. If no daemon runs when the window starts it starts one for the session and stops it on exit; if a service runs it just connects. This avoids two nodes with one identity and keeps all logic in Rust, testable without a display.
+
+**Window.** Qt 6 Widgets, C++17: native look and accessibility on Windows and Linux (X11, Wayland), a Qt-only build without Rust, texts from `i18n/*.json` through `QJsonDocument`. Qt is used under the LGPL-3.0 by dynamic linking; the libraries ship beside the program with the license texts and the offer of the source, and IndieMesh stays MIT. A static Qt would need the commercial license. No new screens are planned.
+
+**Command line.**
+
+| Command | Does |
+| --- | --- |
+| `run` | The daemon in the foreground (`--service` for service managers) |
+| `status`, `address` | Status line, own `<address>.indie` |
+| `contacts` | List; `add <address> <name>`, `block`, `unblock`, `remove <address>` |
+| `nearby` | Direct neighbours that are not contacts yet |
+| `connect <host:port>`, `connect udp:<host:port>` | Connect to a node (expert) |
+| `expose NAME HOST:PORT`, `dial ADDRESS NAME PORT` | Offer a local program on the mesh; show a remote one on a local port ([IM-Applications](IM-Applications.md#3-programs-on-the-mesh)) |
+| `backup` | Print the recovery code; `backup done` marks it made |
+| `service install`, `uninstall`, `start`, `stop`, `status` | Manage the service of this OS |
+
+Output is plain, with a non-zero exit code on failure and no colour unless the output is a terminal.
+
+**Service.**
+
+- **Linux:** `service install` writes a systemd unit and enables it. Default is a user service (`~/.config/systemd/user/indiemesh.service`, started at login; `loginctl enable-linger` is offered for start at boot) because the identity belongs to a user; it sets only `NoNewPrivileges` and the address family limit, since sandbox options fail in user units without unprivileged namespaces. `--system` installs `/etc/systemd/system/indiemesh.service` with `DynamicUser=yes`, `StateDirectory=indiemesh`, data in `/var/lib/indiemesh`, hardening (`NoNewPrivileges`, `ProtectSystem=strict`, `PrivateTmp`, only its folder writable); it needs root and says so, and the command line then needs `sudo indiemesh --data-dir /var/lib/indiemesh status`.
+- **Windows:** registers a service that runs `indiemesh run --service`, automatic start, account `LocalService`, data in `%ProgramData%\IndieMesh`; it needs administrator rights and says so.
+- `uninstall` stops and removes the service and never deletes data or identity. A service never opens a window. The window's "Run in the background" switch calls the same install and uninstall.
+
+**Data.**
+
+| Mode | Linux | Windows |
+| --- | --- | --- |
+| User session | `$XDG_DATA_HOME/indiemesh`, else `~/.local/share/indiemesh` | `%APPDATA%\IndieMesh` |
+| System service | `/var/lib/indiemesh` | `%ProgramData%\IndieMesh` |
+
+Files: `identity.key` (the recovery code as text), `state.bin`, `control.token`, `control.port`, `net.conf`, `known.txt`. On Linux the folder is 0700 and the files 0600. **Identity protection:** in the person's own data folder the identity lives in the system secret store, not in `identity.key`: on Windows as `identity.dpapi` (sealed with DPAPI for the account), on Linux in the Secret Service (GNOME Keyring, KWallet) through `secret-tool`, the secret on standard input and never in an argument. An existing `identity.key` moves in on the next start and is removed only after it was read back. The marker `identity.vault` records that the identity lives there; a store that does not answer then stops the start with an error and never leads to a new identity. Without a secret store (no `secret-tool`, a service without a session, macOS in version 1), or with `--data-dir`, `INDIEMESH_DIR`, a system service or `INDIEMESH_IDENTITY=file`, the file is used. The recovery code stays the way back. Not verified on real systems: DPAPI (cross-checked only) and `secret-tool` (tested against a fake).
+
+**Network.** The daemon listens on a TCP and a UDP port on all interfaces (default 47474, otherwise a free port, saved in `net.conf`), accepts every node that connects and dials addresses the user gives. Addresses that worked are remembered (`known.txt`, at most 16) and retried every 30 seconds while the node has no peer. Neighbours come from beacons (12 octets to the broadcast address of every IPv4 interface on UDP port 47475, every 5 s, every 60 s once four neighbours are known; one dial per 8 s of at most 1 s, and of two nodes that hear each other the one with the lower random number dials first) and from the address book ([IM-Routing](IM-Routing.md#9-address-book-and-peer-exchange)): with fewer than four neighbours one entry is dialed every 10 to 20 s. A beacon carries no identity; the handshake tells who is there. The first start may trigger the Windows firewall prompt; the window explains it beforehand. Relaying is on by default; the internet bridge server is an expert setting.
+
+**Release.** Archives per platform with `indiemesh`, `indiemesh-gui`, `VERSION`, `LICENSE` and the Qt license texts ([IM-Releases](IM-Releases.md#2-release)). Later: Windows installer (MSI, with service and firewall rule), `.deb`, AppImage. Signing certificates are held by the maintainer, never by CI.
+
+## 3. Control channel
+
+How the window, the command line and other local programs talk to the daemon. It never leaves the machine.
+
+**Transport.** The daemon listens on `127.0.0.1` on a port it chooses and writes it to `control.port`. It writes a random 32 octet token (64 hex characters) to `control.token` (0600 on Linux). Every request starts with the token; a wrong token is closed without an answer. One request per connection: the client sends one line (at most 4096 octets), reads the answer until the daemon closes it; the daemon answers within a second or closes.
+
+**Requests.** A line of TAB separated fields ending in LF: token, command, arguments (no TAB, LF or CR; names with control characters are refused with `simple.error.name`).
+
+| Command | Arguments | Answer |
+| --- | --- | --- |
+| `version` | | `ok` TAB core version |
+| `home` | | `ok`, then lines (below) |
+| `add` | address, name | note |
+| `block`, `unblock`, `remove` | address | note |
+| `connect` | `host:port` or `udp:host:port` | note |
+| `expose` | service name, loopback `host:port` | note |
+| `dial` | address, service name, local port | note |
+| `relay` | `0` or `1` | `ok` |
+| `nearby` | | `ok`, then `nearby<TAB>address` lines |
+| `recovery-code` | | `ok` TAB code |
+| `backup-later` | | `ok` |
+| `backup-done` | | note |
+| `settings` | bridge `0` or `1`, expert `0` or `1` | `ok` |
+| `quit` | | `ok`, then the daemon stops (refused as a service) |
+
+**Answers.** The first line starts with `ok` or `err`. A **note** is `ok` or `err`, then TAB, a text key from `i18n/*.json` and, per placeholder, TAB `name=value`; the client turns the key into text, so the daemon sends no language. `home` answers:
+
+```
+ok
+status<TAB>simple.status.nearby
+address<TAB><address>.indie
+backup<TAB>1
+bridge<TAB>0
+expert<TAB>0
+contact<TAB><name><TAB><address>.indie<TAB><flags>
+```
+
+`flags`: 1 blocked, 2 online. An unknown command is `err` TAB `simple.error.retry`; a request that is too long, not UTF-8 or without a valid token is closed without an answer.
+
+## 4. Android
+
+The simple mode has one implementation, the Rust facade `im-app::easy` with its model; the Android app is a thin renderer like the Qt window and holds no protocol or state logic. All texts come from `i18n/*.json` through the generated `res/values*/strings.xml` (`tools/strings.py android`); no sentence is written in Java.
+
+- **Shared core.** `im-simple` holds what does not touch the operating system (`text`, `store`, `vault`, `model`, `command` with the `Dialer` trait for the network side); desktop and Android both use it.
+- **Bridge.** `im-mobile` (feature `ffi`) offers `im_simple_open(dir, lang)`, `im_simple_request(line, out, len)`, `im_simple_restore`, `im_simple_tick(ms)` and `im_simple_close`, with the same one-line commands and answers as the control channel; the answer buffer is `IM_SIMPLE_ANSWER_MAX` (16384). The node is one per process and links `im-desktop` as a library for its network glue (`Net`, default port). `NativeBridge` has only `peerId` and the `simple*` calls.
+- **Screens.** `SimpleActivity` (the launcher) draws Welcome, Restore, Home, Add, Contact, Backup, Settings and Expert as plain views (no new libraries) from the node's answers and the catalogue. The Expert screen has fields for `connect`, `expose` and `dial`. `SimpleHost` holds a Wi-Fi multicast lock while it ticks; the switch "keep running in the background" starts `SimpleService`, a foreground service with a notification.
+- **Key storage.** The recovery code lives in the app's private storage, to be wrapped by an Android Keystore key (AES, never leaves the device). Android backups of the app are off, so the identity is never uploaded by the system; the recovery code is the way back.
+- **Not yet:** the QR code and scanning (camera permission and a small decoder, otherwise a QR display and pasted text first), the Keystore wrapping, screenshots in CI. Written without an Android toolchain at hand: the CI run (APKs and emulator smoke test) is the first feedback, then a device. Then no more screens.
+
+## 5. Testing and plan
+
+- The control protocol and commands are tested without a display on all three CI hosts; service files and unit text come from tested functions; the real install is tried in a container on Linux (systemd user unit written, enabled, removed) and by hand on Windows.
+- The Qt window is built on Linux and Windows in CI and run offscreen (`QT_QPA_PLATFORM=offscreen`) with screenshots of every screen.
+- A test that the facade reaches "nearby only" and "mesh" in the simulator without a configuration call.
+- Usability checklist per release: five people who did not take part, no instructions: first start, add a contact, send a message, make a backup, restore on a second device. Failures and hesitations are fixed before release. This needs real people and devices and is not done.
+- Open work is in [todo](todo.md).

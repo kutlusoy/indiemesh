@@ -1,0 +1,290 @@
+//! The screens of IM-Clients: simple mode as a state machine over `Easy`. No
+//! window code: the window draws `Home` and friends and calls the actions.
+//! Every action answers with a `Note` that names a text key, so all words
+//! come from the catalogue.
+
+use crate::{
+    store::{RestoreError, Store},
+    text::{Lang, Text},
+};
+use im_app::easy::{Contact, Easy, EasyError, Settings, Status};
+use std::{
+    io,
+    time::{Duration, SystemTime, UNIX_EPOCH},
+};
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Screen {
+    Welcome,
+    Home,
+    AddContact,
+    Backup,
+    Restore,
+    Settings,
+}
+
+/// What an action tells the user: a text key and its arguments.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Note {
+    pub ok: bool,
+    pub key: &'static str,
+    pub args: Vec<(&'static str, String)>,
+}
+
+impl Note {
+    pub fn success(key: &'static str) -> Self {
+        Self::ok(key)
+    }
+
+    pub fn failure(key: &'static str) -> Self {
+        Self::error(key)
+    }
+
+    fn ok(key: &'static str) -> Self {
+        Self {
+            ok: true,
+            key,
+            args: Vec::new(),
+        }
+    }
+
+    fn error(key: &'static str) -> Self {
+        Self {
+            ok: false,
+            key,
+            args: Vec::new(),
+        }
+    }
+
+    fn with(mut self, name: &'static str, value: &str) -> Self {
+        self.args.push((name, value.to_owned()));
+        self
+    }
+}
+
+fn error_note(error: &EasyError) -> Note {
+    Note::error(match error {
+        EasyError::Address(_) => "simple.error.address",
+        EasyError::OwnAddress => "simple.error.own_address",
+        EasyError::Label => "simple.error.name",
+        EasyError::ContactLimit => "simple.error.full",
+        EasyError::Blocked => "simple.error.blocked",
+        EasyError::State(_) | EasyError::Node(_) => "simple.error.retry",
+    })
+}
+
+/// One line of the contact list.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Row {
+    pub name: String,
+    pub address: String,
+    pub blocked: bool,
+    pub online: bool,
+}
+
+/// Everything the home screen shows.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Home {
+    pub status_key: &'static str,
+    pub my_address: String,
+    pub contacts: Vec<Row>,
+    pub offer_backup: bool,
+}
+
+pub struct App {
+    store: Store,
+    easy: Easy,
+    text: Text,
+    screen: Screen,
+    first_start: bool,
+}
+
+fn now_ms() -> u64 {
+    SystemTime::now()
+        .duration_since(UNIX_EPOCH)
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
+impl App {
+    /// Opens the stored account, or makes one on the first start. A damaged
+    /// state file is set aside and the app starts with empty settings.
+    pub fn open(store: Store, lang: Lang) -> io::Result<Self> {
+        let first_start = !store.has_identity();
+        let identity = store.identity()?.key;
+        let state = store.load_state()?;
+        let easy = match state {
+            Some(bytes) => match Easy::restore(identity, &bytes) {
+                Ok(easy) => easy,
+                Err(_) => {
+                    let _ = std::fs::rename(
+                        store.dir().join("state.bin"),
+                        store.dir().join("state.bin.damaged"),
+                    );
+                    let again = store.identity()?.key;
+                    Easy::start(again, Settings::default()).map_err(node_error)?
+                }
+            },
+            None => Easy::start(identity, Settings::default()).map_err(node_error)?,
+        };
+        Ok(Self {
+            store,
+            easy,
+            text: Text::new(lang),
+            screen: if first_start {
+                Screen::Welcome
+            } else {
+                Screen::Home
+            },
+            first_start,
+        })
+    }
+
+    pub fn screen(&self) -> Screen {
+        self.screen
+    }
+
+    pub fn go(&mut self, screen: Screen) {
+        self.screen = screen;
+    }
+
+    pub fn text(&self) -> &Text {
+        &self.text
+    }
+
+    pub fn set_lang(&mut self, lang: Lang) {
+        self.text = Text::new(lang);
+    }
+
+    pub fn easy(&self) -> &Easy {
+        &self.easy
+    }
+
+    /// The expert door (IM-Clients: simple mode).
+    pub fn easy_mut(&mut self) -> &mut Easy {
+        &mut self.easy
+    }
+
+    pub fn first_start(&self) -> bool {
+        self.first_start
+    }
+
+    /// Leaves the welcome screen.
+    pub fn start(&mut self) {
+        self.screen = Screen::Home;
+    }
+
+    /// Lets the node work. Call it regularly from the window loop.
+    pub fn tick(&mut self, budget: Duration) -> Vec<im_app::Event> {
+        self.easy.poll(budget)
+    }
+
+    fn persist(&self) {
+        let _ = self.store.save_state(&self.easy.save());
+    }
+
+    pub fn home(&self) -> Home {
+        let status_key = match self.easy.status() {
+            Status::NotConnected => "simple.status.not_connected",
+            Status::Nearby => "simple.status.nearby",
+            Status::Mesh => "simple.status.network",
+            Status::MeshWithInternet => "simple.status.internet",
+        };
+        Home {
+            status_key,
+            my_address: self.easy.my_address(),
+            contacts: self.easy.contacts().into_iter().map(row).collect(),
+            offer_backup: self.easy.backup.due(now_ms()),
+        }
+    }
+
+    pub fn add_contact(&mut self, address: &str, name: &str) -> Note {
+        match self.easy.add_contact(address, name) {
+            Ok(_) => {
+                self.persist();
+                Note::ok("simple.add.done").with("name", name.trim())
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn block(&mut self, address: &str) -> Note {
+        self.change(|easy| easy.block(address).map(|()| true))
+    }
+
+    pub fn unblock(&mut self, address: &str) -> Note {
+        self.change(|easy| easy.unblock(address))
+    }
+
+    pub fn remove_contact(&mut self, address: &str) -> Note {
+        self.change(|easy| easy.remove_contact(address))
+    }
+
+    fn change(&mut self, action: impl FnOnce(&mut Easy) -> Result<bool, EasyError>) -> Note {
+        match action(&mut self.easy) {
+            Ok(_) => {
+                self.persist();
+                Note::ok("simple.contact.online")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn set_relaying(&mut self, on: bool) {
+        self.easy.set_relaying(on);
+        self.persist();
+    }
+
+    pub fn set_relay_and_bridge(&mut self, bridge: bool, expert: bool) {
+        self.easy.set_internet_bridge(bridge);
+        self.easy.set_expert(expert);
+        self.persist();
+    }
+
+    /// The recovery code for the backup screen.
+    pub fn recovery_code(&self) -> io::Result<String> {
+        self.store.recovery_code()
+    }
+
+    /// The user saw the backup offer and chose "later".
+    pub fn backup_later(&mut self) {
+        self.easy.backup.mark_shown(now_ms());
+        self.persist();
+    }
+
+    /// The user made a backup.
+    pub fn backup_done(&mut self) -> Note {
+        self.easy.backup.mark_made();
+        self.persist();
+        Note::ok("simple.backup.done")
+    }
+
+    /// Restores an account from a recovery code. The app has to be opened
+    /// again afterwards (the node belongs to the old account).
+    pub fn restore(store: &Store, code: &str) -> Note {
+        match store.restore_identity(code) {
+            Ok(()) => Note::ok("simple.backup.done"),
+            Err(RestoreError::Code) => Note::error("simple.restore.wrong"),
+            Err(RestoreError::Io(_)) => Note::error("simple.error.retry"),
+        }
+    }
+}
+
+pub fn address_text(address: &im_core::address::Address) -> String {
+    im_app::easy::host_text(address)
+}
+
+fn node_error(error: im_app::Error) -> io::Error {
+    io::Error::other(format!("cannot start the node: {error:?}"))
+}
+
+fn row(contact: Contact) -> Row {
+    Row {
+        name: contact.label,
+        address: im_app::easy::host_text(&contact.address),
+        blocked: contact.blocked,
+        online: contact.online,
+    }
+}
+
+#[cfg(test)]
+mod tests;

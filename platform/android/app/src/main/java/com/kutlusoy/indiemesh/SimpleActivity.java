@@ -1,0 +1,536 @@
+package com.kutlusoy.indiemesh;
+
+import android.app.Activity;
+import android.app.AlertDialog;
+import android.content.ClipData;
+import android.content.ClipboardManager;
+import android.content.Intent;
+import android.content.SharedPreferences;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.Looper;
+import android.text.InputType;
+import android.view.View;
+import android.view.ViewGroup;
+import android.widget.Button;
+import android.widget.CheckBox;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.ScrollView;
+import android.widget.TextView;
+
+import java.util.Collections;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
+
+/**
+ * The simple screens (IM-Clients: simple mode, IM-Clients: android step 4): a renderer of the answers of the node.
+ * It holds no protocol or state logic and writes no sentence of its own.
+ */
+public final class SimpleActivity extends Activity {
+    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, BACKUP, SETTINGS, EXPERT }
+
+    private static final long REFRESH_MS = 2_000;
+
+    private final ExecutorService worker = Executors.newSingleThreadExecutor();
+    private final Handler ui = new Handler(Looper.getMainLooper());
+    private Screen screen;
+    private String contactAddress = "";
+    private String contactName = "";
+    private boolean held;
+    private boolean destroyed;
+    private final Runnable refresh = new Runnable() {
+        @Override public void run() {
+            if (screen == Screen.HOME) show(Screen.HOME);
+        }
+    };
+
+    @Override protected void onCreate(Bundle state) {
+        super.onCreate(state);
+        if (SimpleHost.hasAccount(this)) {
+            openAndShowHome();
+        } else {
+            show(Screen.WELCOME);
+        }
+    }
+
+    @Override protected void onResume() {
+        super.onResume();
+        if (SimpleHost.hasAccount(this)) {
+            SimpleHost host = SimpleHost.get();
+            if (host.open(this) && !held) {
+                held = true;
+                host.hold();
+            }
+        }
+    }
+
+    @Override protected void onPause() {
+        if (held) {
+            held = false;
+            SimpleHost.get().release();
+        }
+        super.onPause();
+    }
+
+    @Override protected void onDestroy() {
+        destroyed = true;
+        ui.removeCallbacksAndMessages(null);
+        worker.shutdownNow();
+        super.onDestroy();
+    }
+
+    @Override public void onBackPressed() {
+        switch (screen) {
+            case ADD:
+            case CONTACT:
+            case BACKUP:
+            case SETTINGS:
+                show(Screen.HOME);
+                break;
+            case EXPERT:
+                show(Screen.SETTINGS);
+                break;
+            case RESTORE:
+                show(Screen.WELCOME);
+                break;
+            default:
+                super.onBackPressed();
+        }
+    }
+
+    private SharedPreferences prefs() {
+        return getSharedPreferences("simple", MODE_PRIVATE);
+    }
+
+    private void openAndShowHome() {
+        SimpleHost host = SimpleHost.get();
+        if (!host.open(this)) {
+            LinearLayout page = page();
+            text(page, SimpleText.get(this, "simple.error.no_node"));
+            setContentView(scroll(page));
+            screen = Screen.WELCOME;
+            return;
+        }
+        if (!held) {
+            held = true;
+            host.hold();
+        }
+        if (prefs().getBoolean("background", false)) SimpleService.start(this);
+        show(Screen.HOME);
+    }
+
+    // ---- views -----------------------------------------------------------------------
+
+    private int dp(int value) {
+        return (int) (value * getResources().getDisplayMetrics().density);
+    }
+
+    private LinearLayout page() {
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setPadding(dp(16), dp(16), dp(16), dp(16));
+        return page;
+    }
+
+    private ScrollView scroll(LinearLayout page) {
+        ScrollView scroll = new ScrollView(this);
+        scroll.addView(page);
+        return scroll;
+    }
+
+    private TextView text(LinearLayout page, String text) {
+        TextView view = new TextView(this);
+        view.setText(text);
+        view.setTextSize(16);
+        view.setPadding(0, dp(6), 0, dp(6));
+        page.addView(view);
+        return view;
+    }
+
+    private TextView title(LinearLayout page, String text) {
+        TextView view = text(page, text);
+        view.setTextSize(24);
+        return view;
+    }
+
+    private Button button(LinearLayout page, String text, View.OnClickListener action) {
+        Button button = new Button(this);
+        button.setText(text);
+        button.setOnClickListener(action);
+        page.addView(button, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        return button;
+    }
+
+    private EditText field(LinearLayout page, String hint, boolean multiline) {
+        EditText edit = new EditText(this);
+        edit.setHint(hint);
+        edit.setSingleLine(!multiline);
+        edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
+        page.addView(edit);
+        return edit;
+    }
+
+    private String t(String key) {
+        return SimpleText.get(this, key);
+    }
+
+    private void copy(String value) {
+        ClipboardManager clipboard = getSystemService(ClipboardManager.class);
+        clipboard.setPrimaryClip(ClipData.newPlainText("IndieMesh", value));
+    }
+
+    private void share(String value) {
+        Intent send = new Intent(Intent.ACTION_SEND);
+        send.setType("text/plain");
+        send.putExtra(Intent.EXTRA_TEXT, value);
+        startActivity(Intent.createChooser(send, null));
+    }
+
+    private void note(SimpleHost.Answer answer) {
+        String message = answer == null ? t("simple.error.retry") : SimpleText.get(this, answer);
+        new AlertDialog.Builder(this).setMessage(message)
+                .setPositiveButton(t("simple.dialog.back"), null).show();
+    }
+
+    /** Runs `request` off the main thread and hands its answer to `then` on it. */
+    private void ask(java.util.function.Supplier<SimpleHost.Answer> request,
+                     java.util.function.Consumer<SimpleHost.Answer> then) {
+        try {
+            worker.execute(() -> {
+                SimpleHost.Answer answer = request.get();
+                ui.post(() -> {
+                    if (!destroyed) then.accept(answer);
+                });
+            });
+        } catch (java.util.concurrent.RejectedExecutionException ignored) {
+            // The screen is gone.
+        }
+    }
+
+    // ---- screens ---------------------------------------------------------------------
+
+    private void show(Screen next) {
+        ui.removeCallbacks(refresh);
+        screen = next;
+        switch (next) {
+            case WELCOME: welcome(); break;
+            case RESTORE: restore(); break;
+            case HOME: home(); break;
+            case ADD: add(); break;
+            case CONTACT: contact(); break;
+            case BACKUP: backup(); break;
+            case SETTINGS: settings(); break;
+            case EXPERT: expert(); break;
+        }
+    }
+
+    private void welcome() {
+        LinearLayout page = page();
+        title(page, t("simple.welcome.title"));
+        text(page, t("simple.welcome.body"));
+        button(page, t("simple.welcome.start"), v -> openAndShowHome());
+        button(page, t("simple.welcome.restore"), v -> show(Screen.RESTORE));
+        setContentView(scroll(page));
+    }
+
+    private void restore() {
+        LinearLayout page = page();
+        title(page, t("simple.restore.title"));
+        EditText code = field(page, t("simple.restore.code"), true);
+        TextView message = text(page, "");
+        button(page, t("simple.restore.start"), v -> {
+            String typed = code.getText().toString();
+            ask(() -> SimpleHost.get().restore(this, typed), answer -> {
+                if (answer.ok) {
+                    code.setText("");
+                    openAndShowHome();
+                } else {
+                    message.setText(SimpleText.get(this, answer));
+                }
+            });
+        });
+        button(page, t("simple.dialog.back"), v -> show(Screen.WELCOME));
+        setContentView(scroll(page));
+    }
+
+    private void home() {
+        LinearLayout page = page();
+        TextView status = title(page, "");
+        TextView address = text(page, "");
+        address.setTextIsSelectable(true);
+        LinearLayout row = new LinearLayout(this);
+        page.addView(row);
+        Button copy = new Button(this);
+        copy.setText(t("simple.home.copy"));
+        row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
+        Button share = new Button(this);
+        share.setText(t("simple.home.share"));
+        row.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout banner = new LinearLayout(this);
+        banner.setOrientation(LinearLayout.VERTICAL);
+        page.addView(banner);
+        LinearLayout contacts = new LinearLayout(this);
+        contacts.setOrientation(LinearLayout.VERTICAL);
+        page.addView(contacts);
+        button(page, t("simple.home.add"), v -> show(Screen.ADD));
+        button(page, t("simple.settings.title"), v -> show(Screen.SETTINGS));
+        setContentView(scroll(page));
+
+        ask(() -> SimpleHost.get().ask("home"), answer -> {
+            if (screen != Screen.HOME) return;
+            if (answer == null || !answer.ok) {
+                status.setText(t("simple.error.no_node"));
+                ui.postDelayed(refresh, REFRESH_MS);
+                return;
+            }
+            status.setText(t(answer.field("status")));
+            String mine = answer.field("address");
+            address.setText(t("simple.home.my_address") + "\n" + mine);
+            copy.setOnClickListener(v -> copy(mine));
+            share.setOnClickListener(v -> share(mine));
+            if ("1".equals(answer.field("backup"))) {
+                TextView hint = text(banner, t("simple.backup.body"));
+                hint.setOnClickListener(v -> show(Screen.BACKUP));
+                button(banner, t("simple.backup.title"), v -> show(Screen.BACKUP));
+            }
+            int count = 0;
+            for (String[] line : answer.lines) {
+                if (line.length < 4 || !line[0].equals("contact")) continue;
+                count++;
+                int flags = parse(line[3]);
+                String state = (flags & 1) != 0 ? t("simple.contact.blocked")
+                        : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
+                String name = line[1];
+                String who = line[2];
+                button(contacts, name + "\n" + state, v -> {
+                    contactName = name;
+                    contactAddress = who;
+                    show(Screen.CONTACT);
+                });
+            }
+            if (count == 0) text(contacts, t("simple.home.empty"));
+            ui.postDelayed(refresh, REFRESH_MS);
+        });
+    }
+
+    private static int parse(String number) {
+        try {
+            return Integer.parseInt(number);
+        } catch (NumberFormatException e) {
+            return 0;
+        }
+    }
+
+    private void add() {
+        LinearLayout page = page();
+        title(page, t("simple.home.add"));
+        EditText address = field(page, t("simple.add.paste"), false);
+        EditText name = field(page, t("simple.add.name"), false);
+        LinearLayout nearby = new LinearLayout(this);
+        nearby.setOrientation(LinearLayout.VERTICAL);
+        text(page, t("simple.add.nearby"));
+        page.addView(nearby);
+        button(page, t("simple.home.add"), v -> {
+            String a = address.getText().toString().trim();
+            String n = name.getText().toString().trim();
+            if (a.contains("\t") || n.contains("\t")) return;
+            ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
+                if (answer != null && answer.ok) {
+                    note(answer);
+                    show(Screen.HOME);
+                } else {
+                    note(answer);
+                }
+            });
+        });
+        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
+        setContentView(scroll(page));
+        ask(() -> SimpleHost.get().ask("nearby"), answer -> {
+            if (answer == null || screen != Screen.ADD) return;
+            for (String[] line : answer.lines) {
+                if (line.length < 2 || !line[0].equals("nearby")) continue;
+                String who = line[1];
+                button(nearby, who, v -> address.setText(who));
+            }
+        });
+    }
+
+    private void contact() {
+        LinearLayout page = page();
+        title(page, contactName);
+        TextView address = text(page, contactAddress);
+        address.setTextIsSelectable(true);
+        TextView state = text(page, "");
+        Button toggle = button(page, "", v -> { });
+        button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
+                .setMessage(t("simple.contact.remove") + ": " + contactName)
+                .setPositiveButton(t("simple.contact.remove"), (d, w) ->
+                        ask(() -> SimpleHost.get().ask("remove", contactAddress), a -> show(Screen.HOME)))
+                .setNegativeButton(t("simple.expert.cancel"), null).show());
+        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
+        setContentView(scroll(page));
+        ask(() -> SimpleHost.get().ask("home"), answer -> {
+            if (answer == null || screen != Screen.CONTACT) return;
+            boolean blocked = false;
+            boolean online = false;
+            for (String[] line : answer.lines) {
+                if (line.length >= 4 && line[0].equals("contact") && line[2].equals(contactAddress)) {
+                    int flags = parse(line[3]);
+                    blocked = (flags & 1) != 0;
+                    online = (flags & 2) != 0;
+                }
+            }
+            state.setText(blocked ? t("simple.contact.blocked")
+                    : online ? t("simple.contact.online") : t("simple.contact.offline"));
+            if (blocked) {
+                toggle.setText(t("simple.contact.unblock"));
+                toggle.setOnClickListener(v ->
+                        ask(() -> SimpleHost.get().ask("unblock", contactAddress), a -> show(Screen.CONTACT)));
+            } else {
+                toggle.setText(t("simple.contact.block"));
+                toggle.setOnClickListener(v -> new AlertDialog.Builder(this)
+                        .setMessage(SimpleText.get(this, "simple.contact.block.confirm",
+                                Collections.singletonMap("name", contactName)))
+                        .setPositiveButton(t("simple.contact.block"), (d, w) ->
+                                ask(() -> SimpleHost.get().ask("block", contactAddress), a -> show(Screen.CONTACT)))
+                        .setNegativeButton(t("simple.expert.cancel"), null).show());
+            }
+        });
+    }
+
+    private void backup() {
+        LinearLayout page = page();
+        title(page, t("simple.backup.title"));
+        text(page, t("simple.backup.body"));
+        text(page, t("simple.backup.code"));
+        TextView code = text(page, "");
+        code.setTextIsSelectable(true);
+        code.setTextSize(14);
+        Button copy = button(page, t("simple.home.copy"), v -> { });
+        Button save = button(page, t("simple.dialog.save"), v -> { });
+        button(page, t("simple.backup.later"), v ->
+                ask(() -> SimpleHost.get().ask("backup-later"), a -> show(Screen.HOME)));
+        setContentView(scroll(page));
+        ask(() -> SimpleHost.get().ask("recovery-code"), answer -> {
+            if (answer == null || !answer.ok || screen != Screen.BACKUP) {
+                note(answer);
+                return;
+            }
+            String secret = answer.key;
+            code.setText(secret);
+            copy.setOnClickListener(v -> copy(secret));
+            save.setOnClickListener(v -> {
+                share(secret);
+                ask(() -> SimpleHost.get().ask("backup-done"), done -> {
+                    note(done);
+                    show(Screen.HOME);
+                });
+            });
+        });
+    }
+
+    private void settings() {
+        LinearLayout page = page();
+        title(page, t("simple.settings.title"));
+        CheckBox relay = check(page, t("simple.settings.relay"));
+        text(page, t("simple.settings.relay.hint")).setTextSize(13);
+        CheckBox bridge = check(page, t("simple.settings.bridge"));
+        CheckBox background = check(page, t("simple.settings.background"));
+        CheckBox expert = check(page, t("simple.settings.expert"));
+        text(page, SimpleText.get(this, "simple.version",
+                Collections.singletonMap("version", versionName())));
+        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
+        setContentView(scroll(page));
+        background.setChecked(prefs().getBoolean("background", false));
+        ask(() -> SimpleHost.get().ask("home"), answer -> {
+            if (answer == null || screen != Screen.SETTINGS) return;
+            relay.setChecked("1".equals(answer.field("relay")));
+            bridge.setChecked("1".equals(answer.field("bridge")));
+            expert.setChecked("1".equals(answer.field("expert")));
+            relay.setOnCheckedChangeListener((b, on) ->
+                    ask(() -> SimpleHost.get().ask("relay", on ? "1" : "0"), a -> { }));
+            bridge.setOnCheckedChangeListener((b, on) -> ask(
+                    () -> SimpleHost.get().ask("settings", on ? "1" : "0", expert.isChecked() ? "1" : "0"),
+                    a -> { }));
+            expert.setOnCheckedChangeListener((b, on) -> {
+                if (!on) {
+                    ask(() -> SimpleHost.get().ask("settings", bridge.isChecked() ? "1" : "0", "0"), a -> { });
+                    return;
+                }
+                new AlertDialog.Builder(this)
+                        .setMessage(t("simple.expert.confirm"))
+                        .setPositiveButton(t("simple.expert.on"), (d, w) -> ask(
+                                () -> SimpleHost.get().ask("settings", bridge.isChecked() ? "1" : "0", "1"),
+                                a -> show(Screen.EXPERT)))
+                        .setNegativeButton(t("simple.expert.cancel"), (d, w) -> b.setChecked(false))
+                        .setOnCancelListener(d -> b.setChecked(false))
+                        .show();
+            });
+            background.setOnCheckedChangeListener((b, on) -> {
+                try {
+                    if (on) SimpleService.start(this); else SimpleService.stop(this);
+                    prefs().edit().putBoolean("background", on).apply();
+                } catch (RuntimeException failure) {
+                    b.setChecked(!on);
+                    new AlertDialog.Builder(this).setMessage(t("simple.settings.background.failed"))
+                            .setPositiveButton(t("simple.dialog.back"), null).show();
+                }
+            });
+        });
+    }
+
+    /** The expert door (IM-Clients: simple mode): the raw state and the commands of the control channel. */
+    private void expert() {
+        LinearLayout page = page();
+        title(page, t("simple.settings.expert"));
+        TextView state = text(page, "");
+        state.setTypeface(android.graphics.Typeface.MONOSPACE);
+        state.setTextSize(12);
+        state.setTextIsSelectable(true);
+        EditText connect = field(page, t("expert.connect"), false);
+        button(page, t("expert.run"), v -> {
+            String target = connect.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("connect", target), this::note);
+        });
+        EditText expose = field(page, t("expert.expose"), false);
+        button(page, t("expert.run"), v -> {
+            String[] parts = expose.getText().toString().trim().split("\\s+");
+            if (parts.length != 2) return;
+            ask(() -> SimpleHost.get().ask("expose", parts[0], parts[1]), this::note);
+        });
+        EditText dial = field(page, t("expert.dial"), false);
+        button(page, t("expert.run"), v -> {
+            String[] parts = dial.getText().toString().trim().split("\\s+");
+            if (parts.length != 3) return;
+            ask(() -> SimpleHost.get().ask("dial", parts[0], parts[1], parts[2]), this::note);
+        });
+        button(page, t("simple.dialog.back"), v -> show(Screen.SETTINGS));
+        setContentView(scroll(page));
+        ask(() -> SimpleHost.get().ask("home"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            StringBuilder out = new StringBuilder();
+            for (String key : new String[]{"status", "address", "relay", "bridge", "expert", "backup"}) {
+                out.append(key).append(": ").append(answer.field(key)).append('\n');
+            }
+            state.setText(out.toString());
+        });
+    }
+
+    private CheckBox check(LinearLayout page, String label) {
+        CheckBox box = new CheckBox(this);
+        box.setText(label);
+        page.addView(box);
+        return box;
+    }
+
+    private String versionName() {
+        try {
+            return getPackageManager().getPackageInfo(getPackageName(), 0).versionName;
+        } catch (android.content.pm.PackageManager.NameNotFoundException e) {
+            return "";
+        }
+    }
+}

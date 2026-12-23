@@ -1,0 +1,17 @@
+[package]
+name = "im-link"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[features]
+default = []
+admission = []
+tcp-transport = ["admission", "dep:getrandom", "dep:im-core", "dep:im-session"]
+udp = ["admission", "dep:getrandom", "dep:im-core", "dep:im-session"]
+
+[dependencies]
+im-core = { path = "../im-core", optional = true }
+im-session = { path = "../im-session", optional = true }
+getrandom = { version = "0.4", optional = true }

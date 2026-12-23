@@ -1,0 +1,19 @@
+[workspace]
+members = ["crates/im-core", "crates/im-session", "crates/im-discovery", "crates/im-link", "crates/im-mobile", "crates/im-app", "crates/im-backup", "crates/im-route", "crates/im-capi", "crates/im-simple", "crates/im-desktop"]
+resolver = "2"
+
+# Argon2 is memory hard; unoptimized builds make its tests very slow.
+[profile.dev.package.argon2]
+opt-level = 3
+
+[profile.dev.package.blake2]
+opt-level = 3
+
+[profile.dev.package.curve25519-dalek]
+opt-level = 3
+
+[profile.dev.package.ed25519-dalek]
+opt-level = 3
+
+[profile.dev.package.sha2]
+opt-level = 3

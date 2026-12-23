@@ -1,0 +1,349 @@
+use super::*;
+use crate::{store::Store, text::Lang};
+use std::{
+    net::Ipv4Addr,
+    sync::{
+        atomic::{AtomicBool, Ordering},
+        mpsc, Arc,
+    },
+    thread,
+};
+
+fn dir(name: &str) -> PathBuf {
+    let d = std::env::temp_dir().join(format!("im-desktop-net-{name}-{}", std::process::id()));
+    let _ = fs::remove_dir_all(&d);
+    d
+}
+
+const LOCAL: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
+
+/// A node that listens on this thread until told to stop; reports its ports
+/// and its status.
+fn listener(name: &'static str) -> (thread::JoinHandle<Vec<String>>, Arc<AtomicBool>, (u16, u16)) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let (tx, rx) = mpsc::channel();
+    let handle = thread::spawn(move || {
+        let d = dir(name);
+        let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+        let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+        tx.send(net.ports()).unwrap();
+        let mut seen = Vec::new();
+        while !flag.load(Ordering::Relaxed) {
+            app.tick(Duration::from_millis(5));
+            net.step(&mut app);
+            let s = app.home().status_key.to_owned();
+            if seen.last() != Some(&s) {
+                seen.push(s);
+            }
+        }
+        let _ = fs::remove_dir_all(d);
+        seen
+    });
+    let ports = rx.recv().unwrap();
+    (handle, stop, ports)
+}
+
+fn connect_and_check(
+    target: impl Fn((u16, u16)) -> String,
+    name: &'static str,
+    client: &'static str,
+) {
+    let (handle, stop, ports) = listener(name);
+    let d = dir(client);
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    let note = net.connect(&mut app, &target(ports));
+    assert!(note.ok, "{note:?}");
+    assert_eq!(note.key, "simple.connect.done");
+    let end = Instant::now() + Duration::from_secs(5);
+    while app.home().status_key == "simple.status.not_connected" && Instant::now() < end {
+        app.tick(Duration::from_millis(5));
+    }
+    assert_ne!(app.home().status_key, "simple.status.not_connected");
+    assert_eq!(net.known().len(), 1);
+    stop.store(true, Ordering::Relaxed);
+    let seen = handle.join().unwrap();
+    assert!(
+        seen.iter().any(|s| s != "simple.status.not_connected"),
+        "{seen:?}"
+    );
+    let _ = fs::remove_dir_all(d);
+}
+
+#[test]
+fn two_nodes_connect_over_tcp() {
+    connect_and_check(
+        |(tcp, _)| format!("127.0.0.1:{tcp}"),
+        "tcp-listener",
+        "tcp-client",
+    );
+}
+
+#[test]
+fn two_nodes_connect_over_udp() {
+    connect_and_check(
+        |(_, udp)| format!("udp:127.0.0.1:{udp}"),
+        "udp-listener",
+        "udp-client",
+    );
+}
+
+#[test]
+fn ports_are_kept_between_starts_and_bad_targets_fail() {
+    let d = dir("ports");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let first = Net::start(&d, &mut app, LOCAL, None).unwrap().ports();
+    assert_ne!(first.0, 0);
+    assert!(fs::read_to_string(d.join(CONF))
+        .unwrap()
+        .contains(&format!("tcp={}", first.0)));
+    drop(app);
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    assert_eq!(net.ports(), first);
+    for bad in ["", "nonsense", "127.0.0.1:1", "a b:5", "udp:127.0.0.1:1x"] {
+        let note = net.connect(&mut app, bad);
+        assert!(!note.ok, "{bad}");
+        assert_eq!(note.key, "simple.error.connect");
+    }
+    assert!(net.known().is_empty());
+    let _ = fs::remove_dir_all(d);
+}
+
+#[test]
+fn remembered_addresses_survive_a_restart() {
+    let d = dir("known");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    net.remember("a.example:1");
+    net.remember("b.example:2");
+    net.remember("a.example:1");
+    drop(net);
+    drop(app);
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    assert_eq!(net.known(), ["b.example:2", "a.example:1"]);
+    let _ = fs::remove_dir_all(d);
+}
+
+fn echo() -> SocketAddr {
+    use std::io::{Read, Write};
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = listener.local_addr().unwrap();
+    thread::spawn(move || {
+        for stream in listener.incoming() {
+            let Ok(mut stream) = stream else { return };
+            thread::spawn(move || {
+                let mut buf = [0; 4096];
+                while let Ok(n) = stream.read(&mut buf) {
+                    if n == 0 || stream.write_all(&buf[..n]).is_err() {
+                        break;
+                    }
+                }
+            });
+        }
+    });
+    address
+}
+
+#[test]
+fn a_local_program_uses_a_service_of_another_node_through_expose_and_dial() {
+    use std::io::{Read, Write};
+    let (da, db) = (dir("bridge-a"), dir("bridge-b"));
+    let target = echo();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let (tx, rx) = mpsc::channel();
+    let dir_a = da.clone();
+    let server = thread::spawn(move || {
+        let mut a = App::open(Store::open(&dir_a).unwrap(), Lang::En).unwrap();
+        let mut na = Net::start(&dir_a, &mut a, LOCAL, None).unwrap();
+        assert!(na.expose(&mut a, "test/echo/1", &target.to_string()).ok);
+        for bad in ["10.0.0.5:80", "no port", "[::2]:80"] {
+            assert!(!na.expose(&mut a, "x", bad).ok, "{bad}");
+        }
+        assert!(!na.expose(&mut a, "", &target.to_string()).ok);
+        tx.send((na.ports().0, a.home().my_address)).unwrap();
+        while !flag.load(Ordering::Relaxed) {
+            let events = a.tick(Duration::from_millis(2));
+            na.step(&mut a);
+            na.bridge(&mut a, &events);
+        }
+    });
+    let (tcp, address) = rx.recv().unwrap();
+    let mut b = App::open(Store::open(&db).unwrap(), Lang::En).unwrap();
+    let mut nb = Net::start(&db, &mut b, LOCAL, None).unwrap();
+    assert!(!nb.dial(&mut b, "junk", "test/echo/1", "1234").ok);
+    // The name of a contact works like its address.
+    assert!(b.add_contact(&address, "Berit").ok);
+    assert!(!nb.dial(&mut b, &address, "test/echo/1", "0").ok);
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    assert!(
+        nb.dial(&mut b, "Berit", "test/echo/1", &port.to_string())
+            .ok
+    );
+    assert!(nb.connect(&mut b, &format!("127.0.0.1:{tcp}")).ok);
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    stream.set_nonblocking(true).unwrap();
+    let data: Vec<u8> = (0..50_000u32).map(|i| (i % 251) as u8).collect();
+    let (mut sent, mut got) = (0, Vec::new());
+    let end = Instant::now() + Duration::from_secs(20);
+    let mut buf = [0; 8192];
+    while got.len() < data.len() && Instant::now() < end {
+        if sent < data.len() {
+            if let Ok(n) = stream.write(&data[sent..]) {
+                sent += n;
+            }
+        }
+        if let Ok(n) = stream.read(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        let events = b.tick(Duration::from_millis(2));
+        nb.step(&mut b);
+        nb.bridge(&mut b, &events);
+    }
+    stop.store(true, Ordering::Relaxed);
+    server.join().unwrap();
+    assert!(got == data, "got {} of {}", got.len(), data.len());
+    let _ = fs::remove_dir_all(da);
+    let _ = fs::remove_dir_all(db);
+}
+
+/// A node that only beacons and listens; it reports its status until stopped.
+fn beaconing(
+    name: &'static str,
+    mine: u16,
+    other: u16,
+) -> (thread::JoinHandle<Vec<String>>, Arc<AtomicBool>) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let handle = thread::spawn(move || {
+        let d = dir(name);
+        let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+        let config = beacon::Config {
+            port: mine,
+            targets: vec![SocketAddr::new(LOCAL, other)],
+            ..beacon::Config::default()
+        };
+        let mut net = Net::start_with(&d, &mut app, LOCAL, None, config).unwrap();
+        let mut seen = Vec::new();
+        while !flag.load(Ordering::Relaxed) {
+            app.tick(Duration::from_millis(5));
+            net.step(&mut app);
+            let s = app.home().status_key.to_owned();
+            if seen.last() != Some(&s) {
+                seen.push(s);
+            }
+        }
+        let _ = fs::remove_dir_all(d);
+        seen
+    });
+    (handle, stop)
+}
+
+#[test]
+fn two_nodes_find_each_other_by_beacon_without_any_address() {
+    let (a, stop_a) = beaconing("beacon-a", 47611, 47612);
+    let (b, stop_b) = beaconing("beacon-b", 47612, 47611);
+    thread::sleep(Duration::from_secs(8));
+    stop_a.store(true, Ordering::Relaxed);
+    stop_b.store(true, Ordering::Relaxed);
+    let (seen_a, seen_b) = (a.join().unwrap(), b.join().unwrap());
+    assert!(
+        seen_a.iter().any(|s| s != "simple.status.not_connected"),
+        "{seen_a:?}"
+    );
+    assert!(
+        seen_b.iter().any(|s| s != "simple.status.not_connected"),
+        "{seen_b:?}"
+    );
+}
+
+/// Five nodes, each told about only the one before it. The address book must
+/// connect the rest without any further help.
+#[test]
+fn the_address_book_connects_a_chain_of_nodes() {
+    use std::sync::atomic::AtomicUsize;
+    const N: usize = 5;
+    let stop = Arc::new(AtomicBool::new(false));
+    let counts: Vec<Arc<AtomicUsize>> = (0..N).map(|_| Arc::new(AtomicUsize::new(0))).collect();
+    let ports: Arc<std::sync::Mutex<Vec<Option<u16>>>> =
+        Arc::new(std::sync::Mutex::new(vec![None; N]));
+    let handles: Vec<_> = (0..N)
+        .map(|i| {
+            let (stop, count, ports) = (stop.clone(), counts[i].clone(), ports.clone());
+            thread::spawn(move || {
+                let d = dir(&format!("book{i}"));
+                let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+                let beacons = im_discovery::beacon::Config {
+                    port: 0,
+                    ..Default::default()
+                };
+                let mut net = Net::start_with(&d, &mut app, LOCAL, None, beacons).unwrap();
+                net.set_book_timing(Duration::from_millis(1500), Duration::from_millis(200));
+                ports.lock().unwrap()[i] = Some(net.ports().0);
+                let mut told = false;
+                while !stop.load(Ordering::Relaxed) {
+                    let events = app.tick(Duration::from_millis(5));
+                    net.bridge(&mut app, &events);
+                    net.step(&mut app);
+                    count.store(app.easy().node().peers().count(), Ordering::Relaxed);
+                    // Only the one before is told about, once it is up.
+                    let before = i.checked_sub(1).and_then(|j| ports.lock().unwrap()[j]);
+                    if let (false, Some(port)) = (told, before) {
+                        told = net.connect(&mut app, &format!("127.0.0.1:{port}")).ok;
+                    }
+                }
+                let known = net.book_len();
+                let _ = fs::remove_dir_all(d);
+                known
+            })
+        })
+        .collect();
+    let end = Instant::now() + Duration::from_secs(40);
+    let connected = |counts: &[Arc<AtomicUsize>]| {
+        // A chain has 1 link at its ends and 2 inside: more means the book worked.
+        counts
+            .iter()
+            .map(|c| c.load(Ordering::Relaxed))
+            .sum::<usize>()
+            > 2 * (N - 1) + 2
+    };
+    while !connected(&counts) && Instant::now() < end {
+        thread::sleep(Duration::from_millis(100));
+    }
+    let total: usize = counts.iter().map(|c| c.load(Ordering::Relaxed)).sum();
+    stop.store(true, Ordering::Relaxed);
+    let books: Vec<usize> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    let peers: Vec<usize> = counts.iter().map(|c| c.load(Ordering::Relaxed)).collect();
+    assert!(
+        total > 2 * (N - 1) + 2,
+        "links {total}, peers {peers:?}, books {books:?}"
+    );
+}
+
+#[test]
+fn verified_endpoints_survive_a_restart() {
+    let d = dir("persist");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let beacons = || im_discovery::beacon::Config {
+        port: 0,
+        ..Default::default()
+    };
+    let mut net = Net::start_with(&d, &mut app, LOCAL, None, beacons()).unwrap();
+    assert_eq!(net.book_len(), 0);
+    let endpoint = Endpoint {
+        addr: "8.8.8.8:47474".parse().unwrap(),
+        udp: false,
+    };
+    net.verified(endpoint, Instant::now());
+    drop(net);
+    let mut app2 = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    drop(app);
+    let net = Net::start_with(&d, &mut app2, LOCAL, None, beacons()).unwrap();
+    assert_eq!(net.book_len(), 1);
+    let _ = fs::remove_dir_all(d);
+}

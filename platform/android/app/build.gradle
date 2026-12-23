@@ -1,0 +1,77 @@
+plugins {
+    id "com.android.application"
+}
+
+// platform/android/VERSION is the one place the app version is set
+// (tools/version.py). The code is MAJOR * 1000000 + MINOR * 1000 + PATCH.
+def appVersion = rootProject.file("VERSION").text.trim()
+def appParts = appVersion.tokenize(".").collect { it as int }
+def appCode = appParts[0] * 1000000 + appParts[1] * 1000 + appParts[2]
+
+android {
+    namespace "com.kutlusoy.indiemesh"
+    compileSdk 36
+
+    defaultConfig {
+        applicationId "com.kutlusoy.indiemesh"
+        minSdk 26
+        targetSdk 36
+        versionCode appCode
+        versionName appVersion
+        testInstrumentationRunner "com.kutlusoy.indiemesh.DeviceSmoke"
+        ndk {
+            abiFilters "arm64-v8a", "x86_64"
+        }
+    }
+
+    // The public test key (platform/android/app/test-signing) signs debug
+    // builds and every release that has no release key. The release key comes
+    // only from the environment of the release workflow and is never in Git.
+    signingConfigs {
+        testkey {
+            storeFile file("test-signing/indiemesh-test.jks")
+            storePassword "indiemeshtest"
+            keyAlias "indiemeshtest"
+            keyPassword "indiemeshtest"
+        }
+        def releaseKeystore = System.getenv("INDIEMESH_KEYSTORE")
+        if (releaseKeystore) {
+            release {
+                storeFile file(releaseKeystore)
+                storePassword System.getenv("INDIEMESH_KEYSTORE_PASSWORD")
+                keyAlias System.getenv("INDIEMESH_KEY_ALIAS")
+                keyPassword System.getenv("INDIEMESH_KEY_PASSWORD") ?: System.getenv("INDIEMESH_KEYSTORE_PASSWORD")
+            }
+        }
+    }
+
+    buildTypes {
+        debug {
+            signingConfig signingConfigs.testkey
+            applicationIdSuffix ".debug"
+            versionNameSuffix "-debug"
+            resValue "string", "app_name", "IndieMesh (Debug)"
+        }
+        release {
+            signingConfig signingConfigs.findByName("release") ?: signingConfigs.testkey
+            resValue "string", "app_name", "IndieMesh"
+        }
+    }
+
+    compileOptions {
+        sourceCompatibility JavaVersion.VERSION_17
+        targetCompatibility JavaVersion.VERSION_17
+    }
+}
+
+tasks.configureEach {
+    if (name == "preBuild") {
+        doFirst {
+            ["arm64-v8a", "x86_64"].each { abi ->
+                if (!file("src/main/jniLibs/${abi}/libindiemesh.so").isFile()) {
+                    throw new GradleException("Run ../build-native.sh before building the APK.")
+                }
+            }
+        }
+    }
+}

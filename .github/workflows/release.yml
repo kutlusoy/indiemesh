@@ -1,0 +1,445 @@
+name: Release (all platforms)
+
+# Pushing a tag such as v0.0.3 builds every file of that version and
+# publishes the release: libraries, the desktop programs with the window
+# (Linux, Windows) and the Android app. The tag is the version: the number
+# is written into the build on the runner, nothing has to be committed.
+# A tag with a suffix (v0.0.3-rc1) is published as a pre-release.
+#
+# The jobs run one after the other (never side by side), so they do not
+# compete for runners and a failure stops the rest.
+#
+# The workflow can also be started by hand with the version as input.
+#
+# Android is signed with the release key when the environment
+# "android-release" holds these secrets:
+#   ANDROID_KEYSTORE_BASE64, ANDROID_KEYSTORE_PASSWORD,
+#   ANDROID_KEY_ALIAS, ANDROID_KEY_PASSWORD
+# and optionally the variable ANDROID_CERT_SHA256 (the expected fingerprint).
+# Without them the public test key signs the APK and the release is marked
+# as a pre-release (platform/android/guideline-distribution-and-signing.md, section 7).
+
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+    inputs:
+      version:
+        description: "Version without the v, for example 0.0.3 or 0.0.3-rc1"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+concurrency:
+  group: release-${{ inputs.version || github.ref_name }}
+  cancel-in-progress: false
+
+env:
+  RUST_VERSION: "1.100.1"
+  ANDROID_NDK_VERSION: "28.2.13676358"
+  QT_VERSION: "6.8.3"
+
+jobs:
+  prepare:
+    name: "Release: prepare"
+    runs-on: ubuntu-24.04
+    timeout-minutes: 260
+    permissions:
+      contents: write
+      checks: read
+    outputs:
+      tag: ${{ steps.meta.outputs.tag }}
+      version: ${{ steps.meta.outputs.version }}
+      base: ${{ steps.meta.outputs.base }}
+      prerelease: ${{ steps.meta.outputs.prerelease }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Read the version from the tag
+        id: meta
+        shell: bash
+        env:
+          INPUT_VERSION: ${{ inputs.version }}
+        run: |
+          if [ "$GITHUB_REF_TYPE" = tag ]; then version="${GITHUB_REF_NAME#v}"; else version="$INPUT_VERSION"; fi
+          if ! printf '%s' "$version" | grep -Eq '^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z.]+)?$'; then
+            echo "'$version' is not MAJOR.MINOR.PATCH with an optional -suffix" >&2
+            exit 1
+          fi
+          base="${version%%-*}"
+          prerelease=false
+          [ "$base" != "$version" ] && prerelease=true
+          echo "version=$version" >> "$GITHUB_OUTPUT"
+          echo "base=$base" >> "$GITHUB_OUTPUT"
+          echo "tag=v$version" >> "$GITHUB_OUTPUT"
+          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+      - name: The release must not exist yet
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view "${{ steps.meta.outputs.tag }}" --repo "${{ github.repository }}" >/dev/null 2>&1; then
+            echo "A release for ${{ steps.meta.outputs.tag }} already exists" >&2
+            exit 1
+          fi
+      - name: Wait for the checks of this commit and require them to pass
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          for attempt in $(seq 1 240); do
+            gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs?per_page=100" > checks.json
+            others='.check_runs[] | select(.name | startswith("Release:") | not)'
+            total="$(jq "[$others] | length" checks.json)"
+            running="$(jq "[$others | select(.status != \"completed\")] | length" checks.json)"
+            failed="$(jq "[$others | select(.status == \"completed\") | select(.conclusion != \"success\" and .conclusion != \"skipped\" and .conclusion != \"neutral\")] | length" checks.json)"
+            echo "checks: $total, running: $running, failed: $failed"
+            if [ "$failed" -ne 0 ]; then
+              jq -r "$others | select(.status == \"completed\") | select(.conclusion != \"success\" and .conclusion != \"skipped\" and .conclusion != \"neutral\") | \"\(.name): \(.conclusion)\"" checks.json
+              echo "The checks of ${{ github.sha }} failed" >&2
+              exit 1
+            fi
+            if [ "$total" -gt 0 ] && [ "$running" -eq 0 ]; then
+              exit 0
+            fi
+            sleep 60
+          done
+          echo "The checks of ${{ github.sha }} did not finish in time" >&2
+          exit 1
+      - name: Create the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          cat > notes.md <<NOTES
+          IndieMesh ${{ steps.meta.outputs.version }}
+
+          Files: the libraries and the C interface (Linux, macOS, Windows), the desktop apps with the window (Linux, Windows) and the Android app. Every file has a .sha256 next to it; check it before use.
+
+          Experimental and not independently reviewed (see IM-Releases: freeze).
+          NOTES
+          gh release create "${{ steps.meta.outputs.tag }}" --draft \
+            --target "${{ github.sha }}" \
+            --title "IndieMesh ${{ steps.meta.outputs.version }}" \
+            --notes-file notes.md \
+            --repo "${{ github.repository }}"
+
+  native:
+    name: "Release: ${{ matrix.name }}"
+    needs: prepare
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: macos-arm64, os: macos-15 }
+          - { name: macos-x86_64, os: macos-15-intel }
+          - { name: windows-x86_64, os: windows-2025 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Set the version from the tag
+        shell: bash
+        run: |
+          py=python3
+          command -v python3 >/dev/null || py=python
+          "$py" tools/version.py set core "${{ needs.prepare.outputs.base }}"
+          "$py" tools/version.py set android "${{ needs.prepare.outputs.base }}"
+          "$py" tools/version.py check
+      - name: Build
+        shell: bash
+        run: |
+          cargo build -p im-capi --release --locked
+          cargo build -p im-app --example chat --release --locked
+      - name: Package
+        shell: bash
+        run: |
+          name="indiemesh-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "dist/$name"
+          cp crates/im-capi/include/indiemesh.h VERSION "dist/$name/"
+          cp README.md LICENSE "dist/$name/"
+          for f in libim_capi.a libim_capi.so libim_capi.dylib im_capi.dll im_capi.dll.lib im_capi.lib; do
+            [ -f "target/release/$f" ] && cp "target/release/$f" "dist/$name/"
+          done
+          for f in examples/chat examples/chat.exe; do
+            [ -f "target/release/$f" ] && cp "target/release/$f" "dist/$name/indie-chat$(case "$f" in *.exe) echo .exe;; esac)"
+          done
+          ls -l "dist/$name"
+          cd dist
+          if [ "$RUNNER_OS" = Windows ]; then
+            powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"
+            asset="$name.zip"
+          else
+            tar -czf "$name.tar.gz" "$name"
+            asset="$name.tar.gz"
+          fi
+          if command -v sha256sum >/dev/null; then sha256sum "$asset" > "$asset.sha256"; else shasum -a 256 "$asset" > "$asset.sha256"; fi
+          echo "ASSET=dist/$asset" >> "$GITHUB_ENV"
+      - name: Attach to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" "$ASSET.sha256" --repo "${{ github.repository }}"
+
+  desktop:
+    name: "Release: desktop ${{ matrix.name }}"
+    needs: [prepare, native]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 60
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { name: linux-x86_64, os: ubuntu-24.04 }
+          - { name: linux-arm64, os: ubuntu-24.04-arm }
+          - { name: windows-x86_64, os: windows-2025 }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust
+        shell: bash
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Set the version from the tag
+        shell: bash
+        run: |
+          py=python3
+          command -v python3 >/dev/null || py=python
+          "$py" tools/version.py set core "${{ needs.prepare.outputs.base }}"
+          "$py" tools/version.py set android "${{ needs.prepare.outputs.base }}"
+          "$py" tools/version.py check
+      - name: Install Qt (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y --no-install-recommends qt6-base-dev cmake g++ libgl1-mesa-dev patchelf
+      - name: Install Qt (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          python -m pip install "aqtinstall>=3.1,<4"
+          python -m aqt install-qt windows desktop ${{ env.QT_VERSION }} win64_msvc2022_64 --outputdir "$env:RUNNER_TEMP\Qt"
+          "QT_DIR=$env:RUNNER_TEMP\Qt\${{ env.QT_VERSION }}\msvc2022_64" >> $env:GITHUB_ENV
+      - name: Build the node program
+        shell: bash
+        run: cargo build -p im-desktop --release --locked
+      - name: Build the window (Linux)
+        if: runner.os == 'Linux'
+        run: |
+          cmake -S platform/desktop/qt -B build-qt -DCMAKE_BUILD_TYPE=Release
+          cmake --build build-qt --parallel
+      - name: Build the window (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          cmake -S platform/desktop/qt -B build-qt "-DCMAKE_PREFIX_PATH=$env:QT_DIR"
+          cmake --build build-qt --config Release --parallel
+      - name: Package (Linux)
+        if: runner.os == 'Linux'
+        shell: bash
+        run: |
+          name="indiemesh-desktop-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
+          mkdir -p dist
+          sh platform/desktop/package-linux.sh build-qt/indiemesh-gui target/release/indiemesh "dist/$name"
+          (cd dist && tar -czf "$name.tar.gz" "$name" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
+      - name: Package (Windows)
+        if: runner.os == 'Windows'
+        shell: pwsh
+        run: |
+          $name = "indiemesh-desktop-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
+          $dir = "dist\$name"
+          New-Item -ItemType Directory -Force $dir | Out-Null
+          Copy-Item target\release\indiemesh.exe $dir
+          Copy-Item build-qt\Release\indiemesh-gui.exe $dir
+          Copy-Item VERSION, LICENSE $dir
+          New-Item -ItemType Directory -Force "$dir\licenses" | Out-Null
+          Copy-Item platform\desktop\qt\licenses\* "$dir\licenses"
+          & "$env:QT_DIR\bin\windeployqt.exe" --release --no-translations --compiler-runtime "$dir\indiemesh-gui.exe"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          Compress-Archive -Path $dir -DestinationPath "dist\$name.zip"
+          $hash = (Get-FileHash "dist\$name.zip" -Algorithm SHA256).Hash.ToLower()
+          "$hash  $name.zip" | Out-File -Encoding ascii "dist\$name.zip.sha256"
+          "ASSET=dist\$name.zip" >> $env:GITHUB_ENV
+      - name: Attach to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" "$ASSET.sha256" --repo "${{ github.repository }}"
+
+  android:
+    name: "Release: android"
+    needs: [prepare, desktop]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    environment: android-release
+    outputs:
+      key: ${{ steps.sign.outputs.key }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust targets
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target aarch64-linux-android --target x86_64-linux-android
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Set the version from the tag
+        shell: bash
+        run: |
+          py=python3
+          command -v python3 >/dev/null || py=python
+          "$py" tools/version.py set core "${{ needs.prepare.outputs.base }}"
+          "$py" tools/version.py set android "${{ needs.prepare.outputs.base }}"
+          "$py" tools/version.py check
+      - name: Select Java 17
+        shell: bash
+        run: |
+          echo "JAVA_HOME=${JAVA_HOME_17_X64:?Java 17 is required}" >> "$GITHUB_ENV"
+          echo "$JAVA_HOME_17_X64/bin" >> "$GITHUB_PATH"
+      - name: Install Android SDK and NDK
+        id: sdk
+        continue-on-error: true
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: "15859902"
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;${{ env.ANDROID_NDK_VERSION }}"
+      - name: Install Android SDK and NDK (second try after a failed download)
+        if: steps.sdk.outcome == 'failure'
+        uses: android-actions/setup-android@be39fa834029ff78f1a44aa3bb0819b8fc2bd8fd
+        with:
+          cmdline-tools-version: "15859902"
+          packages: "platform-tools platforms;android-36 build-tools;36.0.0 ndk;${{ env.ANDROID_NDK_VERSION }}"
+      - name: Select the NDK
+        shell: bash
+        run: echo "ANDROID_NDK_HOME=$ANDROID_HOME/ndk/$ANDROID_NDK_VERSION" >> "$GITHUB_ENV"
+      - uses: gradle/actions/setup-gradle@e8fca55a592a1b6a1217db26eec54c8faaf5aceb
+        with:
+          gradle-version: "8.13"
+          cache-disabled: true
+      - name: Choose the signing key
+        id: sign
+        shell: bash
+        env:
+          KEYSTORE_BASE64: ${{ secrets.ANDROID_KEYSTORE_BASE64 }}
+          KEYSTORE_PASSWORD: ${{ secrets.ANDROID_KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.ANDROID_KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.ANDROID_KEY_PASSWORD }}
+        run: |
+          set -euo pipefail
+          if [ -n "$KEYSTORE_BASE64" ] && [ -n "$KEYSTORE_PASSWORD" ] && [ -n "$KEY_ALIAS" ]; then
+            ks="$RUNNER_TEMP/release.p12"
+            umask 077
+            printf '%s' "$KEYSTORE_BASE64" | base64 -d > "$ks"
+            {
+              echo "INDIEMESH_KEYSTORE=$ks"
+              echo "INDIEMESH_KEYSTORE_PASSWORD=$KEYSTORE_PASSWORD"
+              echo "INDIEMESH_KEY_ALIAS=$KEY_ALIAS"
+              echo "INDIEMESH_KEY_PASSWORD=${KEY_PASSWORD:-$KEYSTORE_PASSWORD}"
+            } >> "$GITHUB_ENV"
+            echo "key=release" >> "$GITHUB_OUTPUT"
+            echo "Signing with the release key." | tee -a "$GITHUB_STEP_SUMMARY"
+          else
+            echo "key=test" >> "$GITHUB_OUTPUT"
+            echo "::warning::No release key in the environment android-release: the app is signed with the public test key and the release is marked as a pre-release."
+            echo "No release key: signing with the public test key." | tee -a "$GITHUB_STEP_SUMMARY"
+          fi
+      - name: Build JNI libraries
+        run: sh platform/android/build-native.sh
+      - name: Build the APK and, with the release key, the app bundle
+        working-directory: platform/android
+        shell: bash
+        run: |
+          if [ "${{ steps.sign.outputs.key }}" = release ]; then
+            gradle --no-daemon :app:assembleRelease :app:bundleRelease
+          else
+            gradle --no-daemon :app:assembleRelease
+          fi
+      - name: Verify, check the certificate and package
+        shell: bash
+        env:
+          EXPECTED_SHA256: ${{ vars.ANDROID_CERT_SHA256 }}
+        run: |
+          set -euo pipefail
+          version="${{ needs.prepare.outputs.base }}"
+          apk=platform/android/app/build/outputs/apk/release/app-release.apk
+          tools="$ANDROID_HOME/build-tools/36.0.0"
+          if unzip -l "$apk" | grep -q 'assets/adi-registration.properties'; then
+            echo "The release APK must not contain a registration challenge" >&2
+            exit 1
+          fi
+          "$tools/zipalign" -c -P 16 -v 4 "$apk"
+          "$tools/apksigner" verify --verbose --print-certs "$apk" | tee certs.txt
+          fingerprint="$(sed -n 's/^.*certificate SHA-256 digest: *//p' certs.txt | head -1)"
+          test_cert="$(keytool -list -v -keystore platform/android/app/test-signing/indiemesh-test.jks -storepass indiemeshtest | sed -n 's/^[[:space:]]*SHA256: *//p' | head -1 | tr -d ':' | tr 'A-F' 'a-f')"
+          if [ "${{ steps.sign.outputs.key }}" = release ]; then
+            [ "$fingerprint" != "$test_cert" ] || { echo "The release is signed with the public test key" >&2; exit 1; }
+            if [ -n "${EXPECTED_SHA256:-}" ]; then
+              want="$(printf '%s' "$EXPECTED_SHA256" | tr -d ': ' | tr 'A-F' 'a-f')"
+              [ "$fingerprint" = "$want" ] || { echo "Signing certificate does not match ANDROID_CERT_SHA256" >&2; exit 1; }
+            fi
+          else
+            [ "$fingerprint" = "$test_cert" ] || { echo "Expected the public test key" >&2; exit 1; }
+          fi
+          echo "Certificate SHA-256 $fingerprint" | tee -a "$GITHUB_STEP_SUMMARY"
+          "$tools/aapt" dump badging "$apk" | tee badging.txt
+          grep -F "package: name='com.kutlusoy.indiemesh'" badging.txt
+          grep -F "versionName='$version'" badging.txt
+          mkdir -p dist
+          suffix=""
+          [ "${{ steps.sign.outputs.key }}" = release ] || suffix="-testkey"
+          cp "$apk" "dist/IndieMesh-${{ needs.prepare.outputs.version }}$suffix.apk"
+          if [ "${{ steps.sign.outputs.key }}" = release ]; then
+            cp platform/android/app/build/outputs/bundle/release/app-release.aab "dist/IndieMesh-${{ needs.prepare.outputs.version }}.aab"
+          fi
+          (cd dist && for f in *; do sha256sum "$f" > "$f.sha256"; done)
+      - name: Attach to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" dist/* --repo "${{ github.repository }}"
+
+  publish:
+    name: "Release: publish"
+    needs: [prepare, native, desktop, android]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - name: Publish the release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          flags=(--draft=false)
+          note=""
+          if [ "${{ needs.prepare.outputs.prerelease }}" = true ] || [ "${{ needs.android.outputs.key }}" != release ]; then
+            flags+=(--prerelease)
+          fi
+          if [ "${{ needs.android.outputs.key }}" != release ]; then
+            note="The Android file is signed with the public test key (IndieMesh-*-testkey.apk). It installs and runs, but it is not the release key of the project and is not meant for distribution or for registration with Google."
+            gh release view "$TAG" --repo "${{ github.repository }}" --json body --jq .body > notes.md
+            printf '\n%s\n' "$note" >> notes.md
+            gh release edit "$TAG" --repo "${{ github.repository }}" --notes-file notes.md "${flags[@]}"
+          else
+            gh release edit "$TAG" --repo "${{ github.repository }}" "${flags[@]}"
+          fi

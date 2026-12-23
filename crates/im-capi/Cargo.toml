@@ -1,0 +1,16 @@
+[package]
+name = "im-capi"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[lib]
+crate-type = ["rlib", "staticlib", "cdylib"]
+
+[dependencies]
+im-app = { path = "../im-app" }
+im-core = { path = "../im-core" }
+im-backup = { path = "../im-backup" }
+getrandom = "0.4"
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }

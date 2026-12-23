@@ -1,0 +1,21 @@
+[package]
+name = "im-desktop"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[dependencies]
+im-app = { path = "../im-app" }
+im-simple = { path = "../im-simple" }
+im-core = { path = "../im-core" }
+im-backup = { path = "../im-backup" }
+im-discovery = { path = "../im-discovery", features = ["beacon"] }
+getrandom = "0.4"
+
+[[bin]]
+name = "indiemesh"
+path = "src/main.rs"
+
+[target.'cfg(windows)'.dependencies]
+windows-service = "0.8"

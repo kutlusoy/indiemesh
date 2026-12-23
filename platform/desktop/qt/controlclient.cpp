@@ -1,0 +1,152 @@
+#include "controlclient.h"
+
+#include <QDir>
+#include <QFile>
+#include <QStandardPaths>
+#include <QTcpSocket>
+
+QString ControlClient::defaultDataDir() {
+    const QByteArray forced = qgetenv("INDIEMESH_DIR");
+    if (!forced.isEmpty()) return QString::fromLocal8Bit(forced);
+#if defined(Q_OS_WIN)
+    return QDir(QString::fromLocal8Bit(qgetenv("APPDATA"))).filePath(QStringLiteral("IndieMesh"));
+#elif defined(Q_OS_MACOS)
+    return QDir::home().filePath(QStringLiteral("Library/Application Support/IndieMesh"));
+#else
+    const QByteArray xdg = qgetenv("XDG_DATA_HOME");
+    const QString base = xdg.isEmpty() ? QDir::home().filePath(QStringLiteral(".local/share"))
+                                       : QString::fromLocal8Bit(xdg);
+    return QDir(base).filePath(QStringLiteral("indiemesh"));
+#endif
+}
+
+static QString readLine(const QString &path) {
+    QFile file(path);
+    if (!file.open(QIODevice::ReadOnly)) return {};
+    return QString::fromUtf8(file.readAll()).trimmed();
+}
+
+bool ControlClient::request(const QStringList &fields, QString *answer) const {
+    bool portOk = false;
+    const int port = readLine(QDir(dir_).filePath(QStringLiteral("control.port"))).toInt(&portOk);
+    const QString token = readLine(QDir(dir_).filePath(QStringLiteral("control.token")));
+    if (!portOk || token.isEmpty()) return false;
+    for (const QString &f : fields)
+        if (f.contains(QLatin1Char('\t')) || f.contains(QLatin1Char('\n')) || f.contains(QLatin1Char('\r'))) return false;
+    QTcpSocket socket;
+    socket.connectToHost(QStringLiteral("127.0.0.1"), static_cast<quint16>(port));
+    if (!socket.waitForConnected(1000)) return false;
+    const QString line = token + QLatin1Char('\t') + fields.join(QLatin1Char('\t')) + QLatin1Char('\n');
+    socket.write(line.toUtf8());
+    if (!socket.waitForBytesWritten(1000)) return false;
+    QByteArray data;
+    while (socket.state() != QAbstractSocket::UnconnectedState) {
+        if (!socket.waitForReadyRead(3000)) break;
+        data += socket.readAll();
+    }
+    data += socket.readAll();
+    if (data.isEmpty()) return false;
+    if (answer) *answer = QString::fromUtf8(data);
+    return true;
+}
+
+bool ControlClient::running() const {
+    QString answer;
+    return request({QStringLiteral("version")}, &answer) && answer.startsWith(QLatin1String("ok"));
+}
+
+Note ControlClient::parseNote(const QString &answer) {
+    Note note;
+    const QStringList f = answer.trimmed().split(QLatin1Char('\t'));
+    note.ok = !f.isEmpty() && f.first() == QLatin1String("ok");
+    if (f.size() > 1) note.key = f.at(1);
+    for (int i = 2; i < f.size(); ++i) {
+        const int eq = f.at(i).indexOf(QLatin1Char('='));
+        if (eq > 0) note.args.insert(f.at(i).left(eq), f.at(i).mid(eq + 1));
+    }
+    return note;
+}
+
+Home ControlClient::parseHome(const QString &answer) {
+    Home home;
+    const QStringList lines = answer.split(QLatin1Char('\n'));
+    if (lines.isEmpty() || lines.first() != QLatin1String("ok")) return home;
+    for (int i = 1; i < lines.size(); ++i) {
+        const QStringList f = lines.at(i).split(QLatin1Char('\t'));
+        if (f.size() == 2 && f[0] == QLatin1String("status")) home.statusKey = f[1];
+        else if (f.size() == 2 && f[0] == QLatin1String("address")) home.address = f[1];
+        else if (f.size() == 2 && f[0] == QLatin1String("backup")) home.backupDue = f[1] == QLatin1String("1");
+        else if (f.size() == 2 && f[0] == QLatin1String("relay")) home.relay = f[1] == QLatin1String("1");
+        else if (f.size() == 2 && f[0] == QLatin1String("bridge")) home.bridge = f[1] == QLatin1String("1");
+        else if (f.size() == 2 && f[0] == QLatin1String("expert")) home.expert = f[1] == QLatin1String("1");
+        else if (f.size() == 4 && f[0] == QLatin1String("contact")) {
+            const int flags = f[3].toInt();
+            home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0});
+        }
+    }
+    home.valid = !home.statusKey.isEmpty();
+    return home;
+}
+
+Home ControlClient::home() const {
+    QString answer;
+    if (!request({QStringLiteral("home")}, &answer)) return {};
+    return parseHome(answer);
+}
+
+Note ControlClient::add(const QString &address, const QString &name) const {
+    QString answer;
+    if (!request({QStringLiteral("add"), address, name}, &answer)) return {false, QStringLiteral("simple.error.retry"), {}};
+    return parseNote(answer);
+}
+
+Note ControlClient::simple(const QString &command, const QString &address) const {
+    QString answer;
+    if (!request({command, address}, &answer)) return {false, QStringLiteral("simple.error.retry"), {}};
+    return parseNote(answer);
+}
+
+Note ControlClient::backupDone() const {
+    QString answer;
+    if (!request({QStringLiteral("backup-done")}, &answer)) return {false, QStringLiteral("simple.error.retry"), {}};
+    return parseNote(answer);
+}
+
+void ControlClient::backupLater() const {
+    QString answer;
+    request({QStringLiteral("backup-later")}, &answer);
+}
+
+QString ControlClient::recoveryCode() const {
+    QString answer;
+    if (!request({QStringLiteral("recovery-code")}, &answer) || !answer.startsWith(QLatin1String("ok\t"))) return {};
+    return answer.mid(3).trimmed();
+}
+
+void ControlClient::setSettings(bool bridge, bool expert) const {
+    QString answer;
+    request({QStringLiteral("settings"), bridge ? QStringLiteral("1") : QStringLiteral("0"),
+             expert ? QStringLiteral("1") : QStringLiteral("0")}, &answer);
+}
+
+void ControlClient::setRelay(bool on) const {
+    QString answer;
+    request({QStringLiteral("relay"), on ? QStringLiteral("1") : QStringLiteral("0")}, &answer);
+}
+
+QStringList ControlClient::nearby() const {
+    QStringList out;
+    QString answer;
+    if (!request({QStringLiteral("nearby")}, &answer)) return out;
+    const QStringList lines = answer.split(QLatin1Char('\n'));
+    for (const QString &line : lines) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() == 2 && f[0] == QLatin1String("nearby")) out.append(f[1]);
+    }
+    return out;
+}
+
+void ControlClient::quit() const {
+    QString answer;
+    request({QStringLiteral("quit")}, &answer);
+}

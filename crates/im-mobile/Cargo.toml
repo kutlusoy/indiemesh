@@ -1,0 +1,16 @@
+[package]
+name = "im-mobile"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[features]
+default = []
+ffi = []
+
+[dependencies]
+im-core = { path = "../im-core" }
+im-simple = { path = "../im-simple" }
+im-desktop = { path = "../im-desktop" }
+zeroize = { version = "=1.9.2", default-features = false }

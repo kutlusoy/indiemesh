@@ -1,0 +1,179 @@
+//! The saved state of the simple mode: settings, limits, contacts with
+//! labels, blocks and the backup reminder. One small file the platform keeps
+//! next to the identity (IM-Clients: simple mode). The identity itself is not in it.
+
+use super::{BackupReminder, Easy, EasyError, Limits, Settings, MAX_CONTACTS, MAX_LABEL};
+use im_core::{
+    identity::{IdentityKey, PeerId, PEER_ID_LEN, PUBLIC_KEY_LEN},
+    trust::Caps,
+};
+
+const MAGIC: [u8; 4] = *b"IMST";
+const FORMAT: u8 = 1;
+const RELAYING: u8 = 1;
+const BRIDGE: u8 = 2;
+const EXPERT: u8 = 4;
+const BACKUP_MADE: u8 = 8;
+const REMINDER_SHOWN: u8 = 16;
+const KNOWN: u8 = 31;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum StateError {
+    Truncated,
+    Magic,
+    Format,
+    Flags,
+    Limits,
+    Contact,
+    Trailing,
+}
+
+struct Reader<'a>(&'a [u8]);
+
+impl<'a> Reader<'a> {
+    fn take(&mut self, n: usize) -> Result<&'a [u8], StateError> {
+        if self.0.len() < n {
+            return Err(StateError::Truncated);
+        }
+        let (head, rest) = self.0.split_at(n);
+        self.0 = rest;
+        Ok(head)
+    }
+
+    fn u8(&mut self) -> Result<u8, StateError> {
+        Ok(self.take(1)?[0])
+    }
+
+    fn u16(&mut self) -> Result<u16, StateError> {
+        let b = self.take(2)?;
+        Ok(u16::from_be_bytes([b[0], b[1]]))
+    }
+
+    fn u32(&mut self) -> Result<u32, StateError> {
+        let b = self.take(4)?;
+        Ok(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+    }
+
+    fn u64(&mut self) -> Result<u64, StateError> {
+        let b = self.take(8)?;
+        let mut a = [0; 8];
+        a.copy_from_slice(b);
+        Ok(u64::from_be_bytes(a))
+    }
+}
+
+impl Easy {
+    /// The state to keep. It contains labels and addresses of contacts, so
+    /// the platform stores it like other private application data.
+    pub fn save(&self) -> Vec<u8> {
+        let mut flags = 0;
+        let settings = self.settings;
+        for (on, bit) in [
+            (settings.relaying, RELAYING),
+            (settings.internet_bridge, BRIDGE),
+            (settings.expert, EXPERT),
+            (self.backup.made, BACKUP_MADE),
+            (self.backup.last_shown_ms.is_some(), REMINDER_SHOWN),
+        ] {
+            if on {
+                flags |= bit;
+            }
+        }
+        let mut out = Vec::new();
+        out.extend_from_slice(&MAGIC);
+        out.push(FORMAT);
+        out.push(flags);
+        out.extend_from_slice(&self.backup.last_shown_ms.unwrap_or(0).to_be_bytes());
+        out.extend_from_slice(&self.limits.max_peers.to_be_bytes());
+        out.extend_from_slice(&self.limits.max_channels_per_peer.to_be_bytes());
+        out.extend_from_slice(&self.limits.window.to_be_bytes());
+        out.push(self.limits.work_bits);
+        let contacts = self.contacts();
+        out.extend_from_slice(&(contacts.len() as u16).to_be_bytes());
+        for contact in contacts {
+            let peer = contact.address.to_peer_id().expect("contacts are valid");
+            out.extend_from_slice(peer.as_bytes());
+            out.push(u8::from(contact.blocked));
+            let label = contact.label.as_bytes();
+            out.push(label.len() as u8);
+            out.extend_from_slice(label);
+        }
+        out
+    }
+
+    /// Starts with the saved state. A damaged file is refused as a whole;
+    /// the caller then starts fresh with `start`.
+    pub fn restore(identity: IdentityKey, bytes: &[u8]) -> Result<Self, EasyError> {
+        let mut r = Reader(bytes);
+        if r.take(4).map_err(EasyError::State)? != MAGIC {
+            return Err(EasyError::State(StateError::Magic));
+        }
+        if r.u8().map_err(EasyError::State)? != FORMAT {
+            return Err(EasyError::State(StateError::Format));
+        }
+        let s = |e| EasyError::State(e);
+        let flags = r.u8().map_err(s)?;
+        if flags & !KNOWN != 0 {
+            return Err(s(StateError::Flags));
+        }
+        let shown = r.u64().map_err(s)?;
+        if flags & REMINDER_SHOWN == 0 && shown != 0 {
+            return Err(s(StateError::Flags));
+        }
+        let limits = Limits {
+            max_peers: r.u16().map_err(s)?,
+            max_channels_per_peer: r.u16().map_err(s)?,
+            window: r.u32().map_err(s)?,
+            work_bits: r.u8().map_err(s)?,
+        };
+        limits.validate().map_err(|_| s(StateError::Limits))?;
+        let settings = Settings {
+            relaying: flags & RELAYING != 0,
+            internet_bridge: flags & BRIDGE != 0,
+            expert: flags & EXPERT != 0,
+        };
+        let count = usize::from(r.u16().map_err(s)?);
+        if count > MAX_CONTACTS {
+            return Err(s(StateError::Contact));
+        }
+        let mut easy = Self::start_with(identity, settings, limits).map_err(EasyError::Node)?;
+        easy.backup = BackupReminder {
+            made: flags & BACKUP_MADE != 0,
+            last_shown_ms: (flags & REMINDER_SHOWN != 0).then_some(shown),
+        };
+        for _ in 0..count {
+            let id = r.take(PEER_ID_LEN).map_err(s)?;
+            let key: [u8; PUBLIC_KEY_LEN] = id[PEER_ID_LEN - PUBLIC_KEY_LEN..]
+                .try_into()
+                .map_err(|_| s(StateError::Contact))?;
+            let peer = PeerId::from_public_key(&key).map_err(|_| s(StateError::Contact))?;
+            if peer.as_bytes()[..] != *id {
+                return Err(s(StateError::Contact));
+            }
+            let blocked = match r.u8().map_err(s)? {
+                0 => false,
+                1 => true,
+                _ => return Err(s(StateError::Contact)),
+            };
+            let length = usize::from(r.u8().map_err(s)?);
+            let label = std::str::from_utf8(r.take(length).map_err(s)?)
+                .map_err(|_| s(StateError::Contact))?;
+            if label.chars().count() > MAX_LABEL {
+                return Err(s(StateError::Contact));
+            }
+            if blocked {
+                easy.trust.block(peer).map_err(|_| s(StateError::Contact))?;
+            } else {
+                easy.trust
+                    .trust_verified(peer, Caps::MESSAGE)
+                    .map_err(|_| s(StateError::Contact))?;
+            }
+            easy.labels.insert(peer, label.to_owned());
+        }
+        if !r.0.is_empty() {
+            return Err(s(StateError::Trailing));
+        }
+        easy.node.apply_trust(&easy.trust, super::seconds());
+        Ok(easy)
+    }
+}

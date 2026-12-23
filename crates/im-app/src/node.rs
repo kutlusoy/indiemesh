@@ -1,0 +1,1823 @@
+use crate::frame::{self, Frame, MAX_BODY};
+use crate::link::{Link, LinkFailure};
+use crate::routed::{self, Handshake, RoutedLink, Step};
+use crate::served::ServedLink;
+use crate::{Mode, Reason, ServiceId, TopicId};
+use im_core::{
+    address::Address,
+    identity::{IdentityKey, PeerId},
+    trust::{Caps, TrustStore},
+};
+use im_discovery::Discovery;
+use im_link::{
+    admission::Admission,
+    tcp::{LinkError, TcpLink},
+    udp::{listener, stream::UdpStreamLink, UdpError, UdpLink},
+};
+use im_route::{
+    router::{Output, Router, RouterConfig, SendError},
+    table::NeighbourId,
+    wire::DestId,
+};
+use im_session::{open::cookie::CookieGate, EntropyError};
+use std::{
+    collections::{BTreeMap, HashMap, HashSet, VecDeque},
+    net::{SocketAddr, TcpStream, UdpSocket},
+    time::{Duration, Instant, SystemTime, UNIX_EPOCH},
+};
+
+/// Bounds of one node. Nothing grows beyond them.
+#[derive(Clone, Copy, Debug)]
+pub struct Config {
+    pub max_peers: usize,
+    pub max_channels_per_peer: usize,
+    pub max_listeners: usize,
+    /// Receive window granted per channel, in bytes.
+    pub window: u32,
+    pub max_events: usize,
+    pub io_timeout: Duration,
+}
+
+impl Default for Config {
+    fn default() -> Self {
+        Self {
+            max_peers: 16,
+            max_channels_per_peer: 32,
+            max_listeners: 16,
+            window: 16 * 1024,
+            max_events: 256,
+            io_timeout: Duration::from_secs(2),
+        }
+    }
+}
+
+#[derive(Debug)]
+pub enum Error {
+    /// A topic message was too large or no neighbour could take it.
+    TopicNotSent,
+    Link(LinkError),
+    Udp(UdpError),
+    InvalidConfig,
+    PeerLimit,
+    DuplicatePeer,
+    SelfConnection,
+    NoPeer,
+    NoChannel,
+    ChannelLimit,
+    ListenerLimit,
+    ChannelIdsExhausted,
+    /// The channel is not open for this operation.
+    WrongState,
+    /// No credit or queue space now; try again after a `Writable` event.
+    WouldBlock,
+    TooLarge,
+    /// Empty messages are not allowed; they would look like the end of the channel.
+    EmptyMessage,
+    BufferTooSmall,
+    /// The peer is reached over a datagram link, which has no channels.
+    Unreliable,
+    /// A datagram was not sent; the link is intact.
+    NotSent,
+    /// Routing is not enabled on this node.
+    RoutingOff,
+    /// No route to the destination (yet).
+    NoRoute,
+    /// The routing queue is full.
+    Congested,
+}
+
+impl From<LinkError> for Error {
+    fn from(error: LinkError) -> Self {
+        Self::Link(error)
+    }
+}
+
+impl From<UdpError> for Error {
+    fn from(error: UdpError) -> Self {
+        Self::Udp(error)
+    }
+}
+
+impl From<LinkFailure> for Error {
+    fn from(failure: LinkFailure) -> Self {
+        match failure {
+            LinkFailure::Tcp(error) => Self::Link(error),
+            LinkFailure::Udp(error) => Self::Udp(error),
+        }
+    }
+}
+
+fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
+    getrandom::fill(out).map_err(|_| EntropyError)
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
+pub struct ChannelId {
+    peer: PeerId,
+    id: u32,
+}
+
+impl ChannelId {
+    pub fn peer(&self) -> PeerId {
+        self.peer
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Event {
+    /// A remote opened a channel to a service this node listens on.
+    /// Answer with `accept` or `reject`.
+    Incoming {
+        channel: ChannelId,
+        service: ServiceId,
+        mode: Mode,
+    },
+    Accepted(ChannelId),
+    Rejected(ChannelId, Reason),
+    /// Data may be readable. Events are hints and can be stale: a later
+    /// `receive` may report `WouldBlock` or, after the channel ended, `NoChannel`.
+    Readable(ChannelId),
+    Writable(ChannelId),
+    /// The remote finished sending; remaining data can still be read.
+    RemoteFinished(ChannelId),
+    /// The channel was aborted by the remote or by a protocol violation.
+    Reset(ChannelId),
+    Datagram {
+        peer: PeerId,
+        service: ServiceId,
+        data: Vec<u8>,
+    },
+    PeerClosed(PeerId),
+    /// An end-to-end session over the mesh is up (`connect_routed` or an
+    /// accepted one). The peer is usable like any other.
+    Connected(PeerId),
+    /// `connect_routed` gave up: no answer, or the identity did not match.
+    RoutedFailed(DestId),
+    /// A frame that was routed to this node over one or more hops. The
+    /// routers on the way do not authenticate `source`: it is a hint, and
+    /// applications must authenticate end to end.
+    Routed {
+        source: DestId,
+        payload: Vec<u8>,
+    },
+    /// A signed message on a subscribed topic (`subscribe`). The publisher's
+    /// key signed it, so `publisher` is authentic; the message may still be
+    /// old, because relays do not know the time.
+    Topic(TopicMessage),
+    /// A direct peer sent an address book payload (`send_peers`). The content
+    /// is unverified; see `book::Payload::decode`.
+    Peers {
+        peer: PeerId,
+        data: Vec<u8>,
+    },
+}
+
+/// A verified message of a topic (IM-Applications: programs).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct TopicMessage {
+    pub topic: TopicId,
+    pub publisher: PeerId,
+    /// Counts up per publisher; a number the application has seen is stale.
+    pub sequence: u32,
+    pub payload: Vec<u8>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+enum State {
+    /// We sent OPEN and wait for the answer.
+    Opening,
+    /// The remote sent OPEN and the application has not answered yet.
+    Pending,
+    Open,
+}
+
+struct Chan {
+    service: ServiceId,
+    mode: Mode,
+    state: State,
+    /// Bytes we may still send.
+    credit: u64,
+    /// Bytes the remote may still send to us.
+    allowance: u64,
+    /// The window the remote granted in total; credit never exceeds it.
+    peer_window: u32,
+    queue: VecDeque<Vec<u8>>,
+    offset: usize,
+    local_fin: bool,
+    remote_fin: bool,
+}
+
+impl Chan {
+    fn new(service: ServiceId, mode: Mode, state: State, window: u32) -> Self {
+        Self {
+            service,
+            mode,
+            state,
+            credit: 0,
+            allowance: u64::from(window),
+            peer_window: 0,
+            queue: VecDeque::new(),
+            offset: 0,
+            local_fin: false,
+            remote_fin: false,
+        }
+    }
+
+    fn drained(&self) -> bool {
+        self.queue.is_empty()
+    }
+}
+
+struct Peer {
+    id: PeerId,
+    link: Link,
+    channels: HashMap<u32, Chan>,
+    next_id: u32,
+    neighbour: Option<NeighbourId>,
+    /// This node dialed the link. Of two links between the same pair, the one
+    /// dialed by the smaller identifier survives on both ends.
+    /// `None` when the embedder attached the link and the direction is unknown.
+    outbound: Option<bool>,
+}
+
+impl Peer {
+    /// The side with the smaller identifier uses odd channel numbers, so that
+    /// both sides can open channels without coordination.
+    fn parity(local: PeerId, remote: PeerId) -> u32 {
+        if local.as_bytes() < remote.as_bytes() {
+            1
+        } else {
+            2
+        }
+    }
+
+    fn remote_parity(&self, local: PeerId) -> u32 {
+        3 - Self::parity(local, self.id)
+    }
+}
+
+/// An identity that offers a service, as the directory shows it.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Provider {
+    pub dest: DestId,
+    /// Relays between this node and the provider.
+    pub hops: u8,
+    /// Routing metric of the best route (lower is better).
+    pub metric: u16,
+}
+
+pub struct Node {
+    identity: IdentityKey,
+    local: PeerId,
+    config: Config,
+    admission: Admission,
+    gate: CookieGate,
+    peers: Vec<Peer>,
+    listeners: HashSet<ServiceId>,
+    events: VecDeque<Event>,
+    routing: Option<Routing>,
+    handshakes: BTreeMap<DestId, Handshake>,
+    accept_policy: Option<Box<dyn Fn(PeerId) -> bool + Send>>,
+    /// Identities the local trust store prefers as forwarders.
+    relay_preferred: HashSet<PeerId>,
+    /// Earliest next dial and failures so far, per discovered identity.
+    dial_backoff: HashMap<PeerId, (u64, u32)>,
+    udp_server: Option<UdpServer>,
+    /// Where each direct peer was reached from or to (IM-Routing: address book).
+    remotes: HashMap<PeerId, SocketAddr>,
+}
+
+struct UdpServer {
+    listener: listener::UdpListener,
+    policy: Box<dyn Fn(PeerId) -> bool + Send>,
+}
+
+struct Routing {
+    router: Router,
+    started: Instant,
+    /// Added to the elapsed time, so that clocks stay comparable after a restart.
+    base_ms: u64,
+}
+
+impl Routing {
+    fn now(&self) -> u64 {
+        self.base_ms + self.started.elapsed().as_millis() as u64
+    }
+}
+
+enum Violation {
+    Frame,
+    Protocol,
+    /// The peer was already removed by a failed send.
+    Gone,
+}
+
+impl Node {
+    pub fn new(identity: IdentityKey, config: Config) -> Result<Self, Error> {
+        if config.max_peers == 0
+            || config.max_channels_per_peer == 0
+            || config.window == 0
+            || config.max_events == 0
+            || config.io_timeout.is_zero()
+        {
+            return Err(Error::InvalidConfig);
+        }
+        let local = identity.peer_id().map_err(|_| Error::InvalidConfig)?;
+        Ok(Self {
+            identity,
+            local,
+            config,
+            admission: Admission::default(),
+            gate: CookieGate::from_entropy(entropy).map_err(|_| Error::InvalidConfig)?,
+            peers: Vec::new(),
+            listeners: HashSet::new(),
+            events: VecDeque::new(),
+            routing: None,
+            handshakes: BTreeMap::new(),
+            accept_policy: None,
+            relay_preferred: HashSet::new(),
+            dial_backoff: HashMap::new(),
+            udp_server: None,
+            remotes: HashMap::new(),
+        })
+    }
+
+    pub fn peer_id(&self) -> PeerId {
+        self.local
+    }
+
+    pub fn address(&self) -> Address {
+        Address::from_peer_id(&self.local)
+    }
+
+    pub fn peers(&self) -> impl Iterator<Item = PeerId> + '_ {
+        self.peers.iter().map(|peer| peer.id)
+    }
+
+    /// The network address a direct peer is connected to, if it has one.
+    pub fn remote(&self, peer: PeerId) -> Option<SocketAddr> {
+        self.remotes.get(&peer).copied()
+    }
+
+    /// Sends an address book payload (`book::Payload`) to a direct peer; the
+    /// peer answers with `Event::Peers`. Only reliable links carry it.
+    pub fn send_peers(&mut self, peer: PeerId, data: &[u8]) -> Result<(), Error> {
+        let index = self.index(peer)?;
+        self.transmit(index, &Frame::Peers { data })
+    }
+
+    pub fn listen(&mut self, service: ServiceId) -> Result<(), Error> {
+        if !self.listeners.contains(&service) && self.listeners.len() >= self.config.max_listeners {
+            return Err(Error::ListenerLimit);
+        }
+        self.listeners.insert(service);
+        Ok(())
+    }
+
+    pub fn unlisten(&mut self, service: ServiceId) {
+        self.listeners.remove(&service);
+    }
+
+    /// Opens the open-profile handshake as initiator. `expected` pins the peer.
+    pub fn connect_tcp(
+        &mut self,
+        stream: TcpStream,
+        expected: Option<PeerId>,
+        timeout: Duration,
+    ) -> Result<PeerId, Error> {
+        self.check_capacity()?;
+        let remote = stream.peer_addr().ok();
+        let link = TcpLink::initiate_open(stream, &self.identity, expected, timeout)?;
+        let id = self.add(Link::Tcp(Box::new(link)), Some(true))?;
+        self.note_remote(id, remote);
+        Ok(id)
+    }
+
+    /// Accepts an unknown initiator; `policy` decides on its identity.
+    pub fn accept_tcp<F>(
+        &mut self,
+        stream: TcpStream,
+        policy: F,
+        timeout: Duration,
+    ) -> Result<PeerId, Error>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        self.check_capacity()?;
+        let remote = stream.peer_addr().ok();
+        let link = TcpLink::accept_open(&self.admission, stream, &self.identity, policy, timeout)?;
+        let id = self.add(Link::Tcp(Box::new(link)), Some(false))?;
+        self.note_remote(id, remote);
+        Ok(id)
+    }
+
+    fn note_remote(&mut self, peer: PeerId, remote: Option<SocketAddr>) {
+        if let Some(remote) = remote {
+            self.remotes.insert(peer, remote);
+        }
+    }
+
+    fn check_capacity(&self) -> Result<(), Error> {
+        if self.peers.len() >= self.config.max_peers {
+            return Err(Error::PeerLimit);
+        }
+        Ok(())
+    }
+
+    /// Adds an authenticated link. One link per peer.
+    pub fn attach(&mut self, link: TcpLink) -> Result<PeerId, Error> {
+        self.add(Link::Tcp(Box::new(link)), None)
+    }
+
+    /// Adds an authenticated datagram link. It carries datagrams only.
+    pub fn attach_udp_datagrams(&mut self, link: UdpLink) -> Result<PeerId, Error> {
+        self.add(Link::Udp(Box::new(link)), None)
+    }
+
+    /// Adds an authenticated reliable UDP link (IM-Links: reliable stream).
+    pub fn attach_udp(&mut self, link: UdpStreamLink) -> Result<PeerId, Error> {
+        self.add(Link::UdpStream(Box::new(link)), None)
+    }
+
+    /// Open-profile handshake over UDP as initiator, with ordered and
+    /// reliable delivery. `socket` must be connected to the remote address.
+    pub fn connect_udp(
+        &mut self,
+        socket: UdpSocket,
+        expected: Option<PeerId>,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<PeerId, Error> {
+        self.check_capacity()?;
+        let remote = socket.peer_addr().ok();
+        let link = UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?;
+        let id = self.add(Link::UdpStream(Box::new(link)), Some(true))?;
+        self.note_remote(id, remote);
+        Ok(id)
+    }
+
+    /// Accepts an unknown UDP initiator on a connected socket; `policy`
+    /// decides on its identity. The first message is answered with a Retry.
+    pub fn accept_udp<F>(
+        &mut self,
+        socket: UdpSocket,
+        policy: F,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<PeerId, Error>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        self.check_capacity()?;
+        let link = UdpStreamLink::accept_open(
+            &self.admission,
+            &self.gate,
+            socket,
+            &self.identity,
+            policy,
+            mtu,
+            timeout,
+        )?;
+        self.add(Link::UdpStream(Box::new(link)), Some(false))
+    }
+
+    /// Like `connect_udp`, but datagrams only: no ordering, no retransmission
+    /// and no channels, so nothing waits behind a lost packet.
+    pub fn connect_udp_datagrams(
+        &mut self,
+        socket: UdpSocket,
+        expected: Option<PeerId>,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<PeerId, Error> {
+        self.check_capacity()?;
+        let link = UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?;
+        self.attach_udp_datagrams(link)
+    }
+
+    /// Like `accept_udp`, but datagrams only.
+    pub fn accept_udp_datagrams<F>(
+        &mut self,
+        socket: UdpSocket,
+        policy: F,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<PeerId, Error>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        self.check_capacity()?;
+        let link = UdpLink::accept_open(
+            &self.admission,
+            &self.gate,
+            socket,
+            &self.identity,
+            policy,
+            mtu,
+            timeout,
+        )?;
+        self.attach_udp_datagrams(link)
+    }
+
+    fn add(&mut self, link: Link, outbound: Option<bool>) -> Result<PeerId, Error> {
+        let id = link.peer();
+        if id == self.local {
+            return Err(Error::SelfConnection);
+        }
+        if let Some(index) = self.peers.iter().position(|peer| peer.id == id) {
+            // Two nodes that dial each other at the same moment make two
+            // links. Both ends keep the one the smaller identifier dialed,
+            // so they agree without talking.
+            let lower = self.local.as_bytes().min(id.as_bytes());
+            let dialer = |outbound: bool| {
+                if outbound {
+                    self.local.as_bytes()
+                } else {
+                    id.as_bytes()
+                }
+            };
+            let old = &self.peers[index];
+            let replace = matches!((outbound, old.outbound), (Some(new), Some(old))
+                    if dialer(new) == lower && dialer(old) != lower)
+                && !matches!(link, Link::Routed(_))
+                && !matches!(old.link, Link::Routed(_));
+            if !replace {
+                return Err(Error::DuplicatePeer);
+            }
+            self.peers[index].link.close();
+            self.drop_peer(index);
+        }
+        self.check_capacity()?;
+        let parity = Peer::parity(self.local, id);
+        let neighbour = match &mut self.routing {
+            // A session over the mesh is no neighbour: it rides on the router.
+            Some(_) if matches!(link, Link::Routed(_)) => None,
+            Some(routing) => {
+                let mtu = link.max_frame().saturating_sub(frame::HEADER_LEN);
+                let mtu = u16::try_from(mtu).unwrap_or(u16::MAX);
+                let now = routing.now();
+                routing.router.add_neighbour(link.cost(), mtu, now)
+            }
+            None => None,
+        };
+        if let (Some(routing), Some(neighbour)) = (&mut self.routing, neighbour) {
+            if self.relay_preferred.contains(&id) {
+                routing.router.set_preferred(neighbour, true);
+            }
+        }
+        self.peers.push(Peer {
+            id,
+            link,
+            channels: HashMap::new(),
+            next_id: parity,
+            neighbour,
+            outbound,
+        });
+        Ok(id)
+    }
+
+    fn index(&self, peer: PeerId) -> Result<usize, Error> {
+        self.peers
+            .iter()
+            .position(|p| p.id == peer)
+            .ok_or(Error::NoPeer)
+    }
+
+    fn push_event(&mut self, event: Event) {
+        // The oldest event is dropped when the application stops polling.
+        if self.events.len() >= self.config.max_events {
+            self.events.pop_front();
+        }
+        self.events.push_back(event);
+    }
+
+    fn drop_peer(&mut self, index: usize) {
+        let peer = self.peers.remove(index);
+        self.remotes.remove(&peer.id);
+        if let (Link::Served(_), Some(server)) = (&peer.link, &mut self.udp_server) {
+            server.listener.close(peer.id);
+        }
+        if let (Some(routing), Some(neighbour)) = (&mut self.routing, peer.neighbour) {
+            routing.router.remove_neighbour(neighbour);
+        }
+        self.push_event(Event::PeerClosed(peer.id));
+    }
+
+    fn transmit(&mut self, index: usize, frame: &Frame<'_>) -> Result<(), Error> {
+        let mut buffer = [0; frame::HEADER_LEN + MAX_BODY];
+        let n = frame.encode(&mut buffer).map_err(|_| Error::TooLarge)?;
+        match self.peers[index]
+            .link
+            .send(&buffer[..n], self.config.io_timeout)
+        {
+            Ok(()) => Ok(()),
+            // One bad or oversized datagram does not end a datagram link.
+            Err(error) if self.peers[index].link.tolerates(&error) => Err(Error::NotSent),
+            Err(error) => {
+                self.drop_peer(index);
+                Err(error.into())
+            }
+        }
+    }
+
+    /// Requests a channel to `service` at `peer`.
+    pub fn open(
+        &mut self,
+        peer: PeerId,
+        service: ServiceId,
+        mode: Mode,
+    ) -> Result<ChannelId, Error> {
+        let index = self.index(peer)?;
+        if !self.peers[index].link.reliable() {
+            return Err(Error::Unreliable);
+        }
+        let entry = &mut self.peers[index];
+        if entry.channels.len() >= self.config.max_channels_per_peer {
+            return Err(Error::ChannelLimit);
+        }
+        let id = entry.next_id;
+        entry.next_id = id.checked_add(2).ok_or(Error::ChannelIdsExhausted)?;
+        entry.channels.insert(
+            id,
+            Chan::new(service, mode, State::Opening, self.config.window),
+        );
+        let window = self.config.window;
+        self.transmit(
+            index,
+            &Frame::Open {
+                channel: id,
+                service,
+                mode,
+                window,
+            },
+        )?;
+        Ok(ChannelId { peer, id })
+    }
+
+    fn chan(&mut self, channel: ChannelId) -> Result<(usize, u32), Error> {
+        let index = self.index(channel.peer)?;
+        if !self.peers[index].channels.contains_key(&channel.id) {
+            return Err(Error::NoChannel);
+        }
+        Ok((index, channel.id))
+    }
+
+    /// Service and mode of a channel.
+    pub fn info(&self, channel: ChannelId) -> Result<(ServiceId, Mode), Error> {
+        let index = self.index(channel.peer)?;
+        self.peers[index]
+            .channels
+            .get(&channel.id)
+            .map(|chan| (chan.service, chan.mode))
+            .ok_or(Error::NoChannel)
+    }
+
+    /// Accepts a channel announced by `Event::Incoming`.
+    pub fn accept(&mut self, channel: ChannelId) -> Result<(), Error> {
+        let (index, id) = self.chan(channel)?;
+        let window = self.config.window;
+        let chan = self.peers[index]
+            .channels
+            .get_mut(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Pending {
+            return Err(Error::WrongState);
+        }
+        chan.state = State::Open;
+        self.transmit(
+            index,
+            &Frame::Accept {
+                channel: id,
+                window,
+            },
+        )
+    }
+
+    pub fn reject(&mut self, channel: ChannelId, reason: Reason) -> Result<(), Error> {
+        let (index, id) = self.chan(channel)?;
+        let chan = self.peers[index]
+            .channels
+            .get(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Pending {
+            return Err(Error::WrongState);
+        }
+        self.peers[index].channels.remove(&id);
+        self.transmit(
+            index,
+            &Frame::Reject {
+                channel: id,
+                reason,
+            },
+        )
+    }
+
+    /// Sends data. A stream accepts as many bytes as credit allows and
+    /// returns the count; a message is sent whole or not at all.
+    pub fn send(&mut self, channel: ChannelId, data: &[u8]) -> Result<usize, Error> {
+        let (index, id) = self.chan(channel)?;
+        let chan = self.peers[index]
+            .channels
+            .get_mut(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Open || chan.local_fin {
+            return Err(Error::WrongState);
+        }
+        let take = match chan.mode {
+            Mode::Message => {
+                if data.is_empty() {
+                    return Err(Error::EmptyMessage);
+                }
+                if data.len() > MAX_BODY {
+                    return Err(Error::TooLarge);
+                }
+                if (data.len() as u64) > chan.credit {
+                    return Err(Error::WouldBlock);
+                }
+                data.len()
+            }
+            Mode::Stream => {
+                if data.is_empty() {
+                    return Ok(0);
+                }
+                let n = data
+                    .len()
+                    .min(MAX_BODY)
+                    .min(chan.credit.min(u64::from(u32::MAX)) as usize);
+                if n == 0 && !data.is_empty() {
+                    return Err(Error::WouldBlock);
+                }
+                n
+            }
+        };
+        chan.credit -= take as u64;
+        self.transmit(
+            index,
+            &Frame::Data {
+                channel: id,
+                data: &data[..take],
+            },
+        )?;
+        Ok(take)
+    }
+
+    /// Reads received data. A stream returns bytes, a message returns one whole
+    /// message and needs a large enough buffer. `Ok(0)` means the remote
+    /// finished and everything was read; once this side has finished as well,
+    /// reading the end removes the channel. `Err(WouldBlock)` means nothing is
+    /// available yet.
+    pub fn receive(&mut self, channel: ChannelId, out: &mut [u8]) -> Result<usize, Error> {
+        let (index, id) = self.chan(channel)?;
+        let chan = self.peers[index]
+            .channels
+            .get_mut(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Open {
+            return Err(Error::WrongState);
+        }
+        if chan.queue.is_empty() {
+            if !chan.remote_fin {
+                return Err(Error::WouldBlock);
+            }
+            if chan.local_fin {
+                self.peers[index].channels.remove(&id);
+            }
+            return Ok(0);
+        }
+        let taken = match chan.mode {
+            Mode::Message => {
+                let needed = chan.queue.front().map_or(0, Vec::len);
+                if out.len() < needed {
+                    return Err(Error::BufferTooSmall);
+                }
+                let message = chan.queue.pop_front().unwrap_or_default();
+                out[..message.len()].copy_from_slice(&message);
+                message.len()
+            }
+            Mode::Stream => {
+                let mut copied = 0;
+                while copied < out.len() {
+                    let Some(front) = chan.queue.front() else {
+                        break;
+                    };
+                    let available = &front[chan.offset..];
+                    let n = available.len().min(out.len() - copied);
+                    out[copied..copied + n].copy_from_slice(&available[..n]);
+                    copied += n;
+                    if n == available.len() {
+                        chan.queue.pop_front();
+                        chan.offset = 0;
+                    } else {
+                        chan.offset += n;
+                    }
+                }
+                copied
+            }
+        };
+        // The window reopens as the application consumes data.
+        chan.allowance += taken as u64;
+        let grant = (taken > 0 && !chan.remote_fin).then_some(taken as u32);
+        if let Some(amount) = grant {
+            self.transmit(
+                index,
+                &Frame::Credit {
+                    channel: id,
+                    amount,
+                },
+            )?;
+        }
+        Ok(taken)
+    }
+
+    /// Ends the sending direction. Reading remains possible.
+    pub fn finish(&mut self, channel: ChannelId) -> Result<(), Error> {
+        let (index, id) = self.chan(channel)?;
+        let chan = self.peers[index]
+            .channels
+            .get_mut(&id)
+            .ok_or(Error::NoChannel)?;
+        if chan.state != State::Open || chan.local_fin {
+            return Err(Error::WrongState);
+        }
+        chan.local_fin = true;
+        if chan.remote_fin && chan.drained() {
+            self.peers[index].channels.remove(&id);
+        }
+        self.transmit(index, &Frame::Fin { channel: id })
+    }
+
+    /// Aborts a channel in both directions.
+    pub fn reset(&mut self, channel: ChannelId) -> Result<(), Error> {
+        let (index, id) = self.chan(channel)?;
+        self.peers[index].channels.remove(&id);
+        self.transmit(index, &Frame::Reset { channel: id })
+    }
+
+    /// One unreliable message to a service of a peer.
+    pub fn send_datagram(
+        &mut self,
+        peer: PeerId,
+        service: ServiceId,
+        data: &[u8],
+    ) -> Result<(), Error> {
+        let index = self.index(peer)?;
+        let room = MAX_BODY.min(
+            self.peers[index]
+                .link
+                .max_frame()
+                .saturating_sub(frame::HEADER_LEN),
+        );
+        if data.len() > room.saturating_sub(crate::SERVICE_LEN) {
+            return Err(Error::TooLarge);
+        }
+        self.transmit(index, &Frame::Datagram { service, data })
+    }
+
+    pub fn close_peer(&mut self, peer: PeerId) -> Result<(), Error> {
+        let index = self.index(peer)?;
+        self.peers[index].link.close();
+        // A session over the mesh sends its closing packet through the router.
+        self.route_step();
+        if let Ok(index) = self.index(peer) {
+            self.drop_peer(index);
+        }
+        Ok(())
+    }
+
+    /// Reads from all peers for at most about `timeout` and returns events.
+    pub fn poll(&mut self, timeout: Duration) -> Vec<Event> {
+        self.pump_server(timeout.min(Duration::from_millis(10)));
+        let slice = (timeout / (self.peers.len().max(1) as u32)).max(Duration::from_millis(1));
+        let mut index = 0;
+        while index < self.peers.len() {
+            let before = self.peers.len();
+            self.poll_peer(index, slice);
+            if self.peers.len() == before {
+                index += 1;
+            }
+        }
+        self.flush_server();
+        self.route_step();
+        self.events.drain(..).collect()
+    }
+
+    /// Serves many UDP initiators on `socket` with the open handshake and
+    /// the reliable transport (IM-Links: open handshake, IM-Links: reliable stream). Every initiator that
+    /// `policy` accepts becomes a peer, like one from `accept_tcp`, and is
+    /// announced with `Event::Connected`. `mtu` and `max_sessions` bound the
+    /// datagram size and the number of sessions on the socket.
+    pub fn serve_udp<F>(
+        &mut self,
+        socket: UdpSocket,
+        mtu: usize,
+        max_sessions: usize,
+        policy: F,
+    ) -> Result<SocketAddr, Error>
+    where
+        F: Fn(PeerId) -> bool + Send + 'static,
+    {
+        if self.udp_server.is_some() {
+            return Err(Error::InvalidConfig);
+        }
+        let gate = CookieGate::from_entropy(entropy).map_err(|_| Error::InvalidConfig)?;
+        let config = listener::Config {
+            mtu,
+            max_sessions: max_sessions.max(1),
+            reliable: true,
+            ..listener::Config::default()
+        };
+        let listener = listener::UdpListener::new(socket, gate, config)?;
+        let address = listener.local_addr().map_err(|e| Error::Udp(e.into()))?;
+        self.udp_server = Some(UdpServer {
+            listener,
+            policy: Box::new(policy),
+        });
+        Ok(address)
+    }
+
+    /// The address of the UDP server, if one runs.
+    pub fn udp_addr(&self) -> Option<SocketAddr> {
+        self.udp_server
+            .as_ref()
+            .and_then(|server| server.listener.local_addr().ok())
+    }
+
+    fn pump_server(&mut self, wait: Duration) {
+        let Some(server) = self.udp_server.as_mut() else {
+            return;
+        };
+        let full = self.peers.len() >= self.config.max_peers;
+        let served: HashSet<PeerId> = self
+            .peers
+            .iter()
+            .filter(|p| matches!(p.link, Link::Served(_)))
+            .map(|p| p.id)
+            .collect();
+        let policy = &server.policy;
+        let events = server
+            .listener
+            .poll(&self.identity, wait, |peer, _| {
+                (served.contains(&peer) || !full) && policy(peer)
+            })
+            .unwrap_or_default();
+        for event in events {
+            match event {
+                listener::Event::Accepted { peer, address } => {
+                    if let Some(index) = self
+                        .peers
+                        .iter()
+                        .position(|p| p.id == peer && matches!(p.link, Link::Served(_)))
+                    {
+                        self.drop_peer(index);
+                    }
+                    match self.add(Link::Served(Box::new(ServedLink::new(peer))), Some(false)) {
+                        Ok(_) => {
+                            self.remotes.insert(peer, address);
+                            self.push_event(Event::Connected(peer));
+                        }
+                        Err(_) => {
+                            if let Some(server) = self.udp_server.as_mut() {
+                                server.listener.close(peer);
+                            }
+                        }
+                    }
+                }
+                listener::Event::Record { peer, data } => {
+                    let link = self.peers.iter_mut().find_map(|p| match &mut p.link {
+                        Link::Served(link) if link.peer() == peer => Some(link),
+                        _ => None,
+                    });
+                    if let Some(link) = link {
+                        if !link.push(data) {
+                            link.end();
+                        }
+                    }
+                }
+                listener::Event::Expired { peer } => {
+                    for peer in self.peers.iter_mut().filter(|p| p.id == peer) {
+                        if let Link::Served(link) = &mut peer.link {
+                            link.end();
+                        }
+                    }
+                }
+                listener::Event::Datagram { .. } => {}
+            }
+        }
+    }
+
+    /// Hands what the served links queued to the server.
+    fn flush_server(&mut self) {
+        let Some(server) = self.udp_server.as_mut() else {
+            return;
+        };
+        let mut ended = Vec::new();
+        for peer in &mut self.peers {
+            let Link::Served(link) = &mut peer.link else {
+                continue;
+            };
+            while let Some(record) = link.pending() {
+                match server.listener.send_record(peer.id, record) {
+                    Ok(()) => link.sent(),
+                    Err(UdpError::Timeout) => break,
+                    Err(_) => {
+                        link.end();
+                        break;
+                    }
+                }
+            }
+            if link.is_closed() && link.pending().is_none() {
+                ended.push(peer.id);
+            }
+        }
+        for id in ended {
+            if let Ok(index) = self.index(id) {
+                self.drop_peer(index);
+            }
+        }
+    }
+
+    /// Turns on multi-hop routing (IM-Routing: routing). Existing and later links become
+    /// routing neighbours. Endpoints use `RouterConfig::endpoint()`: they are
+    /// reachable but relay nothing.
+    pub fn enable_routing(&mut self, config: RouterConfig) -> Result<(), Error> {
+        if self.routing.is_some() {
+            return Ok(());
+        }
+        let mut seed = [0; 8];
+        entropy(&mut seed).map_err(|_| Error::InvalidConfig)?;
+        // The sequence number must exceed every one this identity used
+        // before. Seconds since the epoch do, as long as announcements are
+        // issued less often than once a second.
+        let base_ms = SystemTime::now()
+            .duration_since(UNIX_EPOCH)
+            .map_or(0, |d| d.as_millis() as u64);
+        let sequence = (base_ms / 1_000) as u32;
+        let router = Router::new(
+            &self.identity,
+            sequence,
+            config,
+            u64::from_le_bytes(seed),
+            0,
+        )
+        .ok_or(Error::InvalidConfig)?;
+        let mut routing = Routing {
+            router,
+            started: Instant::now(),
+            base_ms: 0,
+        };
+        let now = routing.now();
+        for peer in &mut self.peers {
+            let mtu = peer.link.max_frame().saturating_sub(frame::HEADER_LEN);
+            let mtu = u16::try_from(mtu).unwrap_or(u16::MAX);
+            peer.neighbour = routing.router.add_neighbour(peer.link.cost(), mtu, now);
+        }
+        self.routing = Some(routing);
+        Ok(())
+    }
+
+    /// Whether routing is on and this node forwards for others.
+    pub fn forwarding(&self) -> bool {
+        self.routing.as_ref().is_some_and(|r| r.router.forwarding())
+    }
+
+    /// Turns forwarding for others on or off while running (no effect
+    /// without routing).
+    pub fn set_forwarding(&mut self, on: bool) {
+        if let Some(routing) = &mut self.routing {
+            routing.router.set_forwarding(on);
+        }
+    }
+
+    /// Destinations that announce the gateway capability, nearest first. This
+    /// is what the network claims; `best_gateway` is what the local trust
+    /// store authorizes.
+    pub fn announced_gateways(&self) -> Vec<(DestId, u16)> {
+        self.routing
+            .as_ref()
+            .map(|routing| routing.router.announced_gateways(routing.now()))
+            .unwrap_or_default()
+    }
+
+    /// The connected peer whose routing identifier is `dest`, if any.
+    pub fn peer_for(&self, dest: &DestId) -> Option<PeerId> {
+        self.peers
+            .iter()
+            .map(|p| p.id)
+            .find(|id| DestId::of(id) == *dest)
+    }
+
+    /// Whether the session to `peer` runs over the mesh and not over a link.
+    pub fn is_routed(&self, peer: PeerId) -> bool {
+        self.peers
+            .iter()
+            .any(|p| p.id == peer && matches!(p.link, Link::Routed(_)))
+    }
+
+    /// Sets the services this node offers on the mesh (IM-Applications: programs): at most
+    /// four, published in a signed record that others see with `providers`.
+    /// Only hashed identifiers are published. An empty list withdraws them.
+    pub fn offer_services(&mut self, services: &[ServiceId]) -> Result<(), Error> {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        let list: Vec<[u8; crate::SERVICE_LEN]> = services.iter().map(|s| *s.as_bytes()).collect();
+        routing.router.set_services(&list);
+        Ok(())
+    }
+
+    /// The services this node publishes.
+    pub fn offered_services(&self) -> Vec<ServiceId> {
+        self.routing.as_ref().map_or_else(Vec::new, |routing| {
+            routing
+                .router
+                .services()
+                .iter()
+                .map(|s| ServiceId::from_bytes(*s))
+                .collect()
+        })
+    }
+
+    /// Hears the messages of these topics (`Event::Topic`). Replaces the
+    /// earlier list. Every node passes topic messages on, subscribed or not.
+    pub fn subscribe(&mut self, topics: &[TopicId]) -> Result<(), Error> {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        let list: Vec<[u8; crate::SERVICE_LEN]> = topics.iter().map(|t| *t.as_bytes()).collect();
+        routing.router.set_topics(&list);
+        Ok(())
+    }
+
+    /// Checks messages of subscribed topics before they are delivered and
+    /// passed on (return false to drop). Without one all verified messages pass.
+    pub fn set_topic_check<F>(&mut self, mut check: F) -> Result<(), Error>
+    where
+        F: FnMut(&TopicMessage) -> bool + Send + 'static,
+    {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        routing.router.set_topic_check(Some(Box::new(move |m| {
+            let Ok(publisher) = PeerId::decode(&m.publisher) else {
+                return false;
+            };
+            check(&TopicMessage {
+                topic: TopicId::from_bytes(m.topic),
+                publisher,
+                sequence: m.sequence,
+                payload: m.payload().to_vec(),
+            })
+        })));
+        Ok(())
+    }
+
+    /// Publishes a signed message of at most 40 octets (a tip, a hash, a
+    /// pointer: bulk data goes over a channel) to the neighbours.
+    pub fn publish(&mut self, topic: TopicId, payload: &[u8]) -> Result<(), Error> {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        routing
+            .router
+            .publish(&self.identity, *topic.as_bytes(), payload)
+            .map_err(|_| Error::TopicNotSent)?;
+        self.pump_routed();
+        Ok(())
+    }
+
+    /// Reachable identities that offer `service`, nearest first.
+    pub fn providers(&self, service: ServiceId) -> Vec<Provider> {
+        let Some(routing) = &self.routing else {
+            return Vec::new();
+        };
+        routing
+            .router
+            .providers(service.as_bytes(), routing.now())
+            .into_iter()
+            .map(|(dest, hops, metric)| Provider { dest, hops, metric })
+            .collect()
+    }
+
+    /// The routing identifier of this node.
+    pub fn dest_id(&self) -> DestId {
+        DestId::of(&self.local)
+    }
+
+    /// The routing identifier of `peer`.
+    pub fn dest_of(peer: &PeerId) -> DestId {
+        DestId::of(peer)
+    }
+
+    /// Whether a route to `dest` is known now.
+    pub fn has_route(&self, dest: &DestId) -> bool {
+        self.routing
+            .as_ref()
+            .is_some_and(|routing| routing.router.table().best(dest, routing.now()).is_some())
+    }
+
+    /// Number of destinations the routing table knows.
+    pub fn known_destinations(&self) -> usize {
+        self.routing
+            .as_ref()
+            .map_or(0, |routing| routing.router.table().len())
+    }
+
+    /// Largest payload `send_routed` accepts for `dest` now.
+    pub fn max_routed_payload(&self, dest: &DestId) -> Option<usize> {
+        let routing = self.routing.as_ref()?;
+        routing
+            .router
+            .max_payload(dest, routing.now())?
+            .checked_sub(1)
+    }
+
+    /// Sends `payload` to `dest` over the mesh. Delivery is best effort: the
+    /// frame can be lost, and nothing authenticates it end to end.
+    pub fn send_routed(&mut self, dest: &DestId, payload: &[u8]) -> Result<(), Error> {
+        let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
+        let now = routing.now();
+        routing
+            .router
+            .send_data(dest, &routed::app_packet(payload), now)
+            .map_err(|error| match error {
+                SendError::NoRoute => Error::NoRoute,
+                SendError::TooLarge => Error::TooLarge,
+                SendError::QueueFull => Error::Congested,
+            })?;
+        self.route_step();
+        Ok(())
+    }
+
+    /// Runs the router and the end-to-end sessions on top of it and moves
+    /// their frames to the links.
+    fn route_step(&mut self) {
+        if self.routing.is_none() {
+            return;
+        }
+        for _ in 0..2 {
+            self.pump_routed();
+            let Some(routing) = &mut self.routing else {
+                return;
+            };
+            let now = routing.now();
+            routing.router.poll(&self.identity, now, 64);
+            self.flush_router();
+        }
+    }
+
+    fn flush_router(&mut self) {
+        while let Some(output) = self.routing.as_mut().and_then(|r| r.router.take_output()) {
+            match output {
+                Output::Deliver {
+                    source,
+                    via,
+                    payload,
+                } => self.on_routed(source, via, &payload),
+                Output::Topic { message } => {
+                    if let Ok(publisher) = PeerId::decode(&message.publisher) {
+                        self.push_event(Event::Topic(TopicMessage {
+                            topic: TopicId::from_bytes(message.topic),
+                            publisher,
+                            sequence: message.sequence,
+                            payload: message.payload().to_vec(),
+                        }));
+                    }
+                }
+                Output::Send { to, frame } => {
+                    let Some(index) = self.peers.iter().position(|p| p.neighbour == Some(to))
+                    else {
+                        continue;
+                    };
+                    // A frame that is not sent is lost, like on any lossy link.
+                    let _ = self.transmit(index, &Frame::Route { data: &frame });
+                }
+            }
+        }
+    }
+
+    /// Queues packets of an end-to-end session for `dest`. A packet without a
+    /// route is lost, and the session's own retransmission repairs it.
+    fn send_mesh(&mut self, dest: &DestId, packets: Vec<Vec<u8>>, path: usize) {
+        let Some(routing) = &mut self.routing else {
+            return;
+        };
+        let now = routing.now();
+        for packet in packets {
+            let _ = routing.router.send_data_path(dest, &packet, now, path);
+        }
+    }
+
+    /// Retransmits handshakes and drives the transports of routed sessions.
+    fn pump_routed(&mut self) {
+        let Some(routing) = &self.routing else {
+            return;
+        };
+        let now = routing.now();
+        let mut expired = Vec::new();
+        let mut sends = Vec::new();
+        for (dest, handshake) in &mut self.handshakes {
+            let mut out = Vec::new();
+            if !handshake.tick(now, &mut out) {
+                expired.push(*dest);
+            }
+            sends.push((*dest, out, handshake.path()));
+        }
+        for dest in expired {
+            if let Some(handshake) = self.handshakes.remove(&dest) {
+                if handshake.initiated() {
+                    self.push_event(Event::RoutedFailed(dest));
+                }
+            }
+        }
+        let mut failed = Vec::new();
+        for peer in &mut self.peers {
+            if let Link::Routed(link) = &mut peer.link {
+                if link.step().is_err() {
+                    failed.push(peer.id);
+                }
+                let path = link.path();
+                sends.push((link.dest(), link.take_outbox(), path));
+            }
+        }
+        for (dest, packets, path) in sends {
+            self.send_mesh(&dest, packets, path);
+        }
+        for id in failed {
+            if let Ok(index) = self.index(id) {
+                self.drop_peer(index);
+            }
+        }
+    }
+
+    /// A frame for this node arrived over the mesh.
+    fn on_routed(&mut self, source: DestId, via: NeighbourId, payload: &[u8]) {
+        let Some((&kind, body)) = payload.split_first() else {
+            return;
+        };
+        if kind == routed::APP {
+            self.push_event(Event::Routed {
+                source,
+                payload: body.to_vec(),
+            });
+            return;
+        }
+        let existing = self.peers.iter_mut().find_map(|peer| match &mut peer.link {
+            Link::Routed(link) if link.dest() == source => Some(link),
+            _ => None,
+        });
+        if let Some(link) = existing {
+            link.deliver(kind, body);
+            return;
+        }
+        let Some(now) = self.routing.as_ref().map(|r| r.now()) else {
+            return;
+        };
+        let mut out = Vec::new();
+        let step = if let Some(handshake) = self.handshakes.get_mut(&source) {
+            let policy = self.accept_policy.as_deref();
+            let accept = |peer| policy.is_some_and(|accept| accept(peer));
+            let initiated = handshake.initiated();
+            let accept: &dyn Fn(PeerId) -> bool = if initiated { &|_| true } else { &accept };
+            handshake.receive(
+                (kind, body),
+                (&self.identity, &source),
+                accept,
+                now,
+                &mut out,
+            )
+        } else if kind == 1
+            && self.accept_policy.is_some()
+            && self.handshakes.len() < routed::MAX_HANDSHAKES
+            && self.peers.len() < self.config.max_peers
+            && self
+                .handshakes
+                .values()
+                .filter(|h| h.via == Some(via))
+                .count()
+                < routed::MAX_HANDSHAKES_PER_NEIGHBOUR
+        {
+            if let Some((mut handshake, first)) = Handshake::respond(&self.identity, body, now) {
+                handshake.via = Some(via);
+                self.handshakes.insert(source, handshake);
+                out = first;
+            }
+            Step::Pending
+        } else {
+            return;
+        };
+        let path = self.handshakes.get(&source).map_or(0, |h| h.path());
+        self.send_mesh(&source, out, path);
+        match step {
+            Step::Pending => {}
+            Step::Failed => {
+                if let Some(handshake) = self.handshakes.remove(&source) {
+                    if handshake.initiated() {
+                        self.push_event(Event::RoutedFailed(source));
+                    }
+                }
+            }
+            Step::Done(session, proof) => {
+                self.handshakes.remove(&source);
+                let room = self
+                    .routing
+                    .as_ref()
+                    .and_then(|r| r.router.max_payload(&source, r.now()))
+                    .unwrap_or(routed::PATH_NEED);
+                if let Ok(link) =
+                    RoutedLink::new(source, *session, proof, routed::session_mtu(room))
+                {
+                    if let Ok(peer) = self.add(Link::Routed(Box::new(link)), None) {
+                        self.push_event(Event::Connected(peer));
+                    }
+                }
+            }
+        }
+    }
+
+    /// Applies the local trust store to routing (IM-Architecture: principles: trust is a
+    /// preference, never permission). Neighbours authorized for the relay
+    /// capability are preferred forwarders: they win close calls between
+    /// feasible routes, get twice the table quota and two turns in the fair
+    /// queue. Destinations of trusted identities are pinned, so table
+    /// pressure evicts them last. Call it after the store changes and after
+    /// attaching links; later links of a preferred identity are marked on
+    /// attach.
+    pub fn apply_trust<const N: usize>(&mut self, store: &TrustStore<N>, now: u64) {
+        self.relay_preferred = store
+            .entries()
+            .map(|entry| entry.peer())
+            .filter(|peer| store.authorized(peer, Caps::RELAY, now))
+            .collect();
+        let Some(routing) = &mut self.routing else {
+            return;
+        };
+        for peer in &self.peers {
+            if let Some(neighbour) = peer.neighbour {
+                routing
+                    .router
+                    .set_preferred(neighbour, self.relay_preferred.contains(&peer.id));
+            }
+        }
+        let table = routing.router.table_mut();
+        table.clear_pins();
+        for entry in store.entries() {
+            if store.authorized(&entry.peer(), Caps::MESSAGE, now)
+                && !table.pin(DestId::of(&entry.peer()))
+            {
+                break;
+            }
+        }
+    }
+
+    /// The gateways the local trust store authorizes that have a route,
+    /// nearest first. Nobody else is listed, whatever its announcement claims.
+    pub fn trusted_gateways<const N: usize>(
+        &self,
+        store: &TrustStore<N>,
+        now: u64,
+    ) -> Vec<(PeerId, DestId, u16)> {
+        let Some(routing) = self.routing.as_ref() else {
+            return Vec::new();
+        };
+        let at = routing.now();
+        let mut found: Vec<(PeerId, DestId, u16)> = store
+            .entries()
+            .map(|entry| entry.peer())
+            .filter(|peer| store.authorized(peer, Caps::GATEWAY, now))
+            .filter_map(|peer| {
+                let dest = DestId::of(&peer);
+                let best = routing.router.table().best(&dest, at)?;
+                Some((peer, dest, best.metric))
+            })
+            .collect();
+        found.sort_by_key(|(peer, dest, metric)| (*metric, *dest, *peer.as_bytes()));
+        found
+    }
+
+    /// The nearest gateway the local trust store authorizes.
+    pub fn best_gateway<const N: usize>(
+        &self,
+        store: &TrustStore<N>,
+        now: u64,
+    ) -> Option<(PeerId, DestId, u16)> {
+        self.trusted_gateways(store, now).into_iter().next()
+    }
+
+    /// Dials identities that discovery hints at and that are not connected
+    /// yet, at most `max_dials` per call, `prefer` first (typically the
+    /// identities in the trust store). Every dial pins the hinted identity,
+    /// so a hint can only lead to a session with that identity. A failed dial
+    /// backs off, doubling up to five minutes. `now_ms` is the clock of the
+    /// discovery book. Blocking: each dial waits up to `timeout`.
+    pub fn dial_hints<const N: usize>(
+        &mut self,
+        hints: &Discovery<'_, SocketAddr, N>,
+        now_ms: u64,
+        max_dials: usize,
+        timeout: Duration,
+        prefer: &dyn Fn(&PeerId) -> bool,
+    ) -> usize {
+        let mut wanted: Vec<(PeerId, SocketAddr)> = hints
+            .active(now_ms)
+            .map(|c| (c.peer(), *c.locator()))
+            .filter(|(peer, _)| {
+                *peer != self.local
+                    && self.peers.iter().all(|p| p.id != *peer)
+                    && self
+                        .dial_backoff
+                        .get(peer)
+                        .is_none_or(|(next, _)| now_ms >= *next)
+            })
+            .collect();
+        wanted.sort_by_key(|(peer, _)| !prefer(peer));
+        let mut connected = 0;
+        let mut dialled = 0;
+        let mut tried = HashSet::new();
+        for (peer, address) in wanted {
+            if dialled >= max_dials || self.check_capacity().is_err() {
+                break;
+            }
+            // One attempt per identity and call, however many locators it has.
+            if !tried.insert(peer) {
+                continue;
+            }
+            dialled += 1;
+            let result = TcpStream::connect_timeout(&address, timeout)
+                .map_err(|_| ())
+                .and_then(|stream| {
+                    self.connect_tcp(stream, Some(peer), timeout)
+                        .map_err(|_| ())
+                });
+            if result.is_ok() {
+                self.dial_backoff.remove(&peer);
+                connected += 1;
+            } else {
+                let failures = self.dial_backoff.get(&peer).map_or(0, |(_, n)| *n) + 1;
+                let wait = 5_000u64.saturating_mul(1 << failures.min(6)).min(300_000);
+                if self.dial_backoff.len() >= 256 && !self.dial_backoff.contains_key(&peer) {
+                    self.dial_backoff.clear();
+                }
+                self.dial_backoff
+                    .insert(peer, (now_ms.saturating_add(wait), failures));
+            }
+        }
+        connected
+    }
+
+    /// Opens an end-to-end session to the node at `dest` over the mesh. The
+    /// result arrives as `Event::Connected` or `Event::RoutedFailed`.
+    /// `expected` pins the identity if it is known; the identity must hash
+    /// to `dest` in any case. A route to `dest` must exist.
+    pub fn connect_routed(&mut self, dest: DestId, expected: Option<PeerId>) -> Result<(), Error> {
+        let routing = self.routing.as_ref().ok_or(Error::RoutingOff)?;
+        let now = routing.now();
+        self.check_capacity()?;
+        if dest == self.dest_id() {
+            return Err(Error::SelfConnection);
+        }
+        if self.handshakes.contains_key(&dest)
+            || self.peers.iter().any(|p| DestId::of(&p.id) == dest)
+        {
+            return Err(Error::DuplicatePeer);
+        }
+        if self.handshakes.len() >= routed::MAX_HANDSHAKES {
+            return Err(Error::PeerLimit);
+        }
+        match routing.router.max_payload(&dest, now) {
+            None => return Err(Error::NoRoute),
+            Some(room) if room < routed::PATH_NEED => return Err(Error::TooLarge),
+            Some(_) => {}
+        }
+        let (handshake, first) = Handshake::initiate(&self.identity, expected, now)?;
+        self.handshakes.insert(dest, handshake);
+        self.send_mesh(&dest, first, 0);
+        self.route_step();
+        Ok(())
+    }
+
+    /// Lets other nodes open end-to-end sessions to this one over the mesh.
+    /// `policy` decides on the authenticated initiator before this node signs.
+    pub fn accept_routed<F>(&mut self, policy: F)
+    where
+        F: Fn(PeerId) -> bool + Send + 'static,
+    {
+        self.accept_policy = Some(Box::new(policy));
+    }
+
+    pub fn refuse_routed(&mut self) {
+        self.accept_policy = None;
+    }
+
+    fn poll_peer(&mut self, index: usize, first: Duration) {
+        let mut buffer = [0; im_session::MAX_PLAINTEXT];
+        let mut wait = first;
+        for _ in 0..64 {
+            // Only start reading when bytes are there: a record that is cut
+            // off by a short timeout would close the link.
+            match self.peers[index].link.wait_readable(wait) {
+                Ok(true) => {}
+                Ok(false) => return,
+                Err(error) if self.peers[index].link.tolerates(&error) => return,
+                Err(_) => {
+                    self.drop_peer(index);
+                    return;
+                }
+            }
+            match self.peers[index]
+                .link
+                .receive(&mut buffer, self.config.io_timeout)
+            {
+                Ok(n) => {
+                    wait = Duration::from_millis(1);
+                    let outcome = match frame::decode(&buffer[..n]) {
+                        Ok(frame) => self.handle(index, frame),
+                        Err(_) => Err(Violation::Frame),
+                    };
+                    match outcome {
+                        Ok(()) => {}
+                        Err(Violation::Frame | Violation::Protocol) => {
+                            self.peers[index].link.close();
+                            self.drop_peer(index);
+                            return;
+                        }
+                        Err(Violation::Gone) => return,
+                    }
+                }
+                // A datagram that does not authenticate is dropped.
+                Err(error) if self.peers[index].link.tolerates(&error) => {
+                    wait = Duration::from_millis(1)
+                }
+                Err(_) => {
+                    self.drop_peer(index);
+                    return;
+                }
+            }
+        }
+    }
+
+    fn handle(&mut self, index: usize, frame: Frame<'_>) -> Result<(), Violation> {
+        let peer = self.peers[index].id;
+        let id = |channel| ChannelId { peer, id: channel };
+        if !self.peers[index].link.reliable() {
+            match &frame {
+                Frame::Datagram { .. } | Frame::Route { .. } => {}
+                Frame::Open { channel, .. } => {
+                    return self.answer(
+                        index,
+                        Frame::Reject {
+                            channel: *channel,
+                            reason: Reason::Refused,
+                        },
+                    );
+                }
+                _ => return Ok(()),
+            }
+        }
+        match frame {
+            Frame::Open {
+                channel,
+                service,
+                mode,
+                window,
+            } => {
+                let remote_parity = self.peers[index].remote_parity(self.local);
+                if channel % 2 != remote_parity % 2
+                    || self.peers[index].channels.contains_key(&channel)
+                {
+                    return Err(Violation::Protocol);
+                }
+                if !self.listeners.contains(&service) {
+                    return self.answer(
+                        index,
+                        Frame::Reject {
+                            channel,
+                            reason: Reason::NoService,
+                        },
+                    );
+                }
+                if self.peers[index].channels.len() >= self.config.max_channels_per_peer {
+                    return self.answer(
+                        index,
+                        Frame::Reject {
+                            channel,
+                            reason: Reason::Busy,
+                        },
+                    );
+                }
+                let mut chan = Chan::new(service, mode, State::Pending, self.config.window);
+                chan.credit = u64::from(window);
+                chan.peer_window = window;
+                self.peers[index].channels.insert(channel, chan);
+                self.push_event(Event::Incoming {
+                    channel: id(channel),
+                    service,
+                    mode,
+                });
+            }
+            Frame::Accept { channel, window } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get_mut(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Opening {
+                    return Err(Violation::Protocol);
+                }
+                chan.state = State::Open;
+                chan.credit = u64::from(window);
+                chan.peer_window = window;
+                self.push_event(Event::Accepted(id(channel)));
+            }
+            Frame::Reject { channel, reason } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Opening {
+                    return Err(Violation::Protocol);
+                }
+                self.peers[index].channels.remove(&channel);
+                self.push_event(Event::Rejected(id(channel), reason));
+            }
+            Frame::Data { channel, data } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get_mut(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Open || chan.remote_fin {
+                    return Err(Violation::Protocol);
+                }
+                if (data.len() as u64) > chan.allowance {
+                    // The sender ignored the credit: abort only this channel.
+                    self.peers[index].channels.remove(&channel);
+                    self.push_event(Event::Reset(id(channel)));
+                    return self.answer(index, Frame::Reset { channel });
+                }
+                chan.allowance -= data.len() as u64;
+                if !data.is_empty() {
+                    chan.queue.push_back(data.to_vec());
+                }
+                self.push_event(Event::Readable(id(channel)));
+            }
+            Frame::Credit { channel, amount } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get_mut(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Open {
+                    return Err(Violation::Protocol);
+                }
+                chan.credit = chan
+                    .credit
+                    .checked_add(u64::from(amount))
+                    .filter(|total| *total <= u64::from(chan.peer_window))
+                    .ok_or(Violation::Protocol)?;
+                self.push_event(Event::Writable(id(channel)));
+            }
+            Frame::Fin { channel } => {
+                let chan = self.peers[index]
+                    .channels
+                    .get_mut(&channel)
+                    .ok_or(Violation::Protocol)?;
+                if chan.state != State::Open || chan.remote_fin {
+                    return Err(Violation::Protocol);
+                }
+                chan.remote_fin = true;
+                self.push_event(Event::RemoteFinished(id(channel)));
+            }
+            Frame::Reset { channel } => {
+                // A reset may race with our own close; unknown channels are ignored.
+                if self.peers[index].channels.remove(&channel).is_some() {
+                    self.push_event(Event::Reset(id(channel)));
+                }
+            }
+            Frame::Route { data } => {
+                if let (Some(routing), Some(neighbour)) =
+                    (&mut self.routing, self.peers[index].neighbour)
+                {
+                    let now = routing.now();
+                    routing.router.receive(neighbour, data, now);
+                }
+            }
+            Frame::Peers { data } => {
+                self.push_event(Event::Peers {
+                    peer,
+                    data: data.to_vec(),
+                });
+            }
+            Frame::Datagram { service, data } => {
+                if self.listeners.contains(&service) {
+                    self.push_event(Event::Datagram {
+                        peer,
+                        service,
+                        data: data.to_vec(),
+                    });
+                }
+            }
+        }
+        Ok(())
+    }
+
+    fn answer(&mut self, index: usize, frame: Frame<'_>) -> Result<(), Violation> {
+        // A failed send already removed the peer.
+        match self.transmit(index, &frame) {
+            Ok(()) => Ok(()),
+            Err(Error::NotSent) => Ok(()),
+            Err(_) => Err(Violation::Gone),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests;

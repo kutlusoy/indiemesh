@@ -1,0 +1,14 @@
+[package]
+name = "im-discovery"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[features]
+default = []
+beacon = ["dep:if-addrs"]
+
+[dependencies]
+im-core = { path = "../im-core" }
+if-addrs = { version = "=0.15.0", optional = true }

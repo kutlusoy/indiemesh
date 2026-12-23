@@ -1,0 +1,232 @@
+use im_core::identity::PEER_ID_LEN;
+use std::{
+    panic::{catch_unwind, AssertUnwindSafe},
+    slice,
+};
+use zeroize::Zeroizing;
+
+const INVALID: i32 = -1;
+const INTERNAL: i32 = -7;
+
+/// # Safety
+/// Both pointers must reference valid, disjoint buffers of the indicated lengths.
+#[no_mangle]
+pub unsafe extern "C" fn im_mobile_peer_id(
+    seed: *const u8,
+    seed_len: usize,
+    output: *mut u8,
+    output_len: usize,
+) -> i32 {
+    if seed.is_null() || output.is_null() || seed_len != 32 || output_len != PEER_ID_LEN {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let seed = Zeroizing::new(
+            <[u8; 32]>::try_from(unsafe { slice::from_raw_parts(seed, seed_len) }).unwrap(),
+        );
+        let output = unsafe { slice::from_raw_parts_mut(output, output_len) };
+        output.fill(0);
+        match crate::peer_id(&seed) {
+            Ok(id) => {
+                output.copy_from_slice(&id);
+                0
+            }
+            Err(_) => -2,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// The simple mode (IM-Clients: android step 2). Returns 0, or -1 for bad arguments,
+/// -2 when the node is not open (or is already open for `open`), -3 when it
+/// could not start.
+///
+/// # Safety
+/// Both pointers must reference valid buffers of the indicated lengths.
+#[no_mangle]
+pub unsafe extern "C" fn im_simple_open(
+    dir: *const u8,
+    dir_len: usize,
+    locale: *const u8,
+    locale_len: usize,
+) -> i32 {
+    if dir.is_null() || locale.is_null() || dir_len == 0 || dir_len > 4096 || locale_len > 64 {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let dir = unsafe { slice::from_raw_parts(dir, dir_len) };
+        let locale = unsafe { slice::from_raw_parts(locale, locale_len) };
+        let (Ok(dir), Ok(locale)) = (std::str::from_utf8(dir), std::str::from_utf8(locale)) else {
+            return INVALID;
+        };
+        match crate::simple::open(std::path::Path::new(dir), locale) {
+            Ok(()) => 0,
+            Err(crate::simple::Error::AlreadyOpen | crate::simple::Error::NotOpen) => -2,
+            Err(_) => -3,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// One request line (`command TAB argument ...`, no line end). On success
+/// the answer is written to `output` and its length is returned; -1 bad
+/// arguments, -2 not open, -3 refused, -4 the answer does not fit.
+///
+/// # Safety
+/// Both pointers must reference valid, disjoint buffers of the indicated lengths.
+#[no_mangle]
+pub unsafe extern "C" fn im_simple_request(
+    line: *const u8,
+    line_len: usize,
+    output: *mut u8,
+    output_len: usize,
+) -> i32 {
+    if line.is_null() || output.is_null() || line_len == 0 || line_len > 8192 || output_len == 0 {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let line = unsafe { slice::from_raw_parts(line, line_len) };
+        let output = unsafe { slice::from_raw_parts_mut(output, output_len) };
+        output.fill(0);
+        let Ok(line) = std::str::from_utf8(line) else {
+            return INVALID;
+        };
+        match crate::simple::request(line) {
+            Ok(answer) if answer.len() <= output.len() && answer.len() <= i32::MAX as usize => {
+                output[..answer.len()].copy_from_slice(answer.as_bytes());
+                answer.len() as i32
+            }
+            Ok(_) => -4,
+            Err(crate::simple::Error::NotOpen) => -2,
+            Err(_) => -3,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// Restores an account from a recovery code into the data folder, before the
+/// node is opened. Writes a note line (as for requests) and returns its
+/// length; -1 bad arguments, -2 the node is open, -3 failed, -4 too small.
+///
+/// # Safety
+/// All pointers must reference valid buffers of the indicated lengths;
+/// `output` is disjoint from the others.
+#[no_mangle]
+pub unsafe extern "C" fn im_simple_restore(
+    dir: *const u8,
+    dir_len: usize,
+    code: *const u8,
+    code_len: usize,
+    output: *mut u8,
+    output_len: usize,
+) -> i32 {
+    if dir.is_null()
+        || code.is_null()
+        || output.is_null()
+        || dir_len == 0
+        || dir_len > 4096
+        || code_len == 0
+        || code_len > 8192
+        || output_len == 0
+    {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let dir = unsafe { slice::from_raw_parts(dir, dir_len) };
+        let code = Zeroizing::new(unsafe { slice::from_raw_parts(code, code_len) }.to_vec());
+        let output = unsafe { slice::from_raw_parts_mut(output, output_len) };
+        output.fill(0);
+        let (Ok(dir), Ok(code)) = (std::str::from_utf8(dir), std::str::from_utf8(&code)) else {
+            return INVALID;
+        };
+        match crate::simple::restore(std::path::Path::new(dir), code) {
+            Ok(answer) if answer.len() <= output.len() => {
+                output[..answer.len()].copy_from_slice(answer.as_bytes());
+                answer.len() as i32
+            }
+            Ok(_) => -4,
+            Err(crate::simple::Error::AlreadyOpen) => -2,
+            Err(_) => -3,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// Lets the node work for `millis` (at most 1000). 0, or -2 when not open.
+#[no_mangle]
+pub extern "C" fn im_simple_tick(millis: u32) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        match crate::simple::tick(std::time::Duration::from_millis(u64::from(
+            millis.min(1000),
+        ))) {
+            Ok(()) => 0,
+            Err(_) => -2,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+#[no_mangle]
+pub extern "C" fn im_simple_close() -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        crate::simple::close();
+        0
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn the_simple_functions_check_their_arguments_and_answer() {
+        let _turn = crate::simple::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            let mut out = [0u8; 256];
+            assert_eq!(
+                im_simple_open(std::ptr::null(), 1, b"en".as_ptr(), 2),
+                INVALID
+            );
+            assert_eq!(
+                im_simple_request(b"version".as_ptr(), 7, out.as_mut_ptr(), out.len()),
+                -2
+            );
+            assert_eq!(im_simple_tick(1), -2);
+            let dir = std::env::temp_dir().join(format!("im-ffi-simple-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let d = dir.to_str().unwrap().as_bytes();
+            assert_eq!(im_simple_open(d.as_ptr(), d.len(), b"de".as_ptr(), 2), 0);
+            assert_eq!(im_simple_open(d.as_ptr(), d.len(), b"de".as_ptr(), 2), -2);
+            let n = im_simple_request(b"version".as_ptr(), 7, out.as_mut_ptr(), out.len());
+            assert!(n > 3 && out.starts_with(b"ok\t"));
+            assert_eq!(
+                im_simple_request(b"home".as_ptr(), 4, out.as_mut_ptr(), 4),
+                -4
+            );
+            assert_eq!(
+                im_simple_request([0xffu8, 0xfe].as_ptr(), 2, out.as_mut_ptr(), out.len()),
+                INVALID
+            );
+            assert_eq!(im_simple_tick(2), 0);
+            let bad = b"not a code";
+            assert_eq!(
+                im_simple_restore(
+                    d.as_ptr(),
+                    d.len(),
+                    bad.as_ptr(),
+                    bad.len(),
+                    out.as_mut_ptr(),
+                    out.len()
+                ),
+                -2
+            );
+            assert_eq!(im_simple_close(), 0);
+            assert_eq!(im_simple_tick(1), -2);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
+    }
+}
