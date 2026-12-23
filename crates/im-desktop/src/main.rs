@@ -280,7 +280,7 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
                 if any {
                     ExitCode::SUCCESS
                 } else {
-                    fail(&text.get("simple.error.share"))
+                    fail(text.get("simple.error.share"))
                 }
             }
             Err(e) => fail(&e),

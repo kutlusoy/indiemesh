@@ -269,7 +269,7 @@ impl Store {
                 // Shares of 64 characters each, written one after the other.
                 let clean: Vec<u8> = code.bytes().filter(u8::is_ascii_alphanumeric).collect();
                 if clean.len() >= 2 * im_backup::shares::TEXT_LEN
-                    && clean.len() % im_backup::shares::TEXT_LEN == 0
+                    && clean.len().is_multiple_of(im_backup::shares::TEXT_LEN)
                 {
                     let shares: Result<Vec<_>, _> = clean
                         .chunks(im_backup::shares::TEXT_LEN)
