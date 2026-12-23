@@ -10,7 +10,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 
 ## Next
 
-- [ ] P2. Address book, more reach with a small book: (a) share a random sample of verified endpoints instead of the newest, so knowledge spreads evenly; (b) keep two "far" links that rotate every ten minutes to a new network prefix, so clusters merge and partitions heal; (c) persist verified endpoints across restarts (the first dial after a start is the only bootstrap otherwise); (d) learn the own public endpoint from what neighbours see and pass it on; (e) carry the payload on radio links (size). The book stays small (256); reach comes from routing, the book only keeps the graph connected.
+- [ ] P2. Address book on radio links: a smaller payload for 100 to 200 octet frames. Done: random sample, far links, endpoints kept across restarts. Own public endpoint behind a port forward (UPnP) is not planned until needed.
 
 - [ ] M2. Cell layer ([IM-Anonymity](IM-Anonymity.md#4-cell-layer)): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of "no relay learns both ends". Ship only after an outside review.
 - [ ] M5. Android: QR code and scan, Keystore wrapping of the identity, screenshots in CI; then no more screens.

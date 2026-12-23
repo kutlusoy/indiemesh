@@ -115,19 +115,25 @@ fn dials_prefer_new_prefixes_and_wait_between_tries() {
     book.learn(peer(1), tcp("20.1.1.1:80"), false, now);
     book.learn(peer(1), tcp("21.1.1.1:80"), false, now);
     let connected = ["20.1.9.9:80".parse().unwrap()];
-    assert_eq!(book.next_dial(&connected, now), Some(tcp("21.1.1.1:80")));
+    assert_eq!(
+        book.next_dial(&connected, now, false),
+        Some(tcp("21.1.1.1:80"))
+    );
     // The second one is in a prefix that has a neighbour already, and the
     // first is waiting for its retry time.
-    assert_eq!(book.next_dial(&connected, now), Some(tcp("20.1.1.1:80")));
-    assert_eq!(book.next_dial(&connected, now), None);
+    assert_eq!(
+        book.next_dial(&connected, now, false),
+        Some(tcp("20.1.1.1:80"))
+    );
+    assert_eq!(book.next_dial(&connected, now, false), None);
     let later = now + RETRY;
-    assert!(book.next_dial(&connected, later).is_some());
+    assert!(book.next_dial(&connected, later, false).is_some());
     // An address that is connected is never dialed again.
     let all = [
         "20.1.1.1:80".parse().unwrap(),
         "21.1.1.1:80".parse().unwrap(),
     ];
-    assert_eq!(book.next_dial(&all, later + RETRY), None);
+    assert_eq!(book.next_dial(&all, later + RETRY, false), None);
 }
 
 #[test]
@@ -145,4 +151,45 @@ fn decoding_survives_random_input() {
             .collect();
         let _ = Payload::decode(&bytes);
     }
+}
+
+#[test]
+fn shares_are_a_random_sample_of_everything_verified() {
+    let now = Instant::now();
+    let mut book = Book::default();
+    for i in 0..40u8 {
+        book.mark_ok(tcp(&format!("{}.{}.1.1:80", 20 + i / 8, i)), now);
+    }
+    let mut seen = std::collections::HashSet::new();
+    for _ in 0..20 {
+        let shared = book.share(false, now);
+        assert_eq!(shared.len(), MAX_SHARED);
+        seen.extend(shared.into_iter().map(|(e, _)| e));
+    }
+    assert!(seen.len() > 30, "only {} different endpoints", seen.len());
+}
+
+#[test]
+fn far_dials_need_a_prefix_without_a_neighbour() {
+    let now = Instant::now();
+    let mut book = Book::default();
+    book.learn(peer(1), tcp("20.1.1.1:80"), false, now);
+    let near = ["20.1.9.9:80".parse().unwrap()];
+    assert_eq!(book.next_dial(&near, now, true), None);
+    book.learn(peer(1), tcp("21.1.1.1:80"), false, now);
+    assert_eq!(book.next_dial(&near, now, true), Some(tcp("21.1.1.1:80")));
+}
+
+#[test]
+fn restored_endpoints_are_verified_but_old() {
+    let now = Instant::now();
+    let mut book = Book::default();
+    book.restore(tcp("8.8.8.8:80"), now);
+    book.restore(tcp("8.8.8.8:80"), now);
+    book.restore(tcp("8.8.4.4:0"), now);
+    assert_eq!(book.verified(), vec![tcp("8.8.8.8:80")]);
+    let shared = book.share(false, now);
+    assert_eq!(shared.len(), 1);
+    assert!(shared[0].1 >= 1000 || shared[0].1 == 0);
+    assert_eq!(book.next_dial(&[], now, false), Some(tcp("8.8.8.8:80")));
 }

@@ -24,6 +24,7 @@ use std::{
 pub const DEFAULT_PORT: u16 = 47474;
 const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
+const BOOK_FILE: &str = "book.txt";
 /// A dial blocks the loop until it ends, so beacon dials are short and rare:
 /// one per 8 seconds, each at most a second, so forged beacons cannot hold the node.
 const BEACON_DIAL_EVERY: Duration = Duration::from_secs(8);
@@ -37,6 +38,11 @@ const MAX_AUTO_PEERS: usize = 8;
 const QUIET_AT: usize = 4;
 /// With fewer neighbours than this the node dials from its address book.
 const WANT_PEERS: usize = 4;
+/// Long links to network prefixes without a neighbour: at most this many, the
+/// oldest is replaced by a new one every ten minutes, so clusters merge and
+/// partitions heal.
+const FAR_LINKS: usize = 2;
+const FAR_ROTATE: Duration = Duration::from_secs(600);
 const BOOK_DIAL_EVERY: Duration = Duration::from_secs(10);
 const BOOK_DIAL_TIMEOUT: Duration = Duration::from_secs(1);
 /// The book goes to every neighbour this often, or sooner (but not within
@@ -76,6 +82,9 @@ pub struct Net {
     last_book_dial: Instant,
     book_dial_every: Duration,
     book_wait: Duration,
+    far: Vec<(PeerId, Instant)>,
+    last_far: Instant,
+    far_rotate: Duration,
     book_gap: Duration,
     book_news: bool,
     /// The listening endpoints each neighbour named.
@@ -165,10 +174,15 @@ impl Net {
             last_book_dial: Instant::now() - BOOK_DIAL_EVERY,
             book_dial_every: BOOK_DIAL_EVERY,
             book_wait: BOOK_DIAL_EVERY,
+            far: Vec::new(),
+            last_far: Instant::now(),
+            far_rotate: FAR_ROTATE,
             book_gap: BOOK_GAP,
             book_news: false,
             advertised: Vec::new(),
         };
+        let mut net = net;
+        net.load_book();
         Ok(net)
     }
 
@@ -207,6 +221,7 @@ impl Net {
     pub fn set_book_timing(&mut self, dial_every: Duration, gap: Duration) {
         self.book_dial_every = dial_every;
         self.book_wait = dial_every;
+        self.far_rotate = dial_every * 4;
         self.book.set_retry(dial_every * 3);
         self.book_gap = gap;
     }
@@ -297,22 +312,38 @@ impl Net {
                 None => self.sent_book.push((*peer, now)),
             }
         }
-        if peers.len() >= WANT_PEERS || self.last_book_dial.elapsed() < self.book_wait {
+        self.far.retain(|(p, _)| peers.contains(p));
+        let want = peers.len() < WANT_PEERS;
+        let rotate =
+            !want && peers.len() < MAX_AUTO_PEERS && self.last_far.elapsed() >= self.far_rotate;
+        if !(want || rotate) || self.last_book_dial.elapsed() < self.book_wait {
             return;
         }
         let mut connected: Vec<SocketAddr> = peers.iter().filter_map(|p| node.remote(*p)).collect();
         connected.extend(self.advertised.iter().flat_map(|(_, a)| *a));
-        let Some(endpoint) = self.book.next_dial(&connected, now) else {
+        let Some(endpoint) = self.book.next_dial(&connected, now, !want) else {
             return;
         };
         self.last_book_dial = now;
+        if rotate {
+            self.last_far = now;
+        }
         // Jitter: two nodes that dial each other at the same moment block each
         // other's handshake, so their next tries must not stay in step.
         let mut byte = [0u8; 1];
         let _ = getrandom::fill(&mut byte);
         self.book_wait = self.book_dial_every + self.book_dial_every * u32::from(byte[0]) / 256;
         match dial(app, &endpoint.text(), None, BOOK_DIAL_TIMEOUT) {
-            Ok(_) => self.verified(endpoint, now),
+            Ok(peer) => {
+                self.verified(endpoint, now);
+                if rotate {
+                    self.far.push((peer, now));
+                    while self.far.len() > FAR_LINKS {
+                        let (old, _) = self.far.remove(0);
+                        let _ = app.easy_mut().node_mut().close_peer(old);
+                    }
+                }
+            }
             Err(()) => self.book.mark_fail(endpoint, now),
         }
     }
@@ -320,6 +351,38 @@ impl Net {
     fn verified(&mut self, endpoint: Endpoint, now: Instant) {
         if self.book.mark_ok(endpoint, now) {
             self.book_news = true;
+            self.save_book();
+        }
+    }
+
+    /// The endpoints that answered are kept across restarts, one per line:
+    /// `tcp` or `udp`, then the address.
+    fn save_book(&self) {
+        let text: String = self
+            .book
+            .verified()
+            .iter()
+            .map(|e| format!("{} {}\n", if e.udp { "udp" } else { "tcp" }, e.addr))
+            .collect();
+        let _ = fs::write(self.dir.join(BOOK_FILE), text);
+    }
+
+    fn load_book(&mut self) {
+        let text = fs::read_to_string(self.dir.join(BOOK_FILE)).unwrap_or_default();
+        let now = Instant::now();
+        for line in text.lines().take(book::MAX_ENTRIES) {
+            let Some((kind, addr)) = line.split_once(' ') else {
+                continue;
+            };
+            if let (Ok(addr), true) = (addr.parse(), matches!(kind, "tcp" | "udp")) {
+                self.book.restore(
+                    Endpoint {
+                        addr,
+                        udp: kind == "udp",
+                    },
+                    now,
+                );
+            }
         }
     }
 

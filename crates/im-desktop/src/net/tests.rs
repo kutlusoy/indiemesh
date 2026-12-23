@@ -324,3 +324,26 @@ fn the_address_book_connects_a_chain_of_nodes() {
         "links {total}, peers {peers:?}, books {books:?}"
     );
 }
+
+#[test]
+fn verified_endpoints_survive_a_restart() {
+    let d = dir("persist");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let beacons = || im_discovery::beacon::Config {
+        port: 0,
+        ..Default::default()
+    };
+    let mut net = Net::start_with(&d, &mut app, LOCAL, None, beacons()).unwrap();
+    assert_eq!(net.book_len(), 0);
+    let endpoint = Endpoint {
+        addr: "8.8.8.8:47474".parse().unwrap(),
+        udp: false,
+    };
+    net.verified(endpoint, Instant::now());
+    drop(net);
+    let mut app2 = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    drop(app);
+    let net = Net::start_with(&d, &mut app2, LOCAL, None, beacons()).unwrap();
+    assert_eq!(net.book_len(), 1);
+    let _ = fs::remove_dir_all(d);
+}

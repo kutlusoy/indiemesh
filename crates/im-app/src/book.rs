@@ -74,6 +74,12 @@ fn prefix(ip: IpAddr) -> Prefix {
     }
 }
 
+fn seed() -> u64 {
+    let mut bytes = [0u8; 8];
+    let _ = getrandom::fill(&mut bytes);
+    u64::from_le_bytes(bytes) | 1
+}
+
 struct Entry {
     endpoint: Endpoint,
     source: Option<PeerId>,
@@ -86,6 +92,7 @@ struct Entry {
 pub struct Book {
     entries: Vec<Entry>,
     retry: Duration,
+    rng: u64,
 }
 
 impl Default for Book {
@@ -93,6 +100,7 @@ impl Default for Book {
         Self {
             entries: Vec::new(),
             retry: RETRY,
+            rng: seed(),
         }
     }
 }
@@ -204,10 +212,18 @@ impl Book {
         }
     }
 
-    /// What to tell a neighbour: endpoints that answered recently, newest
-    /// first, with their age in minutes. Private ones only to a neighbour on
-    /// a private network.
-    pub fn share(&self, lan: bool, now: Instant) -> Vec<(Endpoint, u16)> {
+    fn random(&mut self) -> u64 {
+        self.rng ^= self.rng << 13;
+        self.rng ^= self.rng >> 7;
+        self.rng ^= self.rng << 17;
+        self.rng
+    }
+
+    /// What to tell a neighbour: a random sample of the endpoints that
+    /// answered recently (so what is known spreads evenly and not only the
+    /// newest), with their age in minutes. Private ones only to a neighbour
+    /// on a private network.
+    pub fn share(&mut self, lan: bool, now: Instant) -> Vec<(Endpoint, u16)> {
         let mut verified: Vec<(Instant, Endpoint)> = self
             .entries
             .iter()
@@ -216,10 +232,14 @@ impl Book {
                 now.saturating_duration_since(*at) < FRESH && (lan || is_public(e.addr.ip()))
             })
             .collect();
-        verified.sort_by_key(|(at, _)| std::cmp::Reverse(*at));
+        let take = verified.len().min(MAX_SHARED);
+        for i in 0..take {
+            let j = i + (self.random() % (verified.len() - i) as u64) as usize;
+            verified.swap(i, j);
+        }
         verified
             .into_iter()
-            .take(MAX_SHARED)
+            .take(take)
             .map(|(at, e)| {
                 let minutes = now.saturating_duration_since(at).as_secs() / 60;
                 (e, minutes.min(u64::from(u16::MAX)) as u16)
@@ -227,10 +247,51 @@ impl Book {
             .collect()
     }
 
+    /// The endpoints worth keeping across a restart: those that answered.
+    pub fn verified(&self) -> Vec<Endpoint> {
+        self.entries
+            .iter()
+            .filter(|e| e.ok.is_some())
+            .map(|e| e.endpoint)
+            .collect()
+    }
+
+    /// Puts back an endpoint that answered before the restart. It counts as
+    /// verified but old, so it is tried first and passed on only while fresh.
+    pub fn restore(&mut self, endpoint: Endpoint, now: Instant) {
+        if endpoint.addr.port() == 0
+            || never(endpoint.addr.ip())
+            || self.entries.len() >= MAX_ENTRIES
+        {
+            return;
+        }
+        if self.entries.iter().any(|e| e.endpoint == endpoint) {
+            return;
+        }
+        self.entries.push(Entry {
+            endpoint,
+            source: None,
+            seen: now,
+            ok: Some(
+                now.checked_sub(Duration::from_secs(24 * 3600))
+                    .unwrap_or(now),
+            ),
+            fails: 0,
+            tried: None,
+        });
+    }
+
     /// The next endpoint worth a dial: not tried lately, not an address that is
     /// connected already (either port of it), and preferably in a network prefix the node has no
     /// neighbour in yet, so the mesh does not form clusters.
-    pub fn next_dial(&mut self, connected: &[SocketAddr], now: Instant) -> Option<Endpoint> {
+    /// With `far_only` only an endpoint in a network prefix without any
+    /// neighbour qualifies: the long links that join clusters.
+    pub fn next_dial(
+        &mut self,
+        connected: &[SocketAddr],
+        now: Instant,
+        far_only: bool,
+    ) -> Option<Endpoint> {
         let used: Vec<Prefix> = connected.iter().map(|a| prefix(a.ip())).collect();
         let best = self
             .entries
@@ -240,6 +301,7 @@ impl Book {
                 e.tried
                     .is_none_or(|at| now.saturating_duration_since(at) >= self.retry)
                     && !connected.contains(&e.endpoint.addr)
+                    && !(far_only && used.contains(&prefix(e.endpoint.addr.ip())))
             })
             .min_by_key(|(_, e)| {
                 (
