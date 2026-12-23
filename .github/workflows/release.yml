@@ -139,7 +139,7 @@ jobs:
           cat > notes.md <<NOTES
           IndieMesh ${{ steps.meta.outputs.version }}
 
-          Files: the Android app, the desktop apps with the window (Linux, Windows), the program alone for Raspberry Pi class boards and routers (Linux arm64 and armv7, static) and for macOS. SHA256SUMS lists every file; check it before use.
+          Files: the Android app, the desktop apps with the window (Linux, Windows), the program alone for Raspberry Pi class boards and routers (Linux arm64 and armv7, static) and for macOS, the radio dongle firmware with a flash tool. SHA256SUMS lists every file; check it before use.
 
           Experimental and not independently reviewed (see IM-Releases: freeze).
           NOTES
@@ -198,6 +198,41 @@ jobs:
           mkdir -p "dist/$name"
           cp "target/${{ matrix.target }}/release/indiemesh" "dist/$name/"
           cp VERSION README.md LICENSE "dist/$name/"
+          (cd dist && tar -czf "$name.tar.gz" "$name")
+          echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
+      - name: Attach to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" --repo "${{ github.repository }}"
+
+  dongle:
+    name: "Release: radio dongle"
+    needs: [prepare, cli]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust and the flash tool
+        shell: bash
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf
+          rustup default ${{ env.RUST_VERSION }}
+          cargo install espflash --version 4.7.0 --locked --root "$RUNNER_TEMP/espflash"
+      - name: Build and package
+        shell: bash
+        run: |
+          name="indiemesh-dongle-${{ needs.prepare.outputs.version }}"
+          mkdir -p "dist/$name"
+          (cd firmware/esp32c3-dongle && cargo build --release --locked)
+          "$RUNNER_TEMP/espflash/bin/espflash" save-image --chip esp32c3 --merge --flash-size 4mb \
+            firmware/esp32c3-dongle/target/riscv32imc-unknown-none-elf/release/indiemesh-esp32c3-dongle \
+            "dist/$name/dongle-esp32c3.bin"
+          cp "$RUNNER_TEMP/espflash/bin/espflash" tools/flash.py LICENSE "dist/$name/"
           (cd dist && tar -czf "$name.tar.gz" "$name")
           echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
       - name: Attach to the draft release
@@ -427,7 +462,7 @@ jobs:
 
   publish:
     name: "Release: publish"
-    needs: [prepare, cli, desktop, android]
+    needs: [prepare, cli, dongle, desktop, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
