@@ -278,3 +278,55 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_tcpReceiveOn(
     clear_bytes(buffer, sizeof(buffer));
     return result;
 }
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleOpen(
+        JNIEnv *env, jclass type, jbyteArray dir_array, jbyteArray locale_array) {
+    (void)type;
+    if (dir_array == NULL || locale_array == NULL) return -1;
+    jsize dir_len = (*env)->GetArrayLength(env, dir_array);
+    jsize locale_len = (*env)->GetArrayLength(env, locale_array);
+    if (dir_len < 1 || dir_len > 4096 || locale_len > 64) return -1;
+    uint8_t dir[4096];
+    uint8_t locale[64];
+    (*env)->GetByteArrayRegion(env, dir_array, 0, dir_len, (jbyte *)dir);
+    if ((*env)->ExceptionCheck(env)) return -7;
+    if (locale_len > 0) {
+        (*env)->GetByteArrayRegion(env, locale_array, 0, locale_len, (jbyte *)locale);
+        if ((*env)->ExceptionCheck(env)) return -7;
+    }
+    return im_simple_open(dir, (size_t)dir_len, locale, (size_t)locale_len);
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleRequest(
+        JNIEnv *env, jclass type, jbyteArray line_array, jbyteArray output_array) {
+    (void)type;
+    if (line_array == NULL || !exact(env, output_array, IM_SIMPLE_ANSWER_MAX)) return -1;
+    jsize line_len = (*env)->GetArrayLength(env, line_array);
+    if (line_len < 1 || line_len > 8192) return -1;
+    uint8_t line[8192];
+    uint8_t output[IM_SIMPLE_ANSWER_MAX];
+    (*env)->GetByteArrayRegion(env, line_array, 0, line_len, (jbyte *)line);
+    if ((*env)->ExceptionCheck(env)) return -7;
+    jint result = im_simple_request(line, (size_t)line_len, output, sizeof(output));
+    if (result >= 0) {
+        (*env)->SetByteArrayRegion(env, output_array, 0, result, (jbyte *)output);
+    }
+    clear_bytes(output, sizeof(output));
+    clear_bytes(line, sizeof(line));
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleTick(
+        JNIEnv *env, jclass type, jint millis) {
+    (void)env;
+    (void)type;
+    if (millis < 0) return -1;
+    return im_simple_tick((uint32_t)millis);
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleClose(
+        JNIEnv *env, jclass type) {
+    (void)env;
+    (void)type;
+    return im_simple_close();
+}

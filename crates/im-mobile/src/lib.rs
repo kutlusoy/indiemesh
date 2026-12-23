@@ -16,6 +16,8 @@ pub mod host;
 pub mod policy;
 #[cfg(feature = "host")]
 pub mod quality;
+#[cfg(feature = "simple")]
+pub mod simple;
 #[cfg(feature = "host")]
 pub mod supervisor;
 #[cfg(feature = "host")]

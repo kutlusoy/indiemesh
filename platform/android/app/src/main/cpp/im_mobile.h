@@ -54,4 +54,11 @@ int64_t im_mobile_tcp_send_next(const uint8_t *data, size_t len);
 int64_t im_mobile_tcp_send_preferred(const uint8_t *data, size_t len);
 int32_t im_mobile_tcp_receive_on(int64_t id, uint8_t *output, size_t len);
 
+/* Simple mode (IM-0049): one line commands of IM-0048 as function calls. */
+#define IM_SIMPLE_ANSWER_MAX 16384
+int32_t im_simple_open(const uint8_t *dir, size_t dir_len, const uint8_t *locale, size_t locale_len);
+int32_t im_simple_request(const uint8_t *line, size_t line_len, uint8_t *output, size_t output_len);
+int32_t im_simple_tick(uint32_t millis);
+int32_t im_simple_close(void);
+
 #endif

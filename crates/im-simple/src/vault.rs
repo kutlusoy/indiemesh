@@ -15,16 +15,16 @@ pub trait Vault {
 }
 
 /// The vault of this system for the data folder `dir`, if the system has one.
-pub fn system(dir: &Path) -> Option<Box<dyn Vault>> {
+pub fn system(dir: &Path) -> Option<Box<dyn Vault + Send>> {
     #[cfg(windows)]
     {
         Some(Box::new(dpapi::Dpapi::new(dir)))
     }
-    #[cfg(all(unix, not(target_os = "macos")))]
+    #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
         Some(Box::new(SecretTool::new(dir)))
     }
-    #[cfg(target_os = "macos")]
+    #[cfg(any(target_os = "macos", target_os = "android"))]
     {
         let _ = dir;
         None

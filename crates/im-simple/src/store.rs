@@ -37,7 +37,7 @@ pub fn data_dir() -> io::Result<PathBuf> {
 
 pub struct Store {
     dir: PathBuf,
-    vault: Option<Box<dyn Vault>>,
+    vault: Option<Box<dyn Vault + Send>>,
 }
 
 /// An identity loaded or made by `Store::identity`.
@@ -81,7 +81,10 @@ impl Store {
         Self::open_with(dir, vault)
     }
 
-    pub fn open_with(dir: impl Into<PathBuf>, vault: Option<Box<dyn Vault>>) -> io::Result<Self> {
+    pub fn open_with(
+        dir: impl Into<PathBuf>,
+        vault: Option<Box<dyn Vault + Send>>,
+    ) -> io::Result<Self> {
         let dir = dir.into();
         fs::create_dir_all(&dir)?;
         #[cfg(unix)]
@@ -297,31 +300,31 @@ mod tests {
         let _ = fs::remove_dir_all(dir);
     }
 
-    use std::{cell::RefCell, rc::Rc};
+    use std::sync::{Arc, Mutex};
 
     /// A vault in memory that can be made to fail or to forget.
     #[derive(Clone, Default)]
     struct Memory {
-        value: Rc<RefCell<Option<Vec<u8>>>>,
-        broken: Rc<RefCell<bool>>,
+        value: Arc<Mutex<Option<Vec<u8>>>>,
+        broken: Arc<Mutex<bool>>,
     }
 
     impl Vault for Memory {
         fn load(&self) -> io::Result<Option<Vec<u8>>> {
-            if *self.broken.borrow() {
+            if *self.broken.lock().unwrap() {
                 return Err(io::Error::other("no secret store"));
             }
-            Ok(self.value.borrow().clone())
+            Ok(self.value.lock().unwrap().clone())
         }
         fn save(&self, secret: &[u8]) -> io::Result<()> {
-            if *self.broken.borrow() {
+            if *self.broken.lock().unwrap() {
                 return Err(io::Error::other("no secret store"));
             }
-            *self.value.borrow_mut() = Some(secret.to_vec());
+            *self.value.lock().unwrap() = Some(secret.to_vec());
             Ok(())
         }
         fn clear(&self) -> io::Result<()> {
-            *self.value.borrow_mut() = None;
+            *self.value.lock().unwrap() = None;
             Ok(())
         }
     }
@@ -336,7 +339,7 @@ mod tests {
         let vault = Memory::default();
         let store = with_vault(&dir, &vault);
         let first = store.identity().unwrap();
-        assert!(first.created && vault.value.borrow().is_some());
+        assert!(first.created && vault.value.lock().unwrap().is_some());
         assert!(!dir.join(IDENTITY).exists());
         let again = with_vault(&dir, &vault).identity().unwrap();
         assert_eq!(first.key.peer_id().unwrap(), again.key.peer_id().unwrap());
@@ -357,7 +360,7 @@ mod tests {
         let vault = Memory::default();
         let moved = with_vault(&dir, &vault).identity().unwrap();
         assert_eq!(moved.key.peer_id().unwrap(), id);
-        assert!(vault.value.borrow().is_some());
+        assert!(vault.value.lock().unwrap().is_some());
         assert!(!dir.join(IDENTITY).exists());
         let _ = fs::remove_dir_all(dir);
     }
@@ -366,7 +369,7 @@ mod tests {
     fn without_a_working_secret_store_the_file_is_used() {
         let dir = temp("vault-broken");
         let vault = Memory::default();
-        *vault.broken.borrow_mut() = true;
+        *vault.broken.lock().unwrap() = true;
         let store = with_vault(&dir, &vault);
         let first = store.identity().unwrap();
         assert!(dir.join(IDENTITY).exists() && !dir.join(IN_VAULT).exists());
@@ -380,9 +383,9 @@ mod tests {
         let dir = temp("vault-silent");
         let vault = Memory::default();
         with_vault(&dir, &vault).identity().unwrap();
-        *vault.value.borrow_mut() = None;
+        *vault.value.lock().unwrap() = None;
         assert!(with_vault(&dir, &vault).identity().is_err());
-        *vault.broken.borrow_mut() = true;
+        *vault.broken.lock().unwrap() = true;
         assert!(with_vault(&dir, &vault).identity().is_err());
         assert!(Store::open(&dir).unwrap().identity().is_err());
         let _ = fs::remove_dir_all(dir);

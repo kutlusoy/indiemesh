@@ -544,6 +544,96 @@ pub unsafe extern "C" fn im_mobile_tcp_receive_on(id: i64, output: *mut u8, len:
     result
 }
 
+/// The simple mode (IM-0049 step 2). Returns 0, or -1 for bad arguments,
+/// -2 when the node is not open (or is already open for `open`), -3 when it
+/// could not start.
+///
+/// # Safety
+/// Both pointers must reference valid buffers of the indicated lengths.
+#[no_mangle]
+pub unsafe extern "C" fn im_simple_open(
+    dir: *const u8,
+    dir_len: usize,
+    locale: *const u8,
+    locale_len: usize,
+) -> i32 {
+    if dir.is_null() || locale.is_null() || dir_len == 0 || dir_len > 4096 || locale_len > 64 {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let dir = unsafe { slice::from_raw_parts(dir, dir_len) };
+        let locale = unsafe { slice::from_raw_parts(locale, locale_len) };
+        let (Ok(dir), Ok(locale)) = (std::str::from_utf8(dir), std::str::from_utf8(locale)) else {
+            return INVALID;
+        };
+        match crate::simple::open(std::path::Path::new(dir), locale) {
+            Ok(()) => 0,
+            Err(crate::simple::Error::AlreadyOpen | crate::simple::Error::NotOpen) => -2,
+            Err(_) => -3,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// One request line (`command TAB argument ...`, no line end). On success
+/// the answer is written to `output` and its length is returned; -1 bad
+/// arguments, -2 not open, -3 refused, -4 the answer does not fit.
+///
+/// # Safety
+/// Both pointers must reference valid, disjoint buffers of the indicated lengths.
+#[no_mangle]
+pub unsafe extern "C" fn im_simple_request(
+    line: *const u8,
+    line_len: usize,
+    output: *mut u8,
+    output_len: usize,
+) -> i32 {
+    if line.is_null() || output.is_null() || line_len == 0 || line_len > 8192 || output_len == 0 {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let line = unsafe { slice::from_raw_parts(line, line_len) };
+        let output = unsafe { slice::from_raw_parts_mut(output, output_len) };
+        output.fill(0);
+        let Ok(line) = std::str::from_utf8(line) else {
+            return INVALID;
+        };
+        match crate::simple::request(line) {
+            Ok(answer) if answer.len() <= output.len() && answer.len() <= i32::MAX as usize => {
+                output[..answer.len()].copy_from_slice(answer.as_bytes());
+                answer.len() as i32
+            }
+            Ok(_) => -4,
+            Err(crate::simple::Error::NotOpen) => -2,
+            Err(_) => -3,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// Lets the node work for `millis` (at most 1000). 0, or -2 when not open.
+#[no_mangle]
+pub extern "C" fn im_simple_tick(millis: u32) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        match crate::simple::tick(std::time::Duration::from_millis(u64::from(
+            millis.min(1000),
+        ))) {
+            Ok(()) => 0,
+            Err(_) => -2,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+#[no_mangle]
+pub extern "C" fn im_simple_close() -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        crate::simple::close();
+        0
+    }))
+    .unwrap_or(INTERNAL)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -570,5 +660,44 @@ mod tests {
         let mut path = path;
         path.quality.recent_write_us_per_kib = Some(42);
         assert_eq!(quality_row(path)[9], 42);
+    }
+
+    #[test]
+    fn the_simple_functions_check_their_arguments_and_answer() {
+        let _turn = crate::simple::TEST_LOCK
+            .lock()
+            .unwrap_or_else(|e| e.into_inner());
+        unsafe {
+            let mut out = [0u8; 256];
+            assert_eq!(
+                im_simple_open(std::ptr::null(), 1, b"en".as_ptr(), 2),
+                INVALID
+            );
+            assert_eq!(
+                im_simple_request(b"version".as_ptr(), 7, out.as_mut_ptr(), out.len()),
+                -2
+            );
+            assert_eq!(im_simple_tick(1), -2);
+            let dir = std::env::temp_dir().join(format!("im-ffi-simple-{}", std::process::id()));
+            let _ = std::fs::remove_dir_all(&dir);
+            std::fs::create_dir_all(&dir).unwrap();
+            let d = dir.to_str().unwrap().as_bytes();
+            assert_eq!(im_simple_open(d.as_ptr(), d.len(), b"de".as_ptr(), 2), 0);
+            assert_eq!(im_simple_open(d.as_ptr(), d.len(), b"de".as_ptr(), 2), -2);
+            let n = im_simple_request(b"version".as_ptr(), 7, out.as_mut_ptr(), out.len());
+            assert!(n > 3 && out.starts_with(b"ok\t"));
+            assert_eq!(
+                im_simple_request(b"home".as_ptr(), 4, out.as_mut_ptr(), 4),
+                -4
+            );
+            assert_eq!(
+                im_simple_request([0xffu8, 0xfe].as_ptr(), 2, out.as_mut_ptr(), out.len()),
+                INVALID
+            );
+            assert_eq!(im_simple_tick(2), 0);
+            assert_eq!(im_simple_close(), 0);
+            assert_eq!(im_simple_tick(1), -2);
+            let _ = std::fs::remove_dir_all(&dir);
+        }
     }
 }

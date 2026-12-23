@@ -459,8 +459,10 @@ name = "im-mobile"
 version = "0.1.0"
 dependencies = [
  "im-core",
+ "im-desktop",
  "im-link",
  "im-session",
+ "im-simple",
  "zeroize",
 ]
 
