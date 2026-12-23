@@ -242,11 +242,15 @@ impl Net {
         let mine = beacons.nonce();
         let peers = app.easy().node().peers().count();
         beacons.set_quiet(peers >= QUIET_AT);
-        beacons.set_caps(if app.easy().settings().relaying {
+        let mut caps = if app.easy().settings().relaying {
             beacon::RELAY
         } else {
             0
-        });
+        };
+        if !self.exposed.is_empty() {
+            caps |= beacon::SERVICES;
+        }
+        beacons.set_caps(caps);
         for heard in beacons.poll(now) {
             if let Some(endpoint) = heard.udp() {
                 if self.heard.len() < 256 && !self.heard.iter().any(|h| h.0 == endpoint) {
@@ -260,11 +264,19 @@ impl Net {
         }
         // Only endpoints that are still in the list of beacons are tried.
         let live: Vec<SocketAddr> = beacons.heard().filter_map(|h| h.udp()).collect();
+        let relays: Vec<SocketAddr> = beacons
+            .heard()
+            .filter(|h| h.caps & beacon::RELAY != 0)
+            .filter_map(|h| h.udp())
+            .collect();
         self.heard.retain(|(endpoint, ..)| live.contains(endpoint));
-        if let Some((endpoint, at, ..)) =
-            self.heard.iter_mut().find(|(_, at, first, first_dial)| {
+        if let Some((endpoint, at, ..)) = self
+            .heard
+            .iter_mut()
+            .filter(|(_, at, first, first_dial)| {
                 at.elapsed() >= BEACON_RETRY && (*first_dial || first.elapsed() >= BEACON_YIELD)
             })
+            .min_by_key(|(endpoint, ..)| !relays.contains(endpoint))
         {
             *at = now;
             let addr = *endpoint;
