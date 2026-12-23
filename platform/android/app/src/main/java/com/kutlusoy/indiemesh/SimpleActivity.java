@@ -34,7 +34,7 @@ import java.util.concurrent.Executors;
 public final class SimpleActivity extends Activity {
     private static final int SCAN = 1;
 
-    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, BACKUP, SETTINGS, EXPERT }
+    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, BACKUP, SETTINGS, EXPERT }
 
     private static final long REFRESH_MS = 2_000;
 
@@ -47,6 +47,14 @@ public final class SimpleActivity extends Activity {
     /** An `indiemesh:` link that opened the app: the Add screen starts with it. */
     private String pendingLink;
     private boolean destroyed;
+    private final Runnable chatRefresh = new Runnable() {
+        @Override public void run() {
+            if (screen == Screen.CHAT) loadChat();
+        }
+    };
+    private TextView chatLog;
+    private ScrollView chatScroll;
+    private int chatShown = -1;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (screen == Screen.HOME) show(Screen.HOME);
@@ -106,6 +114,9 @@ public final class SimpleActivity extends Activity {
             case BACKUP:
             case SETTINGS:
                 show(Screen.HOME);
+                break;
+            case CHAT:
+                show(Screen.CONTACT);
                 break;
             case EXPERT:
                 show(Screen.SETTINGS);
@@ -233,6 +244,7 @@ public final class SimpleActivity extends Activity {
 
     private void show(Screen next) {
         ui.removeCallbacks(refresh);
+        ui.removeCallbacks(chatRefresh);
         screen = next;
         switch (next) {
             case WELCOME: welcome(); break;
@@ -240,6 +252,7 @@ public final class SimpleActivity extends Activity {
             case HOME: home(); break;
             case ADD: add(); break;
             case CONTACT: contact(); break;
+            case CHAT: chat(); break;
             case BACKUP: backup(); break;
             case SETTINGS: settings(); break;
             case EXPERT: expert(); break;
@@ -430,6 +443,7 @@ public final class SimpleActivity extends Activity {
         TextView address = text(page, contactAddress);
         address.setTextIsSelectable(true);
         TextView state = text(page, "");
+        button(page, t("simple.chat.open"), v -> show(Screen.CHAT));
         Button toggle = button(page, "", v -> { });
         button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
@@ -464,6 +478,107 @@ public final class SimpleActivity extends Activity {
                                 ask(() -> SimpleHost.get().ask("block", contactAddress), a -> show(Screen.CONTACT)))
                         .setNegativeButton(t("simple.expert.cancel"), null).show());
             }
+        });
+    }
+
+    private static String unescape(String text) {
+        StringBuilder out = new StringBuilder();
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == '\\' && i + 1 < text.length()) {
+                char n = text.charAt(++i);
+                out.append(n == 'n' ? '\n' : n == 't' ? '\t' : n);
+            } else {
+                out.append(c);
+            }
+        }
+        return out.toString();
+    }
+
+    private static String escape(String text) {
+        return text.replace("\\", "\\\\").replace("\n", "\\n").replace("\t", "\\t").replace("\r", "");
+    }
+
+    private void chat() {
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setPadding(dp(16), dp(16), dp(16), dp(8));
+        title(root, contactName);
+        chatScroll = new ScrollView(this);
+        chatLog = new TextView(this);
+        chatLog.setTextSize(16);
+        chatLog.setPadding(0, dp(6), 0, dp(6));
+        chatLog.setTextIsSelectable(true);
+        chatScroll.addView(chatLog);
+        root.addView(chatScroll, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        LinearLayout row = new LinearLayout(this);
+        row.setOrientation(LinearLayout.HORIZONTAL);
+        EditText input = new EditText(this);
+        input.setHint(t("simple.chat.hint"));
+        input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
+                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
+        input.setMaxLines(4);
+        row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        Button send = new Button(this);
+        send.setText(t("simple.chat.send"));
+        send.setOnClickListener(v -> {
+            String message = input.getText().toString().trim();
+            if (message.isEmpty()) return;
+            ask(() -> SimpleHost.get().ask("chat-send", contactAddress, escape(message)), answer -> {
+                if (answer != null && answer.ok) {
+                    input.setText("");
+                    loadChat();
+                } else {
+                    note(answer);
+                }
+            });
+        });
+        row.addView(send);
+        root.addView(row);
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.HORIZONTAL);
+        Button clear = new Button(this);
+        clear.setText(t("simple.chat.clear"));
+        clear.setOnClickListener(v -> new AlertDialog.Builder(this)
+                .setMessage(t("simple.chat.clear") + ": " + contactName)
+                .setPositiveButton(t("simple.chat.clear"), (d, w) ->
+                        ask(() -> SimpleHost.get().ask("chat-clear", contactAddress), a -> loadChat()))
+                .setNegativeButton(t("simple.expert.cancel"), null).show());
+        Button back = new Button(this);
+        back.setText(t("simple.dialog.back"));
+        back.setOnClickListener(v -> show(Screen.CONTACT));
+        bottom.addView(clear, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        bottom.addView(back, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        root.addView(bottom);
+        setContentView(root);
+        chatShown = -1;
+        loadChat();
+    }
+
+    private void loadChat() {
+        ask(() -> SimpleHost.get().ask("chat-log", contactAddress, "0"), answer -> {
+            if (answer == null || screen != Screen.CHAT) return;
+            java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
+            StringBuilder out = new StringBuilder();
+            int count = 0;
+            for (String[] line : answer.lines) {
+                if (line.length < 5 || !line[0].equals("msg")) continue;
+                int flags = parse(line[2]);
+                boolean mine = (flags & 1) != 0;
+                String mark = !mine ? "" : (flags & 2) != 0 ? " \u2713" : " \u2026";
+                long ms = 0;
+                try { ms = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }
+                out.append(mine ? "> " : "< ").append(unescape(line[4])).append("  ")
+                        .append(clock.format(new java.util.Date(ms))).append(mark).append("\n\n");
+                count++;
+            }
+            chatLog.setText(count == 0 ? t("simple.chat.empty") : out.toString().trim());
+            if (count != chatShown) {
+                chatShown = count;
+                chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+            }
+            ui.postDelayed(chatRefresh, REFRESH_MS);
         });
     }
 

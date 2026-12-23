@@ -81,5 +81,11 @@
   "simple.scan.hint": "Apunta la cámara al código de la otra persona.",
   "simple.scan.denied": "Escanear necesita la cámara. Aún puedes pegar la dirección.",
   "simple.error.not_contact": "El chat solo funciona con contactos. Añade primero a esta persona.",
-  "simple.error.chat": "No se puede enviar este mensaje (vacío, demasiado largo o demasiados en espera)."
+  "simple.error.chat": "No se puede enviar este mensaje (vacío, demasiado largo o demasiados en espera).",
+  "simple.chat.open": "Mensaje",
+  "simple.chat.send": "Enviar",
+  "simple.chat.hint": "Escribe un mensaje",
+  "simple.chat.empty": "Aún no hay mensajes.",
+  "simple.chat.clear": "Borrar chat",
+  "simple.done": "Hecho."
 }

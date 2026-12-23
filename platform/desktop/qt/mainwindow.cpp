@@ -1,4 +1,5 @@
 #include "mainwindow.h"
+#include "chatwindow.h"
 
 #include "background.h"
 
@@ -188,6 +189,7 @@ QWidget *MainWindow::buildContact() {
     contactAddress_ = label();
     contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     contactState_ = label();
+    contactChat_ = new QPushButton;
     contactBlock_ = new QPushButton;
     contactRemove_ = new QPushButton;
     contactBack_ = new QPushButton;
@@ -212,8 +214,17 @@ QWidget *MainWindow::buildContact() {
         showPage(HomePage);
         refresh();
     });
+    connect(contactChat_, &QPushButton::clicked, this, [this] {
+        if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
+        const Contact c = last_.contacts.at(selected_);
+        ChatWindow *&window = chats_[c.address];
+        if (!window) window = new ChatWindow(client_, strings_, c.address, c.name);
+        window->show();
+        window->raise();
+        window->activateWindow();
+    });
     connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({contactName_, contactAddress_, contactState_, contactBlock_, contactRemove_, contactBack_});
+    return column({contactName_, contactAddress_, contactState_, contactChat_, contactBlock_, contactRemove_, contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -306,6 +317,8 @@ void MainWindow::applyTexts() {
     addName_->setPlaceholderText(t("simple.add.name"));
     addConfirm_->setText(t("simple.home.add"));
     addBack_->setText(t("simple.dialog.back"));
+    contactChat_->setText(t("simple.chat.open"));
+    for (ChatWindow *w : chats_) w->applyTexts();
     contactBlock_->setText(t("simple.contact.block"));
     contactRemove_->setText(t("simple.contact.remove"));
     contactBack_->setText(t("simple.dialog.back"));

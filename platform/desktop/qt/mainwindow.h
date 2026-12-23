@@ -1,11 +1,13 @@
 #pragma once
 #include <QMainWindow>
+#include <QMap>
 #include <QProcess>
 #include <QTimer>
 
 #include "controlclient.h"
 #include "strings.h"
 
+class ChatWindow;
 class QCheckBox;
 class QLabel;
 class QLineEdit;
@@ -70,6 +72,7 @@ private:
     QTimer timer_;
     Home last_;
     int selected_ = -1;
+    QMap<QString, ChatWindow *> chats_;
 
     QLabel *welcomeTitle_, *welcomeBody_, *status_, *addressLabel_, *addressValue_, *backupBanner_, *qr_;
     QPushButton *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
@@ -80,7 +83,7 @@ private:
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
     QLabel *contactName_, *contactAddress_, *contactState_;
     QLineEdit *nickEdit_;
-    QPushButton *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
+    QPushButton *contactChat_, *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
     QLabel *nickLabel_, *nickHint_;
     QLabel *backupTitle_, *backupBody_;
     QPlainTextEdit *backupCode_;

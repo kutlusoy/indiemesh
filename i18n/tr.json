@@ -81,5 +81,11 @@
   "simple.scan.hint": "Kamerayı diğer kişinin koduna tut.",
   "simple.scan.denied": "Taramak için kamera gerekir. Adresi yine de yapıştırabilirsin.",
   "simple.error.not_contact": "Sohbet yalnızca kişilerle çalışır. Önce bu kişiyi ekleyin.",
-  "simple.error.chat": "Bu ileti gönderilemez (boş, çok uzun veya çok fazla bekleyen var)."
+  "simple.error.chat": "Bu ileti gönderilemez (boş, çok uzun veya çok fazla bekleyen var).",
+  "simple.chat.open": "İleti",
+  "simple.chat.send": "Gönder",
+  "simple.chat.hint": "İleti yazın",
+  "simple.chat.empty": "Henüz ileti yok.",
+  "simple.chat.clear": "Sohbeti sil",
+  "simple.done": "Tamam."
 }

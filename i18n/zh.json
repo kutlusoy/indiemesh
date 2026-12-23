@@ -81,5 +81,11 @@
   "simple.scan.hint": "请将相机对准对方的二维码。",
   "simple.scan.denied": "扫描需要相机。你仍然可以粘贴地址。",
   "simple.error.not_contact": "聊天仅限联系人。请先添加此人。",
-  "simple.error.chat": "无法发送此消息（为空、过长或等待中的太多）。"
+  "simple.error.chat": "无法发送此消息（为空、过长或等待中的太多）。",
+  "simple.chat.open": "消息",
+  "simple.chat.send": "发送",
+  "simple.chat.hint": "输入消息",
+  "simple.chat.empty": "还没有消息。",
+  "simple.chat.clear": "删除聊天",
+  "simple.done": "完成。"
 }

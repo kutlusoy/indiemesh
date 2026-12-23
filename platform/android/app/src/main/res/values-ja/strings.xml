@@ -84,4 +84,10 @@
     <string name="simple_scan_denied" formatted="false">スキャンにはカメラが必要です。宛先は貼り付けでも追加できます。</string>
     <string name="simple_error_not_contact" formatted="false">チャットは連絡先とのみ使えます。先にこの人を追加してください。</string>
     <string name="simple_error_chat" formatted="false">このメッセージは送れません（空、長すぎる、または待機中が多すぎます）。</string>
+    <string name="simple_chat_open" formatted="false">メッセージ</string>
+    <string name="simple_chat_send" formatted="false">送信</string>
+    <string name="simple_chat_hint" formatted="false">メッセージを入力</string>
+    <string name="simple_chat_empty" formatted="false">メッセージはまだありません。</string>
+    <string name="simple_chat_clear" formatted="false">チャットを削除</string>
+    <string name="simple_done" formatted="false">完了しました。</string>
 </resources>

@@ -84,4 +84,10 @@
     <string name="simple_scan_denied" formatted="false">Digitalizar precisa da câmara. Podes sempre colar o endereço.</string>
     <string name="simple_error_not_contact" formatted="false">O chat só funciona com contactos. Adicione primeiro esta pessoa.</string>
     <string name="simple_error_chat" formatted="false">Não é possível enviar esta mensagem (vazia, demasiado longa ou demasiadas em espera).</string>
+    <string name="simple_chat_open" formatted="false">Mensagem</string>
+    <string name="simple_chat_send" formatted="false">Enviar</string>
+    <string name="simple_chat_hint" formatted="false">Escreva uma mensagem</string>
+    <string name="simple_chat_empty" formatted="false">Ainda sem mensagens.</string>
+    <string name="simple_chat_clear" formatted="false">Apagar chat</string>
+    <string name="simple_done" formatted="false">Concluído.</string>
 </resources>

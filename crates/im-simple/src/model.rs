@@ -191,7 +191,7 @@ impl App {
         match self.easy.chat_send(address, text) {
             Ok(()) => {
                 self.persist();
-                Note::ok("simple.contact.online")
+                Note::ok("simple.done")
             }
             Err(error) => error_note(&error),
         }
@@ -201,7 +201,7 @@ impl App {
         match self.easy.chat_clear(address) {
             Ok(()) => {
                 self.persist();
-                Note::ok("simple.contact.online")
+                Note::ok("simple.done")
             }
             Err(error) => error_note(&error),
         }
@@ -243,7 +243,7 @@ impl App {
         match self.easy.set_nick(nick) {
             Ok(()) => {
                 self.persist();
-                Note::ok("simple.contact.online")
+                Note::ok("simple.done")
             }
             Err(error) => error_note(&error),
         }
@@ -265,7 +265,7 @@ impl App {
         match action(&mut self.easy) {
             Ok(_) => {
                 self.persist();
-                Note::ok("simple.contact.online")
+                Note::ok("simple.done")
             }
             Err(error) => error_note(&error),
         }

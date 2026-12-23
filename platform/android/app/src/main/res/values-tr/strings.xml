@@ -84,4 +84,10 @@
     <string name="simple_scan_denied" formatted="false">Taramak için kamera gerekir. Adresi yine de yapıştırabilirsin.</string>
     <string name="simple_error_not_contact" formatted="false">Sohbet yalnızca kişilerle çalışır. Önce bu kişiyi ekleyin.</string>
     <string name="simple_error_chat" formatted="false">Bu ileti gönderilemez (boş, çok uzun veya çok fazla bekleyen var).</string>
+    <string name="simple_chat_open" formatted="false">İleti</string>
+    <string name="simple_chat_send" formatted="false">Gönder</string>
+    <string name="simple_chat_hint" formatted="false">İleti yazın</string>
+    <string name="simple_chat_empty" formatted="false">Henüz ileti yok.</string>
+    <string name="simple_chat_clear" formatted="false">Sohbeti sil</string>
+    <string name="simple_done" formatted="false">Tamam.</string>
 </resources>

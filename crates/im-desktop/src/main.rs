@@ -23,6 +23,8 @@ usage: indiemesh [--data-dir DIR] <command>
   dial ADDRESS NAME PORT   make NAME of that person appear on 127.0.0.1:PORT
   relay on|off             help others reach each other (on by default)
   contacts                 list contacts
+  chat ADDRESS [TEXT]      send a text to a contact, or show the conversation
+  chat ADDRESS [TEXT]      send a text to a contact, or show the conversation
   contacts add ADDRESS NAME
   contacts block|unblock|remove ADDRESS
   backup                   print the recovery code (keep it secret)
@@ -160,6 +162,24 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
                     let f: Vec<&str> = line.split('\t').collect();
                     if let ["nearby", address, name] = f.as_slice() {
                         println!("{address}\t{name}");
+                    }
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
+        ["chat", address, words @ ..] if !words.is_empty() => {
+            let text = im_simple::command::escape(&words.join(" "));
+            note(&["chat-send", address, &text])
+        }
+        ["chat", address] => match ask(dir, &["chat-log", address, "0"]) {
+            Ok(answer) => {
+                for line in answer.lines().skip(1) {
+                    let f: Vec<&str> = line.split('\t').collect();
+                    if let ["msg", _, flags, _, text] = f.as_slice() {
+                        let mine = flags.parse::<u8>().unwrap_or(0) & 1 != 0;
+                        let text = im_simple::command::unescape(text).replace('\n', " / ");
+                        println!("{} {text}", if mine { ">" } else { "<" });
                     }
                 }
                 ExitCode::SUCCESS

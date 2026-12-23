@@ -95,6 +95,9 @@ pub fn run(
     }
 }
 
+/// What `chat-log` may fill of an answer.
+const ANSWER_ROOM: usize = 12_000;
+
 /// A text on one line: backslash, line break and tab are written out.
 pub fn escape(text: &str) -> String {
     let mut out = String::with_capacity(text.len());
@@ -136,17 +139,25 @@ fn chat_log(app: &App, address: &str, since: &str) -> String {
     };
     match app.easy().chat_log(address, since) {
         Ok(list) => {
-            let mut out = String::from("ok\n");
-            for e in list {
+            // The newest messages that fit an answer (the apps read at most 16 KiB).
+            let mut lines = Vec::new();
+            let mut size = 0;
+            for e in list.iter().rev() {
                 let flags = u8::from(e.outgoing) | (u8::from(e.delivered) << 1);
-                out.push_str(&format!(
+                let line = format!(
                     "msg\t{}\t{flags}\t{}\t{}\n",
                     e.counter,
                     e.time_ms,
                     escape(&e.text)
-                ));
+                );
+                size += line.len();
+                if size > ANSWER_ROOM {
+                    break;
+                }
+                lines.push(line);
             }
-            out
+            lines.reverse();
+            format!("ok\n{}", lines.concat())
         }
         Err(_) => err("simple.error.address"),
     }
@@ -250,13 +261,10 @@ mod tests {
             .unwrap();
         let link = format!("indiemesh:{}", mine.trim_end_matches(".indie"));
         assert!(ask("add", &[&link, "Me"], &mut quit).starts_with("ok") || true);
-        assert_eq!(
-            ask("nick", &["Ali"], &mut quit),
-            "ok\tsimple.contact.online\n"
-        );
+        assert_eq!(ask("nick", &["Ali"], &mut quit), "ok\tsimple.done\n");
         let home = ask("home", &[], &mut quit);
         assert!(home.contains("\nnick\tAli\n") && home.contains("\nshort\tAli@"));
-        assert_eq!(ask("nick", &[""], &mut quit), "ok\tsimple.contact.online\n");
+        assert_eq!(ask("nick", &[""], &mut quit), "ok\tsimple.done\n");
         assert_eq!(unescape(&escape("a\\b\nc\td")), "a\\b\nc\td");
         assert_eq!(ask("chats", &[], &mut quit), "ok\n");
         assert_eq!(

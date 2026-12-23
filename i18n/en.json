@@ -81,5 +81,11 @@
   "simple.scan.hint": "Point the camera at the code of the other person.",
   "simple.scan.denied": "Scanning needs the camera. You can still paste the address.",
   "simple.error.not_contact": "Chat works with contacts only. Add this person first.",
-  "simple.error.chat": "This message cannot be sent (empty, too long, or too many waiting)."
+  "simple.error.chat": "This message cannot be sent (empty, too long, or too many waiting).",
+  "simple.chat.open": "Message",
+  "simple.chat.send": "Send",
+  "simple.chat.hint": "Write a message",
+  "simple.chat.empty": "No messages yet.",
+  "simple.chat.clear": "Delete chat",
+  "simple.done": "Done."
 }

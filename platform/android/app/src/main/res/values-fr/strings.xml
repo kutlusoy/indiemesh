@@ -84,4 +84,10 @@
     <string name="simple_scan_denied" formatted="false">Le scan a besoin de la caméra. Tu peux toujours coller l’adresse.</string>
     <string name="simple_error_not_contact" formatted="false">Le chat ne fonctionne qu\'avec des contacts. Ajoutez d\'abord cette personne.</string>
     <string name="simple_error_chat" formatted="false">Ce message ne peut pas être envoyé (vide, trop long ou trop de messages en attente).</string>
+    <string name="simple_chat_open" formatted="false">Message</string>
+    <string name="simple_chat_send" formatted="false">Envoyer</string>
+    <string name="simple_chat_hint" formatted="false">Écrire un message</string>
+    <string name="simple_chat_empty" formatted="false">Pas encore de messages.</string>
+    <string name="simple_chat_clear" formatted="false">Supprimer le chat</string>
+    <string name="simple_done" formatted="false">Fait.</string>
 </resources>

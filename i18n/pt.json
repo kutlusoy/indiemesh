@@ -81,5 +81,11 @@
   "simple.scan.hint": "Aponta a câmara para o código da outra pessoa.",
   "simple.scan.denied": "Digitalizar precisa da câmara. Podes sempre colar o endereço.",
   "simple.error.not_contact": "O chat só funciona com contactos. Adicione primeiro esta pessoa.",
-  "simple.error.chat": "Não é possível enviar esta mensagem (vazia, demasiado longa ou demasiadas em espera)."
+  "simple.error.chat": "Não é possível enviar esta mensagem (vazia, demasiado longa ou demasiadas em espera).",
+  "simple.chat.open": "Mensagem",
+  "simple.chat.send": "Enviar",
+  "simple.chat.hint": "Escreva uma mensagem",
+  "simple.chat.empty": "Ainda sem mensagens.",
+  "simple.chat.clear": "Apagar chat",
+  "simple.done": "Concluído."
 }

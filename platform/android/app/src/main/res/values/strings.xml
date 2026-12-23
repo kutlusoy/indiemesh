@@ -84,4 +84,10 @@
     <string name="simple_scan_denied" formatted="false">Scanning needs the camera. You can still paste the address.</string>
     <string name="simple_error_not_contact" formatted="false">Chat works with contacts only. Add this person first.</string>
     <string name="simple_error_chat" formatted="false">This message cannot be sent (empty, too long, or too many waiting).</string>
+    <string name="simple_chat_open" formatted="false">Message</string>
+    <string name="simple_chat_send" formatted="false">Send</string>
+    <string name="simple_chat_hint" formatted="false">Write a message</string>
+    <string name="simple_chat_empty" formatted="false">No messages yet.</string>
+    <string name="simple_chat_clear" formatted="false">Delete chat</string>
+    <string name="simple_done" formatted="false">Done.</string>
 </resources>

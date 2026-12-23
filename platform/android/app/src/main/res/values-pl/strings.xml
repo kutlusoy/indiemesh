@@ -84,4 +84,10 @@
     <string name="simple_scan_denied" formatted="false">Skanowanie wymaga aparatu. Adres nadal możesz wkleić.</string>
     <string name="simple_error_not_contact" formatted="false">Czat działa tylko z kontaktami. Najpierw dodaj tę osobę.</string>
     <string name="simple_error_chat" formatted="false">Nie można wysłać tej wiadomości (pusta, za długa lub za dużo oczekujących).</string>
+    <string name="simple_chat_open" formatted="false">Wiadomość</string>
+    <string name="simple_chat_send" formatted="false">Wyślij</string>
+    <string name="simple_chat_hint" formatted="false">Napisz wiadomość</string>
+    <string name="simple_chat_empty" formatted="false">Brak wiadomości.</string>
+    <string name="simple_chat_clear" formatted="false">Usuń czat</string>
+    <string name="simple_done" formatted="false">Gotowe.</string>
 </resources>

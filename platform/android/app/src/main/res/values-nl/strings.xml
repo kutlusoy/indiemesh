@@ -84,4 +84,10 @@
     <string name="simple_scan_denied" formatted="false">Scannen heeft de camera nodig. Je kunt het adres ook plakken.</string>
     <string name="simple_error_not_contact" formatted="false">Chat werkt alleen met contacten. Voeg deze persoon eerst toe.</string>
     <string name="simple_error_chat" formatted="false">Dit bericht kan niet worden verstuurd (leeg, te lang of te veel wachtend).</string>
+    <string name="simple_chat_open" formatted="false">Bericht</string>
+    <string name="simple_chat_send" formatted="false">Verstuur</string>
+    <string name="simple_chat_hint" formatted="false">Schrijf een bericht</string>
+    <string name="simple_chat_empty" formatted="false">Nog geen berichten.</string>
+    <string name="simple_chat_clear" formatted="false">Chat wissen</string>
+    <string name="simple_done" formatted="false">Klaar.</string>
 </resources>

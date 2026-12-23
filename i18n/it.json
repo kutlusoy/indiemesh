@@ -81,5 +81,11 @@
   "simple.scan.hint": "Inquadra il codice dell’altra persona.",
   "simple.scan.denied": "Per la scansione serve la fotocamera. Puoi comunque incollare l’indirizzo.",
   "simple.error.not_contact": "La chat funziona solo con i contatti. Aggiungi prima questa persona.",
-  "simple.error.chat": "Questo messaggio non può essere inviato (vuoto, troppo lungo o troppi in attesa)."
+  "simple.error.chat": "Questo messaggio non può essere inviato (vuoto, troppo lungo o troppi in attesa).",
+  "simple.chat.open": "Messaggio",
+  "simple.chat.send": "Invia",
+  "simple.chat.hint": "Scrivi un messaggio",
+  "simple.chat.empty": "Ancora nessun messaggio.",
+  "simple.chat.clear": "Elimina chat",
+  "simple.done": "Fatto."
 }
