@@ -12,6 +12,7 @@ mod link;
 pub mod mail;
 pub mod names;
 mod node;
+pub mod radio;
 mod routed;
 mod served;
 pub mod socks;

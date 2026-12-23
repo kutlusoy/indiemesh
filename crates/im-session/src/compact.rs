@@ -14,7 +14,7 @@
 //! replaying party cannot read or send records, so the responder must
 //! deliver nothing before the first record of the initiator opens.
 
-use super::{exact, EntropySource, Resolver, Session, SessionError, TAG_LEN};
+use super::{datagram, exact, EntropySource, Profile, Resolver, SessionError, TAG_LEN};
 use alloc::boxed::Box;
 use im_core::identity::{IdentityKey, PeerId};
 use snow::{Builder, HandshakeState};
@@ -22,6 +22,10 @@ use zeroize::Zeroizing;
 
 const SUITE: &str = "Noise_IK_25519_ChaChaPoly_SHA256";
 const PROLOGUE: &[u8] = b"IndieMesh/IM-0036/v1/compact";
+
+/// The sessions are datagram sessions (explicit sequence numbers, replay
+/// window): a radio loses and reorders frames.
+pub type Session = datagram::Session;
 
 /// `e`, the encrypted static key with its tag, the tag of the empty payload.
 pub const FIRST_LEN: usize = 32 + 32 + TAG_LEN + TAG_LEN;
@@ -66,12 +70,8 @@ impl Initiator {
     pub fn finish(mut self, message: &[u8]) -> Result<Session, SessionError> {
         exact(message.len(), SECOND_LEN)?;
         exact(self.noise.read_message(message, &mut [])?, 0)?;
-        Ok(Session {
-            noise: Some(self.noise.into_transport_mode()?),
-            peer: self.peer,
-            sent: 0,
-            received: 0,
-        })
+        let noise = self.noise.into_stateless_transport_mode()?;
+        Ok(Session::new(noise, self.peer, Profile::Datagram))
     }
 }
 
@@ -100,12 +100,11 @@ pub fn accept(
     }
     let mut reply = [0; SECOND_LEN];
     exact(noise.write_message(&[], &mut reply)?, SECOND_LEN)?;
-    let session = Session {
-        noise: Some(noise.into_transport_mode()?),
+    let session = Session::new(
+        noise.into_stateless_transport_mode()?,
         peer,
-        sent: 0,
-        received: 0,
-    };
+        Profile::Datagram,
+    );
     Ok((session, reply))
 }
 
@@ -139,9 +138,9 @@ mod tests {
         assert_eq!(bs.peer(), a.peer_id().unwrap());
         let mut record = [0u8; 64];
         let mut plain = [0u8; 64];
-        let n = as_.seal(b"hello", &mut record).unwrap();
+        let n = as_.seal(b"hello", 64, &mut record).unwrap();
         assert_eq!(bs.open(&record[..n], &mut plain).unwrap(), 5);
-        let n = bs.seal(b"back", &mut record).unwrap();
+        let n = bs.seal(b"back", 64, &mut record).unwrap();
         assert_eq!(as_.open(&record[..n], &mut plain).unwrap(), 4);
     }
 
