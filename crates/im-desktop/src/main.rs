@@ -28,7 +28,6 @@ usage: indiemesh [--data-dir DIR] <command>
   room new NAME HOURS      make a temporary room, prints its invite
   room join INVITE | leave ID | invite ID | send ID TEXT | log ID
   room                     list the rooms
-  chat ADDRESS [TEXT]      send a text to a contact, or show the conversation
   contacts add ADDRESS NAME
   contacts block|unblock|remove ADDRESS
   backup                   print the recovery code (keep it secret)

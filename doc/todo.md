@@ -48,6 +48,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [-] ESP32 firmware (ESP-NOW, LoRa), BLE link on Android, airtime and energy measurements (hardware).
 - [-] Independent security review of routing, the handshake, the sealed messages and the cell layer (people).
 - [-] Android developer verification and the release key: Ali registers `com.kutlusoy.indiemesh` and sets the environment `android-release`, step by step in [the signing guideline](../platform/android/guideline-distribution-and-signing.md) (sections 3, 5 and 7).
+- [-] Run the [device test](IM-Devicetest.md) on two phones and a PC (Ali). Raspberry Pi and OpenWrt builds of `indiemesh` are untested.
 - [-] Usability test with five people; installers and signed builds (people, certificates).
 - [-] The 1.0 tag and publishing releases: Ali's decision, after the review.
 
