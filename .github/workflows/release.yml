@@ -236,14 +236,7 @@ jobs:
           name="indiemesh-dongle-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
           mkdir -p "dist/$name"
           tool="$RUNNER_TEMP/espflash/bin/${{ matrix.exe }}"
-          cd firmware/dongle
-          cargo build --release --locked
-          "$tool" save-image --chip esp32c3 --merge --flash-size 4mb \
-            target/riscv32imc-unknown-none-elf/release/indiemesh-dongle "../../dist/$name/dongle-esp32c3.bin"
-          cargo build --release --locked --target riscv32imac-unknown-none-elf --no-default-features --features esp32c6
-          "$tool" save-image --chip esp32c6 --merge --flash-size 4mb \
-            target/riscv32imac-unknown-none-elf/release/indiemesh-dongle "../../dist/$name/dongle-esp32c6.bin"
-          cd ../..
+          ESPFLASH="$tool" OUT="$PWD/dist/$name" firmware/dongle/build.sh
           cp "$tool" "tools/${{ matrix.flash }}" LICENSE "dist/$name/"
           cd dist
           if [ "${{ matrix.name }}" = windows ]; then

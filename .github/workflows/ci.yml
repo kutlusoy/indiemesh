@@ -114,10 +114,7 @@ jobs:
       - run: |
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
-          cd firmware/dongle
-          cargo build --release --locked
-          rustup target add riscv32imac-unknown-none-elf
-          cargo build --release --locked --target riscv32imac-unknown-none-elf --no-default-features --features esp32c6
+          sh -c 'cd firmware/dongle && ./build.sh'
 
   conformance:
     name: Core (vectors and checks)

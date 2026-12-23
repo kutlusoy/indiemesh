@@ -77,7 +77,7 @@ The open handshake ([IM-Links](IM-Links.md#2-open-handshake)) takes four flights
 - **K1, K1b (done).** A simulated radio medium on loopback (200 octet MTU, loss, airtime budget) carries a datagram link in the `im-app` tests: routes form across IP and radio hops, routed datagrams arrive despite loss, an exhausted budget silences only the radio hop. The session record size follows the path MTU down to 96 octets. A later switch to a path with smaller datagrams is not handled.
 - **K2 (done).** Compact handshake in `im_session::compact` with tests; vectors and review remain.
 - **K3 (done).** Serial protocol, `RadioPort` and host driver in `im-radio`, the radio link in `im-app`; two nodes join over software dongles and routes form. Left: several neighbours per radio, small MTUs, a real serial `Wire`.
-- **K4** ESP32 boards as standalone relays. Started: the dongle firmware in `firmware/dongle` (ESP32-C3 and C6: the serial protocol over USB, ESP-NOW broadcast) builds in CI; it has not run on a board. The goal beyond it is below.
+- **K4** ESP32 boards as standalone relays. Started: the dongle firmware in `firmware/dongle` (ESP32-C2, C3, C5, C6 and C61: the serial protocol over USB or the board's serial bridge, ESP-NOW broadcast) builds in CI; it has not run on a board. The goal beyond it is below.
 - **K5** BLE link on Android (L2CAP, discovery). Needs devices.
 - **K6** Measurements of airtime, memory and energy. Needs hardware.
 

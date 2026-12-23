@@ -38,7 +38,7 @@ echo Firmware in this folder:
 echo.
 dir /b dongle-*.bin
 echo.
-echo ESP32-C3 and ESP32-C6 are supported. Others are refused.
+echo A board whose chip has no file here is refused.
 echo.
 pause
 goto menu
