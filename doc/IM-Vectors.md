@@ -4,7 +4,7 @@ Conformance vectors for [Routing Design](IM-Routing.md#routing-design). They are
 
 | Name | Octets (hex) |
 | --- | --- |
-| Identity of A ([Peer Identity Profile](IM-Identity.md#peer-identity-profile) encoding) | `0024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c` |
+| Identity of A ([Identity](IM-Identity.md#1-identity) encoding) | `0024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c` |
 | Destination id of A | `4ed23fd6359db2962819c4e3d8fa6596` |
 | Announcement of A (version 2): hop limit 30, sequence 7, lifetime 90 s, flags 3 (forwarding, gateway), nonce 0, hops 2, metric 230, path MTU 1200 | `011e000002010024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a00030000000000000000d390f32623d10926df848312b19b50904ac2131d68a6b50621bd3b733a2fd2ae05947ad12b1bc731f3080f8be9a9ba75aefef80463fea52eabc08e89f70ed9090200e604b0` |
 | The same with work of at least 12 bits mined into the nonce | `011e000002010024080112208a88e3dd7409f195fd52db2d3cba5d72ca6709bf1d94121bf3748801b40f6f5c00000007005a000100000000000009324349412c96bcdb163061ed24cbb39cb1cf1b8675604be68e646b0384fdbbc9da89215f20ec24f14ce42648169f29fbe4ec64f1e9a539617c8d088c3e85debc050200e604b0` |

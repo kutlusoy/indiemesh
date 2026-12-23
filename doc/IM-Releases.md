@@ -96,7 +96,7 @@ Gap: application frames (kinds 1 to 9) and the transport packets (DATA, ACK, PIN
 
 | Format | Specification | Version carrier | Vectors | State |
 | --- | --- | --- | --- | --- |
-| Peer identity encoding | [Peer Identity Profile](IM-Identity.md#peer-identity-profile) | type octets inside the encoding | yes (identity) | candidate |
+| Peer identity encoding | [Identity](IM-Identity.md#1-identity) | type octets inside the encoding | yes (identity) | candidate |
 | Destination identifier | [Routing Design](IM-Routing.md#routing-design) section 3 | label `v1` | yes | candidate |
 | Routing announcement | [Routing Design](IM-Routing.md#routing-design) section 4 | version octet 2 | yes, with and without work | candidate (changed on 2026-12-22 for the work nonce) |
 | Routing data and error frames | [Routing Design](IM-Routing.md#routing-design) section 6 | none, covered by the routing header kind | yes | candidate |
@@ -108,8 +108,8 @@ Gap: application frames (kinds 1 to 9) and the transport packets (DATA, ACK, PIN
 | Application frames | [Application Interface](IM-Applications.md#application-interface) | none, suite version | yes | candidate |
 | Routed session packets (handshake over routing) | [Routing Design](IM-Routing.md#routing-design) section 12 step 6 | none | yes | candidate |
 | Gateway request and answer | [Application gateway](IM-Applications.md#application-gateway) | version octet 1, service name | yes | candidate |
-| Address text and binary | [Address Format](IM-Identity.md#address-format) | version octet 1 | yes | candidate |
-| Backup: recovery code, file, shares | [Identity Backup and Recovery](IM-Identity.md#identity-backup-and-recovery) | format octet, labels `v1` | yes | candidate |
+| Address text and binary | [Address](IM-Identity.md#2-address) | version octet 1 | yes | candidate |
+| Backup: recovery code, file, shares | [Backup and recovery](IM-Identity.md#4-backup-and-recovery) | format octet, labels `v1` | yes | candidate |
 | C ABI | [Application Interface](IM-Applications.md#application-interface) section 7 | `im_abi_version` 1 | C smoke test | separate: ABI compatibility, not wire |
 
 "Candidate" means no known reason to change it. It does not mean reviewed.
@@ -130,7 +130,7 @@ Decided on 2026-12-22 for protocol version 1.0. Each can be reopened until the t
 
 1. **Strict decoding is the extension rule.** A receiver rejects an unknown version, an unknown kind, an unknown flag and a non-zero reserved octet, as the routing codec does today. Extending a format therefore means a new version octet or a new kind, never a repurposed reserved field. Old nodes drop what they do not understand and lose nothing else. Senders MUST write zero into reserved fields.
 2. **Compact announcement: out of scope for 1.0.** The 129 octet announcement does not fit very slow LoRa settings. Such links are not supported by 1.0. A compact form is a later announcement version (the version octet exists for this) and does not change the data header or the sessions.
-3. **Route privacy: out of scope for 1.0.** The 36 octet data header shows source and destination to relays by design. A hiding layer is the anonymity design of [Anonymity Layer (design sketch)](IM-Anonymity.md#anonymity-layer-design-sketch), carried as a separate kind inside the application layer, so no 1.0 header changes for it.
+3. **Route privacy: out of scope for 1.0.** The 36 octet data header shows source and destination to relays by design. A hiding layer is the anonymity design of [Cell layer](IM-Anonymity.md#4-cell-layer), carried as a separate kind inside the application layer, so no 1.0 header changes for it.
 4. **Application frame header stays at five octets.** Kind plus a 32 bit channel identifier is enough: channels are per session and a session has no reason to approach 2^32 channels. Lengths come from the record and need no field.
 5. **Reliable transport stays as pinned.** Delayed acknowledgement is a sender and receiver behaviour that does not change a packet. The selective acknowledgement field (256 records) is part of the format. A wider span is a new packet kind, not a change.
 6. **Work function stays as pinned.** The hash, the label and the leading zero bit rule are fixed. A different schedule (the number of bits asked for) is local policy and not a format. A different function is a new announcement version.
@@ -141,7 +141,7 @@ Decided on 2026-12-22 for protocol version 1.0. Each can be reopened until the t
 1. A format version is **current**, **accepted** or **removed**. A new version is introduced as accepted-and-current at the same time; the previous one becomes accepted.
 2. Senders emit the current version only, unless the peer is known to understand only an older one (learned from a rejected attempt, never from a claim in a message).
 3. Receivers accept the current version and every accepted one. Removing a version needs a release that announces the removal, and at least 12 months between the announcement and the removal.
-4. No one can force a removal on the network: the network is open ([Open Network Principles](IM-Architecture.md#open-network-principles)) and every node decides locally what it accepts. The rule fixes what a release of this repository does, nothing more.
+4. No one can force a removal on the network: the network is open ([Principles](IM-Architecture.md#2-principles)) and every node decides locally what it accepts. The rule fixes what a release of this repository does, nothing more.
 5. A version with a known break in its security (a forgeable signature, a recoverable key) is removed without the delay. The release notes name the reason.
 6. The suite version (the handshake prologue) follows the same rule. A session never downgrades: both ends use the suite named in the prologue, and a failed handshake does not trigger a retry with an older suite on its own.
 

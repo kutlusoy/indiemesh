@@ -14,8 +14,8 @@ The network must also run where there is no IP network at all: between radios. T
 ### 1. Principles
 
 1. **One network, one routing layer.** A radio link is only another kind of link under the routing of [Routing Design](IM-Routing.md#routing-design). A message may cross Wi-Fi, LoRa and BLE hops; the end to end session ([Routing Design](IM-Routing.md#routing-design) section 1) does not know. No radio specific logic enters `im-core`, `im-route` or `im-session`.
-2. **Open and permissionless** as everywhere ([Open Network Principles](IM-Architecture.md#open-network-principles)). No central provisioning, no shared network key. Bluetooth SIG Mesh is not used: its provisioning and network keys assume an owner who admits devices, which is the opposite of the open network. BLE carries ordinary IndieMesh links.
-3. **Relaying is on by default** ([Open Network Principles](IM-Architecture.md#open-network-principles) section 4). A radio node that hears neighbours forwards for them within its airtime budget; the owner can switch it off.
+2. **Open and permissionless** as everywhere ([Principles](IM-Architecture.md#2-principles)). No central provisioning, no shared network key. Bluetooth SIG Mesh is not used: its provisioning and network keys assume an owner who admits devices, which is the opposite of the open network. BLE carries ordinary IndieMesh links.
+3. **Relaying is on by default** ([Principles](IM-Architecture.md#2-principles) section 4). A radio node that hears neighbours forwards for them within its airtime budget; the owner can switch it off.
 4. **Airtime is the scarce resource.** Every radio link has a budget (duty cycle, bytes per hour) that the router obeys; excess traffic is queued fairly or dropped, never sent past the legal or physical limit.
 
 ### 2. Link classes
@@ -43,7 +43,7 @@ The host side sees every radio through one small interface, in the spirit of IM-
 
 The open handshake ([Open handshake](IM-Links.md#2-open-handshake)) does not fit a 51 to 222 octet frame at a few kbit/s. For radio links:
 
-- **Pre-authenticated neighbours.** Two nodes first meet over any richer path (Wi-Fi, BLE, a contact exchange by QR code) or accept the first key they see (trust on first use, a local decision per [Open Network Principles](IM-Architecture.md#open-network-principles)) and cache each other's identity. Later radio sessions use a short handshake against the cached key with ephemeral keys, in the style of Noise IK, sized to fit a few frames.
+- **Pre-authenticated neighbours.** Two nodes first meet over any richer path (Wi-Fi, BLE, a contact exchange by QR code) or accept the first key they see (trust on first use, a local decision per [Principles](IM-Architecture.md#2-principles)) and cache each other's identity. Later radio sessions use a short handshake against the cached key with ephemeral keys, in the style of Noise IK, sized to fit a few frames.
 - **Link addressing.** Neighbours are addressed by a 4 octet short id derived from the peer identifier, local to the link; the full identity is only inside the handshake.
 - **Beacons** are short, unsigned hints that say only "a node is here, short id, capabilities"; they are verified by the handshake, never trusted.
 - **Security level.** The compact profile is classical (X25519, Ed25519) unless a measured post-quantum variant fits; the end to end session on top still uses the full handshake, so the radio hop sees ciphertext only. The reduced level of the radio hop is documented and needs its own review (IM-0032 decision 5).

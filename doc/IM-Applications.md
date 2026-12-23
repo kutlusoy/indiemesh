@@ -14,7 +14,7 @@ Contents: [Application Interface](#application-interface); [Programs on the Mesh
 
 This document defines how programs use the mesh: chat clients, file transfer, blockchain nodes, distributed storage and similar peer-to-peer software. It defines addressing for applications, the communication services they can request, the channel layer inside an end-to-end session, local access control and the language bindings. It does not define routing ([Routing Design](IM-Routing.md#routing-design)), link handshakes ([Records](IM-Links.md#3-records), [Open handshake](IM-Links.md#2-open-handshake)).
 
-Decision: an application never touches links, routes or keys. It talks to a local node service through a small, bounded interface and names its peers by identity. The same interface is offered in process (Rust), through a local daemon (many applications, one node) and through a C ABI for other languages and mobile platforms. Nothing in this interface may require an authority, a server or a name registry ([Open Network Principles](IM-Architecture.md#open-network-principles)).
+Decision: an application never touches links, routes or keys. It talks to a local node service through a small, bounded interface and names its peers by identity. The same interface is offered in process (Rust), through a local daemon (many applications, one node) and through a C ABI for other languages and mobile platforms. Nothing in this interface may require an authority, a server or a name registry ([Principles](IM-Architecture.md#2-principles)).
 
 State today: only direct links exist. `im-mobile` exposes C and JNI functions to send bytes over TCP associations to a direct neighbour. Multi-hop routing, end-to-end sessions across relays and everything below are not implemented.
 
@@ -24,7 +24,7 @@ An application endpoint is addressed by two values.
 
 | Part | Size | Meaning |
 | --- | --- | --- |
-| Identity | 38 octets ([Peer Identity Profile](IM-Identity.md#peer-identity-profile) peer identifier) | Who. The routing handle is the 16 octet destination identifier derived from it ([Routing Design](IM-Routing.md#routing-design) section 3) |
+| Identity | 38 octets ([Identity](IM-Identity.md#1-identity) peer identifier) | Who. The routing handle is the 16 octet destination identifier derived from it ([Routing Design](IM-Routing.md#routing-design) section 3) |
 | Service | 16 octets | What. The first 16 octets of SHA-256 over the ASCII string `IndieMesh/IM-0037/v1/service:` followed by the service name, for example `chat/1` or `chain/1` |
 
 Properties:
@@ -32,8 +32,8 @@ Properties:
 - Identities are keys that anyone can create for free. They are self-certifying: whoever holds the key owns the address, with no registration (the model of Tor onion services and I2P destinations, without their anonymity).
 - A node has one default identity. An application MAY use its own identity so that a chat account or a chain node has its own address and reputation. Applications do not receive the private key; the node service signs on their behalf (section 7).
 - Service names are free text agreed between applications. Collisions between unrelated applications only cause a refused open request, never a security failure, because the peer authenticates itself and an application decides what it accepts.
-- There are no human readable global names. A name registry would be an authority ([Open Network Principles](IM-Architecture.md#open-network-principles)). Applications MAY keep local address books and exchange identities out of band.
-- Textual forms, checksum, the host form `[service.]<address>.indie` and the link form `indiemesh:<address>` are defined in [Address Format](IM-Identity.md#address-format).
+- There are no human readable global names. A name registry would be an authority ([Principles](IM-Architecture.md#2-principles)). Applications MAY keep local address books and exchange identities out of band.
+- Textual forms, checksum, the host form `[service.]<address>.indie` and the link form `indiemesh:<address>` are defined in [Address](IM-Identity.md#2-address).
 
 ### 3. Services
 
@@ -89,7 +89,7 @@ Outline, to be specified in a separate document before implementation:
 - A node subscribes locally and tells its neighbours the topics it wants, bounded per neighbour. Subscriptions are not global state and are not stored in routing tables.
 - Messages are forwarded to a bounded fanout of subscribed neighbours with duplicate suppression by message identifier, following the proven structure of eager push to a few peers and lazy gossip to the others.
 - The publisher signs messages with its identity so that authenticity survives relaying. Validity of the content (for example a block or a transaction) is decided by the application through a validation callback before the node forwards a message further, which also stops spam from spreading.
-- Per-neighbour rate limits and quotas apply equally to every identity ([Open Network Principles](IM-Architecture.md#open-network-principles)). Misbehaving links are penalized locally.
+- Per-neighbour rate limits and quotas apply equally to every identity ([Principles](IM-Architecture.md#2-principles)). Misbehaving links are penalized locally.
 - Peers that offer a service can be found through optional service announcements: a signed record that lists hashed service identifiers, forwarded under the announcement quotas of [Routing Design](IM-Routing.md#routing-design). Only hashes are announced, so unknown names cannot be listed, but a name can be tested by hashing it. Applications that need stronger privacy exchange identities out of band.
 
 ### 7. Local interface and access control
@@ -109,7 +109,7 @@ Access rules:
 - The node service owns all private keys. An application asks for signatures and decryption through the service and never sees key material.
 - Each application has its own application identifier, quotas (channels, bytes per second, queue sizes) and, if it wants one, its own identity. The platform decides at install or first use which applications may use the node; mobile and desktop platforms show this as an explicit permission.
 - Using a gateway to reach the internet, or relaying traffic for others, are separate permissions that default to off. An application cannot enable forwarding for the node.
-- Local policy such as blocking an identity applies to the node and affects only that node ([Open Network Principles](IM-Architecture.md#open-network-principles)). Applications MAY add their own filtering.
+- Local policy such as blocking an identity applies to the node and affects only that node ([Principles](IM-Architecture.md#2-principles)). Applications MAY add their own filtering.
 - The service never exposes link level details or other applications' traffic.
 
 ### 8. Interface operations
@@ -135,7 +135,7 @@ Errors are small integer codes with stable meaning (bounded queue, rejected, unr
 
 ### 9. Examples
 
-- **Chat:** implemented as `crates/im-app/examples/chat.rs` for two peers over a direct link (`chat listen <addr:port>`, `chat connect <addr:port> --peer <address>.indie`; the identity is kept as a recovery code, [Identity Backup and Recovery](IM-Identity.md#identity-backup-and-recovery)). The application listens on `chat/1` and keeps one message channel per contact. Contacts are exchanged as `indiemesh:` links ([Address Format](IM-Identity.md#address-format)). Offline recipients need deferred delivery; until then messages wait in the sender's queue and retry when a path appears.
+- **Chat:** implemented as `crates/im-app/examples/chat.rs` for two peers over a direct link (`chat listen <addr:port>`, `chat connect <addr:port> --peer <address>.indie`; the identity is kept as a recovery code, [Backup and recovery](IM-Identity.md#4-backup-and-recovery)). The application listens on `chat/1` and keeps one message channel per contact. Contacts are exchanged as `indiemesh:` links ([Address](IM-Identity.md#2-address)). Offline recipients need deferred delivery; until then messages wait in the sender's queue and retry when a path appears.
 - **File transfer:** one stream channel per transfer; the receiver grants credit as it writes to disk.
 - **Blockchain or shared log node:** the node listens on `chain/1` for direct peer connections, subscribes to topics for blocks and transactions, validates before forwarding, and finds peers through service announcements or configured contacts. The chain protocol itself is the application's concern.
 - **Existing internet program:** started with a SOCKS5 proxy pointing at the local node, which selects a gateway ([Routing Design](IM-Routing.md#routing-design) section 7). The gateway operator sees the exit destinations; the mesh provides no anonymity.
@@ -171,7 +171,7 @@ Errors are small integer codes with stable meaning (bounded queue, rejected, unr
 
 ### 13. References
 
-- [Peer Identity Profile](IM-Identity.md#peer-identity-profile), [Records](IM-Links.md#3-records), [Records](IM-Links.md#3-records) to [Records](IM-Links.md#3-records), [Routing Design](IM-Routing.md#routing-design), [Open Network Principles](IM-Architecture.md#open-network-principles), [Open handshake](IM-Links.md#2-open-handshake) in this repository.
+- [Identity](IM-Identity.md#1-identity), [Records](IM-Links.md#3-records), [Records](IM-Links.md#3-records) to [Records](IM-Links.md#3-records), [Routing Design](IM-Routing.md#routing-design), [Principles](IM-Architecture.md#2-principles), [Open handshake](IM-Links.md#2-open-handshake) in this repository.
 - Tor onion services and I2P destinations for self-authenticating addresses; libp2p gossipsub for topic dissemination; QUIC and HTTP/2 for credit based multiplexing.
 
 
@@ -187,7 +187,7 @@ The picture this document follows: a person installs IndieMesh and the device jo
 
 Ten participants, each running a blockchain node next to IndieMesh. One participant (G) has internet and is linked to only one other participant (H); H is linked to all the others.
 
-1. Every device runs IndieMesh with relaying on ([Open Network Principles](IM-Architecture.md#open-network-principles)). H forwards for everyone, G announces the gateway capability ([Application gateway](#application-gateway)).
+1. Every device runs IndieMesh with relaying on ([Principles](IM-Architecture.md#2-principles)). H forwards for everyone, G announces the gateway capability ([Application gateway](#application-gateway)).
 2. G's chain node talks to the internet as it always does and learns the newest block (the tip).
 3. The other eight chain nodes find chain peers on the mesh, among them G, and get the tip and the blocks from the mesh, across H. They need no internet. G is just another chain peer that happens to be well informed.
 4. If G goes offline the nine others keep exchanging what they have: a closed chain network. When some node regains internet, its new blocks flow back through the mesh the same way.
@@ -205,7 +205,7 @@ Two ways exist for a chain node to use the mesh, and both are wanted:
 
 | Part | State |
 | --- | --- |
-| Joining, routing, relaying by default, gateway capability and choice | done ([Routing Design](IM-Routing.md#routing-design), [Application gateway](#application-gateway), [Open Network Principles](IM-Architecture.md#open-network-principles)) |
+| Joining, routing, relaying by default, gateway capability and choice | done ([Routing Design](IM-Routing.md#routing-design), [Application gateway](#application-gateway), [Principles](IM-Architecture.md#2-principles)) |
 | Sessions between any two identities across relays, channels and datagrams | done, also across a simulated radio hop ([Radio Mesh (LoRa, ESP-NOW, BLE)](IM-Radio.md#radio-mesh-lora-esp-now-ble) K1b) |
 | Local node service, C interface for programs | done ([Application Interface](#application-interface), `im-capi`) |
 | SOCKS5 through a gateway, `CONNECT` only | done |
@@ -270,7 +270,7 @@ The same pieces serve every program; what changes is only the service name and t
 
 ### 9. Names
 
-Addresses are self-authenticating (`<address>.indie`, [Address Format](IM-Identity.md#address-format)) and unreadable. People need readable names. There is no registry, no central authority ([Open Network Principles](IM-Architecture.md#open-network-principles)). The design is local first: each person keeps a **petname list** (a label they chose, as in the contacts of the simple mode), and sites or services may publish a human chosen name signed by their identity, which others accept as a suggestion, never as truth. 
+Addresses are self-authenticating (`<address>.indie`, [Address](IM-Identity.md#2-address)) and unreadable. People need readable names. There is no registry, no central authority ([Principles](IM-Architecture.md#2-principles)). The design is local first: each person keeps a **petname list** (a label they chose, as in the contacts of the simple mode), and sites or services may publish a human chosen name signed by their identity, which others accept as a suggestion, never as truth. 
 
 **Built (`im_app::names`).** A **claim** is a signed statement of an identity: version, name (1 to 32 octets of UTF-8, no control characters, no blanks at the ends), identity (38), Ed25519 signature (64) over `"IndieMesh/IM-0051/v1/name:"`, the identity and the name. Decoding is strict (exact length, valid name, valid signature). A node that wants to be named runs a `NameServer`, which answers a stream channel on the service `indiemesh/name/1` with its claim and refuses everybody when it has none. `NameQuery` asks one connected peer and accepts only a claim that names the peer that was asked, so nobody can name somebody else. `Suggestions` keeps at most N claims, one per identity (a new claim of the same identity replaces the old), and `find(name)` returns every identity that suggested the name: more than one means the name is ambiguous and a screen must show the addresses. Suggestions are not contacts and grant nothing. In the daemon, `dial` accepts the petname of a contact instead of the address; claims are not shown in the simple mode yet.
 
@@ -280,7 +280,7 @@ A shared name system on top (for example names resolved by the participants who 
 
 [Application Interface](#application-interface) section 11 asked who stores messages for an offline receiver, for how long and under which quotas, without creating a trusted or privileged class. The answer here: **nobody has to, anybody may**.
 
-**Sealing.** `im_session::sealed::seal(sender, recipient, payload)` is one message of the Noise pattern `Noise_X_25519_ChaChaPoly_SHA256` with the prologue `IndieMesh/IM-0051/v1/sealed`. The static keys are the X25519 forms of the Ed25519 identities (`PeerId::x25519_public`, `IdentityKey::x25519_secret`: the Montgomery form of the public key and the clamped SHA-512 scalar of the seed). The plaintext is the sender's 38 octet identity followed by the payload; `open` returns the sender only if the identity inside is the one whose static key authenticated the message. Overhead is 134 octets (`sealed::EXTRA`). Properties and limits: only the recipient can read it, the sender is authenticated, and two seals of the same text differ. There is no forward secrecy against a later loss of the recipient's key (the sender cannot wait for a handshake), no deniability, and a leaked sender key lets an attacker send to that sender's recipients as the sender. Using one key for signing and Diffie-Hellman is the choice the paper cited in the dependency's documentation warns about; it is made here so that the identity stays the only key a person has to keep ([Identity Backup and Recovery](IM-Identity.md#identity-backup-and-recovery)). The construction needs a cryptographic review before the wire freeze ([Wire Format Freeze Plan](IM-Releases.md#wire-format-freeze-plan)).
+**Sealing.** `im_session::sealed::seal(sender, recipient, payload)` is one message of the Noise pattern `Noise_X_25519_ChaChaPoly_SHA256` with the prologue `IndieMesh/IM-0051/v1/sealed`. The static keys are the X25519 forms of the Ed25519 identities (`PeerId::x25519_public`, `IdentityKey::x25519_secret`: the Montgomery form of the public key and the clamped SHA-512 scalar of the seed). The plaintext is the sender's 38 octet identity followed by the payload; `open` returns the sender only if the identity inside is the one whose static key authenticated the message. Overhead is 134 octets (`sealed::EXTRA`). Properties and limits: only the recipient can read it, the sender is authenticated, and two seals of the same text differ. There is no forward secrecy against a later loss of the recipient's key (the sender cannot wait for a handshake), no deniability, and a leaked sender key lets an attacker send to that sender's recipients as the sender. Using one key for signing and Diffie-Hellman is the choice the paper cited in the dependency's documentation warns about; it is made here so that the identity stays the only key a person has to keep ([Backup and recovery](IM-Identity.md#4-backup-and-recovery)). The construction needs a cryptographic review before the wire freeze ([Wire Format Freeze Plan](IM-Releases.md#wire-format-freeze-plan)).
 
 **Mailbox.** `im_app::mail::MailServer` is an ordinary node feature that an operator turns on. Protocol on a stream channel to `indiemesh/mail/1`: `PUT` (recipient routing id, lifetime, length, sealed message; one status octet back), `GET` (the mailbox lists the messages of the authenticated asker, never of anybody else) and `ACK` (count; only then are they deleted, so a lost connection means the messages arrive again and receivers must tolerate duplicates). Quotas of the defaults: 8 MiB in total, 64 messages per recipient, 64 per sender, 1100 octets per message, seven days at most, 32 sessions; the same sealed message stored twice counts once; every refusal names its reason (full, recipient full, sender full, too large, bad lifetime). A mailbox offers itself like any service (`Node::offer_services`, section 5), so senders find mailboxes with `providers` and may store the same message in several.
 
@@ -302,9 +302,9 @@ Status: first implementation in `im-app` (`gateway`, `socks`), tested over a dir
 
 ### 1. Purpose
 
-The mesh is a network of its own ([Open Network Principles](IM-Architecture.md#open-network-principles)). Some nodes have an internet uplink and can offer it. This document specifies the first kind of gateway: an application gateway that relays TCP connections to internet hosts for clients on the mesh. It covers browsing and most programs without carrying raw IP.
+The mesh is a network of its own ([Principles](IM-Architecture.md#2-principles)). Some nodes have an internet uplink and can offer it. This document specifies the first kind of gateway: an application gateway that relays TCP connections to internet hosts for clients on the mesh. It covers browsing and most programs without carrying raw IP.
 
-Anyone may run a gateway and anyone may choose one ([Open Network Principles](IM-Architecture.md#open-network-principles) principle 6). Nothing here makes a gateway necessary: the mesh and everything on it work without any.
+Anyone may run a gateway and anyone may choose one ([Principles](IM-Architecture.md#2-principles) principle 6). Nothing here makes a gateway necessary: the mesh and everything on it work without any.
 
 ### 2. Operator control
 
@@ -350,7 +350,7 @@ After status 0 the stream carries raw bytes in both directions; each side's end 
 - Idle sessions end after `idle_timeout`. A client that does not finish after a final status is reset after five seconds.
 - Buffers are bounded per session (64 KiB each way). Connecting happens on a bounded number of short threads, DNS and connect timeouts included.
 - The gateway keeps counters (`Stats`) and nothing else: no destinations, no addresses, no content.
-- `revoke(peer)` ends all sessions of a client at once. Limits apply per identity, and identities cost nothing, so a determined client can multiply its share; the global limits are the real bound ([Open Network Principles](IM-Architecture.md#open-network-principles) principle 4). A public gateway that needs more must charge in a resource that cannot be created for free.
+- `revoke(peer)` ends all sessions of a client at once. Limits apply per identity, and identities cost nothing, so a determined client can multiply its share; the global limits are the real bound ([Principles](IM-Architecture.md#2-principles) principle 4). A public gateway that needs more must charge in a resource that cannot be created for free.
 
 ### 6. SOCKS5 front end
 

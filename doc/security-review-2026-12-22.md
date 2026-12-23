@@ -2,7 +2,7 @@
 
 - **Date:** 2026-12-22
 - **Scope:** `im-route`, the routed handshake and `Node` routing in `im-app`, `gateway`, `socks`, `served`, `UdpListener` reliable mode and pacing in `im-link`, and `im-capi`.
-- **Method:** reading of the code against the bounds of [Routing Design](IM-Routing.md#routing-design), [Open Network Principles](IM-Architecture.md#open-network-principles), [Open handshake](IM-Links.md#2-open-handshake), [Reliable stream over UDP](IM-Links.md#6-reliable-stream-over-udp) and [Application gateway](IM-Applications.md#application-gateway), plus the adversarial tests listed below. This is an internal review by the authors of the code. It is not an audit.
+- **Method:** reading of the code against the bounds of [Routing Design](IM-Routing.md#routing-design), [Principles](IM-Architecture.md#2-principles), [Open handshake](IM-Links.md#2-open-handshake), [Reliable stream over UDP](IM-Links.md#6-reliable-stream-over-udp) and [Application gateway](IM-Applications.md#application-gateway), plus the adversarial tests listed below. This is an internal review by the authors of the code. It is not an audit.
 
 ## Findings
 

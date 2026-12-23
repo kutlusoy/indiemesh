@@ -8,7 +8,7 @@ Contents: [1 Overview](#1-overview); [2 Open handshake](#2-open-handshake); [3 R
 
 ## 1. Overview
 
-Two nodes need no prior knowledge of each other. One of them dials (a TCP or UDP endpoint from a beacon, a contact, the address book or by hand), the open handshake runs, and both learn the other's identity. The application then decides whether that identity is acceptable (usually: yes; trust only changes priorities, see [identity](IM-Identity.md#peer-trust-model)).
+Two nodes need no prior knowledge of each other. One of them dials (a TCP or UDP endpoint from a beacon, a contact, the address book or by hand), the open handshake runs, and both learn the other's identity. The application then decides whether that identity is acceptable (usually: yes; trust only changes priorities, see [Trust](IM-Identity.md#3-trust)).
 
 | Layer | What it gives | Where |
 | --- | --- | --- |
@@ -19,7 +19,7 @@ Two nodes need no prior knowledge of each other. One of them dials (a TCP or UDP
 | Reliable messages | selective repeat for one message at a time | `im_session::fragment::reliable` |
 | Reliable stream | ordered, exactly-once records with congestion control over UDP | `im_link::udp::{transport, stream}` |
 
-All profiles use `Noise_XX_25519_ChaChaPoly_SHA256` (Snow 0.10) and the Ed25519 identity of [identity](IM-Identity.md#peer-identity-profile). The primitives are not post-quantum secure; a post-quantum identity would be a new address version.
+All profiles use `Noise_XX_25519_ChaChaPoly_SHA256` (Snow 0.10) and the Ed25519 identity of [Identity](IM-Identity.md#1-identity). The primitives are not post-quantum secure; a post-quantum identity would be a new address version.
 
 The session crate is `no_std` with `alloc`. Entropy comes from a platform callback that must fill the whole buffer or fail; no static Noise key is stored, every handshake creates a fresh one.
 

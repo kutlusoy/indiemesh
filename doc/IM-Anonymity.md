@@ -1,83 +1,55 @@
 # Anonymity
 
-What anonymity the network gives today and the planned cell layer.
+What the network hides today, what it cannot hide, and the planned cell layer. Design only for the cell layer; nothing of it is built.
 
-Contents: [Anonymity Layer (design sketch)](#anonymity-layer-design-sketch)
+Contents: [1 Position](#1-position); [2 Adversaries](#2-adversaries); [3 What holds today](#3-what-holds-today); [4 Cell layer](#4-cell-layer); [5 Not promised](#5-not-promised).
 
+## 1. Position
 
-## Anonymity Layer (design sketch)
+The base network is authenticated and pseudonymous, not anonymous. Relays see the source and destination identifiers of every data frame and the volume; the open handshake shows each peer the other's identity; a gateway sees who exits to where. The goal is anonymity by default where it can be enforced. Anonymity is not a switch but a statement about an adversary, so the interface says which adversaries a connection resists and never calls it "complete".
 
+The suffix `.anon` is reserved for addresses that run over the cell layer. It stays unused until the layer exists and has been reviewed.
 
+## 2. Adversaries
 
-
-### 1. Purpose and status
-
-The base network provides authenticated, pseudonymous communication, not anonymity ([Address Format](IM-Identity.md#address-format) section 5). Relays see the source and destination identifiers of every data frame and the volume of traffic; the open handshake shows each peer the other's identity. A gateway sees who exits to where ([Application gateway](IM-Applications.md#application-gateway)).
-
-Some uses need more: a service whose location must not be learned, a client that must not be linked to its address, communication where a relay must not learn both ends. The suffix `.anon` is reserved for addresses that run over such a layer. This document states the threat model, what could be built on the existing parts and what is not promised. It is a plan to decide on, not a specification.
-
-### 2. Principles
-
-1. The layer is optional and opt-in. The base network and `.indie` addresses are unchanged and never claim anonymity.
-2. It stays open and permissionless ([Open Network Principles](IM-Architecture.md#open-network-principles)). Anybody may relay, nobody needs a certificate, a directory authority or a vote. A design that needs a trusted directory is rejected.
-3. An honest statement of limits belongs with the feature. A user interface MUST NOT call a connection anonymous unless it runs over this layer, and MUST describe the adversaries it does not resist.
-4. Anonymity costs latency and bandwidth. Constrained radio links may not be able to carry it; the layer is a profile, not a requirement of the network.
-
-### 3. Threat model
-
-Adversaries considered:
-
-| Adversary | Sees | Goal |
+| Adversary | Sees today | Hidden by default? |
 | --- | --- | --- |
-| A relay | frames that cross it | learn who talks to whom |
-| A colluding fraction of relays | everything its members see | link sender and receiver |
-| The gateway operator | the exit destination and the client identity | link a client to its internet activity |
-| The destination | the identity or address of the peer | learn the origin of a request |
-| A local passive observer of one link | sizes and timing on that link | confirm a suspicion |
+| Anybody outside the mesh | nothing of the interior; a gateway sees its clients | yes for the interior; a gateway client is visible to its gateway |
+| A relay | routing ids of source and destination, sizes, timing | only with the cell layer |
+| A neighbour | the IP or radio id of the shared link | no: that is the price of a direct link |
+| A service provider | the identity of a client | yes, if the client uses a fresh identity per purpose (possible today) |
+| A client | the identity of the provider, since the address is the key | no, by design |
+| A person with a radio receiver | that a transmitter is there, timing, volume, direction | never: radio cannot hide that it radiates |
+| Somebody watching the whole mesh | everything, by timing correlation | never promised |
 
-Not resisted, in the first version: a global passive adversary that observes the whole mesh and correlates timing and volume (end to end confirmation); an adversary that controls the sender's or the receiver's only neighbour (a node with one link has no choice); traffic analysis on a mesh that is small or silent, where any frame is attributable by exclusion; compromise of an endpoint.
+What can be enforced is one property: **no relay learns both ends**.
 
-### 4. Building blocks that exist
+## 3. What holds today
 
-- Routed end-to-end sessions with their own open handshake ([Routing Design](IM-Routing.md#routing-design) step 6): two ends authenticate through relays that do not hold keys.
-- Distinct identities per purpose ([Application Interface](IM-Applications.md#application-interface) section 2): an application identity shares nothing with the node identity.
-- Gateways chosen by the client ([Application gateway](IM-Applications.md#application-gateway)) and local preference rather than central lists ([Open Network Principles](IM-Architecture.md#open-network-principles)).
+- No account, registry or name ties an address to a person; anybody makes a fresh key in a moment.
+- A service is found by its key, never by an IP address; the application layer carries no network address.
+- Application identities are separate from the node identity ([IM-Applications](IM-Applications.md#application-interface)).
+- Sealed mailbox messages hide their content from the mailbox.
+- Gateways are chosen by the client and by local preference, not from a central list.
 
-What is missing: layered encryption with several hops chosen by the sender, a way to meet without either side learning the other's location, cover traffic and padding, and a way to find relays without a directory.
+This is pseudonymity and must be called that.
 
-### 5. Candidate design
+## 4. Cell layer
 
-#### 5.1 Circuits
+A relay sees source and destination because it must forward by destination. Hiding the pair needs layered encryption over a path of at least two relays the sender chooses. The lean form:
 
-The sender picks `k` relays (default 3) from its routing table, using local trust preference and diversity in the topology, and builds a circuit hop by hop. Each hop is a routed session ([Routing Design](IM-Routing.md#routing-design)) established through the previous hop with the open handshake, so every relay learns only its predecessor and successor. Records are padded to a fixed size. This is the same shape as onion routing; the novelty is only that relays are ordinary mesh nodes and that selection uses the routing table instead of a directory.
+- **One mechanism, one frame kind** (kind 6, fixed size cell). The sender picks `k` relays (default 2 or 3) from its routing table, wraps the payload in `k` layers keyed to those relays' identities (the X25519 form of the identity, as for sealed messages) and sends the cell to the first relay. Each relay removes one layer and learns only the next hop. The last relay delivers to the destination as a normal routed frame or to a local service.
+- **Meeting without a directory.** A provider that wants to hide its position publishes, in its service record (frame 4), the routing id of a rendezvous relay that forwards cells to it, instead of its own. A client sends a cell to that relay. This reuses what exists; the weakness is that the chosen relay knows the provider, so a provider picks several and changes them.
+- **Cell size** equals the smallest path MTU of the mesh profile. On radio the cell is about 180 octets and a three relay path costs up to nine hops, so the layer is off on radio hops by default; a path that would cross a radio hop is sent plainly and the interface says so.
+- **No cover traffic** at first, so the layer resists one relay and a minority of colluding relays, not an observer of several links. The interface says so.
+- **A small mesh has no anonymity:** with fewer than about ten forwarding relays a path is attributable by exclusion. The interface shows "protected" only when enough relays are known.
+- **Policy.** Cells on by default across IP links when enough relays are known, plain routing otherwise with the state visible. Mailbox and topics are not layered in the first version.
+- **Gateways.** A client may reach a gateway through a cell path so the gateway sees the exit, not the client. Per-client quotas then become per-path, which conflicts with abuse limits and needs a decision.
 
-Open question: with no directory, a sender only knows nodes it has heard of. An adversary that floods the table with its own identities biases selection. Mitigation candidates: a minimum age of an announcement before it counts, limits per neighbour in the table (already present), and preferring relays the user has chosen to trust.
+**Costs.** One new frame kind (so before the wire freeze or never), path choice in the router, a key per layer, padding, latency per hop, relays carrying strangers' traffic under the same fairness limits as everywhere ([IM-Routing](IM-Routing.md#routing-design)). A homemade anonymity protocol is not trusted without outside review; the cell construction and the sealed messages should be reviewed together.
 
-#### 5.2 Hidden services (`.anon`)
+**Open before any code.** How a sender finds enough relays without a directory (an attacker flooding the table with identities biases selection; mitigations are a minimum age of announcements, per-neighbour table limits that exist, and preferring relays the user trusts), the cell size for small-MTU radios, whether the layer ships without cover traffic, the gateway abuse model, and the review.
 
-A service publishes introduction points: relays that hold a circuit from the service and accept introduction requests. The `.anon` address is derived from the service key as in [Address Format](IM-Identity.md#address-format). A client builds a circuit to a rendezvous relay of its choice, sends the rendezvous point and a one-time secret through a circuit to an introduction point, and the service builds a circuit to the rendezvous relay. The relay joins the two circuits. Neither side learns the other's location.
+## 5. Not promised
 
-The set of introduction points must be findable by an address alone without a central directory. Options: a distributed store keyed by a value blinded from the service key and the current period (so storers cannot enumerate services), kept by the nodes closest to the key in an identifier space; or out-of-band delivery of introduction points inside the address link. The first is the more complex and needs a design for its own abuse and Sybil limits.
-
-#### 5.3 Anonymous gateway use
-
-A client reaches a gateway ([Application gateway](IM-Applications.md#application-gateway)) through a circuit, so the gateway sees the circuit's exit and not the client. The gateway cannot tell users apart, so its per client quotas must become per circuit or per payment token. This conflicts with abuse limits and needs a decision.
-
-### 6. Costs and constraints
-
-- Latency grows with every hop; a three hop circuit over three radio hops is about nine link traversals each way.
-- Fixed size cells waste capacity on small packets; the smallest link MTU in the mesh bounds the cell size ([Routing Design](IM-Routing.md#routing-design) path MTU).
-- Cover traffic costs battery and airtime. Without it the layer resists only a local observer, which is worth saying plainly to users.
-- Relays carry traffic for strangers. The same fairness and quota rules of [Routing Design](IM-Routing.md#routing-design) apply, and a relay operator carries the legal exposure of what passes. Exit traffic exists only at gateways.
-
-### 7. Decisions that are needed before any code
-
-1. The discovery of relays and of introduction points without a directory (section 5.1, 5.2).
-2. The cell size and the profile for small MTU radios.
-3. Whether the layer ships without cover traffic and says so, or not at all until cover traffic exists.
-4. The abuse model for anonymous use of gateways.
-5. An independent review of the threat model before the first line of code. A homemade anonymity protocol is not trustworthy without one.
-
-### 8. Not promised
-
-No protection against a global observer, no protection of endpoints, no protection against a majority of relays, no guarantee that the `.anon` suffix means anything until this layer exists and has been reviewed.
+No protection against a global observer, against compromise of an endpoint, against a majority of relays, or for a node that has only one neighbour. No guarantee that `.anon` means anything until the layer exists and has been reviewed.
