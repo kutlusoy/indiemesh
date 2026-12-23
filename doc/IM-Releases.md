@@ -37,7 +37,7 @@ Pushing a tag `v<version>` (for example `v0.0.3`) starts `release.yml`; it can a
 | `ci.yml` | CI | The only workflow that runs on a push (and by hand). Core (format, Clippy, tests on Linux, Windows and macOS, C interface smoke test, bare-metal build, vectors, version and string checks), Android (JNI libraries, debug and release APK with the public test key, emulator test), Desktop (Qt window on Linux and Windows, run offscreen). Creates no files for download. |
 | `release.yml` | Release (all platforms) | The only workflow that creates files. Started by a tag `v*` or by hand; requires green CI on the commit and does not repeat the tests. Its jobs start with `Release:` so the check can tell them from the checks it waits for. |
 
-Jobs run one after the other (`needs`, `max-parallel: 1`) so they do not compete for runners; in `CI` the macOS tests come last and a failed job does not stop the later ones; a newer push cancels an older run.
+The jobs of `CI` run side by side, so a run takes as long as its slowest job (Android with the emulator, the Windows Qt build); a failed job does not stop the others; a newer push cancels an older run.
 
 ## 4. Wire format freeze
 

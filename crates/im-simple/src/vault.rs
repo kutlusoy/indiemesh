@@ -1,9 +1,14 @@
 //! Where the identity is kept besides a plain file (IM-Clients: desktop): the
 //! secret store of the system. The file stays the fallback.
 
+use chacha20poly1305::{
+    aead::{Aead, KeyInit, Payload},
+    ChaCha20Poly1305,
+};
 use std::{
+    fs,
     io::{self, Write},
-    path::Path,
+    path::{Path, PathBuf},
     process::{Command, Stdio},
 };
 
@@ -28,6 +33,82 @@ pub fn system(dir: &Path) -> Option<Box<dyn Vault + Send>> {
     {
         let _ = dir;
         None
+    }
+}
+
+/// The identity in a file, encrypted under a key the host holds (on Android a
+/// key wrapped by the Keystore, which never leaves the device): a copy of the
+/// folder alone reveals nothing. Layout: 12 octet nonce, then the encrypted
+/// secret with its tag.
+pub struct Sealed {
+    path: PathBuf,
+    key: zeroize::Zeroizing<[u8; 32]>,
+}
+
+const SEALED_FILE: &str = "identity.sealed";
+const AAD: &[u8] = b"IndieMesh/identity/v1";
+
+impl Sealed {
+    pub fn new(dir: &Path, key: [u8; 32]) -> Self {
+        Self {
+            path: dir.join(SEALED_FILE),
+            key: zeroize::Zeroizing::new(key),
+        }
+    }
+
+    fn cipher(&self) -> ChaCha20Poly1305 {
+        ChaCha20Poly1305::new(&(*self.key).into())
+    }
+}
+
+impl Vault for Sealed {
+    fn load(&self) -> io::Result<Option<Vec<u8>>> {
+        let bytes = match fs::read(&self.path) {
+            Ok(bytes) => bytes,
+            Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(None),
+            Err(e) => return Err(e),
+        };
+        let (nonce, body) = bytes
+            .split_at_checked(12)
+            .ok_or_else(|| io::Error::other("the sealed identity is damaged"))?;
+        let nonce: [u8; 12] = nonce.try_into().expect("12 octets");
+        self.cipher()
+            .decrypt(
+                &nonce.into(),
+                Payload {
+                    msg: body,
+                    aad: AAD,
+                },
+            )
+            .map(Some)
+            .map_err(|_| io::Error::other("the sealed identity does not open with this key"))
+    }
+
+    fn save(&self, secret: &[u8]) -> io::Result<()> {
+        let mut nonce = [0u8; 12];
+        getrandom::fill(&mut nonce).map_err(|_| io::Error::other("no randomness"))?;
+        let body = self
+            .cipher()
+            .encrypt(
+                &nonce.into(),
+                Payload {
+                    msg: secret,
+                    aad: AAD,
+                },
+            )
+            .map_err(|_| io::Error::other("could not seal the identity"))?;
+        let mut out = nonce.to_vec();
+        out.extend(body);
+        let tmp = self.path.with_extension("tmp");
+        fs::write(&tmp, out)?;
+        fs::rename(&tmp, &self.path)
+    }
+
+    fn clear(&self) -> io::Result<()> {
+        match fs::remove_file(&self.path) {
+            Err(e) if e.kind() != io::ErrorKind::NotFound => Err(e),
+            _ => Ok(()),
+        }
     }
 }
 

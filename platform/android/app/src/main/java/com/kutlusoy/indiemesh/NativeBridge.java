@@ -9,6 +9,7 @@ final class NativeBridge {
 
     static final int SIMPLE_ANSWER_MAX = 16384;
 
+    static native int simpleKey(byte[] key);
     static native int simpleOpen(byte[] dir, byte[] locale);
     static native int simpleRequest(byte[] line, byte[] output);
     static native int simpleRestore(byte[] dir, byte[] code, byte[] output);

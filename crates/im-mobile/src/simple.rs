@@ -13,6 +13,21 @@ struct State {
 }
 
 static STATE: Mutex<Option<State>> = Mutex::new(None);
+static KEY: Mutex<Option<[u8; 32]>> = Mutex::new(None);
+
+/// The key the host seals the identity with (on Android wrapped by the
+/// Keystore). Set it before `open` and `restore`; without it the identity is
+/// kept in a plain file.
+pub fn set_key(key: [u8; 32]) {
+    *KEY.lock().unwrap_or_else(|e| e.into_inner()) = Some(key);
+}
+
+fn store(dir: &Path) -> std::io::Result<Store> {
+    match *KEY.lock().unwrap_or_else(|e| e.into_inner()) {
+        Some(key) => Store::with_key(dir, key),
+        None => Store::for_user(dir),
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Error {
@@ -32,7 +47,7 @@ pub fn open(dir: &Path, locale: &str) -> Result<(), Error> {
     if state.is_some() {
         return Err(Error::AlreadyOpen);
     }
-    let store = Store::for_user(dir).map_err(|_| Error::Failed)?;
+    let store = store(dir).map_err(|_| Error::Failed)?;
     let mut app = App::open(store, Lang::from_locale(locale)).map_err(|_| Error::Failed)?;
     let net = Net::start(
         dir,
@@ -51,7 +66,7 @@ pub fn restore(dir: &Path, code: &str) -> Result<String, Error> {
     if lock().is_some() {
         return Err(Error::AlreadyOpen);
     }
-    let store = Store::for_user(dir).map_err(|_| Error::Failed)?;
+    let store = store(dir).map_err(|_| Error::Failed)?;
     Ok(command::note_line(&App::restore(&store, code)))
 }
 
