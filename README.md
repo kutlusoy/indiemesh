@@ -35,7 +35,7 @@ A node is one program, so it runs on more than phones and PCs. Status is meant h
 | Router with OpenWrt, DD-WRT or similar and an ARM CPU | Relay on the router that already has Wi-Fi and cable: copy the static program, start it | same file as the Pi; untested, memory use not measured. Older MIPS routers are not covered |
 | ESP32 (ESP-NOW, no router and no internet) | Standalone, fully automatic relay on a battery or solar panel: power on and it is part of the network | planned after 1.0, needs a memory test first ([IM-Radio](doc/IM-Radio.md#9-standalone-esp32-relay-goal-after-10)) |
 | ESP32 or similar with a LoRa board | Long range links of kilometres, very slow | planned (firmware K4) |
-| USB radio dongle on a PC or phone | Adds ESP-NOW (later LoRa) to a device that has none | firmware builds in CI for ESP32-C2, C3, C5, C6 and C61 ([boards and flashing](firmware/dongle/README.md)); the flasher (double click on Windows) finds and flashes the board. Not yet run on a board, and the desktop program does not use a dongle yet |
+| USB radio dongle on a PC or phone | Adds ESP-NOW (later LoRa) to a device that has none | firmware builds in CI for ESP32-C2, C3, C5, C6 and C61 ([boards and flashing](firmware/dongle/README.md)); the flasher (double click on Windows) finds and flashes the board. The desktop program finds a dongle and links to the node it hears (one neighbour per dongle). Not yet run with a real board |
 
 Typical set-ups:
 

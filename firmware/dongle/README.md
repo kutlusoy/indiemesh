@@ -2,7 +2,7 @@
 
 Firmware for the serial radio dongle of [IM-Radio](../../doc/IM-Radio.md#3-radio-port): a USB device that speaks the framed serial protocol of `im-radio` to a PC or phone and sends and hears frames over ESP-NOW (broadcast, up to 250 octets). It uses the same `frame` code as the host driver. It is only a radio adapter: it does not route and holds no keys. Standalone relays are a later goal ([IM-Radio, section 9](../../doc/IM-Radio.md#9-standalone-esp32-relay-goal-after-10)).
 
-**Status: builds, not yet run on a board.** Nobody has flashed it. Expect to fix things on the first real test. The PC side is also not finished: the desktop program does not open a serial port or find a dongle yet, so a flashed board has nothing to talk to until that is built (see [todo](../../doc/todo.md)).
+**Status: builds, not yet run on a board.** Nobody has flashed it. Expect to fix things on the first real test. The PC side exists (`indiemesh` finds the dongle, beacons and links, [IM-Radio](../../doc/IM-Radio.md#3-radio-port)) and is tested only with software dongles. One dongle serves one neighbour for now.
 
 ## Boards
 

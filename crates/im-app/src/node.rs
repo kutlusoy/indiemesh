@@ -448,6 +448,31 @@ impl Node {
         self.add(Link::Radio(Box::new(link)), None)
     }
 
+    /// Opens a radio link to `peer` as initiator (the compact handshake).
+    pub fn connect_radio(
+        &mut self,
+        port: Box<dyn im_radio::RadioPort + Send>,
+        peer: PeerId,
+        timeout: Duration,
+    ) -> Result<PeerId, Error> {
+        self.check_capacity()?;
+        let link = RadioLink::connect(port, &self.identity, peer, entropy, timeout)?;
+        self.attach_radio(link)
+    }
+
+    /// Waits on the radio for `peer` as responder, and serves nobody else.
+    pub fn accept_radio(
+        &mut self,
+        port: Box<dyn im_radio::RadioPort + Send>,
+        peer: PeerId,
+        timeout: Duration,
+    ) -> Result<PeerId, Error> {
+        self.check_capacity()?;
+        let known = move |key: &[u8; 32]| (peer.x25519_public() == *key).then_some(peer);
+        let link = RadioLink::accept(port, &self.identity, entropy, known, timeout)?;
+        self.attach_radio(link)
+    }
+
     /// Adds an authenticated reliable UDP link (IM-Links: reliable stream).
     pub fn attach_udp(&mut self, link: UdpStreamLink) -> Result<PeerId, Error> {
         self.add(Link::UdpStream(Box::new(link)), None)
