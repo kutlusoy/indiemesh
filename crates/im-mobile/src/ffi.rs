@@ -37,6 +37,26 @@ pub unsafe extern "C" fn im_mobile_peer_id(
     .unwrap_or(INTERNAL)
 }
 
+/// The key that seals the identity (32 octets, held by the host). Call it
+/// before `im_simple_open` and `im_simple_restore`. Returns 0 or -1.
+///
+/// # Safety
+/// `key` must reference 32 valid octets.
+#[no_mangle]
+pub unsafe extern "C" fn im_simple_set_key(key: *const u8, key_len: usize) -> i32 {
+    if key.is_null() || key_len != 32 {
+        return INVALID;
+    }
+    catch_unwind(AssertUnwindSafe(|| {
+        let key = Zeroizing::new(
+            <[u8; 32]>::try_from(unsafe { slice::from_raw_parts(key, key_len) }).unwrap(),
+        );
+        crate::simple::set_key(*key);
+        0
+    }))
+    .unwrap_or(INTERNAL)
+}
+
 /// The simple mode (IM-Clients: android step 2). Returns 0, or -1 for bad arguments,
 /// -2 when the node is not open (or is already open for `open`), -3 when it
 /// could not start.
@@ -186,6 +206,8 @@ mod tests {
             .unwrap_or_else(|e| e.into_inner());
         unsafe {
             let mut out = [0u8; 256];
+            assert_eq!(im_simple_set_key(std::ptr::null(), 32), INVALID);
+            assert_eq!(im_simple_set_key(out.as_ptr(), 31), INVALID);
             assert_eq!(
                 im_simple_open(std::ptr::null(), 1, b"en".as_ptr(), 2),
                 INVALID

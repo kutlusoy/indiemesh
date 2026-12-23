@@ -31,6 +31,18 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_peerId(
     return result;
 }
 
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleKey(
+        JNIEnv *env, jclass type, jbyteArray key_array) {
+    (void)type;
+    if (key_array == NULL || (*env)->GetArrayLength(env, key_array) != 32) return -1;
+    uint8_t key[32];
+    (*env)->GetByteArrayRegion(env, key_array, 0, 32, (jbyte *)key);
+    if ((*env)->ExceptionCheck(env)) return -7;
+    jint result = im_simple_set_key(key, sizeof(key));
+    clear_bytes(key, sizeof(key));
+    return result;
+}
+
 JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleOpen(
         JNIEnv *env, jclass type, jbyteArray dir_array, jbyteArray locale_array) {
     (void)type;

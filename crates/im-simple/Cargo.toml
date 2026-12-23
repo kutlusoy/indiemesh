@@ -10,6 +10,8 @@ im-app = { path = "../im-app" }
 im-core = { path = "../im-core" }
 im-backup = { path = "../im-backup" }
 getrandom = "0.4"
+chacha20poly1305 = { version = "=0.11.0", default-features = false, features = ["alloc"] }
+zeroize = { version = "=1.9.2", default-features = false, features = ["alloc"] }
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_Security_Cryptography"] }

@@ -84,6 +84,23 @@ See the [official package registration API guide](https://developer.android.com/
 - Update the version code monotonically for each public release. The current development value is 1. The application does not implement self-updates.
 - Before a Play submission, prepare accurate privacy disclosures, foreground service declarations, current target API checks and device tests. A developer verification registration alone is not Play approval.
 
+## 7. Signing in the release workflow
+
+Pushing a tag `v<version>` starts the workflow `Release (all platforms)` ([Versions and Releases](../../doc/IM-Releases.md#1-versions)), which builds the signed Android APK and, with the release key, the app bundle. The key is held in an environment so that only approved runs can use it.
+
+1. In the repository settings create the environment `android-release` and add **required reviewers** (the maintainer). Optionally restrict it to release tags.
+2. Add these as **environment secrets** (not repository secrets):
+   - `ANDROID_KEYSTORE_BASE64`: the keystore from section 3, encoded with `base64 -w0 indiemesh-release.p12`
+   - `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` (omit if it equals the store password)
+3. Add the environment **variable** `ANDROID_CERT_SHA256` with the fingerprint recorded in section 3. The workflow fails if the signing certificate differs, so a wrong or replaced key never reaches a release.
+4. Push the tag. The job waits for approval; Gradle then signs the APK (`assembleRelease`) and the bundle (`bundleRelease`) with the release key (zipalign for 16 KiB is part of the Android build). The workflow verifies the signature, checks application ID and version, rejects a registration challenge file and prints the certificate fingerprint in the job summary. The keystore is written to a temporary file on the runner.
+
+The same key serves **Google**: its fingerprint is what the developer verification of section 5 registers for `com.kutlusoy.indiemesh`, and it is the upload key for a Google Play listing (with Play App Signing, Google keeps the app signing key and this key proves the uploads; upload the `.aab`).
+
+**Without the secrets** the workflow signs with the public test key (`app/test-signing/indiemesh-test.jks`, the same key that signs debug builds and CI builds), names the file `IndieMesh-<version>-testkey.apk`, publishes the release as a pre-release and says so in its notes. Such a file installs and runs for testing, but it is not the project's release key: do not distribute it as the release and never register its certificate with Google. A pull request or a fork cannot reach the secrets: the workflow only starts from tags and by hand.
+
+Risk to accept: anyone who can approve a run or edit the workflow on the release branch can use the key. Keep the offline backup of section 3 either way, and keep the proof APK for the developer verification of section 5 as a separate local build.
+
 ## 8. Release checklist
 
 - [ ] Developer identity and release package registered.
@@ -102,21 +119,3 @@ See the [official package registration API guide](https://developer.android.com/
 - [Android app signing](https://developer.android.com/studio/publish/app-signing)
 - [Android developer verification](https://developer.android.com/developer-verification)
 - [Elektron Net Mobile distribution guideline](https://github.com/kutlusoy/elektron-net-mobile/blob/main/doc-elektron/guideline-distribution-and-signing.md)
-
-## 7. Signing in the release workflow
-
-Pushing a tag `v<version>` starts the workflow `Release (all platforms)` ([Versions and Releases](../../doc/IM-Releases.md#1-versions)), which builds the signed Android APK and, with the release key, the app bundle. The key is held in an environment so that only approved runs can use it.
-
-1. In the repository settings create the environment `android-release` and add **required reviewers** (the maintainer). Optionally restrict it to release tags.
-2. Add these as **environment secrets** (not repository secrets):
-   - `ANDROID_KEYSTORE_BASE64`: the keystore from section 3, encoded with `base64 -w0 indiemesh-release.p12`
-   - `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, and `ANDROID_KEY_PASSWORD` (omit if it equals the store password)
-3. Add the environment **variable** `ANDROID_CERT_SHA256` with the fingerprint recorded in section 3. The workflow fails if the signing certificate differs, so a wrong or replaced key never reaches a release.
-4. Push the tag. The job waits for approval; Gradle then signs the APK (`assembleRelease`) and the bundle (`bundleRelease`) with the release key (zipalign for 16 KiB is part of the Android build). The workflow verifies the signature, checks application ID and version, rejects a registration challenge file and prints the certificate fingerprint in the job summary. The keystore is written to a temporary file on the runner.
-
-The same key serves **Google**: its fingerprint is what the developer verification of section 5 registers for `com.kutlusoy.indiemesh`, and it is the upload key for a Google Play listing (with Play App Signing, Google keeps the app signing key and this key proves the uploads; upload the `.aab`).
-
-**Without the secrets** the workflow signs with the public test key (`app/test-signing/indiemesh-test.jks`, the same key that signs debug builds and CI builds), names the file `IndieMesh-<version>-testkey.apk`, publishes the release as a pre-release and says so in its notes. Such a file installs and runs for testing, but it is not the project's release key: do not distribute it as the release and never register its certificate with Google. A pull request or a fork cannot reach the secrets: the workflow only starts from tags and by hand.
-
-Risk to accept: anyone who can approve a run or edit the workflow on the release branch can use the key. Keep the offline backup of section 3 either way, and keep the proof APK for the developer verification of section 5 as a separate local build.
-

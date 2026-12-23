@@ -48,3 +48,33 @@ for stage in first second; do
     grep -Fx 'INSTRUMENTATION_RESULT: smoke=passed' "$stage-smoke.txt"
     grep -Fx 'INSTRUMENTATION_CODE: -1' "$stage-smoke.txt"
 done
+
+# The screens as a person sees them, and the identity sealed on the device.
+shots="$root/screenshots"
+mkdir -p "$shots"
+app=com.kutlusoy.indiemesh.debug
+shot() {
+    "$adb" exec-out screencap -p > "$shots/$1.png"
+    test "$(stat -c %s "$shots/$1.png")" -gt 5000
+}
+"$adb" shell pm clear "$app"
+"$adb" shell am start -W -n "$app/com.kutlusoy.indiemesh.SimpleActivity"
+sleep 4
+shot welcome
+# Start is the first thing that takes focus: Tab, Enter.
+"$adb" shell input keyevent KEYCODE_TAB
+"$adb" shell input keyevent KEYCODE_ENTER
+sleep 8
+shot home
+files=$("$adb" shell run-as "$app" ls files/indiemesh | tr -d '\r')
+echo "$files"
+grep -Fx identity.sealed <<< "$files"
+grep -Fx datakey.bin <<< "$files"
+if grep -Fx identity.key <<< "$files"; then
+    echo "the identity is in a plain file" >&2
+    exit 1
+fi
+if cmp -s "$shots/welcome.png" "$shots/home.png"; then
+    echo "the screen did not change" >&2
+    exit 1
+fi

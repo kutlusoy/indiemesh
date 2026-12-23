@@ -8,6 +8,7 @@ import android.os.HandlerThread;
 import java.io.File;
 import java.nio.charset.StandardCharsets;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Locale;
@@ -85,11 +86,26 @@ final class SimpleHost {
     }
 
     static boolean hasAccount(Context context) {
-        return new File(dir(context), "identity.key").exists();
+        File dir = dir(context);
+        return new File(dir, "identity.key").exists() || new File(dir, "identity.sealed").exists();
+    }
+
+    /**
+     * Gives the node the key that seals the identity. Without a working
+     * Keystore the identity stays in a plain file; an identity that is
+     * sealed already is never opened without its key.
+     */
+    private static boolean seal(Context context) {
+        byte[] key = DataKey.get(context);
+        if (key == null) return !DataKey.exists(context) && !new File(dir(context), "identity.sealed").exists();
+        int result = NativeBridge.simpleKey(key);
+        Arrays.fill(key, (byte) 0);
+        return result == 0;
     }
 
     synchronized boolean open(Context context) {
         if (open) return true;
+        if (!seal(context)) return false;
         byte[] path = dir(context).getAbsolutePath().getBytes(StandardCharsets.UTF_8);
         byte[] locale = Locale.getDefault().toLanguageTag().getBytes(StandardCharsets.UTF_8);
         int result = NativeBridge.simpleOpen(path, locale);
@@ -108,6 +124,7 @@ final class SimpleHost {
 
     /** Restores an account before the node is opened; the answer is a note. */
     Answer restore(Context context, String code) {
+        if (!seal(context)) return new Answer(false, "simple.error.retry");
         byte[] path = dir(context).getAbsolutePath().getBytes(StandardCharsets.UTF_8);
         byte[] secret = code.trim().getBytes(StandardCharsets.UTF_8);
         if (secret.length == 0) return new Answer(false, "simple.restore.wrong");

@@ -19,14 +19,14 @@ The two move independently. The protocol version ([section 4](#4-wire-format-fre
 
 Pushing a tag `v<version>` (for example `v0.0.3`) starts `release.yml`; it can also be started by hand with the version as input. **The tag is the version**: the number is written into the build on the runner, so nothing is committed for a release. The workflow:
 
-1. checks the tag (`MAJOR.MINOR.PATCH` with an optional `-suffix`), that no release of it exists, and waits up to four hours for every `CI` check of the commit to pass;
+1. checks the tag (`MAJOR.MINOR.PATCH` with an optional `-suffix`), that no release of it exists, and waits up to four hours for every `CI` check of the commit to pass (and stops after ten minutes if the commit has no CI run at all);
 2. creates a draft release and builds one job after the other, each with a `.sha256` file:
    - Linux x86_64 and arm64, macOS arm64 and x86_64, Windows x86_64: the C library (static and shared), `indiemesh.h`, the `indiemesh` program, `VERSION`, `README.md`, `LICENSE`;
    - desktop apps with the Qt window: Linux x86_64 and arm64 (a folder with the Qt libraries beside the program, no Qt needed on the machine), Windows x86_64 (`windeployqt`), with `licenses/` (LGPL-3.0, GPL-3.0, Qt notice). macOS has no desktop archive yet (needs signing and notarisation);
    - Android: the signed APK and, with the release key, the app bundle for Google Play;
 3. publishes when every build succeeded. A tag with a suffix (`v0.0.3-rc1`) and any release signed with the test key is a **pre-release**. If a build fails, the draft stays for inspection.
 
-**Android signing.** With the release key in the environment `android-release` (secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, variable `ANDROID_CERT_SHA256`) Gradle signs the APK and bundle and the fingerprint is checked; that key is the one registered with Google. Without it the build uses the public test key `platform/android/app/test-signing/indiemesh-test.jks`, the file is named `-testkey.apk` and the release is a pre-release. A release made with the test key must not be used for distribution or registration. iOS is not part of the release (no wrapper yet).
+**Android signing.** The full steps (key, developer verification, store channels, checklist) are in the [signing guideline](../platform/android/guideline-distribution-and-signing.md). With the release key in the environment `android-release` (secrets `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`, variable `ANDROID_CERT_SHA256`) Gradle signs the APK and bundle and the fingerprint is checked; that key is the one registered with Google. Without it the build uses the public test key `platform/android/app/test-signing/indiemesh-test.jks`, the file is named `-testkey.apk` and the release is a pre-release. A release made with the test key must not be used for distribution or registration. iOS is not part of the release (no wrapper yet).
 
 **Steps.** Wait for green CI on the commit; `git tag v0.0.3 && git push origin v0.0.3`; review the published release. Tagging and publishing are the maintainer's decision.
 
@@ -37,7 +37,7 @@ Pushing a tag `v<version>` (for example `v0.0.3`) starts `release.yml`; it can a
 | `ci.yml` | CI | The only workflow that runs on a push (and by hand). Core (format, Clippy, tests on Linux, Windows and macOS, C interface smoke test, bare-metal build, vectors, version and string checks), Android (JNI libraries, debug and release APK with the public test key, emulator test), Desktop (Qt window on Linux and Windows, run offscreen). Creates no files for download. |
 | `release.yml` | Release (all platforms) | The only workflow that creates files. Started by a tag `v*` or by hand; requires green CI on the commit and does not repeat the tests. Its jobs start with `Release:` so the check can tell them from the checks it waits for. |
 
-Jobs run one after the other (`needs`, `max-parallel: 1`) so they do not compete for runners; in `CI` the macOS tests come last and a failed job does not stop the later ones; a newer push cancels an older run.
+The jobs of `CI` run side by side, so a run takes as long as its slowest job (Android with the emulator, the Windows Qt build); a failed job does not stop the others; a newer push cancels an older run.
 
 ## 4. Wire format freeze
 

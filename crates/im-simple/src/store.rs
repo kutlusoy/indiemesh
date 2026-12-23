@@ -81,6 +81,13 @@ impl Store {
         Self::open_with(dir, vault)
     }
 
+    /// A store whose identity is sealed under `key`, held by the host.
+    pub fn with_key(dir: impl Into<PathBuf>, key: [u8; 32]) -> io::Result<Self> {
+        let dir = dir.into();
+        let vault = Box::new(vault::Sealed::new(&dir, key));
+        Self::open_with(dir, Some(vault))
+    }
+
     pub fn open_with(
         dir: impl Into<PathBuf>,
         vault: Option<Box<dyn Vault + Send>>,
@@ -405,5 +412,36 @@ mod tests {
         assert_eq!(store.identity().unwrap().key.peer_id().unwrap(), id);
         assert!(!b.join(IDENTITY).exists());
         let _ = (fs::remove_dir_all(a), fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn a_sealed_identity_is_not_on_disk_in_the_clear_and_needs_its_key() {
+        let dir = temp("sealed");
+        let first = Store::with_key(&dir, [7; 32]).unwrap().identity().unwrap();
+        assert!(first.created);
+        assert!(!dir.join(IDENTITY).exists());
+        let sealed = fs::read(dir.join("identity.sealed")).unwrap();
+        let id = first.key.peer_id().unwrap();
+        assert!(!sealed
+            .windows(id.as_bytes().len())
+            .any(|w| w == id.as_bytes()));
+        let again = Store::with_key(&dir, [7; 32]).unwrap().identity().unwrap();
+        assert_eq!(first.key.peer_id().unwrap(), again.key.peer_id().unwrap());
+        assert!(!again.created);
+        // A wrong key never makes a new identity.
+        assert!(Store::with_key(&dir, [8; 32]).unwrap().identity().is_err());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_plain_file_identity_moves_under_the_key() {
+        let dir = temp("sealed-move");
+        let plain = Store::open(&dir).unwrap().identity().unwrap();
+        assert!(dir.join(IDENTITY).exists());
+        let moved = Store::with_key(&dir, [9; 32]).unwrap().identity().unwrap();
+        assert_eq!(plain.key.peer_id().unwrap(), moved.key.peer_id().unwrap());
+        assert!(!dir.join(IDENTITY).exists());
+        assert!(dir.join("identity.sealed").exists());
+        let _ = fs::remove_dir_all(dir);
     }
 }

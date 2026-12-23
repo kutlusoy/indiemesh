@@ -6,14 +6,14 @@ Legend: `[ ]` open, `[-]` waits for hardware, people or an outside decision.
 
 ## Done in short
 
-Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable transport, routing with service records and topics, routed sessions and streams, local bridge (`expose`, `dial`), gateway with SOCKS5, backup and recovery, sealed messages and mailboxes, names, beacons, the desktop node (`indiemesh`, Qt window, services), the Android simple screens, vectors with an independent Python check, CI and the release workflow.
+Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable transport, routing with service records and topics, routed sessions and streams, local bridge (`expose`, `dial`), gateway with SOCKS5, backup and recovery, sealed messages and mailboxes, names, beacons, the address book with peer exchange, the compact radio handshake with a radio port and link over software dongles, the desktop node (`indiemesh`, Qt window, services), the Android simple screens, vectors with an independent Python check, CI and the release workflow.
 
 ## Next
 
 - [ ] P2. Address book on radio links: a smaller payload for 100 to 200 octet frames. Done: random sample, far links, endpoints kept across restarts. Own public endpoint behind a port forward (UPnP) is not planned until needed.
 
 - [ ] M2. Cell layer ([IM-Anonymity](IM-Anonymity.md#4-cell-layer)): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of "no relay learns both ends". Ship only after an outside review.
-- [ ] M5. Android: Keystore wrapping of the identity, screenshots in CI; then no more screens. Done: QR code on Home (Android, Qt, terminal), `indiemesh:` links open the Add screen. The Java and manifest changes are not compiled here (no Android SDK): CI is the first check.
+- [ ] M5. Android: more screens in the screenshot run (Add, Backup, Settings). The first CI run showed the Keystore sealing, the QR code and the Welcome and Home screens working on the emulator. After that no more screens.
 - [ ] K2. Compact radio handshake ([IM-Radio](IM-Radio.md#4-compact-profile)): built; pinned vectors and outside review before the wire freeze.
 - [ ] K3. Radio: several neighbours on one radio (a short id per frame), fragments for MTUs below 96 octets, a serial port `Wire`; the protocol, driver and radio link are done ([IM-Radio](IM-Radio.md#3-radio-port)).
 - [ ] B5. Real fuzzing with `cargo-fuzz` (nightly) on top of the random-input test `crates/im-app/tests/decoders.rs`; handshake transcript vectors.
@@ -26,6 +26,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [-] iOS wrapper and on-device checks (devices).
 - [-] ESP32 firmware (ESP-NOW, LoRa), BLE link on Android, airtime and energy measurements (hardware).
 - [-] Independent security review of routing, the handshake, the sealed messages and the cell layer (people).
+- [-] Android developer verification and the release key: Ali registers `com.kutlusoy.indiemesh` and sets the environment `android-release`, step by step in [the signing guideline](../platform/android/guideline-distribution-and-signing.md) (sections 3, 5 and 7).
 - [-] Usability test with five people; installers and signed builds (people, certificates).
 - [-] The 1.0 tag and publishing releases: Ali's decision, after the review.
 
