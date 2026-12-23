@@ -374,6 +374,11 @@ pub fn host_text(address: &Address) -> String {
 /// Accepts the bare address text or `[service.]<address>.indie`.
 fn parse_address(text: &str) -> Result<Address, AddressError> {
     let text = text.trim();
+    // The portable contact link (IM-Identity: address).
+    let text = match text.get(..10) {
+        Some(head) if head.eq_ignore_ascii_case("indiemesh:") => &text[10..],
+        _ => text,
+    };
     match parse_host(text.as_bytes()) {
         Ok(host) => Ok(host.address),
         Err(AddressError::InvalidHost) => Address::decode(text.as_bytes()),

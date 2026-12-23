@@ -1,5 +1,6 @@
 use crate::frame::{self, Frame, MAX_BODY};
 use crate::link::{Link, LinkFailure};
+use crate::radio::RadioLink;
 use crate::routed::{self, Handshake, RoutedLink, Step};
 use crate::served::ServedLink;
 use crate::{Mode, Reason, ServiceId, TopicId};
@@ -432,6 +433,11 @@ impl Node {
     /// Adds an authenticated datagram link. It carries datagrams only.
     pub fn attach_udp_datagrams(&mut self, link: UdpLink) -> Result<PeerId, Error> {
         self.add(Link::Udp(Box::new(link)), None)
+    }
+
+    /// Adds an authenticated radio link (IM-Radio: radio port). It carries datagrams only.
+    pub fn attach_radio(&mut self, link: RadioLink) -> Result<PeerId, Error> {
+        self.add(Link::Radio(Box::new(link)), None)
     }
 
     /// Adds an authenticated reliable UDP link (IM-Links: reliable stream).

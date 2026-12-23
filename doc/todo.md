@@ -13,14 +13,13 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [ ] P2. Address book on radio links: a smaller payload for 100 to 200 octet frames. Done: random sample, far links, endpoints kept across restarts. Own public endpoint behind a port forward (UPnP) is not planned until needed.
 
 - [ ] M2. Cell layer ([IM-Anonymity](IM-Anonymity.md#4-cell-layer)): frame kind 6, layer keys, padding, rendezvous through service records, simulator tests of "no relay learns both ends". Ship only after an outside review.
-- [ ] M5. Android: QR code and scan, Keystore wrapping of the identity, screenshots in CI; then no more screens.
-- [ ] K2. Compact radio profile ([IM-Radio](IM-Radio.md#4-compact-profile)): design, sizes, vectors.
-- [ ] K3. Serial dongle protocol and host driver, tested against a software dongle; the beacon on radio carriers.
-- [ ] B5. Fuzz targets for the decoders (`cargo-fuzz`, nightly), handshake transcript vectors.
-- [ ] Beacon: IPv6 link-local, the capability bits for gateway and services, BLE and Wi-Fi Aware carriers.
-- [ ] Closed handshake profile ([Records](IM-Links.md#3-records)) and the pinned TCP links: remove when nothing needs them (the open handshake replaces them), with their vectors.
+- [ ] M5. Android: Keystore wrapping of the identity, screenshots in CI; then no more screens. Done: QR code on Home (Android, Qt, terminal), `indiemesh:` links open the Add screen. The Java and manifest changes are not compiled here (no Android SDK): CI is the first check.
+- [ ] K2. Compact radio handshake ([IM-Radio](IM-Radio.md#4-compact-profile)): built; pinned vectors and outside review before the wire freeze.
+- [ ] K3. Radio: several neighbours on one radio (a short id per frame), fragments for MTUs below 96 octets, a serial port `Wire`; the protocol, driver and radio link are done ([IM-Radio](IM-Radio.md#3-radio-port)).
+- [ ] B5. Real fuzzing with `cargo-fuzz` (nightly) on top of the random-input test `crates/im-app/tests/decoders.rs`; handshake transcript vectors.
+- [ ] Beacon: IPv6 link-local, the gateway bit (when the daemon runs a gateway), BLE and Wi-Fi Aware carriers.
 - [x] Documents: one per area, restructured and tightened against the code. Re-read each against the code before 1.0 (open: the 1.0 review).
-- [ ] Topics: lazy gossip. Names: a screen for suggestions. macOS keychain. QR code in the Qt window.
+- [ ] Topics: lazy gossip. Names: a screen for suggestions. macOS keychain.
 
 ## Waiting
 

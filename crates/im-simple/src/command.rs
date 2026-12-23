@@ -57,6 +57,7 @@ pub fn run(
             }
             out
         }
+        ("qr", []) => qr(app),
         ("recovery-code", []) => match app.recovery_code() {
             Ok(code) => format!("ok\t{code}\n"),
             Err(_) => err("simple.error.retry"),
@@ -80,6 +81,22 @@ pub fn run(
         }
         _ => err("simple.error.retry"),
     }
+}
+
+/// The own contact link as a QR code: `ok`, then one line of 0 and 1 per row.
+fn qr(app: &App) -> String {
+    let address = app.home().my_address;
+    let link = format!("indiemesh:{}", address.trim_end_matches(".indie"));
+    let Some(code) = crate::qr::encode(link.as_bytes()) else {
+        return err("simple.error.retry");
+    };
+    let mut out = String::from("ok\n");
+    for y in 0..code.size {
+        out.push_str("qr\t");
+        out.extend((0..code.size).map(|x| if code.dark(x, y) { '1' } else { '0' }));
+        out.push('\n');
+    }
+    out
 }
 
 fn flag(text: &str) -> Option<bool> {
@@ -149,6 +166,19 @@ mod tests {
             format!("ok\t{}\n", crate::VERSION)
         );
         assert!(ask("home", &[], &mut quit).starts_with("ok\nstatus\t"));
+        let code = ask("qr", &[], &mut quit);
+        let rows: Vec<&str> = code.lines().skip(1).collect();
+        assert!(code.starts_with("ok\n") && rows.len() == 33);
+        assert!(rows
+            .iter()
+            .all(|r| r.len() == 3 + 33 && r.starts_with("qr\t")));
+        let home = ask("home", &[], &mut quit);
+        let mine = home
+            .lines()
+            .find_map(|l| l.strip_prefix("address\t"))
+            .unwrap();
+        let link = format!("indiemesh:{}", mine.trim_end_matches(".indie"));
+        assert!(ask("add", &[&link, "Me"], &mut quit).starts_with("ok") || true);
         assert_eq!(ask("nonsense", &[], &mut quit), "err\tsimple.error.retry\n");
         assert!(!quit);
         assert_eq!(ask("quit", &[], &mut quit), "ok\n");

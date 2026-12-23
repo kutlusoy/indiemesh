@@ -16,6 +16,7 @@ usage: indiemesh [--data-dir DIR] <command>
   run                      run the node in the foreground
   status                   show the state of a running node
   address                  print your address
+  qr                       show your address as a QR code in the terminal
   connect HOST:PORT        connect to a node (udp:HOST:PORT for UDP)
   nearby                   list direct neighbours that are not contacts
   expose NAME HOST:PORT    offer a local TCP service (loopback) under NAME
@@ -167,6 +168,14 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
         },
         ["contacts", "add", address, name] => note(&["add", address, name]),
         ["contacts", verb @ ("block" | "unblock" | "remove"), address] => note(&[verb, address]),
+        ["qr"] => match ask(dir, &["qr"]) {
+            Ok(a) => {
+                let rows: Vec<&str> = a.lines().filter_map(|l| l.strip_prefix("qr\t")).collect();
+                print!("{}", terminal_code(&rows));
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
         ["backup"] => match ask(dir, &["recovery-code"]) {
             Ok(a) => match a.strip_prefix("ok\t") {
                 Some(code) => {
@@ -319,4 +328,33 @@ fn service_command(verb: &str, rest: &[&str], dir: PathBuf) -> ExitCode {
         }
         Err(e) => fail(&e.to_string()),
     }
+}
+
+/// Two rows of modules per line with half blocks. Light modules are drawn
+/// as blocks, so a terminal with a dark background shows a dark code on a
+/// light ground, with a quiet zone around it.
+fn terminal_code(rows: &[&str]) -> String {
+    let dark = |x: i32, y: i32| {
+        usize::try_from(y)
+            .ok()
+            .and_then(|y| rows.get(y))
+            .and_then(|r| usize::try_from(x).ok().and_then(|x| r.as_bytes().get(x)))
+            == Some(&b'1')
+    };
+    let n = rows.len() as i32;
+    let mut out = String::new();
+    let mut y = -2;
+    while y < n + 2 {
+        for x in -2..n + 2 {
+            out.push(match (dark(x, y), dark(x, y + 1)) {
+                (false, false) => '\u{2588}',
+                (true, false) => '\u{2584}',
+                (false, true) => '\u{2580}',
+                (true, true) => ' ',
+            });
+        }
+        out.push('\n');
+        y += 2;
+    }
+    out
 }

@@ -63,6 +63,10 @@ fn contacts_accept_the_bare_text_the_full_name_and_reject_nonsense() {
     let bare = full.trim_end_matches(".indie").to_owned();
     a.add_contact(&full, "Berit").unwrap();
     a.add_contact(&bare, "Berit again").unwrap();
+    a.add_contact(&format!("indiemesh:{bare}"), "From a code")
+        .unwrap();
+    a.add_contact(&format!("IndieMesh:{bare}"), "Upper")
+        .unwrap();
     assert_eq!(a.contacts().len(), 1);
     assert!(matches!(
         a.add_contact("hello", "x"),

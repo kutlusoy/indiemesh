@@ -300,6 +300,7 @@ dependencies = [
  "im-core",
  "im-discovery",
  "im-link",
+ "im-radio",
  "im-route",
  "im-session",
  "sha2 0.10.9",
@@ -376,6 +377,10 @@ dependencies = [
  "im-simple",
  "zeroize",
 ]
+
+[[package]]
+name = "im-radio"
+version = "0.1.0"
 
 [[package]]
 name = "im-route"

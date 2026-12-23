@@ -26,16 +26,31 @@ The routing frame (129 octets plus record overhead) fits ESP-NOW and LoRa at mod
 
 The host sees every radio through one small interface: `mtu()`, `cost()` (metric from class and current rate), `airtime_budget()`, `send(frame)` (one bounded frame, no delivery guarantee, like UDP; [IM-Links](IM-Links.md#6-reliable-stream-over-udp) adds reliability where an application needs it), `receive(out, deadline)` and a neighbour list (short link addresses with signal quality). `im-app` gets a link variant that wraps a `RadioPort`, treated like UDP: unreliable, small MTU, one lost frame does not end the link.
 
+**Serial protocol** (`im-radio`). Each message is COBS encoded and ended by a zero octet; decoded it is type (1), body, CRC-16/CCITT-FALSE over both (2). A bad frame is dropped and the stream resynchronises at the next zero.
+
+| Type | Direction | Body |
+| --- | --- | --- |
+| 1 Ask | host to dongle | none |
+| 2 Info | dongle to host | class (1 LoRa, 2 ESP-NOW), MTU (2), budget in octets per hour (4), cost (2) |
+| 3 SetRegion | host to dongle | 1 EU868, 2 US915, 3 AS923, 4 open carrier |
+| 4 Send | host to dongle | one frame of at most 255 octets |
+| 5 Refused | dongle to host | 1 no region, 2 budget spent, 3 too large |
+| 6 Recv | dongle to host | RSSI (1), SNR (1), frame |
+
+The host driver `Dongle` implements `RadioPort` over any byte `Wire`; `soft::Soft` is the same protocol as a software dongle on a shared `Medium`, used by the tests and as the check for a firmware port. `im_app::radio::RadioLink` wraps a `RadioPort` as a node link (`Node::attach_radio`): it opens the session with the compact handshake (the initiator repeats message 1 every 400 ms, the responder repeats its reply until the first record arrives) and then carries one record per frame, like a datagram link, with the dongle's cost as routing metric. One radio serves one known neighbour for now; the frame needs an MTU of at least 96 octets. Not yet: several neighbours on one radio (a short id per frame), fragments for MTUs below 96, a serial port `Wire`.
+
 **Dongle model.** Most phones and PCs cannot drive LoRa or ESP-NOW, so a radio is a small device on USB or BLE speaking one framed serial protocol (length prefixed, checksummed). One host driver serves every radio; only the firmware differs per chip. An ESP32 with LoRa can run the node itself (the `no_std` core builds for bare metal), then it is its own host.
 
 ## 4. Compact profile
 
-To be designed and reviewed. The open handshake ([IM-Links](IM-Links.md#2-open-handshake)) does not fit a 51 to 222 octet frame at a few kbit/s.
+The open handshake ([IM-Links](IM-Links.md#2-open-handshake)) takes four flights and 428 octets, too much for 51 to 222 octet frames at a few kbit/s. Two nodes that already know each other use a shorter one.
 
-- **Pre-authenticated neighbours.** Two nodes first meet over a richer path (Wi-Fi, BLE, a QR contact) or accept the first key they see (trust on first use, a local decision) and cache each other's identity. Later radio sessions use a short handshake against the cached key with ephemeral keys, in the style of Noise IK, sized to a few frames.
-- **Link addressing.** A 4 octet short id derived from the peer identifier, local to the link; the full identity appears only inside the handshake.
+- **Pre-authenticated neighbours.** Two nodes first meet over a richer path (Wi-Fi, BLE, a QR contact, or the open handshake over fragments) or accept the first key they see (trust on first use, a local decision) and cache each other's identity. Radio sessions between them use the compact handshake and are datagram sessions (sequence numbers and a replay window, because a radio loses and reorders frames). A stranger is not served on radio; it must meet the node over another path first.
+- **Handshake.** `im_session::compact`, Noise `IK` with the prologue `IndieMesh/IM-0036/v1/compact`: message 1 is 96 octets (`e`, the encrypted static key, tag), message 2 is 48 octets (`e`, tag), 144 octets in two flights. Each message fits one frame down to 96 octets (LoRa at SF9 and faster); at SF10 to SF12 (51 octets) message 1 needs two frames from the fragment layer. The static keys are the X25519 forms of the identities (as in the sealed messages), so holding the key proves the identity and no signature travels. The responder maps the proven static key to a cached identity and refuses all others.
+- **Limits.** The initiator's identity is hidden from passive observers but not from someone who later learns the responder's key. Message 1 can be replayed to make the responder answer; the replaying party cannot read or send records, so the responder delivers nothing before the first record of the initiator opens. Classical level (X25519); the end to end session on top uses the full handshake, so the radio hop sees ciphertext only.
+- **Link addressing.** A 4 octet short id derived from the peer identifier, local to the link; the full identity appears only inside the cache.
 - **Beacons** are short unsigned hints (short id, capabilities), verified by the handshake ([IM-Architecture](IM-Architecture.md#8-bootstrap-by-beacons)).
-- **Security level.** Classical (X25519, Ed25519). The end to end session on top still uses the full handshake, so the radio hop sees ciphertext only. The reduced level of the hop is documented and needs its own review.
+- **Open.** Pinned vectors and outside review before the wire freeze; the link address format and how a radio link starts the handshake (K3).
 
 ## 5. Airtime and routing
 
@@ -60,8 +75,8 @@ To be designed and reviewed. The open handshake ([IM-Links](IM-Links.md#2-open-h
 ## 8. Steps
 
 - **K1, K1b (done).** A simulated radio medium on loopback (200 octet MTU, loss, airtime budget) carries a datagram link in the `im-app` tests: routes form across IP and radio hops, routed datagrams arrive despite loss, an exhausted budget silences only the radio hop. The session record size follows the path MTU down to 96 octets. A later switch to a path with smaller datagrams is not handled.
-- **K2** Compact profile: design, size on paper, vectors, review notes. Host only.
-- **K3** Serial dongle protocol and host driver (with the `RadioPort` trait), tested against a software dongle.
+- **K2 (done).** Compact handshake in `im_session::compact` with tests; vectors and review remain.
+- **K3 (done).** Serial protocol, `RadioPort` and host driver in `im-radio`, the radio link in `im-app`; two nodes join over software dongles and routes form. Left: several neighbours per radio, small MTUs, a real serial `Wire`.
 - **K4** ESP32 firmware (ESP-NOW, then LoRa) on the `no_std` core. Needs hardware.
 - **K5** BLE link on Android (L2CAP, discovery). Needs devices.
 - **K6** Measurements of airtime, memory and energy. Needs hardware.

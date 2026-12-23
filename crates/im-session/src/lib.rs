@@ -3,6 +3,7 @@
 
 extern crate alloc;
 
+pub mod compact;
 pub mod datagram;
 pub mod fragment;
 pub mod open;

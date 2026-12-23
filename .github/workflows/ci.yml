@@ -90,7 +90,7 @@ jobs:
       - run: |
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
-          cargo build --workspace --exclude im-app --exclude im-capi --exclude im-simple --exclude im-desktop --exclude im-mobile --release --locked --target riscv32imac-unknown-none-elf
+          cargo build --workspace --exclude im-app --exclude im-capi --exclude im-simple --exclude im-desktop --exclude im-mobile --exclude im-radio --release --locked --target riscv32imac-unknown-none-elf
 
   conformance:
     name: Core (vectors and checks)
