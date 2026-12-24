@@ -1092,9 +1092,10 @@ public final class SimpleActivity extends Activity {
                     muted = (flags & 8) != 0;
                 }
             }
+            final String switchTo = muted ? "unmute" : "mute";
             mute.setText(t(muted ? "simple.contact.unmute" : "simple.contact.mute"));
             mute.setOnClickListener(v -> ask(
-                    () -> SimpleHost.get().ask(muted ? "unmute" : "mute", contactAddress), a -> show(Screen.CONTACT)));
+                    () -> SimpleHost.get().ask(switchTo, contactAddress), a -> show(Screen.CONTACT)));
             state.setText(blocked ? t("simple.contact.blocked")
                     : repair ? t("simple.contact.repair")
                     : online ? t("simple.contact.online") : t("simple.contact.offline"));
