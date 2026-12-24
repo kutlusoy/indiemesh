@@ -971,29 +971,34 @@ public final class SimpleActivity extends Activity {
         LinearLayout page = page();
         title(page, t("simple.backup.title"));
         text(page, t("simple.backup.body"));
-        text(page, t("simple.backup.warn"));
-        text(page, t("simple.backup.code"));
-        TextView code = text(page, "");
+        hint(page, t("simple.backup.warn"));
+        LinearLayout secret = section(page);
+        text(secret, t("simple.backup.code"));
+        TextView code = text(secret, "");
         code.setTextIsSelectable(true);
         code.setTextSize(14);
-        Button copy = button(page, t("simple.home.copy"), v -> { });
-        Button save = button(page, t("simple.dialog.save"), v -> { });
-        text(page, t("simple.backup.file.hint"));
-        EditText filePassword = field(page, t("simple.backup.password"), false);
+        code.setTypeface(android.graphics.Typeface.MONOSPACE);
+        Button copy = button(secret, t("simple.home.copy"), v -> { });
+        Button save = button(secret, t("simple.dialog.save"), v -> { });
+        style(save, true);
+        LinearLayout other = section(page);
+        hint(other, t("simple.backup.file.hint"));
+        EditText filePassword = field(other, t("simple.backup.password"), false);
         filePassword.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        text(page, t("simple.backup.friends"));
-        EditText needed = field(page, t("simple.backup.needed"), false);
+        LinearLayout friends = section(page);
+        text(friends, t("simple.backup.friends"));
+        EditText needed = field(friends, t("simple.backup.needed"), false);
         needed.setInputType(InputType.TYPE_CLASS_NUMBER);
         needed.setText(String.valueOf(sharesNeeded));
-        EditText total = field(page, t("simple.backup.total"), false);
+        EditText total = field(friends, t("simple.backup.total"), false);
         total.setInputType(InputType.TYPE_CLASS_NUMBER);
         total.setText(String.valueOf(sharesTotal));
-        button(page, t("simple.backup.friends"), v -> {
+        button(friends, t("simple.backup.friends"), v -> {
             sharesNeeded = parse(needed.getText().toString());
             sharesTotal = parse(total.getText().toString());
             show(Screen.SHARES);
         });
-        button(page, t("simple.backup.file"), v -> {
+        button(other, t("simple.backup.file"), v -> {
             String word = filePassword.getText().toString();
             if (word.isEmpty()) return;
             ask(() -> SimpleHost.get().ask("backup-file", word), answer -> {
@@ -1053,8 +1058,13 @@ public final class SimpleActivity extends Activity {
                 String number = line[1];
                 String value = line[2];
                 String label = SimpleText.get(this, "simple.backup.share", Collections.singletonMap("n", number));
-                text(list, label + ": " + value).setTextIsSelectable(true);
-                button(list, label + " \u2192 " + t("simple.home.share"), v -> share(value));
+                LinearLayout one = section(list);
+                text(one, label).setTypeface(null, android.graphics.Typeface.BOLD);
+                TextView shown = text(one, value);
+                shown.setTextIsSelectable(true);
+                shown.setTextSize(13);
+                shown.setTypeface(android.graphics.Typeface.MONOSPACE);
+                button(one, t("simple.home.share"), v -> share(value));
             }
         });
     }
@@ -1065,7 +1075,8 @@ public final class SimpleActivity extends Activity {
         String chosen = prefs().getString("lang", "");
         String shown = t("simple.settings.language.system");
         for (String[] language : SimpleText.LANGUAGES) if (language[0].equals(chosen)) shown = language[1];
-        button(page, t("simple.settings.language") + ": " + shown, v -> {
+        LinearLayout general = section(page);
+        button(general, t("simple.settings.language") + ": " + shown, v -> {
             String[] names = new String[SimpleText.LANGUAGES.length + 1];
             names[0] = t("simple.settings.language.system");
             for (int i = 0; i < SimpleText.LANGUAGES.length; i++) names[i + 1] = SimpleText.LANGUAGES[i][1];
@@ -1075,28 +1086,31 @@ public final class SimpleActivity extends Activity {
                         recreate();
                     }).show();
         });
-        CheckBox relay = check(page, t("simple.settings.relay"));
-        text(page, t("simple.settings.relay.hint")).setTextSize(13);
-        CheckBox bridge = check(page, t("simple.settings.bridge"));
-        CheckBox background = check(page, t("simple.settings.background"));
-        text(page, t("simple.settings.background.hint"));
-        CheckBox guard = check(page, t("simple.settings.guard"));
-        text(page, t("simple.settings.guard.hint")).setTextSize(13);
+        LinearLayout network = section(page);
+        CheckBox relay = check(network, t("simple.settings.relay"));
+        hint(network, t("simple.settings.relay.hint"));
+        CheckBox bridge = check(network, t("simple.settings.bridge"));
+        CheckBox background = check(network, t("simple.settings.background"));
+        hint(network, t("simple.settings.background.hint"));
+        CheckBox guard = check(network, t("simple.settings.guard"));
+        hint(network, t("simple.settings.guard.hint"));
         guard.setChecked(prefs().getBoolean("guard", true));
         guard.setOnCheckedChangeListener((b, on) -> {
             prefs().edit().putBoolean("guard", on).apply();
             if (!on) SimpleHost.get().setBatteryPaused(false);
         });
-        CheckBox expert = check(page, t("simple.settings.expert"));
-        text(page, t("simple.settings.expert.hint"));
-        text(page, t("simple.settings.nick"));
-        EditText nick = field(page, t("simple.settings.nick"), false);
-        text(page, t("simple.settings.nick.hint")).setTextSize(13);
-        button(page, t("simple.dialog.save"), v -> {
+        LinearLayout profile = section(page);
+        text(profile, t("simple.settings.nick"));
+        EditText nick = field(profile, t("simple.settings.nick"), false);
+        hint(profile, t("simple.settings.nick.hint"));
+        style(button(profile, t("simple.dialog.save"), v -> {
             String name = nick.getText().toString().trim();
             ask(() -> SimpleHost.get().ask("nick", name), this::note);
-        });
-        text(page, SimpleText.get(this, "simple.version",
+        }), true);
+        LinearLayout advanced = section(page);
+        CheckBox expert = check(advanced, t("simple.settings.expert"));
+        hint(advanced, t("simple.settings.expert.hint"));
+        hint(page, SimpleText.get(this, "simple.version",
                 Collections.singletonMap("version", versionName())));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setContentView(scroll(page));
@@ -1218,6 +1232,26 @@ public final class SimpleActivity extends Activity {
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());
         });
+    }
+
+    /** A muted small line under a control. */
+    private TextView hint(LinearLayout page, String text) {
+        TextView view = text(page, text);
+        view.setTextSize(13);
+        view.setTextColor(muted());
+        return view;
+    }
+
+    /** A rounded card that groups related controls. */
+    private LinearLayout section(LinearLayout page) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(8), dp(14), dp(10));
+        card.setBackground(rounded(card(), line(), 14));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(12);
+        page.addView(card, params);
+        return card;
     }
 
     private CheckBox check(LinearLayout page, String label) {
