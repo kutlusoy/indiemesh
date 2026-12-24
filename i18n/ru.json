@@ -106,7 +106,7 @@
   "simple.room.share": "Поделиться приглашением",
   "simple.room.leave": "Покинуть комнату",
   "simple.room.empty": "Комнат пока нет.",
-  "simple.room.members": "{count} на связи",
+  "simple.room.members": "{count} онлайн",
   "simple.room.ends": "до {time}",
   "simple.backup.confirm": "Я сохранил(а)",
   "simple.backup.warn": "Держите код в секрете: у кого он есть, тот может занять ваш аккаунт.",

@@ -110,7 +110,7 @@
     <string name="simple_room_share" formatted="false">Поделиться приглашением</string>
     <string name="simple_room_leave" formatted="false">Покинуть комнату</string>
     <string name="simple_room_empty" formatted="false">Комнат пока нет.</string>
-    <string name="simple_room_members" formatted="false">{count} на связи</string>
+    <string name="simple_room_members" formatted="false">{count} онлайн</string>
     <string name="simple_room_ends" formatted="false">до {time}</string>
     <string name="simple_backup_confirm" formatted="false">Я сохранил(а)</string>
     <string name="simple_backup_warn" formatted="false">Держите код в секрете: у кого он есть, тот может занять ваш аккаунт.</string>

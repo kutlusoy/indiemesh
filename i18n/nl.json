@@ -106,7 +106,7 @@
   "simple.room.share": "Uitnodiging delen",
   "simple.room.leave": "Ruimte verlaten",
   "simple.room.empty": "Nog geen ruimtes.",
-  "simple.room.members": "{count} aanwezig",
+  "simple.room.members": "{count} online",
   "simple.room.ends": "tot {time}",
   "simple.backup.confirm": "Ik heb het bewaard",
   "simple.backup.warn": "Houd de code geheim: wie hem heeft, kan je account overnemen.",

@@ -106,7 +106,7 @@
   "simple.room.share": "招待を共有",
   "simple.room.leave": "ルームを退出",
   "simple.room.empty": "ルームはまだありません。",
-  "simple.room.members": "{count} 人",
+  "simple.room.members": "{count} 人オンライン",
   "simple.room.ends": "{time} まで",
   "simple.backup.confirm": "保存しました",
   "simple.backup.warn": "コードは秘密にしてください。持っている人はあなたのアカウントを使えます。",

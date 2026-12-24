@@ -106,7 +106,7 @@
   "simple.room.share": "Einladung teilen",
   "simple.room.leave": "Raum verlassen",
   "simple.room.empty": "Noch keine Räume.",
-  "simple.room.members": "{count} da",
+  "simple.room.members": "{count} online",
   "simple.room.ends": "bis {time}",
   "simple.backup.confirm": "Ich habe es gesichert",
   "simple.backup.warn": "Halte den Code geheim: Wer ihn hat, kann dein Konto übernehmen.",

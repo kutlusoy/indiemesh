@@ -110,7 +110,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_room_share" formatted="false">Uitnodiging delen</string>
     <string name="simple_room_leave" formatted="false">Ruimte verlaten</string>
     <string name="simple_room_empty" formatted="false">Nog geen ruimtes.</string>
-    <string name="simple_room_members" formatted="false">{count} aanwezig</string>
+    <string name="simple_room_members" formatted="false">{count} online</string>
     <string name="simple_room_ends" formatted="false">tot {time}</string>
     <string name="simple_backup_confirm" formatted="false">Ik heb het bewaard</string>
     <string name="simple_backup_warn" formatted="false">Houd de code geheim: wie hem heeft, kan je account overnemen.</string>

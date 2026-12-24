@@ -110,7 +110,7 @@
     <string name="simple_room_share" formatted="false">分享邀请</string>
     <string name="simple_room_leave" formatted="false">离开房间</string>
     <string name="simple_room_empty" formatted="false">还没有房间。</string>
-    <string name="simple_room_members" formatted="false">在线 {count} 人</string>
+    <string name="simple_room_members" formatted="false">{count} 人在线</string>
     <string name="simple_room_ends" formatted="false">至 {time}</string>
     <string name="simple_backup_confirm" formatted="false">我已保存</string>
     <string name="simple_backup_warn" formatted="false">请保密此代码：拥有它的人可以接管你的账户。</string>

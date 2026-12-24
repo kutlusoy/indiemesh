@@ -106,7 +106,7 @@
   "simple.room.share": "分享邀请",
   "simple.room.leave": "离开房间",
   "simple.room.empty": "还没有房间。",
-  "simple.room.members": "在线 {count} 人",
+  "simple.room.members": "{count} 人在线",
   "simple.room.ends": "至 {time}",
   "simple.backup.confirm": "我已保存",
   "simple.backup.warn": "请保密此代码：拥有它的人可以接管你的账户。",

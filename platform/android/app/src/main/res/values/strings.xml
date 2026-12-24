@@ -110,7 +110,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_room_share" formatted="false">Share invite</string>
     <string name="simple_room_leave" formatted="false">Leave room</string>
     <string name="simple_room_empty" formatted="false">No rooms yet.</string>
-    <string name="simple_room_members" formatted="false">{count} here</string>
+    <string name="simple_room_members" formatted="false">{count} online</string>
     <string name="simple_room_ends" formatted="false">until {time}</string>
     <string name="simple_backup_confirm" formatted="false">I have saved it</string>
     <string name="simple_backup_warn" formatted="false">Keep the code private: anyone who has it can take over your account.</string>

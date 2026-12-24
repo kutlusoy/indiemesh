@@ -110,7 +110,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_room_share" formatted="false">Udostępnij zaproszenie</string>
     <string name="simple_room_leave" formatted="false">Opuść pokój</string>
     <string name="simple_room_empty" formatted="false">Brak pokoi.</string>
-    <string name="simple_room_members" formatted="false">{count} obecnych</string>
+    <string name="simple_room_members" formatted="false">{count} online</string>
     <string name="simple_room_ends" formatted="false">do {time}</string>
     <string name="simple_backup_confirm" formatted="false">Zapisałem(-am)</string>
     <string name="simple_backup_warn" formatted="false">Zachowaj kod w tajemnicy: kto go ma, może przejąć twoje konto.</string>

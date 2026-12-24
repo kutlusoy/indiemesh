@@ -106,7 +106,7 @@
   "simple.room.share": "Daveti paylaş",
   "simple.room.leave": "Odadan ayrıl",
   "simple.room.empty": "Henüz oda yok.",
-  "simple.room.members": "{count} burada",
+  "simple.room.members": "{count} çevrimiçi",
   "simple.room.ends": "{time} ’e kadar",
   "simple.backup.confirm": "Kaydettim",
   "simple.backup.warn": "Kodu gizli tutun: onu bilen hesabınızı devralabilir.",

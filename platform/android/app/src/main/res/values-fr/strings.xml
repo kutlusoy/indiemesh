@@ -110,7 +110,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_room_share" formatted="false">Partager l\'invitation</string>
     <string name="simple_room_leave" formatted="false">Quitter le salon</string>
     <string name="simple_room_empty" formatted="false">Pas encore de salons.</string>
-    <string name="simple_room_members" formatted="false">{count} ici</string>
+    <string name="simple_room_members" formatted="false">{count} en ligne</string>
     <string name="simple_room_ends" formatted="false">jusqu\'à {time}</string>
     <string name="simple_backup_confirm" formatted="false">Je l\'ai enregistré</string>
     <string name="simple_backup_warn" formatted="false">Gardez le code secret : celui qui l\'a peut prendre votre compte.</string>

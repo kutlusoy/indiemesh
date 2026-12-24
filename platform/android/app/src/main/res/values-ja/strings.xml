@@ -110,7 +110,7 @@
     <string name="simple_room_share" formatted="false">招待を共有</string>
     <string name="simple_room_leave" formatted="false">ルームを退出</string>
     <string name="simple_room_empty" formatted="false">ルームはまだありません。</string>
-    <string name="simple_room_members" formatted="false">{count} 人</string>
+    <string name="simple_room_members" formatted="false">{count} 人オンライン</string>
     <string name="simple_room_ends" formatted="false">{time} まで</string>
     <string name="simple_backup_confirm" formatted="false">保存しました</string>
     <string name="simple_backup_warn" formatted="false">コードは秘密にしてください。持っている人はあなたのアカウントを使えます。</string>

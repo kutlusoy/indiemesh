@@ -110,7 +110,7 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_room_share" formatted="false">Compartir invitación</string>
     <string name="simple_room_leave" formatted="false">Salir de la sala</string>
     <string name="simple_room_empty" formatted="false">Aún no hay salas.</string>
-    <string name="simple_room_members" formatted="false">{count} aquí</string>
+    <string name="simple_room_members" formatted="false">{count} en línea</string>
     <string name="simple_room_ends" formatted="false">hasta {time}</string>
     <string name="simple_backup_confirm" formatted="false">Ya lo he guardado</string>
     <string name="simple_backup_warn" formatted="false">Mantén el código en privado: quien lo tenga puede quedarse con tu cuenta.</string>

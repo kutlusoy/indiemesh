@@ -110,7 +110,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_room_share" formatted="false">Daveti paylaş</string>
     <string name="simple_room_leave" formatted="false">Odadan ayrıl</string>
     <string name="simple_room_empty" formatted="false">Henüz oda yok.</string>
-    <string name="simple_room_members" formatted="false">{count} burada</string>
+    <string name="simple_room_members" formatted="false">{count} çevrimiçi</string>
     <string name="simple_room_ends" formatted="false">{time} ’e kadar</string>
     <string name="simple_backup_confirm" formatted="false">Kaydettim</string>
     <string name="simple_backup_warn" formatted="false">Kodu gizli tutun: onu bilen hesabınızı devralabilir.</string>

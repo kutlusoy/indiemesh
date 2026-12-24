@@ -106,7 +106,7 @@
   "simple.room.share": "Condividi invito",
   "simple.room.leave": "Esci dalla stanza",
   "simple.room.empty": "Ancora nessuna stanza.",
-  "simple.room.members": "{count} presenti",
+  "simple.room.members": "{count} online",
   "simple.room.ends": "fino a {time}",
   "simple.backup.confirm": "L'ho salvato",
   "simple.backup.warn": "Tieni il codice riservato: chi lo ha può prendere il tuo account.",
