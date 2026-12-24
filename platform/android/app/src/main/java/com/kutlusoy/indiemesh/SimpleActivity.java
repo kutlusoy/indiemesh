@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -61,7 +63,7 @@ public final class SimpleActivity extends Activity {
     };
     /** The open conversation: a contact (chat-*) or a room (room-*). */
     private boolean chatRoom;
-    private TextView chatLog;
+    private LinearLayout chatLog;
     private ScrollView chatScroll;
     private int chatShown = -1;
     private final Runnable refresh = new Runnable() {
@@ -194,6 +196,29 @@ public final class SimpleActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density);
     }
 
+    // One accent, rounded controls, light or dark like the system.
+    private static final int ACCENT = Color.parseColor("#3B6EF5");
+
+    private boolean night() {
+        return (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private int bg() { return Color.parseColor(night() ? "#121418" : "#F6F7F9"); }
+    private int card() { return Color.parseColor(night() ? "#1C1F26" : "#FFFFFF"); }
+    private int ink() { return Color.parseColor(night() ? "#E8EAED" : "#16181D"); }
+    private int muted() { return Color.parseColor(night() ? "#9AA1AD" : "#626976"); }
+    private int line() { return Color.parseColor(night() ? "#2A2E37" : "#E3E6EA"); }
+
+    private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radiusDp));
+        shape.setStroke(dp(1), stroke);
+        return shape;
+    }
+
     private LinearLayout page() {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -203,6 +228,7 @@ public final class SimpleActivity extends Activity {
 
     private ScrollView scroll(LinearLayout page) {
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(bg());
         scroll.addView(page);
         return scroll;
     }
@@ -211,6 +237,7 @@ public final class SimpleActivity extends Activity {
         TextView view = new TextView(this);
         view.setText(text);
         view.setTextSize(16);
+        view.setTextColor(ink());
         view.setPadding(0, dp(6), 0, dp(6));
         page.addView(view);
         return view;
@@ -219,6 +246,7 @@ public final class SimpleActivity extends Activity {
     private TextView title(LinearLayout page, String text) {
         TextView view = text(page, text);
         view.setTextSize(24);
+        view.setTypeface(null, android.graphics.Typeface.BOLD);
         return view;
     }
 
@@ -226,15 +254,34 @@ public final class SimpleActivity extends Activity {
         Button button = new Button(this);
         button.setText(text);
         button.setOnClickListener(action);
-        page.addView(button, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        style(button, false);
+        if (text.equals(t("simple.dialog.back"))) {
+            button.setBackground(null);
+            button.setTextColor(muted());
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(8);
+        page.addView(button, params);
         return button;
+    }
+
+    private void style(Button button, boolean primary) {
+        button.setAllCaps(false);
+        button.setTextColor(primary ? Color.WHITE : ink());
+        button.setBackground(primary ? rounded(ACCENT, ACCENT, 12) : rounded(card(), line(), 12));
+        button.setMinHeight(dp(48));
+        button.setStateListAnimator(null);
     }
 
     private EditText field(LinearLayout page, String hint, boolean multiline) {
         EditText edit = new EditText(this);
         edit.setHint(hint);
         edit.setSingleLine(!multiline);
+        edit.setTextColor(ink());
+        edit.setHintTextColor(muted());
+        edit.setBackground(rounded(card(), line(), 12));
+        edit.setPadding(dp(12), dp(10), dp(12), dp(10));
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
         page.addView(edit);
@@ -303,7 +350,7 @@ public final class SimpleActivity extends Activity {
         LinearLayout page = page();
         title(page, t("simple.welcome.title"));
         text(page, t("simple.welcome.body"));
-        button(page, t("simple.welcome.start"), v -> openAndShowHome());
+        style(button(page, t("simple.welcome.start"), v -> openAndShowHome()), true);
         button(page, t("simple.welcome.restore"), v -> show(Screen.RESTORE));
         setContentView(scroll(page));
     }
@@ -322,7 +369,7 @@ public final class SimpleActivity extends Activity {
         EditText password = field(page, t("simple.restore.password"), false);
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         TextView message = text(page, "");
-        button(page, t("simple.restore.start"), v -> {
+        style(button(page, t("simple.restore.start"), v -> {
             String typed = code.getText().toString();
             if (typed.trim().startsWith("indiemesh-backup:")) typed = typed.trim() + " " + password.getText();
             final String secret = typed;
@@ -335,45 +382,96 @@ public final class SimpleActivity extends Activity {
                     message.setText(SimpleText.get(this, answer));
                 }
             });
-        });
+        }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.WELCOME));
         setContentView(scroll(page));
     }
 
+    private int homeTab;
+
     private void home() {
-        LinearLayout page = page();
-        TextView status = title(page, "");
-        TextView address = text(page, "");
+        LinearLayout chats = page();
+        LinearLayout me = page();
+        TextView status = title(chats, "");
+        status.setGravity(Gravity.CENTER);
+        status.setTextSize(18);
+        status.setBackground(rounded(card(), line(), 20));
+        status.setPadding(dp(12), dp(8), dp(12), dp(8));
+        TextView address = text(me, "");
         address.setTextIsSelectable(true);
-        TextView myName = text(page, "");
+        address.setGravity(Gravity.CENTER);
+        address.setTextColor(muted());
+        TextView myName = text(me, "");
+        myName.setGravity(Gravity.CENTER);
+        myName.setTextColor(muted());
         ImageView code = new ImageView(this);
         code.setAdjustViewBounds(true);
         code.setMaxHeight(dp(240));
         code.setContentDescription(t("simple.home.my_address"));
-        page.addView(code, new LinearLayout.LayoutParams(dp(240), dp(240)));
+        me.addView(code, 0, new LinearLayout.LayoutParams(-1, dp(240)));
         LinearLayout row = new LinearLayout(this);
-        page.addView(row);
+        me.addView(row);
         Button copy = new Button(this);
         copy.setText(t("simple.home.copy"));
+        style(copy, false);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         Button share = new Button(this);
         share.setText(t("simple.home.share"));
+        style(share, false);
         row.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
+        Button pair = button(me, t("simple.pair.show"), v -> ask(() -> SimpleHost.get().ask("qr", "pair"), qr -> {
+            if (qr == null || !qr.ok) return;
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(16), dp(16), dp(16), 0);
+            ImageView big = new ImageView(this);
+            big.setAdjustViewBounds(true);
+            big.setImageBitmap(qrBitmap(qr));
+            box.addView(big, new LinearLayout.LayoutParams(-1, dp(280)));
+            TextView hint = new TextView(this);
+            hint.setText(t("simple.pair.hint"));
+            box.addView(hint);
+            new AlertDialog.Builder(this).setTitle(t("simple.pair.show")).setView(box)
+                .setPositiveButton(t("simple.dialog.back"), null).show();
+        }));
+        style(pair, true);
         LinearLayout banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
-        page.addView(banner);
+        chats.addView(banner);
         LinearLayout contacts = new LinearLayout(this);
         contacts.setOrientation(LinearLayout.VERTICAL);
-        page.addView(contacts);
-        button(page, t("simple.home.add"), v -> show(Screen.ADD));
-        button(page, t("simple.room.rooms"), v -> show(Screen.ROOMS));
-        Button pause = button(page, "", v -> {
+        chats.addView(contacts);
+        style(button(chats, t("simple.home.add"), v -> show(Screen.ADD)), true);
+        button(chats, t("simple.room.rooms"), v -> show(Screen.ROOMS));
+        Button pause = button(me, "", v -> {
             SimpleHost host = SimpleHost.get();
             host.setUserPaused(!host.userPaused());
             show(Screen.HOME);
         });
-        button(page, t("simple.settings.title"), v -> show(Screen.SETTINGS));
-        setContentView(scroll(page));
+        button(me, t("simple.settings.title"), v -> show(Screen.SETTINGS));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(bg());
+        root.addView(scroll(homeTab == 0 ? chats : me), new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setBackgroundColor(card());
+        for (int i = 0; i < 2; i++) {
+            final int tab = i;
+            Button item = new Button(this);
+            item.setText(t(i == 0 ? "simple.nav.chats" : "simple.nav.me"));
+            item.setAllCaps(false);
+            item.setBackgroundColor(Color.TRANSPARENT);
+            item.setTextColor(homeTab == i ? ACCENT : muted());
+            item.setTypeface(null, homeTab == i ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            item.setMinHeight(dp(56));
+            item.setOnClickListener(v -> {
+                homeTab = tab;
+                show(Screen.HOME);
+            });
+            bar.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(root);
 
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (screen != Screen.HOME) return;
@@ -413,6 +511,7 @@ public final class SimpleActivity extends Activity {
                 count++;
                 int flags = parse(line[3]);
                 String state = (flags & 1) != 0 ? t("simple.contact.blocked")
+                        : (flags & 4) != 0 ? t("simple.contact.repair")
                         : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
                 String name = line[1];
                 String who = line[2];
@@ -421,7 +520,7 @@ public final class SimpleActivity extends Activity {
                     state = SimpleText.get(this, "simple.chat.new",
                             Collections.singletonMap("count", String.valueOf(news))) + " \u2022 " + state;
                 }
-                button(contacts, name + "\n" + state, v -> {
+                contactRow(contacts, name, state, v -> {
                     contactName = name;
                     contactAddress = who;
                     show(Screen.CONTACT);
@@ -430,6 +529,47 @@ public final class SimpleActivity extends Activity {
             if (count == 0) text(contacts, t("simple.home.empty"));
             ui.postDelayed(refresh, REFRESH_MS);
         });
+    }
+
+    /** A round avatar with the initial; the colour follows the name. */
+    private TextView avatar(String name, int textSp) {
+        TextView avatar = new TextView(this);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setTextColor(Color.WHITE);
+        avatar.setTextSize(textSp);
+        avatar.setText(name.isEmpty() ? "?" : name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase());
+        GradientDrawable disc = new GradientDrawable();
+        disc.setShape(GradientDrawable.OVAL);
+        disc.setColor(Color.HSVToColor(new float[] {Math.abs(name.hashCode()) % 360, 0.5f, 0.78f}));
+        avatar.setBackground(disc);
+        return avatar;
+    }
+
+    /** A list row: round avatar with the initial, the name and a second line. */
+    private void contactRow(LinearLayout list, String name, String state, View.OnClickListener action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(rounded(card(), line(), 14));
+        row.setOnClickListener(action);
+        row.addView(avatar(name, 18), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(12), 0, 0, 0);
+        TextView first = new TextView(this);
+        first.setText(name);
+        first.setTextSize(16);
+        first.setTextColor(ink());
+        TextView second = new TextView(this);
+        second.setText(state);
+        second.setTextSize(13);
+        second.setTextColor(muted());
+        words.addView(first);
+        words.addView(second);
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        list.addView(row, params);
     }
 
     private static int parse(String number) {
@@ -475,7 +615,7 @@ public final class SimpleActivity extends Activity {
         nearby.setOrientation(LinearLayout.VERTICAL);
         text(page, t("simple.add.nearby"));
         page.addView(nearby);
-        button(page, t("simple.home.add"), v -> {
+        style(button(page, t("simple.home.add"), v -> {
             String a = address.getText().toString().trim();
             String n = name.getText().toString().trim();
             if (a.contains("\t") || n.contains("\t") || a.isEmpty()) return;
@@ -489,7 +629,7 @@ public final class SimpleActivity extends Activity {
                         if (answer != null && answer.ok) show(Screen.HOME);
                     }))
                 .setNegativeButton(t("simple.dialog.back"), null).show();
-        });
+        }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setContentView(scroll(page));
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
@@ -513,14 +653,25 @@ public final class SimpleActivity extends Activity {
 
     private void contact() {
         LinearLayout page = page();
-        title(page, contactName);
+        TextView face = avatar(contactName, 34);
+        LinearLayout.LayoutParams faceSize = new LinearLayout.LayoutParams(dp(88), dp(88));
+        faceSize.gravity = Gravity.CENTER_HORIZONTAL;
+        faceSize.topMargin = dp(8);
+        page.addView(face, faceSize);
+        TextView heading = title(page, contactName);
+        heading.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView state = text(page, "");
+        state.setGravity(Gravity.CENTER_HORIZONTAL);
+        state.setTextColor(muted());
         TextView address = text(page, contactAddress);
         address.setTextIsSelectable(true);
-        TextView state = text(page, "");
-        button(page, t("simple.chat.open"), v -> {
+        address.setTextSize(13);
+        address.setTextColor(muted());
+        address.setGravity(Gravity.CENTER_HORIZONTAL);
+        style(button(page, t("simple.chat.open"), v -> {
             chatRoom = false;
             show(Screen.CHAT);
-        });
+        }), true);
         button(page, t("simple.contact.rename"), v -> {
             EditText rename = new EditText(this);
             rename.setSingleLine(true);
@@ -540,25 +691,29 @@ public final class SimpleActivity extends Activity {
                     .setNegativeButton(t("simple.expert.cancel"), null).show();
         });
         Button toggle = button(page, "", v -> { });
-        button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
+        Button remove = button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
                 .setPositiveButton(t("simple.contact.remove"), (d, w) ->
                         ask(() -> SimpleHost.get().ask("remove", contactAddress), a -> show(Screen.HOME)))
                 .setNegativeButton(t("simple.expert.cancel"), null).show());
+        remove.setTextColor(Color.parseColor("#D64545"));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setContentView(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.CONTACT) return;
             boolean blocked = false;
             boolean online = false;
+            boolean repair = false;
             for (String[] line : answer.lines) {
                 if (line.length >= 4 && line[0].equals("contact") && line[2].equals(contactAddress)) {
                     int flags = parse(line[3]);
                     blocked = (flags & 1) != 0;
                     online = (flags & 2) != 0;
+                    repair = (flags & 4) != 0;
                 }
             }
             state.setText(blocked ? t("simple.contact.blocked")
+                    : repair ? t("simple.contact.repair")
                     : online ? t("simple.contact.online") : t("simple.contact.offline"));
             if (blocked) {
                 toggle.setText(t("simple.contact.unblock"));
@@ -597,26 +752,56 @@ public final class SimpleActivity extends Activity {
     private void chat() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(8));
-        title(root, contactName);
+        root.setBackgroundColor(bg());
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(8), dp(10), dp(16), dp(10));
+        head.setBackgroundColor(card());
+        TextView back = new TextView(this);
+        back.setText("\u2039");
+        back.setTextSize(30);
+        back.setTextColor(ink());
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.CONTACT));
+        head.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        head.addView(avatar(contactName, 16), new LinearLayout.LayoutParams(dp(36), dp(36)));
+        TextView who = new TextView(this);
+        who.setText(contactName);
+        who.setTextSize(18);
+        who.setTypeface(null, android.graphics.Typeface.BOLD);
+        who.setTextColor(ink());
+        who.setPadding(dp(12), 0, 0, 0);
+        head.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView more = new TextView(this);
+        more.setText("\u22EE");
+        more.setTextSize(22);
+        more.setTextColor(muted());
+        more.setGravity(Gravity.CENTER);
+        more.setOnClickListener(v -> chatMenu());
+        head.addView(more, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        root.addView(head);
         chatScroll = new ScrollView(this);
-        chatLog = new TextView(this);
-        chatLog.setTextSize(16);
-        chatLog.setPadding(0, dp(6), 0, dp(6));
-        chatLog.setTextIsSelectable(true);
+        chatLog = new LinearLayout(this);
+        chatLog.setOrientation(LinearLayout.VERTICAL);
+        chatLog.setPadding(dp(12), dp(8), dp(12), dp(8));
         chatScroll.addView(chatLog);
-        root.addView(chatScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
         EditText input = new EditText(this);
         input.setHint(t("simple.chat.hint"));
+        input.setHintTextColor(muted());
+        input.setTextColor(ink());
+        input.setBackground(rounded(card(), line(), 22));
+        input.setPadding(dp(16), dp(10), dp(16), dp(10));
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMaxLines(4);
         row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button send = new Button(this);
         send.setText(t("simple.chat.send"));
+        style(send, true);
         send.setOnClickListener(v -> {
             String message = input.getText().toString().trim();
             if (message.isEmpty()) return;
@@ -629,46 +814,71 @@ public final class SimpleActivity extends Activity {
                 }
             });
         });
-        row.addView(send);
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(-2, dp(44));
+        sendParams.leftMargin = dp(8);
+        row.addView(send, sendParams);
         root.addView(row);
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.HORIZONTAL);
-        Button clear = new Button(this);
-        clear.setText(t(chatRoom ? "simple.room.leave" : "simple.chat.clear"));
-        clear.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setMessage(t(chatRoom ? "simple.room.leave" : "simple.chat.clear") + ": " + contactName)
-                .setPositiveButton(t(chatRoom ? "simple.room.leave" : "simple.chat.clear"), (d, w) -> {
-                    if (chatRoom) {
-                        ask(() -> SimpleHost.get().ask("room-leave", contactAddress), a -> show(Screen.ROOMS));
-                    } else {
-                        ask(() -> SimpleHost.get().ask("chat-clear", contactAddress), a -> loadChat());
-                    }
-                })
-                .setNegativeButton(t("simple.expert.cancel"), null).show());
-        Button back = new Button(this);
-        back.setText(t("simple.dialog.back"));
-        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.CONTACT));
-        bottom.addView(clear, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        bottom.addView(back, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (chatRoom) {
-            Button invite = new Button(this);
-            invite.setText(t("simple.room.share"));
-            invite.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("room-invite", contactAddress), a -> {
-                if (a != null && a.ok && a.values.containsKey("invite")) share(a.values.get("invite"));
-            }));
-            root.addView(invite);
-        }
-        root.addView(bottom);
         setContentView(root);
         chatShown = -1;
         loadChat();
+    }
+
+    /** Clear or leave, and for a room share the invitation. */
+    private void chatMenu() {
+        String drop = t(chatRoom ? "simple.room.leave" : "simple.chat.clear");
+        java.util.List<String> names = new java.util.ArrayList<>();
+        if (chatRoom) names.add(t("simple.room.share"));
+        names.add(drop);
+        new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, which) -> {
+            if (chatRoom && which == 0) {
+                ask(() -> SimpleHost.get().ask("room-invite", contactAddress), a -> {
+                    if (a != null && a.ok && a.values.containsKey("invite")) share(a.values.get("invite"));
+                });
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setMessage(drop + ": " + contactName)
+                    .setPositiveButton(drop, (d2, w) -> {
+                        if (chatRoom) {
+                            ask(() -> SimpleHost.get().ask("room-leave", contactAddress), x -> show(Screen.ROOMS));
+                        } else {
+                            ask(() -> SimpleHost.get().ask("chat-clear", contactAddress), x -> loadChat());
+                        }
+                    })
+                    .setNegativeButton(t("simple.expert.cancel"), null).show();
+        }).show();
+    }
+
+    private void bubble(String body, String stamp, boolean mine) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(12), dp(8), dp(12), dp(6));
+        cell.setBackground(rounded(mine ? ACCENT : card(), mine ? ACCENT : line(), 16));
+        TextView words = new TextView(this);
+        words.setText(body);
+        words.setTextSize(16);
+        words.setTextColor(mine ? Color.WHITE : ink());
+        words.setTextIsSelectable(true);
+        TextView time = new TextView(this);
+        time.setText(stamp);
+        time.setTextSize(11);
+        time.setTextColor(mine ? Color.parseColor("#CFDBFF") : muted());
+        time.setGravity(Gravity.END);
+        cell.addView(words);
+        cell.addView(time);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.gravity = mine ? Gravity.END : Gravity.START;
+        params.topMargin = dp(4);
+        params.leftMargin = mine ? dp(48) : 0;
+        params.rightMargin = mine ? 0 : dp(48);
+        chatLog.addView(cell, params);
     }
 
     private void loadChat() {
         ask(() -> SimpleHost.get().ask(chatRoom ? "room-log" : "chat-log", contactAddress, "0"), answer -> {
             if (answer == null || screen != Screen.CHAT) return;
             java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
-            StringBuilder out = new StringBuilder();
+            chatLog.removeAllViews();
             int count = 0;
             for (String[] line : answer.lines) {
                 if (line.length < (chatRoom ? 6 : 5) || !line[0].equals("msg")) continue;
@@ -679,12 +889,15 @@ public final class SimpleActivity extends Activity {
                 if (chatRoom && !mine) body = line[4] + ": " + body;
                 long ms = 0;
                 try { ms = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }
-                out.append(mine ? "> " : "< ").append(body).append("  ")
-                        .append(clock.format(new java.util.Date(ms))).append(mark).append("\n\n");
+                bubble(body, clock.format(new java.util.Date(ms)) + mark, mine);
                 count++;
             }
             if (count > 0) ask(() -> SimpleHost.get().ask(chatRoom ? "room-read" : "chat-read", contactAddress), a -> { });
-            chatLog.setText(count == 0 ? t("simple.chat.empty") : out.toString().trim());
+            if (count == 0) {
+                TextView empty = text(chatLog, t("simple.chat.empty"));
+                empty.setTextColor(muted());
+                empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            }
             if (count != chatShown) {
                 chatShown = count;
                 chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
@@ -758,29 +971,34 @@ public final class SimpleActivity extends Activity {
         LinearLayout page = page();
         title(page, t("simple.backup.title"));
         text(page, t("simple.backup.body"));
-        text(page, t("simple.backup.warn"));
-        text(page, t("simple.backup.code"));
-        TextView code = text(page, "");
+        hint(page, t("simple.backup.warn"));
+        LinearLayout secret = section(page);
+        text(secret, t("simple.backup.code"));
+        TextView code = text(secret, "");
         code.setTextIsSelectable(true);
         code.setTextSize(14);
-        Button copy = button(page, t("simple.home.copy"), v -> { });
-        Button save = button(page, t("simple.dialog.save"), v -> { });
-        text(page, t("simple.backup.file.hint"));
-        EditText filePassword = field(page, t("simple.backup.password"), false);
+        code.setTypeface(android.graphics.Typeface.MONOSPACE);
+        Button copy = button(secret, t("simple.home.copy"), v -> { });
+        Button save = button(secret, t("simple.dialog.save"), v -> { });
+        style(save, true);
+        LinearLayout other = section(page);
+        hint(other, t("simple.backup.file.hint"));
+        EditText filePassword = field(other, t("simple.backup.password"), false);
         filePassword.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        text(page, t("simple.backup.friends"));
-        EditText needed = field(page, t("simple.backup.needed"), false);
+        LinearLayout friends = section(page);
+        text(friends, t("simple.backup.friends"));
+        EditText needed = field(friends, t("simple.backup.needed"), false);
         needed.setInputType(InputType.TYPE_CLASS_NUMBER);
         needed.setText(String.valueOf(sharesNeeded));
-        EditText total = field(page, t("simple.backup.total"), false);
+        EditText total = field(friends, t("simple.backup.total"), false);
         total.setInputType(InputType.TYPE_CLASS_NUMBER);
         total.setText(String.valueOf(sharesTotal));
-        button(page, t("simple.backup.friends"), v -> {
+        button(friends, t("simple.backup.friends"), v -> {
             sharesNeeded = parse(needed.getText().toString());
             sharesTotal = parse(total.getText().toString());
             show(Screen.SHARES);
         });
-        button(page, t("simple.backup.file"), v -> {
+        button(other, t("simple.backup.file"), v -> {
             String word = filePassword.getText().toString();
             if (word.isEmpty()) return;
             ask(() -> SimpleHost.get().ask("backup-file", word), answer -> {
@@ -840,8 +1058,13 @@ public final class SimpleActivity extends Activity {
                 String number = line[1];
                 String value = line[2];
                 String label = SimpleText.get(this, "simple.backup.share", Collections.singletonMap("n", number));
-                text(list, label + ": " + value).setTextIsSelectable(true);
-                button(list, label + " \u2192 " + t("simple.home.share"), v -> share(value));
+                LinearLayout one = section(list);
+                text(one, label).setTypeface(null, android.graphics.Typeface.BOLD);
+                TextView shown = text(one, value);
+                shown.setTextIsSelectable(true);
+                shown.setTextSize(13);
+                shown.setTypeface(android.graphics.Typeface.MONOSPACE);
+                button(one, t("simple.home.share"), v -> share(value));
             }
         });
     }
@@ -852,7 +1075,8 @@ public final class SimpleActivity extends Activity {
         String chosen = prefs().getString("lang", "");
         String shown = t("simple.settings.language.system");
         for (String[] language : SimpleText.LANGUAGES) if (language[0].equals(chosen)) shown = language[1];
-        button(page, t("simple.settings.language") + ": " + shown, v -> {
+        LinearLayout general = section(page);
+        button(general, t("simple.settings.language") + ": " + shown, v -> {
             String[] names = new String[SimpleText.LANGUAGES.length + 1];
             names[0] = t("simple.settings.language.system");
             for (int i = 0; i < SimpleText.LANGUAGES.length; i++) names[i + 1] = SimpleText.LANGUAGES[i][1];
@@ -862,28 +1086,31 @@ public final class SimpleActivity extends Activity {
                         recreate();
                     }).show();
         });
-        CheckBox relay = check(page, t("simple.settings.relay"));
-        text(page, t("simple.settings.relay.hint")).setTextSize(13);
-        CheckBox bridge = check(page, t("simple.settings.bridge"));
-        CheckBox background = check(page, t("simple.settings.background"));
-        text(page, t("simple.settings.background.hint"));
-        CheckBox guard = check(page, t("simple.settings.guard"));
-        text(page, t("simple.settings.guard.hint")).setTextSize(13);
+        LinearLayout network = section(page);
+        CheckBox relay = check(network, t("simple.settings.relay"));
+        hint(network, t("simple.settings.relay.hint"));
+        CheckBox bridge = check(network, t("simple.settings.bridge"));
+        CheckBox background = check(network, t("simple.settings.background"));
+        hint(network, t("simple.settings.background.hint"));
+        CheckBox guard = check(network, t("simple.settings.guard"));
+        hint(network, t("simple.settings.guard.hint"));
         guard.setChecked(prefs().getBoolean("guard", true));
         guard.setOnCheckedChangeListener((b, on) -> {
             prefs().edit().putBoolean("guard", on).apply();
             if (!on) SimpleHost.get().setBatteryPaused(false);
         });
-        CheckBox expert = check(page, t("simple.settings.expert"));
-        text(page, t("simple.settings.expert.hint"));
-        text(page, t("simple.settings.nick"));
-        EditText nick = field(page, t("simple.settings.nick"), false);
-        text(page, t("simple.settings.nick.hint")).setTextSize(13);
-        button(page, t("simple.dialog.save"), v -> {
+        LinearLayout profile = section(page);
+        text(profile, t("simple.settings.nick"));
+        EditText nick = field(profile, t("simple.settings.nick"), false);
+        hint(profile, t("simple.settings.nick.hint"));
+        style(button(profile, t("simple.dialog.save"), v -> {
             String name = nick.getText().toString().trim();
             ask(() -> SimpleHost.get().ask("nick", name), this::note);
-        });
-        text(page, SimpleText.get(this, "simple.version",
+        }), true);
+        LinearLayout advanced = section(page);
+        CheckBox expert = check(advanced, t("simple.settings.expert"));
+        hint(advanced, t("simple.settings.expert.hint"));
+        hint(page, SimpleText.get(this, "simple.version",
                 Collections.singletonMap("version", versionName())));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setContentView(scroll(page));
@@ -1007,9 +1234,30 @@ public final class SimpleActivity extends Activity {
         });
     }
 
+    /** A muted small line under a control. */
+    private TextView hint(LinearLayout page, String text) {
+        TextView view = text(page, text);
+        view.setTextSize(13);
+        view.setTextColor(muted());
+        return view;
+    }
+
+    /** A rounded card that groups related controls. */
+    private LinearLayout section(LinearLayout page) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(8), dp(14), dp(10));
+        card.setBackground(rounded(card(), line(), 14));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(12);
+        page.addView(card, params);
+        return card;
+    }
+
     private CheckBox check(LinearLayout page, String label) {
         CheckBox box = new CheckBox(this);
         box.setText(label);
+        box.setTextColor(ink());
         page.addView(box);
         return box;
     }

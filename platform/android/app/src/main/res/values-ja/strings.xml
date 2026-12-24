@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">連絡先はまだありません。下の「連絡先を追加」を使ってください。</string>
     <string name="simple_contact_online" formatted="false">オンライン</string>
     <string name="simple_contact_offline" formatted="false">圏外</string>
+    <string name="simple_contact_repair" formatted="false">保護されていません。もう一度直接ペアリングしてください。</string>
     <string name="simple_contact_blocked" formatted="false">ブロック中</string>
     <string name="simple_contact_rename" formatted="false">名前を変更</string>
     <string name="simple_contact_block" formatted="false">ブロック</string>
@@ -71,7 +72,7 @@
     <string name="simple_bridge_done" formatted="false">完了しました。</string>
     <string name="simple_bridge_failed" formatted="false">うまくいきませんでした。言葉を確認してもう一度お試しください。</string>
     <string name="simple_settings_nick" formatted="false">あなたのニックネーム</string>
-    <string name="simple_settings_nick_hint" formatted="false">近くの人には name@abc12345.indie と表示されます。空のままなら名前なしです。</string>
+    <string name="simple_settings_nick_hint" formatted="false">近くの人にはname@abc12345.indieと表示されます。自分で決められるのは名前だけで、abc12345はあなたのアドレスの最初の3文字と最後の5文字です。空欄のままなら名前なしです。</string>
     <string name="simple_error_short" formatted="false">この短い宛先に合う近くの人がいません。完全な宛先を使ってください。</string>
     <string name="simple_service_pause" formatted="false">一時停止</string>
     <string name="simple_service_resume" formatted="false">再開</string>
@@ -113,6 +114,11 @@
     <string name="simple_settings_expert_hint" formatted="false">技術的な詳細と生の状態を表示します。</string>
     <string name="simple_add_nobody" formatted="false">今は近くに誰もいません。</string>
     <string name="simple_home_my_name" formatted="false">他の人からはこう見えます</string>
+    <string name="simple_pair_show" formatted="false">直接会ってペアリング</string>
+    <string name="simple_pair_hint" formatted="false">このコードは隣にいる人にだけ見せてください。将来の量子コンピューターに対しても、二人の接続を守ります。一度だけ使えます。</string>
+    <string name="simple_pair_hide" formatted="false">通常のコードを表示</string>
+    <string name="simple_nav_chats" formatted="false">チャット</string>
+    <string name="simple_nav_me" formatted="false">自分</string>
     <string name="simple_settings_language" formatted="false">言語</string>
     <string name="simple_settings_language_system" formatted="false">システムの設定</string>
     <string name="simple_backup_password" formatted="false">ファイルのパスワード</string>

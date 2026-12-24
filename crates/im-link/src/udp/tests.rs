@@ -386,3 +386,176 @@ fn open_udp_initiator_can_pin_the_responder() {
     let (client, server) = open_pair(&a, &b, Some(b.peer_id().unwrap()), |_| true);
     assert!(client.is_ok() && server.is_ok());
 }
+
+#[test]
+fn a_shared_secret_is_used_renewed_and_required_over_datagrams() {
+    let (a, b) = keys();
+    let psk = [4u8; 32];
+    let (left, right) = sockets();
+    let (client, server) = thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            UdpLink::accept_open_psk(
+                &Admission::default(),
+                &gate(),
+                right,
+                &b,
+                &[[1; 32], psk],
+                |_, used| used,
+                MTU,
+                WAIT,
+            )
+            .unwrap()
+        });
+        let client =
+            UdpLink::initiate_open_psk(left, &a, Some(b.peer_id().unwrap()), psk, MTU, WAIT)
+                .unwrap();
+        (client, server.join().unwrap())
+    });
+    assert!(client.next_psk().is_some());
+    assert_eq!(client.next_psk(), server.next_psk());
+    assert_ne!(client.next_psk(), Some(psk));
+    assert_eq!(server.used_psk(), Some(psk));
+    let (mut client, mut server) = (client, server);
+    client.send(b"hi", WAIT).unwrap();
+    let mut out = [0; 2];
+    assert_eq!(server.receive(&mut out, WAIT).unwrap(), 2);
+    assert_eq!(&out, b"hi");
+
+    // A plain initiator reaches the policy as not using a secret and is refused.
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            UdpLink::accept_open_psk(
+                &Admission::default(),
+                &gate(),
+                right,
+                &b,
+                &[psk],
+                |_, used| used,
+                MTU,
+                WAIT,
+            )
+        });
+        let plain = UdpLink::initiate_open(left, &a, Some(b.peer_id().unwrap()), MTU, WAIT);
+        assert!(plain.is_err());
+        assert!(server.join().unwrap().is_err());
+    });
+}
+
+#[test]
+fn a_shared_secret_works_on_a_reliable_udp_link_too() {
+    let (a, b) = keys();
+    let psk = [6u8; 32];
+    let (left, right) = sockets();
+    let (client, server) = thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            stream::UdpStreamLink::accept_open_psk(
+                &Admission::default(),
+                &gate(),
+                right,
+                &b,
+                &[psk],
+                |_, used| used,
+                1200,
+                WAIT,
+            )
+            .unwrap()
+        });
+        let client = stream::UdpStreamLink::initiate_open_psk(
+            left,
+            &a,
+            Some(b.peer_id().unwrap()),
+            psk,
+            1200,
+            WAIT,
+        )
+        .unwrap();
+        (client, server.join().unwrap())
+    });
+    assert!(client.next_psk().is_some());
+    assert_eq!(client.next_psk(), server.next_psk());
+}
+
+#[test]
+fn a_shared_secret_works_on_fragment_and_in_session_reliable_links() {
+    let (a, b) = keys();
+    let psk = [8u8; 32];
+    // Fragments.
+    let (left, right) = sockets();
+    let mut bs = [0; 1200];
+    let mut asr = [0; 1200];
+    let (client, server) = thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            UdpMessageLink::accept_open_psk(
+                &Admission::default(),
+                &gate(),
+                right,
+                &b,
+                &[psk],
+                |_, used| used,
+                MTU,
+                WAIT,
+                &mut bs,
+                2000,
+            )
+            .unwrap()
+        });
+        let client = UdpMessageLink::initiate_open_psk(
+            left,
+            &a,
+            Some(b.peer_id().unwrap()),
+            psk,
+            MTU,
+            WAIT,
+            &mut asr,
+            2000,
+        )
+        .unwrap();
+        (client, server.join().unwrap())
+    });
+    assert!(client.next_psk().is_some());
+    assert_eq!(client.next_psk(), server.next_psk());
+    // In-session reliable.
+    let config = ReliableConfig {
+        mtu: MTU,
+        window: 4,
+        min_interval_ms: 1,
+        retry_ms: 60,
+        send_timeout_ms: 1500,
+        receive_timeout_ms: 1500,
+        max_attempts: 8,
+    };
+    let (left, right) = sockets();
+    let (mut at, mut ar, mut bt, mut br) = ([0; 1024], [0; 1024], [0; 1024], [0; 1024]);
+    let (client, server) = thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            UdpReliableLink::accept_open_psk(
+                &Admission::default(),
+                &gate(),
+                right,
+                &b,
+                &[psk],
+                |_, used| used,
+                config,
+                WAIT,
+                &mut bt,
+                &mut br,
+            )
+            .unwrap()
+        });
+        let client = UdpReliableLink::initiate_open_psk(
+            left,
+            &a,
+            Some(b.peer_id().unwrap()),
+            psk,
+            config,
+            WAIT,
+            &mut at,
+            &mut ar,
+        )
+        .unwrap();
+        (client, server.join().unwrap())
+    });
+    assert!(client.next_psk().is_some());
+    assert_eq!(client.next_psk(), server.next_psk());
+}

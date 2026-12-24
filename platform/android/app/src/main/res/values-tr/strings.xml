@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">Henüz kişi yok. Aşağıdaki \"Kişi ekle\"yi kullanın.</string>
     <string name="simple_contact_online" formatted="false">Çevrimiçi</string>
     <string name="simple_contact_offline" formatted="false">Menzil dışında</string>
+    <string name="simple_contact_repair" formatted="false">Korumasız. Yüz yüze yeniden eşleştirin.</string>
     <string name="simple_contact_blocked" formatted="false">Engellendi</string>
     <string name="simple_contact_rename" formatted="false">Yeniden adlandır</string>
     <string name="simple_contact_block" formatted="false">Engelle</string>
@@ -71,7 +72,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_bridge_done" formatted="false">Tamam.</string>
     <string name="simple_bridge_failed" formatted="false">Olmadı. Sözcükleri kontrol edip tekrar deneyin.</string>
     <string name="simple_settings_nick" formatted="false">Takma adın</string>
-    <string name="simple_settings_nick_hint" formatted="false">Yakındakiler bunu ad@abc12345.indie olarak görür. Adsız kalmak için boş bırak.</string>
+    <string name="simple_settings_nick_hint" formatted="false">Yakındaki kişiler seni ad@abc12345.indie olarak görür. Yalnızca ad senindir; abc12345 adresinin ilk 3 ve son 5 karakteridir. Adsız kalmak için boş bırak.</string>
     <string name="simple_error_short" formatted="false">Yakında bu kısa adrese uyan kimse yok. Tam adresi kullan.</string>
     <string name="simple_service_pause" formatted="false">Duraklat</string>
     <string name="simple_service_resume" formatted="false">Sürdür</string>
@@ -113,6 +114,11 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_settings_expert_hint" formatted="false">Teknik ayrıntıları ve ham durumu gösterir.</string>
     <string name="simple_add_nobody" formatted="false">Şu anda yakında kimse yok.</string>
     <string name="simple_home_my_name" formatted="false">Başkaları sizi şöyle görür</string>
+    <string name="simple_pair_show" formatted="false">Yüz yüze eşleştir</string>
+    <string name="simple_pair_hint" formatted="false">Bu kodu yalnızca yanınızdaki kişiye gösterin. Bağlantınızı gelecekteki kuantum bilgisayarlara karşı bile korur. Yalnızca bir kez geçerlidir.</string>
+    <string name="simple_pair_hide" formatted="false">Normal kodu göster</string>
+    <string name="simple_nav_chats" formatted="false">Sohbetler</string>
+    <string name="simple_nav_me" formatted="false">Ben</string>
     <string name="simple_settings_language" formatted="false">Dil</string>
     <string name="simple_settings_language_system" formatted="false">Sistem varsayılanı</string>
     <string name="simple_backup_password" formatted="false">Dosya parolası</string>

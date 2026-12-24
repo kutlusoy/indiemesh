@@ -40,6 +40,7 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     : client_(client), strings_(strings), address_(address), name_(name), room_(room) {
     setAttribute(Qt::WA_DeleteOnClose, false);
     resize(420, 520);
+    setObjectName(QStringLiteral("page"));
     log_ = new QPlainTextEdit;
     log_->setReadOnly(true);
     input_ = new QLineEdit;
@@ -51,6 +52,11 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     row->addWidget(input_, 1);
     row->addWidget(send_);
     auto *column = new QVBoxLayout(this);
+    column->setContentsMargins(16, 16, 16, 16);
+    column->setSpacing(10);
+    send_->setProperty("primary", true);
+    clear_->setProperty("ghost", true);
+    share_->setProperty("ghost", true);
     column->addWidget(log_, 1);
     column->addLayout(row);
     column->addWidget(share_);

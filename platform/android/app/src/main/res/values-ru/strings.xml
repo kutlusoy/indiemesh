@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">Контактов пока нет. Нажмите «Добавить контакт» ниже.</string>
     <string name="simple_contact_online" formatted="false">В сети</string>
     <string name="simple_contact_offline" formatted="false">Вне зоны досягаемости</string>
+    <string name="simple_contact_repair" formatted="false">Не защищено. Свяжитесь заново лично.</string>
     <string name="simple_contact_blocked" formatted="false">Заблокирован</string>
     <string name="simple_contact_rename" formatted="false">Переименовать</string>
     <string name="simple_contact_block" formatted="false">Заблокировать</string>
@@ -71,7 +72,7 @@
     <string name="simple_bridge_done" formatted="false">Готово.</string>
     <string name="simple_bridge_failed" formatted="false">Не получилось. Проверьте слова и попробуйте снова.</string>
     <string name="simple_settings_nick" formatted="false">Ваш псевдоним</string>
-    <string name="simple_settings_nick_hint" formatted="false">Люди рядом видят его как имя@abc12345.indie. Оставьте пустым, чтобы остаться без имени.</string>
+    <string name="simple_settings_nick_hint" formatted="false">Люди рядом видят вас как имя@abc12345.indie. Ваше только имя; abc12345 это первые 3 и последние 5 символов вашего адреса. Оставьте пустым, чтобы остаться без имени.</string>
     <string name="simple_error_short" formatted="false">Рядом нет никого с таким коротким адресом. Используйте полный адрес.</string>
     <string name="simple_service_pause" formatted="false">Пауза</string>
     <string name="simple_service_resume" formatted="false">Продолжить</string>
@@ -113,6 +114,11 @@
     <string name="simple_settings_expert_hint" formatted="false">Показывает технические подробности и сырой статус.</string>
     <string name="simple_add_nobody" formatted="false">Сейчас рядом никого нет.</string>
     <string name="simple_home_my_name" formatted="false">Другие видят вас как</string>
+    <string name="simple_pair_show" formatted="false">Связать лично</string>
+    <string name="simple_pair_hint" formatted="false">Покажите этот код только человеку рядом с вами. Он защищает ваше соединение даже от будущих квантовых компьютеров. Работает один раз.</string>
+    <string name="simple_pair_hide" formatted="false">Показать обычный код</string>
+    <string name="simple_nav_chats" formatted="false">Чаты</string>
+    <string name="simple_nav_me" formatted="false">Я</string>
     <string name="simple_settings_language" formatted="false">Язык</string>
     <string name="simple_settings_language_system" formatted="false">Как в системе</string>
     <string name="simple_backup_password" formatted="false">Пароль для файла</string>

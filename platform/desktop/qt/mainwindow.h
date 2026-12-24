@@ -30,6 +30,8 @@ public:
     bool ensureNode();
     void setLanguage(const QString &lang);
     void showPage(Page page);
+    // The two places of Home: 0 chats, 1 me.
+    void selectTab(int index);
     Page current() const;
     // Texts that still show a raw catalogue key (for the self test).
     QStringList missingTexts();
@@ -79,6 +81,11 @@ private:
     QMap<QString, ChatWindow *> roomWindows_;
 
     QLabel *welcomeTitle_, *welcomeBody_, *status_, *addressLabel_, *addressValue_, *backupBanner_, *qr_;
+    QStackedWidget *tabs_ = nullptr;
+    QPushButton *navChats_ = nullptr, *navMe_ = nullptr;
+    bool pairing_ = false;
+    QPushButton *pair_ = nullptr;
+    QLabel *pairHint_ = nullptr;
     QPushButton *roomsButton_, *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
     QLabel *contactsTitle_;
     QListWidget *list_;
@@ -101,7 +108,7 @@ private:
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
     QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
     QCheckBox *relay_, *bridge_, *expert_, *background_;
-    QLabel *nearbyTitle_;
+    QLabel *nearbyTitle_, *addTitle_;
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;
     QLabel *languageLabel_;

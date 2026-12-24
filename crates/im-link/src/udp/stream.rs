@@ -1,7 +1,8 @@
 //! An authenticated, ordered and reliable record link over UDP (IM-Links: reliable stream).
 
 use super::{
-    accept_open_session, deadline, initiate_open_session, recv, remaining, repeat_proof,
+    accept_open_session, accept_open_session_psk, deadline, initiate_open_session,
+    initiate_open_session_psk, recv, remaining, repeat_proof,
     transport::{Config, Transport, DATA_HEADER},
     UdpError, Unconfirmed,
 };
@@ -10,6 +11,7 @@ use im_core::identity::{IdentityKey, PeerId};
 use im_session::{
     datagram::{DatagramError, Session, MAX_RECORD, OVERHEAD},
     open::{cookie::CookieGate, datagram as open_datagram},
+    Psk,
 };
 use std::{
     collections::VecDeque,
@@ -239,6 +241,8 @@ pub struct UdpStreamLink {
     stream: RecordStream,
     clock: Instant,
     unconfirmed: Unconfirmed,
+    /// The secret this link runs under and the one for the next session.
+    secrets: Option<(Psk, Psk)>,
 }
 
 impl UdpStreamLink {
@@ -261,6 +265,73 @@ impl UdpStreamLink {
             open_datagram::Mode::Datagram,
         )?;
         Self::new(socket, session, mtu, None)
+    }
+
+    /// Like `initiate_open`, under a secret shared with the responder.
+    pub fn initiate_open_psk(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        psk: Psk,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<Self, UdpError> {
+        config(mtu, MIN_MTU)?;
+        let (session, next) = initiate_open_session_psk(
+            &socket,
+            local,
+            expected,
+            Some(psk),
+            mtu,
+            timeout,
+            open_datagram::Mode::Datagram,
+        )?;
+        let mut link = Self::new(socket, session, mtu, None)?;
+        link.secrets = next.map(|next| (psk, next));
+        Ok(link)
+    }
+
+    /// Like `accept_open`, and also serves initiators that name one of
+    /// `secrets`; `policy` learns whether the session runs under a secret.
+    #[allow(clippy::too_many_arguments)]
+    pub fn accept_open_psk<F>(
+        admission: &Admission,
+        gate: &CookieGate,
+        socket: UdpSocket,
+        local: &IdentityKey,
+        secrets: &[Psk],
+        policy: F,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<Self, UdpError>
+    where
+        F: FnOnce(PeerId, bool) -> bool,
+    {
+        config(mtu, MIN_MTU)?;
+        let (session, proof, used) = accept_open_session_psk(
+            admission,
+            gate,
+            &socket,
+            local,
+            secrets,
+            policy,
+            mtu,
+            timeout,
+            open_datagram::Mode::Datagram,
+        )?;
+        let mut link = Self::new(socket, session, mtu, Some((proof, 0)))?;
+        link.secrets = used;
+        Ok(link)
+    }
+
+    /// The secret this link runs under, when there is one.
+    pub fn used_psk(&self) -> Option<Psk> {
+        self.secrets.map(|(used, _)| used)
+    }
+
+    /// The secret for the next session, when this one runs under a secret.
+    pub fn next_psk(&self) -> Option<Psk> {
+        self.secrets.map(|(_, next)| next)
     }
 
     /// Open profile (IM-Links: open handshake) with stateless Retry address validation.
@@ -302,6 +373,7 @@ impl UdpStreamLink {
             stream: RecordStream::new(session, mtu, 0)?,
             clock: Instant::now(),
             unconfirmed,
+            secrets: None,
         })
     }
 

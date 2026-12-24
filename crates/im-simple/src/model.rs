@@ -86,6 +86,7 @@ pub struct Row {
     pub address: String,
     pub blocked: bool,
     pub online: bool,
+    pub repair: bool,
 }
 
 /// Everything the home screen shows.
@@ -184,10 +185,17 @@ impl App {
     /// Lets the node work. Call it regularly from the window loop.
     pub fn tick(&mut self, budget: Duration) -> Vec<im_app::Event> {
         let events = self.easy.poll(budget);
-        if self.easy.chat_changed() {
+        if self.easy.chat_changed() | self.easy.secrets_changed() {
             self.persist();
         }
         events
+    }
+
+    /// Saves the state when sessions renewed a shared secret since the last call.
+    pub fn save_secrets(&mut self) {
+        if self.easy.secrets_changed() {
+            self.persist();
+        }
     }
 
     pub fn chat_send(&mut self, address: &str, text: &str) -> Note {
@@ -401,6 +409,7 @@ fn row(contact: Contact) -> Row {
         address: im_app::easy::host_text(&contact.address),
         blocked: contact.blocked,
         online: contact.online,
+        repair: contact.repair,
     }
 }
 

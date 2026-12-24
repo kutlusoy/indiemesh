@@ -73,6 +73,7 @@ For people who want to know how it works. Every document covers one area.
 | [IM-Clients](doc/IM-Clients.md) | The apps: simple and expert mode, desktop, Android |
 | [IM-Devicetest](doc/IM-Devicetest.md) | A checklist to try the apps on real devices |
 | [IM-Releases](doc/IM-Releases.md) | Versions, releases and the wire format freeze |
+| [IM-PostQuantum](doc/IM-PostQuantum.md) | Draft: quantum resistant identity and handshake from hashes and symmetric keys, with measurements |
 | [IM-Vectors](doc/IM-Vectors.md), [todo](doc/todo.md) | Test vectors for other implementations, open work |
 
 ## License

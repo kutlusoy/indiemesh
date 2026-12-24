@@ -16,9 +16,9 @@ use im_session::{
     datagram::{Flight, Session},
     open::{
         datagram::{self as open, AwaitInitiatorProof, AwaitProof, Initiator, Responder},
-        FIRST_LEN, PROOF_RECORD_LEN, SECOND_LEN, THIRD_LEN,
+        FIRST_LEN, FIRST_PSK_LEN, PROOF_RECORD_LEN, SECOND_LEN, THIRD_LEN,
     },
-    EntropyError,
+    EntropyError, Psk,
 };
 use std::{collections::VecDeque, time::Instant};
 
@@ -79,7 +79,7 @@ pub(crate) fn app_packet(payload: &[u8]) -> Vec<u8> {
 enum Stage {
     Init1 {
         state: Initiator,
-        first: [u8; FIRST_LEN],
+        first: Vec<u8>,
     },
     Init2 {
         state: AwaitProof,
@@ -100,7 +100,9 @@ pub(crate) struct Handshake {
     pub(crate) via: Option<im_route::NeighbourId>,
     stage: Option<Stage>,
     /// The first message a responder answered, to tell a repeat from a new one.
-    answered: Option<[u8; FIRST_LEN]>,
+    answered: Option<Vec<u8>>,
+    /// The secret an initiator dialled under.
+    psk: Option<Psk>,
     initiated: bool,
     started: u64,
     last_tx: u64,
@@ -111,7 +113,11 @@ pub(crate) struct Handshake {
 pub(crate) enum Step {
     Pending,
     /// A session, and for a responder the proof record to repeat on request.
-    Done(Box<Session>, Option<[u8; PROOF_RECORD_LEN]>),
+    Done(
+        Box<Session>,
+        Option<[u8; PROOF_RECORD_LEN]>,
+        Option<(Psk, Psk)>,
+    ),
     Failed,
 }
 
@@ -129,14 +135,30 @@ impl Handshake {
     pub(crate) fn initiate(
         local: &IdentityKey,
         expected: Option<PeerId>,
+        psk: Option<Psk>,
         now: u64,
     ) -> Result<(Self, Vec<Vec<u8>>), UdpError> {
-        let (state, first) = Initiator::start(local, expected, open::Mode::Datagram, entropy)?;
+        let (state, first) = match psk {
+            Some(psk) => {
+                let (state, first) =
+                    Initiator::start_psk(local, expected, open::Mode::Datagram, psk, entropy)?;
+                (state, first.to_vec())
+            }
+            None => {
+                let (state, first) =
+                    Initiator::start(local, expected, open::Mode::Datagram, entropy)?;
+                (state, first.to_vec())
+            }
+        };
         Ok((
             Self {
                 via: None,
-                stage: Some(Stage::Init1 { state, first }),
+                stage: Some(Stage::Init1 {
+                    state,
+                    first: first.clone(),
+                }),
                 answered: None,
+                psk,
                 initiated: true,
                 started: now,
                 last_tx: now,
@@ -150,15 +172,16 @@ impl Handshake {
     pub(crate) fn respond(
         local: &IdentityKey,
         first: &[u8],
+        secrets: &[Psk],
         now: u64,
     ) -> Option<(Self, Vec<Vec<u8>>)> {
-        let (state, second) =
-            Responder::accept(local, open::Mode::Datagram, entropy, first).ok()?;
+        let (state, second) = accept_first(local, first, secrets)?;
         Some((
             Self {
                 via: None,
                 stage: Some(Stage::Resp1 { state, second }),
-                answered: first.try_into().ok(),
+                answered: Some(first.to_vec()),
+                psk: None,
                 initiated: false,
                 started: now,
                 last_tx: now,
@@ -200,7 +223,8 @@ impl Handshake {
         &mut self,
         frame: (u8, &[u8]),
         who: (&IdentityKey, &DestId),
-        accept: &dyn Fn(PeerId) -> bool,
+        accept: &dyn Fn(PeerId, bool) -> bool,
+        secrets: &[Psk],
         now: u64,
         out: &mut Vec<Vec<u8>>,
     ) -> Step {
@@ -239,38 +263,39 @@ impl Handshake {
                     proof,
                 },
                 PROOF_RESPONDER,
-            ) if body.len() == PROOF_RECORD_LEN => match state.finish_flight(body) {
-                Flight::Accepted(session) => {
-                    if DestId::of(&session.peer()) == *dest {
-                        Step::Done(Box::new(session), None)
-                    } else {
-                        Step::Failed
+            ) if body.len() == PROOF_RECORD_LEN => {
+                let renewal = self.psk.zip(state.next_psk());
+                match state.finish_flight(body) {
+                    Flight::Accepted(session) => {
+                        if DestId::of(&session.peer()) == *dest {
+                            Step::Done(Box::new(session), None, renewal)
+                        } else {
+                            Step::Failed
+                        }
                     }
+                    Flight::Discard(state, _) => {
+                        self.stage = Some(Stage::Init2 {
+                            state,
+                            third,
+                            proof,
+                        });
+                        Step::Pending
+                    }
+                    Flight::Fatal(_) => Step::Failed,
                 }
-                Flight::Discard(state, _) => {
-                    self.stage = Some(Stage::Init2 {
-                        state,
-                        third,
-                        proof,
-                    });
-                    Step::Pending
-                }
-                Flight::Fatal(_) => Step::Failed,
-            },
+            }
             (stage @ (Stage::Resp1 { .. } | Stage::Resp2 { .. }), FIRST) => {
-                if self.answered.as_ref().map(|first| &first[..]) == Some(body) {
+                if self.answered.as_deref() == Some(body) {
                     // The initiator repeated its first message: the second was lost.
                     if let Stage::Resp1 { second, .. } = &stage {
                         out.push(packet(SECOND, second));
                     }
                     self.stage = Some(stage);
-                } else if let Ok((state, second)) =
-                    Responder::accept(local, open::Mode::Datagram, entropy, body)
-                {
+                } else if let Some((state, second)) = accept_first(local, body, secrets) {
                     // A different first message: the earlier one was altered on
                     // the way. Start over with this one.
                     out.push(packet(SECOND, &second));
-                    self.answered = body.try_into().ok();
+                    self.answered = Some(body.to_vec());
                     self.stage = Some(Stage::Resp1 { state, second });
                 } else {
                     self.stage = Some(stage);
@@ -294,13 +319,15 @@ impl Handshake {
                 match state.receive_flight(body) {
                     Flight::Accepted(pending) => {
                         let peer = pending.peer();
-                        if DestId::of(&peer) != *dest || !accept(peer) {
+                        let used = pending.used_psk();
+                        if DestId::of(&peer) != *dest || !accept(peer, used.is_some()) {
                             return Step::Failed;
                         }
+                        let renewal = used.zip(pending.next_psk());
                         match pending.admit(local) {
                             Ok((session, proof)) => {
                                 out.push(packet(PROOF_RESPONDER, &proof));
-                                Step::Done(Box::new(session), Some(proof))
+                                Step::Done(Box::new(session), Some(proof), renewal)
                             }
                             Err(_) => Step::Failed,
                         }
@@ -318,6 +345,21 @@ impl Handshake {
                 Step::Pending
             }
         }
+    }
+}
+
+/// Answers a first message of either suite; the secret suite only with a secret that it names.
+fn accept_first(
+    local: &IdentityKey,
+    first: &[u8],
+    secrets: &[Psk],
+) -> Option<(Responder, [u8; SECOND_LEN])> {
+    match first.len() {
+        FIRST_LEN => Responder::accept(local, open::Mode::Datagram, entropy, first).ok(),
+        FIRST_PSK_LEN => {
+            Responder::accept_psk(local, open::Mode::Datagram, entropy, first, secrets).ok()
+        }
+        _ => None,
     }
 }
 

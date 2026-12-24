@@ -17,7 +17,9 @@ The signature covers the identity, sequence, lifetime, flags and nonce. The work
 
 ## Decoder robustness
 
-Every decoder of untrusted input is run by tests against random and corrupted octets: the routing frames (`im-route`, wire and router), the application frames (`im-app::frame`), the gateway request and the SOCKS5 greeting and request. The tests assert that nothing panics and that table and queue bounds hold. They are deterministic and fast; they are not a replacement for coverage guided fuzzing, which remains open.
+Coverage guided fuzzing (`fuzz/`, cargo-fuzz and libFuzzer, nightly Rust) runs eight targets: the routing frames, the application frames, addresses and identities, invitations and introductions and revocations, sealed messages and the compact handshake and retry packets, serial dongle messages and beacons, address book payloads and name claims and room invites, and backup codes and shares. `cargo +nightly fuzz run <target>` in `fuzz/` starts one; CI runs each for 30 seconds on every push, and a crash fails the build. Not yet covered: the datagram session after a handshake, the open handshake over TCP and UDP, fragments and the chat records, and long runs (hours) with a kept corpus.
+
+Every decoder of untrusted input is also run by tests against random and corrupted octets: the routing frames (`im-route`, wire and router), the application frames (`im-app::frame`), the gateway request and the SOCKS5 greeting and request. The tests assert that nothing panics and that table and queue bounds hold. They are deterministic and fast; they are not a replacement for coverage guided fuzzing, which remains open.
 
 ## Not covered yet
 
@@ -34,6 +36,62 @@ Every decoder of untrusted input is run by tests against random and corrupted oc
 | initiator_proof | `4ea8987bd577d9eba18c6685759ebe3ee12133b8181cc366bd02320b39c05f3414f8b56b84d8024e72f0d8bcfbc6ecef5047c42671ec5608cc4545a782d13fe76e252a56319cd6cb19a5f458186855d2cde5af4cbe82b6f0e97b704a4ad8d66ae457d7794f029b9217ae3e737e260b2359943026bb3b` |
 | responder_proof | `99f03977f57af6676233fca3e84e676e04b92ce4aead8989b34122abb54ddb20451234707d29d40fbf5140d9176dff1b0971fb104c247972684f53f5b2e9c99f55ea4a7f19ada14037c58b4a9b0d3e8419d3c8592022f9cb20559c825f2185fd2cdbed29c938383942004fa9d9e6763f010c4196addd` |
 | record | `c74aa801119a0a33e0a983b630c33de126fd61c52c90` |
+
+## Open handshake under a shared secret (Open Link Handshake Profile, post-quantum draft)
+
+The same test file, same seeds, secret `07 x 32`, `Noise_XXpsk2_25519_ChaChaPoly_SHA256` with the same prologue (see [IM-Links](IM-Links.md#41-shared-secret)). The entropy blocks are taken in the order they are asked for: 0 initiator static key, 1 the nonce of the hint (its first 4 octets), 2 initiator ephemeral key, 3 responder static key of the first read (which only finds the secret and is discarded), 4 responder static key, 5 responder ephemeral key. The first message is `e` and the sealed hint (4 octets nonce, 4 octets `SHA-256("IndieMesh/IM-0053/v1/psk-hint:" || secret || nonce)`), 56 octets in all; the others have the sizes of the plain handshake. `psk_next` is `SHA-256("IndieMesh/IM-0053/v1/psk-next:" || secret || handshake hash)`.
+
+| Message | Hex |
+| --- | --- |
+| psk_first | `e8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce2501ca04099baf3a2810c65a02c391c74af` |
+| psk_second | `006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60bea62487a5edbe22af6284286e0adc72e95f825e589e9f61315c905165f319a5c` |
+| psk_third | `319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa88c528ab3638fda78333f0a1ef0e25498d687746f9a7a993e4bfe85a4ab6f2591` |
+| psk_initiator_proof | `0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e24efd388f146f62975a3481e2fa91eab34e5412363f0d84c643300c429b6477a51935613e13f41e82f58a99ab64d4a58be4a60e85ea4ea9cd9c6c567c10a0dc8f8771e2a9d93abb94eabb47bc6345bf28` |
+| psk_responder_proof | `8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcafe502c6ec004d69a64de11e02a4c9e2767fec4e1c709f93ccba14dc279e943f79a6689f01559cdb45e60abf0d3ad95de7856d1c9b182cb14ea0c6e3312eda284cdf447abdf018b9109f71250571c898aa` |
+| psk_record | `f7f645eb6a3c4b019f0ba44190522a2cb226c8561b60` |
+| psk_next | `7a0c8c30280bf1ffbc0a749471b8c527322e66fbd00a624cff44dde22769a7d7` |
+
+## Compact radio handshake under a shared secret (Compact Radio Link Profile, post-quantum draft)
+
+Seeds as above, secret `07 x 32`, `Noise_IKpsk2_25519_ChaChaPoly_SHA256`, prologue `IndieMesh/IM-0036/v1/compact`, the static keys are the X25519 forms of the identities (the Ed25519 secret scalar: SHA-512 of the seed, first 32 octets, clamped). The first message is the suite octet `01` and the 96 octet message. Entropy block 0 is the initiator ephemeral key, block 1 the responder ephemeral key (the responder reads the first message twice but generates no key for the first read). `compact_psk_next` is derived as in the open handshake from the handshake hash.
+
+| Message | Hex |
+| --- | --- |
+| compact_psk_first | `0146209134864fc8472924a25a584e302f3ed3f654c111a52fdd6dd98b0167444175990af7259066f63495c6b9970a59bc07c177ce3ef71976788744ffd7def38a5fc67ba8b105615fbd1081ac254a39f46429421224d2c066f413def714f7482d` |
+| compact_psk_second | `7494a68d2bd6c875d99598a7b92cc360a4074f683c0aff49cd77070d14803a5187a0ad05275327eefcdc889b72ab6188` |
+| compact_psk_next | `773e3902d26d7a2b55653124294573227c4e32e32b2948ef5bc3fc87dad5e0ed` |
+
+## Open datagram handshake under a shared secret (Open Link Handshake Profile, post-quantum draft)
+
+As the stream handshake under a secret, with the prologue `IndieMesh/IM-0036/v1/datagram`, the proof label `IndieMesh/IM-0036/v1/datagram/channel-binding:` and the Retry of the plain datagram vectors; the proof records are sealed with nonce 0 of their direction. The first message behind the cookie is 20 + 56 octets.
+
+| Message | Hex |
+| --- | --- |
+| datagram_psk_first_with_cookie | `00000010ada283168a148c8505a385192c87c0cae8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce250d9f248becffcb1473009b7eb4423b860` |
+| datagram_psk_second | `006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60b0c11f29a375d0287da59d13f1631167d162f725456be85a14cc697140df043f3` |
+| datagram_psk_third | `319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa881aa63c70d410871a63a4c0bf4ec6a41f3a188a9470653eaa80c44a241cfce2b` |
+| datagram_psk_initiator_proof | `0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e2bda5526ce3bc70837d2fa83c42dde480649c0f1f559c59f0a5864ebbdafa27119965cbaa78fe20204266b8a9c6321caa265418277cf22ef040b6ef626e25328702075b90f5841421c7421065da9424a5` |
+| datagram_psk_responder_proof | `8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcaf952dc07901e1d8c2b29e14dfbf2f4cda21a4b9e6aa9f778ce46317b02411cdd6aa21d3e121fb8f4589090ccd55c2a25aad4736ceced8007ccfc1a322d207c34d63029049763e9b1b55779eaa0485fa9b` |
+| datagram_psk_next | `cb94173f701b720f156ac7d2243d303f545d04217706d6294aa75b5c738f04f5` |
+
+## Fragmented and in-session reliable handshakes under a shared secret (Open Link Handshake Profile, post-quantum draft)
+
+The datagram handshake under the secret `07 x 32` with the prologue `IndieMesh/IM-0036/v1/fragmented` or `.../reliable`, the proof label `IndieMesh/IM-0036/v1/fragmented/channel-binding:` or `.../reliable/channel-binding:`, and the entropy order of the stream handshake. The first message is shown without a cookie.
+
+| Message | Hex |
+| --- | --- |
+| fragmented_psk_first | `e8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce25032e5b9dce5f9d189ae4537b78041f17a` |
+| fragmented_psk_second | `006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60bbda3163663d1faeabdb130c1ff3d4f2b47c26de626c7698b41ac7fe8a66a8ed5` |
+| fragmented_psk_third | `319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa8bb875baeb1ab2daef57fcc55d67e16a3a6e7f6d8d3dad436ed79009e5e2cb41d` |
+| fragmented_psk_initiator_proof | `0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e295855c527aebb9d7eb2d4bc57ae5d3e77e358d8bd53775f75bc634609dc403c9cc63dd86616f77f9a5f53a323730142b794cec914237727e4fccafe76c36118f231b6b8a37912de571ccddd88aa3112c` |
+| fragmented_psk_responder_proof | `8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcaffc95ef4d58b6fc3995bccfbc93e3230dabc22fa32cff4535b31cb98503e62de4d766fcd5b4f824900ffab8c8b65d37a9b7f9624e48c7f29c974ac575e7a98b4264a6ce9fbc4b1d3abe1f1396d7fa67d0` |
+| fragmented_psk_next | `0a0f9ff5ad4adabd65947789ff3bc70c18d4f5666ecd0d2d661797ee6747e216` |
+| reliable_psk_first | `e8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce250345a523318278a121f926162af1f6ff0` |
+| reliable_psk_second | `006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60b57f2ac52d8a2db8cfac24a483bb71c878474023dd87718cdd555afff64d06ea1` |
+| reliable_psk_third | `319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa86655adf2db7e24d097000b46aadee0adeddcdf0532e089878130dd39c4c7f9b5` |
+| reliable_psk_initiator_proof | `0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e257fb6ddc58aade4edac9b953682d9bf9e4b1a715b9a21873d0ed9b078630868e2e48ec1e66c65ee99738c466d82a457b3ec45794a791eb6fa613048131794b8a543af10febc9cfd2227500a0c0767422` |
+| reliable_psk_responder_proof | `8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcaf6910f85caee1dd0e767ab607cec5c2f51d40ad7e06c6b993282604c458b5e43a406d6f96e5c69c27331806c27b8ddb34be7cccbe8e6b567f4cbd02035002bc4280861b9f339cbc4ae780df160e2ee83a` |
+| reliable_psk_next | `7601373fc3a78a176e2b7be5eeefb1ec2267f5af5b4e2e2de97448b47006dcf6` |
 
 ## Fragmented datagram profile (Authenticated Datagram Sessions, Bounded Authenticated Fragmentation)
 

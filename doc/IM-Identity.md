@@ -42,7 +42,7 @@ The text form of an identity and of a service on it, as used in links, QR codes,
 rkeohxlubhyzl7ks3mwtzos5olfgocn7dwkbeg7toseadnapn5oh2zib
 ```
 
-**Host form.** For software that expects host names: `<address>.indie` or `<service>.<address>.indie`. The service label is 1 to 63 lowercase letters, digits and hyphens, not starting or ending with a hyphen; at most one label; the suffix is case-insensitive and a trailing dot is accepted. The service on the wire is a hash of the label ([IM-Applications](IM-Applications.md#1-interface-and-addresses)). The portable contact link is `indiemesh:<address>` (no service, no suffix). Applications convert between forms and never guess a missing part.
+**Host form.** For software that expects host names: `<address>.indie` or `<service>.<address>.indie`. The service label is 1 to 63 lowercase letters, digits and hyphens, not starting or ending with a hyphen; at most one label; the suffix is case-insensitive and a trailing dot is accepted. The service on the wire is a hash of the label ([IM-Applications](IM-Applications.md#1-interface-and-addresses)). The portable contact link is `indiemesh:<address>` (no service, no suffix). A pairing link adds `?k=<64 hex digits>`, a shared secret for quantum-safe sessions ([IM-PostQuantum](IM-PostQuantum.md)); it is shown in person only, since whoever sees it holds the secret. Applications convert between forms and never guess a missing part.
 
 **Short display form.** A host may choose a nick (the signed name claim of [IM-Applications](IM-Applications.md#34-names), 1 to 32 octets). Screens show a neighbour as `nick@<first 3 and last 5 characters>.indie`, for example `ali@kuevvqb1.indie`, and as `abc..xyz12` without a nick. The eight characters are 40 bits of the address, wherever they sit: a person can grind a key with the same eight characters (a few days on one GPU), so the short form is a reading and typing aid and never an identity. It is resolved only among the people this node has met since it started (never against the network); no match or several matches ask for the full address, and adding a contact always stores and checks the full address. A nick is never unique and never decides who somebody is.
 
@@ -58,7 +58,7 @@ rkeohxlubhyzl7ks3mwtzos5olfgocn7dwkbeg7toseadnapn5oh2zib
 - An address is persistent; reusing it links contexts.
 - Inputs from links and QR codes are untrusted; the parser is bounded, allocates nothing and rejects early.
 
-Open: fuzz targets for `Address::decode` and `parse_host`, the IPv6 mapping and its collision handling, a signed key migration statement, whether `.indie` is delegated in the public DNS root (matters only for leaks, which are forbidden anyway).
+Open: the IPv6 mapping and its collision handling, a signed key migration statement, whether `.indie` is delegated in the public DNS root (matters only for leaks, which are forbidden anyway).
 
 ## 3. Trust
 

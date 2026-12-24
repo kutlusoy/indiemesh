@@ -1275,7 +1275,8 @@ pub unsafe extern "C" fn im_easy_contact_count(node: *const ImNode) -> i32 {
 /// Contact `index` of the list sorted by label. The address is written as
 /// `<address>.indie` and the label as UTF-8, both without terminator; their
 /// lengths go to `address_len` and `label_len` (in: capacity, out: length).
-/// `flags` gets 1 when blocked and 2 when connected now.
+/// `flags` gets 1 when blocked, 2 when connected now and 4 when the last
+/// session ran without the shared secret (pair again).
 #[no_mangle]
 pub unsafe extern "C" fn im_easy_contact(
     node: *const ImNode,
@@ -1300,7 +1301,9 @@ pub unsafe extern "C" fn im_easy_contact(
         unsafe {
             *address_len = a;
             *label_len = l;
-            *flags = u32::from(contact.blocked) | (u32::from(contact.online) << 1);
+            *flags = u32::from(contact.blocked)
+                | (u32::from(contact.online) << 1)
+                | (u32::from(contact.repair) << 2);
         }
         if address_capacity < a || label_capacity < l || address.is_null() || label.is_null() {
             return ERR_TOO_LARGE;

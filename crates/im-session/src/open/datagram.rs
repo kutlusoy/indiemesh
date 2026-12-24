@@ -3,10 +3,13 @@
 //! Message 1 is answered by a stateless Retry (see `cookie`) before any state
 //! exists. The identity proofs are the first stateless records (nonce 0).
 
+use super::{build_with, hint_tag, FIRST_PSK_LEN, HINT_LEN};
 use super::{handshake_hash, same_identity, PROOF_LEN, PROOF_RECORD_LEN};
 use super::{FIRST_LEN, INITIATOR_ROLE, RESPONDER_ROLE, SECOND_LEN, THIRD_LEN};
 use crate::datagram::{discardable, Flight, Session};
 use crate::{exact, EntropySource, Profile, SessionError};
+use crate::{next_psk, Psk};
+use alloc::vec::Vec;
 use im_core::identity::{IdentityKey, PeerId, PEER_ID_LEN, SIGNATURE_LEN};
 use snow::{HandshakeState, StatelessTransportState};
 
@@ -129,7 +132,8 @@ pub struct Initiator {
     local: PeerId,
     expected: Option<PeerId>,
     mode: Mode,
-    first: [u8; FIRST_LEN],
+    first: Vec<u8>,
+    psk: Option<Psk>,
 }
 
 impl Initiator {
@@ -149,20 +153,48 @@ impl Initiator {
                 local,
                 expected,
                 mode,
-                first,
+                first: first.to_vec(),
+                psk: None,
+            },
+            first,
+        ))
+    }
+
+    /// Like `start`, under a secret shared with the responder: the first
+    /// message names the secret with a nonce and a tag (see the stream handshake).
+    pub fn start_psk(
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        mode: Mode,
+        psk: Psk,
+        entropy: EntropySource,
+    ) -> Result<(Self, [u8; FIRST_PSK_LEN]), SessionError> {
+        let local = local.peer_id().map_err(|_| SessionError::Authentication)?;
+        let mut noise = build_with(entropy, true, mode.prologue(), Some(&psk))?;
+        let mut hint = [0; HINT_LEN];
+        entropy(&mut hint[..HINT_LEN / 2]).map_err(|_| SessionError::Noise)?;
+        let tag = hint_tag(&psk, &hint[..HINT_LEN / 2]);
+        hint[HINT_LEN / 2..].copy_from_slice(&tag);
+        let mut first = [0; FIRST_PSK_LEN];
+        exact(noise.write_message(&hint, &mut first)?, FIRST_PSK_LEN)?;
+        Ok((
+            Self {
+                noise,
+                local,
+                expected,
+                mode,
+                first: first.to_vec(),
+                psk: Some(psk),
             },
             first,
         ))
     }
 
     /// The first message again, preceded by the cookie of a Retry.
-    pub fn with_cookie(
-        &self,
-        prefix: &[u8; super::cookie::PREFIX_LEN],
-    ) -> [u8; super::cookie::PREFIX_LEN + FIRST_LEN] {
-        let mut packet = [0; super::cookie::PREFIX_LEN + FIRST_LEN];
-        packet[..super::cookie::PREFIX_LEN].copy_from_slice(prefix);
-        packet[super::cookie::PREFIX_LEN..].copy_from_slice(&self.first);
+    pub fn with_cookie(&self, prefix: &[u8; super::cookie::PREFIX_LEN]) -> Vec<u8> {
+        let mut packet = Vec::with_capacity(super::cookie::PREFIX_LEN + self.first.len());
+        packet.extend_from_slice(prefix);
+        packet.extend_from_slice(&self.first);
         packet
     }
 
@@ -207,6 +239,7 @@ impl Initiator {
                     local: self.local,
                     expected: self.expected,
                     mode: self.mode,
+                    psk: self.psk,
                 },
                 third,
                 record,
@@ -222,9 +255,15 @@ pub struct AwaitProof {
     local: PeerId,
     expected: Option<PeerId>,
     mode: Mode,
+    psk: Option<Psk>,
 }
 
 impl AwaitProof {
+    /// The secret for the next session, when this one runs under a secret.
+    pub fn next_psk(&self) -> Option<Psk> {
+        self.psk.map(|psk| next_psk(&psk, &self.hash))
+    }
+
     /// The caller applies its admission policy to `Session::peer`.
     pub fn finish_flight(self, record: &[u8]) -> Flight<Session, Self> {
         let peer = match open_proof(
@@ -249,6 +288,7 @@ pub struct Responder {
     noise: HandshakeState,
     local: PeerId,
     mode: Mode,
+    psk: Option<Psk>,
 }
 
 impl Responder {
@@ -272,7 +312,57 @@ impl Responder {
             }
         })?;
         exact(written, SECOND_LEN)?;
-        Ok((Self { noise, local, mode }, response))
+        Ok((
+            Self {
+                noise,
+                local,
+                mode,
+                psk: None,
+            },
+            response,
+        ))
+    }
+
+    /// Answers a first message of the secret suite: the secret it names is
+    /// found among `secrets`, a message that names none is refused.
+    pub fn accept_psk(
+        local: &IdentityKey,
+        mode: Mode,
+        entropy: EntropySource,
+        message: &[u8],
+        secrets: &[Psk],
+    ) -> Result<(Self, [u8; SECOND_LEN]), SessionError> {
+        use subtle::ConstantTimeEq;
+        exact(message.len(), FIRST_PSK_LEN)?;
+        let local = local.peer_id().map_err(|_| SessionError::Authentication)?;
+        let mut hint = [0; HINT_LEN];
+        let mut probe = build_with(entropy, false, mode.prologue(), Some(&[0; 32]))?;
+        exact(probe.read_message(message, &mut hint)?, HINT_LEN)?;
+        let (nonce, tag) = hint.split_at(HINT_LEN / 2);
+        let psk = secrets
+            .iter()
+            .find(|psk| bool::from(hint_tag(psk, nonce).ct_eq(tag)))
+            .ok_or(SessionError::Authentication)?;
+        let mut noise = build_with(entropy, false, mode.prologue(), Some(psk))?;
+        exact(noise.read_message(message, &mut hint)?, HINT_LEN)?;
+        let mut response = [0; SECOND_LEN];
+        let written = noise.write_message(&[], &mut response).map_err(|error| {
+            if matches!(error, snow::Error::Dh) {
+                SessionError::InvalidPeerPacket
+            } else {
+                error.into()
+            }
+        })?;
+        exact(written, SECOND_LEN)?;
+        Ok((
+            Self {
+                noise,
+                local,
+                mode,
+                psk: Some(*psk),
+            },
+            response,
+        ))
     }
 
     pub fn receive_flight(mut self, message: &[u8]) -> Flight<AwaitInitiatorProof, Self> {
@@ -295,6 +385,7 @@ impl Responder {
                 hash,
                 local: self.local,
                 mode: self.mode,
+                psk: self.psk,
             }),
             Err(error) => Flight::Fatal(error.into()),
         }
@@ -306,6 +397,7 @@ pub struct AwaitInitiatorProof {
     hash: [u8; HASH_LEN],
     local: PeerId,
     mode: Mode,
+    psk: Option<Psk>,
 }
 
 impl AwaitInitiatorProof {
@@ -325,6 +417,7 @@ impl AwaitInitiatorProof {
                 local: self.local,
                 mode: self.mode,
                 peer,
+                psk: self.psk,
             }),
             Err(reject) => reject.into_flight(self),
         }
@@ -338,9 +431,20 @@ pub struct PendingResponder {
     local: PeerId,
     mode: Mode,
     peer: PeerId,
+    psk: Option<Psk>,
 }
 
 impl PendingResponder {
+    /// The secret the session runs under, when there is one.
+    pub fn used_psk(&self) -> Option<Psk> {
+        self.psk
+    }
+
+    /// The secret for the next session, when this one runs under a secret.
+    pub fn next_psk(&self) -> Option<Psk> {
+        self.psk.map(|psk| next_psk(&psk, &self.hash))
+    }
+
     pub fn peer(&self) -> PeerId {
         self.peer
     }

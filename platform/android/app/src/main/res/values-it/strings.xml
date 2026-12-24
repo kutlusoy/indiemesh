@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">Ancora nessun contatto. Usa «Aggiungi contatto» qui sotto.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Fuori portata</string>
+    <string name="simple_contact_repair" formatted="false">Non protetto. Abbinatevi di nuovo di persona.</string>
     <string name="simple_contact_blocked" formatted="false">Bloccato</string>
     <string name="simple_contact_rename" formatted="false">Rinomina</string>
     <string name="simple_contact_block" formatted="false">Blocca</string>
@@ -71,7 +72,7 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_bridge_done" formatted="false">Fatto.</string>
     <string name="simple_bridge_failed" formatted="false">Non ha funzionato. Controlla le parole e riprova.</string>
     <string name="simple_settings_nick" formatted="false">Il tuo soprannome</string>
-    <string name="simple_settings_nick_hint" formatted="false">Chi è vicino lo vede come nome@abc12345.indie. Lascia vuoto per restare senza nome.</string>
+    <string name="simple_settings_nick_hint" formatted="false">Le persone vicine ti vedono come nome@abc12345.indie. Solo il nome è tuo; abc12345 sono i primi 3 e gli ultimi 5 caratteri del tuo indirizzo. Lascia vuoto per restare senza nome.</string>
     <string name="simple_error_short" formatted="false">Nessuno qui vicino corrisponde a questo indirizzo breve. Usa l’indirizzo completo.</string>
     <string name="simple_service_pause" formatted="false">Pausa</string>
     <string name="simple_service_resume" formatted="false">Riprendi</string>
@@ -113,6 +114,11 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_settings_expert_hint" formatted="false">Mostra dettagli tecnici e lo stato grezzo.</string>
     <string name="simple_add_nobody" formatted="false">Nessuno nelle vicinanze al momento.</string>
     <string name="simple_home_my_name" formatted="false">Gli altri ti vedono come</string>
+    <string name="simple_pair_show" formatted="false">Abbina di persona</string>
+    <string name="simple_pair_hint" formatted="false">Mostra questo codice solo alla persona accanto a te. Protegge la vostra connessione anche dai futuri computer quantistici. Vale una sola volta.</string>
+    <string name="simple_pair_hide" formatted="false">Mostra il codice normale</string>
+    <string name="simple_nav_chats" formatted="false">Chat</string>
+    <string name="simple_nav_me" formatted="false">Io</string>
     <string name="simple_settings_language" formatted="false">Lingua</string>
     <string name="simple_settings_language_system" formatted="false">Come il sistema</string>
     <string name="simple_backup_password" formatted="false">Password del file</string>

@@ -116,6 +116,22 @@ jobs:
           rustup default ${{ env.RUST_VERSION }}
           sh -c 'cd firmware/dongle && ./build.sh'
 
+  fuzz:
+    name: Core (fuzz smoke test)
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - run: |
+          rustup toolchain install nightly --profile minimal
+          cargo install cargo-fuzz --locked
+          cd fuzz
+          for target in $(cargo +nightly fuzz list); do
+            cargo +nightly fuzz run "$target" -- -max_total_time=30 -rss_limit_mb=2048
+          done
+
   conformance:
     name: Core (vectors and checks)
     runs-on: ubuntu-24.04

@@ -1,6 +1,6 @@
 use crate::admission::{Admission, Error as AdmissionError};
 use im_core::identity::{IdentityKey, PeerId};
-use im_session::{open, EntropyError, Session, SessionError, MAX_PLAINTEXT, TAG_LEN};
+use im_session::{open, EntropyError, Psk, Session, SessionError, MAX_PLAINTEXT, TAG_LEN};
 use std::{
     io::{self, Read, Write},
     net::{Shutdown, TcpStream},
@@ -118,6 +118,8 @@ pub struct TcpLink {
     stream: TcpStream,
     session: Option<Session>,
     peer: PeerId,
+    next_psk: Option<Psk>,
+    used_psk: Option<Psk>,
 }
 
 impl TcpLink {
@@ -125,19 +127,54 @@ impl TcpLink {
     /// against `expected` when given. The caller applies its own policy to
     /// `peer()` before using the link.
     pub fn initiate_open(
+        stream: TcpStream,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        timeout: Duration,
+    ) -> Result<Self, LinkError> {
+        Self::initiate(stream, local, expected, None, timeout)
+    }
+
+    /// Like `initiate_open`, under a secret shared with the responder.
+    pub fn initiate_open_psk(
+        stream: TcpStream,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        psk: Psk,
+        timeout: Duration,
+    ) -> Result<Self, LinkError> {
+        Self::initiate(stream, local, expected, Some(psk), timeout)
+    }
+
+    fn initiate(
         mut stream: TcpStream,
         local: &IdentityKey,
         expected: Option<PeerId>,
+        psk: Option<Psk>,
         timeout: Duration,
     ) -> Result<Self, LinkError> {
         let until = deadline(timeout)?;
         stream.set_nonblocking(false)?;
         stream.set_nodelay(true)?;
-        let (initiator, first) = open::Initiator::start(local, expected, entropy)?;
+        let (initiator, first) = match psk {
+            None => {
+                let (initiator, first) = open::Initiator::start(local, expected, entropy)?;
+                let mut message = [open::PLAIN_SUITE; 1 + open::FIRST_LEN];
+                message[1..].copy_from_slice(&first);
+                (initiator, message.to_vec())
+            }
+            Some(psk) => {
+                let (initiator, first) = open::Initiator::start_psk(local, expected, psk, entropy)?;
+                let mut message = [open::PSK_SUITE; 1 + open::FIRST_PSK_LEN];
+                message[1..].copy_from_slice(&first);
+                (initiator, message.to_vec())
+            }
+        };
         write_all(&mut stream, &first, until)?;
         let mut second = [0; open::SECOND_LEN];
         read_exact(&mut stream, &mut second, until)?;
         let (waiting, third, proof) = initiator.receive(local, &second)?;
+        let next = waiting.next_psk();
         let mut flight = [0; open::THIRD_LEN + open::PROOF_RECORD_LEN];
         flight[..open::THIRD_LEN].copy_from_slice(&third);
         flight[open::THIRD_LEN..].copy_from_slice(&proof);
@@ -150,6 +187,8 @@ impl TcpLink {
             stream,
             peer: session.peer(),
             session: Some(session),
+            next_psk: next,
+            used_psk: psk,
         })
     }
 
@@ -158,7 +197,7 @@ impl TcpLink {
     /// proof; a refusal closes the connection without a reply.
     pub fn accept_open<F>(
         admission: &Admission,
-        mut stream: TcpStream,
+        stream: TcpStream,
         local: &IdentityKey,
         policy: F,
         timeout: Duration,
@@ -166,15 +205,64 @@ impl TcpLink {
     where
         F: FnOnce(PeerId) -> bool,
     {
+        Self::accept(
+            admission,
+            stream,
+            local,
+            &[],
+            |peer, _| policy(peer),
+            timeout,
+        )
+    }
+
+    /// Like `accept_open`, and also serves initiators that name one of the
+    /// `secrets`. `policy` is told whether a secret was used.
+    pub fn accept_open_psk<F>(
+        admission: &Admission,
+        stream: TcpStream,
+        local: &IdentityKey,
+        secrets: &[Psk],
+        policy: F,
+        timeout: Duration,
+    ) -> Result<Self, LinkError>
+    where
+        F: FnOnce(PeerId, bool) -> bool,
+    {
+        Self::accept(admission, stream, local, secrets, policy, timeout)
+    }
+
+    fn accept<F>(
+        admission: &Admission,
+        mut stream: TcpStream,
+        local: &IdentityKey,
+        secrets: &[Psk],
+        policy: F,
+        timeout: Duration,
+    ) -> Result<Self, LinkError>
+    where
+        F: FnOnce(PeerId, bool) -> bool,
+    {
         let permit = admission
             .acquire(stream.peer_addr()?.ip(), timeout)
             .map_err(LinkError::Admission)?;
         let until = deadline(permit.timeout())?;
         stream.set_nonblocking(false)?;
         stream.set_nodelay(true)?;
-        let mut first = [0; open::FIRST_LEN];
-        read_exact(&mut stream, &mut first, until)?;
-        let (responder, second) = open::Responder::accept(local, entropy, &first)?;
+        let mut suite = [0; 1];
+        read_exact(&mut stream, &mut suite, until)?;
+        let (responder, second) = match suite[0] {
+            open::PLAIN_SUITE => {
+                let mut first = [0; open::FIRST_LEN];
+                read_exact(&mut stream, &mut first, until)?;
+                open::Responder::accept(local, entropy, &first)?
+            }
+            open::PSK_SUITE if !secrets.is_empty() => {
+                let mut first = [0; open::FIRST_PSK_LEN];
+                read_exact(&mut stream, &mut first, until)?;
+                open::Responder::accept_psk(local, entropy, &first, secrets)?
+            }
+            _ => return Err(LinkError::Rejected),
+        };
         write_all(&mut stream, &second, until)?;
         let mut flight = [0; open::THIRD_LEN + open::PROOF_RECORD_LEN];
         read_exact(&mut stream, &mut flight, until)?;
@@ -183,10 +271,12 @@ impl TcpLink {
             &flight[..open::THIRD_LEN],
             &flight[open::THIRD_LEN..],
         )?;
-        if !policy(pending.peer()) {
+        if !policy(pending.peer(), pending.uses_psk()) {
             let _ = stream.shutdown(Shutdown::Both);
             return Err(LinkError::Rejected);
         }
+        let next = pending.next_psk();
+        let used = pending.used_psk();
         let (session, proof) = pending.admit(local)?;
         write_all(&mut stream, &proof, until)?;
         remaining(until)?;
@@ -194,7 +284,19 @@ impl TcpLink {
             stream,
             peer: session.peer(),
             session: Some(session),
+            next_psk: next,
+            used_psk: used,
         })
+    }
+
+    /// The secret this link runs under, when there is one.
+    pub fn used_psk(&self) -> Option<Psk> {
+        self.used_psk
+    }
+
+    /// The secret for the next session with this peer, when a secret was used.
+    pub fn next_psk(&self) -> Option<Psk> {
+        self.next_psk
     }
 
     pub fn peer(&self) -> PeerId {

@@ -85,7 +85,7 @@ Home ControlClient::parseHome(const QString &answer) {
         else if (f.size() == 3 && f[0] == QLatin1String("unread")) news.insert(f[1], f[2].toInt());
         else if (f.size() == 4 && f[0] == QLatin1String("contact")) {
             const int flags = f[3].toInt();
-            home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0});
+            home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0});
         }
     }
     for (Contact &c : home.contacts) {

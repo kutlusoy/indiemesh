@@ -14,13 +14,18 @@
 //! replaying party cannot read or send records, so the responder must
 //! deliver nothing before the first record of the initiator opens.
 
-use super::{datagram, exact, EntropySource, Profile, Resolver, SessionError, TAG_LEN};
+use super::{
+    datagram, exact, next_psk, EntropySource, Profile, Psk, Resolver, SessionError, TAG_LEN,
+};
 use alloc::boxed::Box;
 use im_core::identity::{IdentityKey, PeerId};
 use snow::{Builder, HandshakeState};
 use zeroize::Zeroizing;
 
 const SUITE: &str = "Noise_IK_25519_ChaChaPoly_SHA256";
+const SUITE_PSK: &str = "Noise_IKpsk2_25519_ChaChaPoly_SHA256";
+/// The octet in front of a first message that carries the pre-shared key suite.
+pub const PSK_SUITE: u8 = 1;
 const PROLOGUE: &[u8] = b"IndieMesh/IM-0036/v1/compact";
 
 /// The sessions are datagram sessions (explicit sequence numbers, replay
@@ -31,14 +36,24 @@ pub type Session = datagram::Session;
 pub const FIRST_LEN: usize = 32 + 32 + TAG_LEN + TAG_LEN;
 /// `e` and the tag of the empty payload.
 pub const SECOND_LEN: usize = 32 + TAG_LEN;
+/// The suite octet, then the same message under the pre-shared key suite.
+pub const FIRST_PSK_LEN: usize = 1 + FIRST_LEN;
 
 fn builder(
     local: &IdentityKey,
     entropy: EntropySource,
 ) -> Result<(Builder<'static>, Zeroizing<[u8; 32]>), SessionError> {
+    builder_for(SUITE, local, entropy)
+}
+
+fn builder_for(
+    suite: &str,
+    local: &IdentityKey,
+    entropy: EntropySource,
+) -> Result<(Builder<'static>, Zeroizing<[u8; 32]>), SessionError> {
     let secret = Zeroizing::new(local.x25519_secret());
     Ok((
-        Builder::with_resolver(SUITE.parse()?, Box::new(Resolver(entropy))),
+        Builder::with_resolver(suite.parse()?, Box::new(Resolver(entropy))),
         secret,
     ))
 }
@@ -46,6 +61,7 @@ fn builder(
 pub struct Initiator {
     noise: HandshakeState,
     peer: PeerId,
+    psk: Option<Psk>,
 }
 
 impl Initiator {
@@ -64,14 +80,57 @@ impl Initiator {
             .build_initiator()?;
         let mut message = [0; FIRST_LEN];
         exact(noise.write_message(&[], &mut message)?, FIRST_LEN)?;
-        Ok((Self { noise, peer }, message))
+        Ok((
+            Self {
+                noise,
+                peer,
+                psk: None,
+            },
+            message,
+        ))
     }
 
-    pub fn finish(mut self, message: &[u8]) -> Result<Session, SessionError> {
+    /// Like `start`, under a secret shared with `peer`.
+    pub fn start_psk(
+        local: &IdentityKey,
+        peer: PeerId,
+        psk: Psk,
+        entropy: EntropySource,
+    ) -> Result<(Self, [u8; FIRST_PSK_LEN]), SessionError> {
+        let (builder, secret) = builder_for(SUITE_PSK, local, entropy)?;
+        let remote = peer.x25519_public();
+        let mut noise = builder
+            .local_private_key(&*secret)?
+            .remote_public_key(&remote)?
+            .prologue(PROLOGUE)?
+            .psk(2, &psk)?
+            .build_initiator()?;
+        let mut message = [0; FIRST_PSK_LEN];
+        message[0] = PSK_SUITE;
+        exact(noise.write_message(&[], &mut message[1..])?, FIRST_LEN)?;
+        Ok((
+            Self {
+                noise,
+                peer,
+                psk: Some(psk),
+            },
+            message,
+        ))
+    }
+
+    pub fn finish(self, message: &[u8]) -> Result<Session, SessionError> {
+        Ok(self.finish_next(message)?.0)
+    }
+
+    /// Also returns the secret for the next session, when a secret was used.
+    pub fn finish_next(mut self, message: &[u8]) -> Result<(Session, Option<Psk>), SessionError> {
         exact(message.len(), SECOND_LEN)?;
         exact(self.noise.read_message(message, &mut [])?, 0)?;
+        let next = self
+            .psk
+            .map(|psk| next_psk(&psk, self.noise.get_handshake_hash()));
         let noise = self.noise.into_stateless_transport_mode()?;
-        Ok(Session::new(noise, self.peer, Profile::Datagram))
+        Ok((Session::new(noise, self.peer, Profile::Datagram), next))
     }
 }
 
@@ -106,6 +165,58 @@ pub fn accept(
         Profile::Datagram,
     );
     Ok((session, reply))
+}
+
+/// Answers a first message of the pre-shared key suite. `known` maps the
+/// proven static key to a cached identity, `psk_of` gives the secret shared
+/// with that identity; a contact without one is refused. Also returns the
+/// secret for the next session.
+pub fn accept_psk(
+    local: &IdentityKey,
+    entropy: EntropySource,
+    message: &[u8],
+    known: impl Fn(&[u8; 32]) -> Option<PeerId>,
+    psk_of: impl Fn(PeerId) -> Option<Psk>,
+) -> Result<(Session, [u8; SECOND_LEN], Psk), SessionError> {
+    exact(message.len(), FIRST_PSK_LEN)?;
+    if message[0] != PSK_SUITE {
+        return Err(SessionError::Noise);
+    }
+    let body = &message[1..];
+    // The first message does not depend on the secret, so it is read once
+    // to learn who is calling and once more under the secret of that contact.
+    let (builder, secret) = builder_for(SUITE_PSK, local, entropy)?;
+    let mut probe = builder
+        .local_private_key(&*secret)?
+        .prologue(PROLOGUE)?
+        .psk(2, &[0; 32])?
+        .build_responder()?;
+    exact(probe.read_message(body, &mut [])?, 0)?;
+    let proven: [u8; 32] = probe
+        .get_remote_static()
+        .and_then(|s| s.try_into().ok())
+        .ok_or(SessionError::Noise)?;
+    let peer = known(&proven).ok_or(SessionError::Authentication)?;
+    if Some(peer) == local.peer_id().ok() {
+        return Err(SessionError::SameIdentity);
+    }
+    let psk = Zeroizing::new(psk_of(peer).ok_or(SessionError::Authentication)?);
+    let (builder, secret) = builder_for(SUITE_PSK, local, entropy)?;
+    let mut noise = builder
+        .local_private_key(&*secret)?
+        .prologue(PROLOGUE)?
+        .psk(2, &psk)?
+        .build_responder()?;
+    exact(noise.read_message(body, &mut [])?, 0)?;
+    let mut reply = [0; SECOND_LEN];
+    exact(noise.write_message(&[], &mut reply)?, SECOND_LEN)?;
+    let next = next_psk(&psk, noise.get_handshake_hash());
+    let session = Session::new(
+        noise.into_stateless_transport_mode()?,
+        peer,
+        Profile::Datagram,
+    );
+    Ok((session, reply, next))
 }
 
 #[cfg(test)]
@@ -175,5 +286,39 @@ mod tests {
             assert!(init.finish(&second).is_err(), "{at}");
         }
         drop(init);
+    }
+
+    #[test]
+    fn a_shared_secret_opens_the_session_and_is_renewed() {
+        let (a, b) = (key(1), key(2));
+        let psk = [9u8; 32];
+        let (init, first) = Initiator::start_psk(&a, b.peer_id().unwrap(), psk, entropy).unwrap();
+        assert_eq!(first.len(), FIRST_PSK_LEN);
+        let (mut bs, second, next_b) =
+            accept_psk(&b, entropy, &first, lookup(&[&a]), |_| Some(psk)).unwrap();
+        let (mut as_, next_a) = init.finish_next(&second).unwrap();
+        assert_eq!(next_a, Some(next_b));
+        assert_ne!(next_b, psk);
+        let mut record = [0u8; 64];
+        let mut plain = [0u8; 64];
+        let n = as_.seal(b"hello", 64, &mut record).unwrap();
+        assert_eq!(bs.open(&record[..n], &mut plain).unwrap(), 5);
+    }
+
+    #[test]
+    fn a_wrong_or_missing_secret_fails() {
+        let (a, b) = (key(1), key(2));
+        let (init, first) =
+            Initiator::start_psk(&a, b.peer_id().unwrap(), [9; 32], entropy).unwrap();
+        // The contact has another secret: the reply does not open.
+        let (_, second, _) =
+            accept_psk(&b, entropy, &first, lookup(&[&a]), |_| Some([8; 32])).unwrap();
+        assert!(init.finish_next(&second).is_err());
+        // The contact has none: refused.
+        assert!(accept_psk(&b, entropy, &first, lookup(&[&a]), |_| None).is_err());
+        // A plain first message is not taken for the secret suite and back.
+        let (_, plain) = Initiator::start(&a, b.peer_id().unwrap(), entropy).unwrap();
+        assert!(accept_psk(&b, entropy, &plain, lookup(&[&a]), |_| Some([9; 32])).is_err());
+        assert!(accept(&b, entropy, &first, lookup(&[&a])).is_err());
     }
 }

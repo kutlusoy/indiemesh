@@ -52,7 +52,7 @@ impl Duo {
     fn with(mutate: Mutate, b: Side, dialled: Option<DestId>) -> Self {
         let mut a = side(1);
         let dialled = dialled.unwrap_or(side(2).dest);
-        let (handshake, first) = Handshake::initiate(&a.key, None, 0).unwrap();
+        let (handshake, first) = Handshake::initiate(&a.key, None, None, 0).unwrap();
         a.handshake = Some(handshake);
         let mut duo = Self {
             a,
@@ -91,19 +91,26 @@ impl Duo {
         if let Some(link) = &mut me.link {
             link.deliver(kind, body);
         } else if let Some(handshake) = &mut me.handshake {
-            match handshake.receive((kind, body), (&me.key, &remote), &|_| true, now, &mut out) {
+            match handshake.receive(
+                (kind, body),
+                (&me.key, &remote),
+                &|_, _| true,
+                &[],
+                now,
+                &mut out,
+            ) {
                 Step::Pending => {}
                 Step::Failed => {
                     me.handshake = None;
                     me.failed = true;
                 }
-                Step::Done(session, proof) => {
+                Step::Done(session, proof, _) => {
                     me.handshake = None;
                     me.link = Some(RoutedLink::new(remote, *session, proof, MTU).unwrap());
                 }
             }
         } else if kind == FIRST && !to_a {
-            if let Some((handshake, first)) = Handshake::respond(&me.key, body, now) {
+            if let Some((handshake, first)) = Handshake::respond(&me.key, body, &[], now) {
                 me.handshake = Some(handshake);
                 out = first;
             }

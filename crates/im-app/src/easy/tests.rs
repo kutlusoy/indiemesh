@@ -361,3 +361,53 @@ fn a_contact_can_be_renamed_and_a_stranger_cannot() {
     let again = Easy::restore(identity(1), &a.save()).unwrap();
     assert_eq!(again.contacts()[0].label, "Bea");
 }
+
+#[test]
+fn a_pairing_link_makes_a_paired_contact_that_survives_a_restart() {
+    let mut a = easy(1);
+    let mut b = easy(2);
+    let link = a.pairing_link().unwrap();
+    assert!(link.starts_with("indiemesh:") && link.contains("?k="));
+    b.add_contact(&link, "Ayla").unwrap();
+    assert!(b.is_paired(&address_of(1)));
+    assert!(!b.is_paired(&address_of(3)));
+    // The secret is kept with the state and gone with the contact.
+    let saved = b.save();
+    let again = Easy::restore(identity(2), &saved).unwrap();
+    assert!(again.is_paired(&address_of(1)));
+    assert_eq!(again.save(), saved);
+    let mut c = again;
+    c.unpair(&address_of(1)).unwrap();
+    assert!(!c.is_paired(&address_of(1)));
+    assert!(b.remove_contact(&address_of(1)).unwrap());
+    assert!(!b.is_paired(&address_of(1)));
+    // A damaged secret is refused and adds nobody.
+    let mut d = easy(3);
+    for bad in [
+        format!("{}?k=12", address_of(1)),
+        format!("{}?k={}", address_of(1), "zz".repeat(32)),
+    ] {
+        assert!(d.add_contact(&bad, "X").is_err());
+    }
+    assert!(d.contacts().is_empty());
+    // The first contact that uses the code is bound on the showing side.
+    let mut e = easy(1);
+    let mut f = easy(2);
+    let link = e.pairing_link().unwrap();
+    f.add_contact(&link, "Ayla").unwrap();
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let left = TcpStream::connect(addr).unwrap();
+    let (right, _) = listener.accept().unwrap();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| e.node_mut().accept_tcp(right, |_| true, WAIT));
+        f.node_mut()
+            .connect_tcp(left, Some(identity(1).peer_id().unwrap()), WAIT)
+            .unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert!(e.node().has_psk(identity(2).peer_id().unwrap()));
+    assert!(!e.node().pairing_open());
+    // The renewed secret is to be saved, once.
+    assert!(e.secrets_changed() && !e.secrets_changed());
+}

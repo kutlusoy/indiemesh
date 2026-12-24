@@ -43,6 +43,12 @@ int walk(MainWindow &w, const QString &shots) {
             if (!shots.isEmpty()) {
                 QDir().mkpath(shots);
                 w.grab().save(QDir(shots).filePath(QStringLiteral("%1-%2.png").arg(lang, QString::fromLatin1(pageName(page)))));
+                if (page == MainWindow::HomePage) {
+                    w.selectTab(1);
+                    QApplication::processEvents();
+                    w.grab().save(QDir(shots).filePath(QStringLiteral("%1-home-me.png").arg(lang)));
+                    w.selectTab(0);
+                }
             }
         }
     }

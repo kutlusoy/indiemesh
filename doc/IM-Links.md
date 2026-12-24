@@ -19,7 +19,7 @@ Two nodes need no prior knowledge of each other. One of them dials (a TCP or UDP
 | Reliable messages | selective repeat for one message at a time | `im_session::fragment::reliable` |
 | Reliable stream | ordered, exactly-once records with congestion control over UDP | `im_link::udp::{transport, stream}` |
 
-All profiles use `Noise_XX_25519_ChaChaPoly_SHA256` (Snow 0.10) and the Ed25519 identity of [Identity](IM-Identity.md#1-identity). The primitives are not post-quantum secure; a post-quantum identity would be a new address version.
+All profiles use `Noise_XX_25519_ChaChaPoly_SHA256` (Snow 0.10) and the Ed25519 identity of [Identity](IM-Identity.md#1-identity). The primitives are not post-quantum secure ([IM-PostQuantum](IM-PostQuantum.md)); a post-quantum identity would be a new address version.
 
 The session crate is `no_std` with `alloc`. Entropy comes from a platform callback that must fill the whole buffer or fail; no static Noise key is stored, every handshake creates a fresh one.
 
@@ -90,7 +90,15 @@ Every sealed record of a session uses a fresh sequence, also a retransmission. S
 
 ## 4. TCP links
 
-`im_link::tcp::TcpLink` carries ordered records over a connected TCP stream the caller owns (`initiate_open`, `accept_open`). The handshake messages have fixed lengths and no extra header. Reads and writes obey one total deadline per operation; `TCP_NODELAY` is set. `wait_readable` peeks without consuming, so a later receive reads a whole record. A partial write is never repeated. A responder applies the admission gate first, then the handshake, then the caller's policy on the learned identity; a refusal closes the connection without a reply.
+`im_link::tcp::TcpLink` carries ordered records over a connected TCP stream the caller owns (`initiate_open`, `accept_open`). A TCP stream starts with one suite octet: `0` is the open handshake of section 2 (the 32 octet first message follows), `1` is the same handshake under a shared secret (a 56 octet first message, see section 4.1) and anything else ends the connection. The handshake messages have fixed lengths. Reads and writes obey one total deadline per operation; `TCP_NODELAY` is set. `wait_readable` peeks without consuming, so a later receive reads a whole record. A partial write is never repeated. A responder applies the admission gate first, then the handshake, then the caller's policy on the learned identity; a refusal closes the connection without a reply.
+
+### 4.1 Shared secret
+
+Part of the [post-quantum draft](IM-PostQuantum.md). Two contacts that share a 32 octet secret run `Noise_XXpsk2_25519_ChaChaPoly_SHA256` instead of `XX` (prologue and label unchanged, so the suite name separates the two). The secret enters the key schedule at message 2, next to the Diffie-Hellman results: an attacker must know the secret or break X25519, and a recorded session stays closed to a quantum computer. The first message carries `e` and an 8 octet payload: 4 random octets and 4 octets of `SHA-256("IndieMesh/IM-0053/v1/psk-hint:" || secret || random)`, so the responder finds which contact's secret to use without the secret or the contact being visible (sealed with the tag of the payload, 56 octets in all). The responder reads the first message once to learn the hint, picks the secret, and reads it again under that secret. Messages 2 and 3 and the proofs are unchanged.
+
+After the proofs both sides store the next secret `SHA-256("IndieMesh/IM-0053/v1/psk-next:" || secret || handshake hash)` and keep the previous one for one more session, in case the last message reached only one side. A node that holds a secret for a contact refuses plain sessions with it (no silent downgrade); an initiator that holds one never falls back to the plain suite. A contact restored from a backup has no secret and pairs again. On UDP the first message is 56 octets instead of 32 and is recognised by its length: both lengths are answered by the stateless Retry, and the repeated first message carries the cookie in front of either (`20 + 32` or `20 + 56` octets). The responder reads it as on TCP and takes the secret it names. The reliable stream, the plain datagram link and a server socket with many initiators all do this (`accept_open_psk`, `UdpListener::set_secrets`, `take_renewal`); the fragment link and the in-session reliable link do the same, with their own prologue (`UdpMessageLink::initiate_open_psk`, `UdpReliableLink::accept_open_psk`).
+
+The routed handshake ([IM-Routing](IM-Routing.md)) carries it as well: the first routed packet is 1 + 56 octets (the path need of 97 octets is unchanged), the responder takes the secret the message names, the secret is renewed when the routed session opens, and a contact with a secret is served only under it in strict mode.
 
 ## 5. UDP links
 

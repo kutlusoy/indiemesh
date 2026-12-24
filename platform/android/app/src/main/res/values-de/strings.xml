@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">Noch keine Kontakte. Nutze unten \"Kontakt hinzufügen\".</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Nicht in Reichweite</string>
+    <string name="simple_contact_repair" formatted="false">Nicht geschützt. Kopple euch erneut persönlich.</string>
     <string name="simple_contact_blocked" formatted="false">Gesperrt</string>
     <string name="simple_contact_rename" formatted="false">Umbenennen</string>
     <string name="simple_contact_block" formatted="false">Sperren</string>
@@ -71,7 +72,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_bridge_done" formatted="false">Erledigt.</string>
     <string name="simple_bridge_failed" formatted="false">Das hat nicht geklappt. Prüfe die Eingabe und versuche es erneut.</string>
     <string name="simple_settings_nick" formatted="false">Dein Spitzname</string>
-    <string name="simple_settings_nick_hint" formatted="false">Menschen in der Nähe sehen ihn als name@abc12345.indie. Leer lassen, um ohne Namen zu bleiben.</string>
+    <string name="simple_settings_nick_hint" formatted="false">Menschen in der Nähe sehen dich als name@abc12345.indie. Nur der Name ist deiner; abc12345 sind die ersten 3 und letzten 5 Zeichen deiner Adresse. Leer lassen, um namenlos zu bleiben.</string>
     <string name="simple_error_short" formatted="false">In der Nähe passt niemand zu dieser Kurzadresse. Bitte nimm die vollständige Adresse.</string>
     <string name="simple_service_pause" formatted="false">Pause</string>
     <string name="simple_service_resume" formatted="false">Fortsetzen</string>
@@ -113,6 +114,11 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_settings_expert_hint" formatted="false">Zeigt technische Einzelheiten und den Rohstatus.</string>
     <string name="simple_add_nobody" formatted="false">Gerade niemand in der Nähe.</string>
     <string name="simple_home_my_name" formatted="false">Andere sehen dich als</string>
+    <string name="simple_pair_show" formatted="false">Persönlich koppeln</string>
+    <string name="simple_pair_hint" formatted="false">Zeige diesen Code nur der Person neben dir. Er schützt eure Verbindung auch gegen künftige Quantencomputer. Er gilt nur einmal.</string>
+    <string name="simple_pair_hide" formatted="false">Normalen Code zeigen</string>
+    <string name="simple_nav_chats" formatted="false">Chats</string>
+    <string name="simple_nav_me" formatted="false">Ich</string>
     <string name="simple_settings_language" formatted="false">Sprache</string>
     <string name="simple_settings_language_system" formatted="false">Wie das System</string>
     <string name="simple_backup_password" formatted="false">Passwort für die Datei</string>

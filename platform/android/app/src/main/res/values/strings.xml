@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">No contacts yet. Use \"Add contact\" below.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Not in reach</string>
+    <string name="simple_contact_repair" formatted="false">Not protected. Pair again in person.</string>
     <string name="simple_contact_blocked" formatted="false">Blocked</string>
     <string name="simple_contact_rename" formatted="false">Rename</string>
     <string name="simple_contact_block" formatted="false">Block</string>
@@ -71,7 +72,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_bridge_done" formatted="false">Done.</string>
     <string name="simple_bridge_failed" formatted="false">That did not work. Check the words and try again.</string>
     <string name="simple_settings_nick" formatted="false">Your nickname</string>
-    <string name="simple_settings_nick_hint" formatted="false">People nearby see it as name@abc12345.indie. Leave it empty to stay unnamed.</string>
+    <string name="simple_settings_nick_hint" formatted="false">People nearby see you as name@abc12345.indie. Only the name is yours; abc12345 is the first 3 and last 5 characters of your address. Leave it empty to stay unnamed.</string>
     <string name="simple_error_short" formatted="false">Nobody nearby matches this short address. Please use the full address.</string>
     <string name="simple_service_pause" formatted="false">Pause</string>
     <string name="simple_service_resume" formatted="false">Resume</string>
@@ -113,6 +114,11 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_settings_expert_hint" formatted="false">Shows technical details and the raw status.</string>
     <string name="simple_add_nobody" formatted="false">Nobody nearby right now.</string>
     <string name="simple_home_my_name" formatted="false">Others see you as</string>
+    <string name="simple_pair_show" formatted="false">Pair in person</string>
+    <string name="simple_pair_hint" formatted="false">Show this code only to the person next to you. It protects your connection with them even against future quantum computers. It works once.</string>
+    <string name="simple_pair_hide" formatted="false">Show normal code</string>
+    <string name="simple_nav_chats" formatted="false">Chats</string>
+    <string name="simple_nav_me" formatted="false">Me</string>
     <string name="simple_settings_language" formatted="false">Language</string>
     <string name="simple_settings_language_system" formatted="false">System default</string>
     <string name="simple_backup_password" formatted="false">Password for the file</string>

@@ -236,10 +236,19 @@ def dh(priv, pub):
     return priv.exchange(X25519PublicKey.from_public_bytes(pub))
 
 
+def hkdf3(ck, ikm):
+    temp = hmac_sha256(ck, ikm)
+    o1 = hmac_sha256(temp, b"\x01")
+    o2 = hmac_sha256(temp, o1 + b"\x02")
+    o3 = hmac_sha256(temp, o2 + b"\x03")
+    return o1, o2, o3
+
+
 class Symmetric:
     NAME = b"Noise_XX_25519_ChaChaPoly_SHA256"
 
-    def __init__(self, prologue):
+    def __init__(self, prologue, name=None):
+        self.NAME = name or self.NAME
         self.h = sha(self.NAME) if len(self.NAME) > 32 else self.NAME.ljust(32, b"\0")
         self.ck = self.h
         self.k = None
@@ -248,6 +257,12 @@ class Symmetric:
 
     def mix_hash(self, data):
         self.h = sha(self.h, data)
+
+    def mix_key_and_hash(self, ikm):
+        self.ck, temp_h, temp_k = hkdf3(self.ck, ikm)
+        self.mix_hash(temp_h)
+        self.k = temp_k
+        self.n = 0
 
     def mix_key(self, ikm):
         self.ck, self.k = hkdf2(self.ck, ikm)
@@ -283,9 +298,8 @@ def entropy_block(n):
     return sha(b"im-session test entropy", struct.pack(">Q", n))
 
 
-def proof_record(cipher, seed, ident, role, h):
-    sig = Ed25519PrivateKey.from_private_bytes(seed).sign(
-        b"IndieMesh/IM-0036/v1/channel-binding:" + bytes([role]) + h)
+def proof_record(cipher, seed, ident, role, h, label=b"IndieMesh/IM-0036/v1/channel-binding:"):
+    sig = Ed25519PrivateKey.from_private_bytes(seed).sign(label + bytes([role]) + h)
     return cipher.seal(ident + sig)
 
 
@@ -332,6 +346,97 @@ def check_handshake(rows):
     check(sender.seal(b"vector").hex() == rows["record"], "first application record")
 
 
+def xx_psk(rows, prefix, prologue, label, first_of):
+    """Noise_XXpsk2 with the hint payload (IM-Links: shared secret), stream or datagram."""
+    psk = bytes([7]) * 32
+    seed_a, seed_b = bytes([1]) * 32, bytes([2]) * 32
+    ident = {}
+    for name, seed in (("a", seed_a), ("b", seed_b)):
+        ident[name] = bytes.fromhex("002408011220") + raw_public(Ed25519PrivateKey.from_private_bytes(seed))
+    key = lambda i: X25519PrivateKey.from_private_bytes(entropy_block(i))
+    s_i, e_i, s_r, e_r = key(0), key(2), key(4), key(5)
+    nonce = entropy_block(1)[:4]
+    hint = nonce + sha(b"IndieMesh/IM-0053/v1/psk-hint:", psk, nonce)[:4]
+    sym = Symmetric(prologue, b"Noise_XXpsk2_25519_ChaChaPoly_SHA256")
+    e_i_pub, e_r_pub, s_i_pub, s_r_pub = (raw_public(k) for k in (e_i, e_r, s_i, s_r))
+    sym.mix_hash(e_i_pub)
+    sym.mix_key(e_i_pub)
+    m1 = e_i_pub + sym.encrypt_and_hash(hint)
+    sym.mix_hash(e_r_pub)
+    sym.mix_key(e_r_pub)
+    sym.mix_key(dh(e_r, e_i_pub))
+    enc_s_r = sym.encrypt_and_hash(s_r_pub)
+    sym.mix_key(dh(s_r, e_i_pub))
+    sym.mix_key_and_hash(psk)
+    m2 = e_r_pub + enc_s_r + sym.encrypt_and_hash(b"")
+    enc_s_i = sym.encrypt_and_hash(s_i_pub)
+    sym.mix_key(dh(s_i, e_r_pub))
+    m3 = enc_s_i + sym.encrypt_and_hash(b"")
+    check(m1.hex() == first_of(rows[prefix + "first" + ("_with_cookie" if prefix == "datagram_psk_" else "")]),
+          prefix + "message 1")
+    check(m2.hex() == rows[prefix + "second"], prefix + "message 2")
+    check(m3.hex() == rows[prefix + "third"], prefix + "message 3")
+    h = sym.h
+    c1, c2 = sym.split()
+    check(proof_record(Cipher(c1), seed_a, ident["a"], 1, h, label).hex() == rows[prefix + "initiator_proof"],
+          prefix + "initiator proof record")
+    check(proof_record(Cipher(c2), seed_b, ident["b"], 2, h, label).hex() == rows[prefix + "responder_proof"],
+          prefix + "responder proof record")
+    check(sha(b"IndieMesh/IM-0053/v1/psk-next:", psk, h).hex() == rows[prefix + "next"], prefix + "next secret")
+    return c1
+
+
+def check_psk_handshake(rows):
+    c1 = xx_psk(rows, "psk_", b"IndieMesh/IM-0036/v1", b"IndieMesh/IM-0036/v1/channel-binding:", lambda x: x)
+    sender = Cipher(c1)
+    sender.n = 1
+    check(sender.seal(b"vector").hex() == rows["psk_record"], "psk first application record")
+    # The Retry is the one of the plain datagram vectors; the first message follows its 20 octet prefix.
+    xx_psk(rows, "datagram_psk_", b"IndieMesh/IM-0036/v1/datagram",
+           b"IndieMesh/IM-0036/v1/datagram/channel-binding:",
+           lambda x: x[40:])
+    for mode in ("fragmented", "reliable"):
+        xx_psk(rows, mode + "_psk_", b"IndieMesh/IM-0036/v1/" + mode.encode(),
+               b"IndieMesh/IM-0036/v1/" + mode.encode() + b"/channel-binding:", lambda x: x)
+    check(rows["datagram_psk_first_with_cookie"][:40] == rows["datagram_first_with_cookie"][:40], "cookie prefix")
+    check_compact_psk(rows)
+
+
+def clamp(k):
+    k = bytearray(k)
+    k[0] &= 248
+    k[31] &= 127
+    k[31] |= 64
+    return bytes(k)
+
+
+def check_compact_psk(rows):
+    """Noise_IKpsk2 with X25519 forms of the identity keys (IM-Radio: compact profile)."""
+    psk = bytes([7]) * 32
+    s_i = X25519PrivateKey.from_private_bytes(clamp(hashlib.sha512(bytes([1]) * 32).digest()[:32]))
+    s_r = X25519PrivateKey.from_private_bytes(clamp(hashlib.sha512(bytes([2]) * 32).digest()[:32]))
+    e_i = X25519PrivateKey.from_private_bytes(entropy_block(0))
+    e_r = X25519PrivateKey.from_private_bytes(entropy_block(1))
+    s_i_pub, s_r_pub, e_i_pub, e_r_pub = (raw_public(k) for k in (s_i, s_r, e_i, e_r))
+    sym = Symmetric(b"IndieMesh/IM-0036/v1/compact", b"Noise_IKpsk2_25519_ChaChaPoly_SHA256")
+    sym.mix_hash(s_r_pub)
+    sym.mix_hash(e_i_pub)
+    sym.mix_key(e_i_pub)
+    sym.mix_key(dh(e_i, s_r_pub))
+    enc_s = sym.encrypt_and_hash(s_i_pub)
+    sym.mix_key(dh(s_i, s_r_pub))
+    m1 = e_i_pub + enc_s + sym.encrypt_and_hash(b"")
+    sym.mix_hash(e_r_pub)
+    sym.mix_key(e_r_pub)
+    sym.mix_key(dh(e_r, e_i_pub))
+    sym.mix_key(dh(e_r, s_i_pub))
+    sym.mix_key_and_hash(psk)
+    m2 = e_r_pub + sym.encrypt_and_hash(b"")
+    check((b"\x01" + m1).hex() == rows["compact_psk_first"], "compact psk message 1")
+    check(m2.hex() == rows["compact_psk_second"], "compact psk message 2")
+    check(sha(b"IndieMesh/IM-0053/v1/psk-next:", psk, sym.h).hex() == rows["compact_psk_next"], "compact psk next")
+
+
 def main():
     rows = load()
     check_routing(rows)
@@ -340,6 +445,7 @@ def main():
     check_address(rows)
     check_transport(rows)
     check_handshake(rows)
+    check_psk_handshake(rows)
     if failures:
         print(f"{len(failures)} check(s) failed")
         return 1

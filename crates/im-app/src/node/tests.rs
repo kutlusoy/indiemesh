@@ -821,6 +821,24 @@ mod routing {
     }
 
     #[test]
+    fn a_routed_session_runs_under_a_shared_secret_and_renews_it() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].peer_id(), nodes[2].peer_id());
+        let secret = [9u8; 32];
+        nodes[0].set_psk(c, secret);
+        nodes[2].set_psk(a, secret);
+        nodes[2].accept_routed(|_| true);
+        let dest = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&dest)));
+        nodes[0].connect_routed(dest, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(events[0].contains(&Event::Connected(c)));
+        assert_eq!(nodes[0].psk_state()[0].1, nodes[2].psk_state()[0].1);
+        assert_ne!(nodes[0].psk_state()[0].1, secret);
+    }
+
+    #[test]
     fn a_topic_message_is_signed_delivered_and_checked() {
         let mut nodes = line(fast());
         let mut events: [Vec<Event>; 3] = Default::default();
@@ -1192,7 +1210,7 @@ mod routing {
         node.enable_routing(fast()).unwrap();
         node.accept_routed(|_| true);
         let start = |node: &mut Node, from: u32, i: u8| {
-            let (_, first) = crate::routed::Handshake::initiate(&key(i), None, 0).unwrap();
+            let (_, first) = crate::routed::Handshake::initiate(&key(i), None, None, 0).unwrap();
             let mut source = [0; 16];
             source[0] = i;
             node.on_routed(DestId::from_bytes(source), NeighbourId(from), &first[0]);
@@ -1865,4 +1883,147 @@ mod radio {
         }
         assert!((0..3u8).any(|i| heard(&events[9], &[b't', i])));
     }
+}
+
+#[test]
+fn a_shared_secret_is_used_renewed_and_required_between_nodes() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let secret = [3u8; 32];
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    a.set_psk(idb, secret);
+    b.set_psk(ida, secret);
+    let run = |a: &mut Node, b: &mut Node| {
+        let (left, right) = sockets();
+        thread::scope(|scope| {
+            let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+            let connected = a.connect_tcp(left, Some(idb), WAIT);
+            (connected, accepted.join().unwrap())
+        })
+    };
+    let (c, d) = run(&mut a, &mut b);
+    c.unwrap();
+    d.unwrap();
+    let (sa, sb) = (a.psk_state(), b.psk_state());
+    assert_eq!(sa[0].1, sb[0].1);
+    assert_ne!(sa[0].1, secret);
+    assert_eq!(sa[0].2, Some(secret));
+    // A node that holds no secret for the caller does not serve it.
+    let mut c = Node::new(key(3), Config::default()).unwrap();
+    c.set_psk(idb, [9; 32]);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        assert!(c.connect_tcp(left, Some(idb), WAIT).is_err());
+        assert!(accepted.join().unwrap().is_err());
+    });
+    // In strict mode a plain caller is refused by a node that holds a secret for it.
+    b.set_strict_psk(true);
+    let mut plain = Node::new(key(1), Config::default()).unwrap();
+    a.remove_psk(idb);
+    assert!(!a.has_psk(idb) && b.has_psk(ida));
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        let _ = plain.connect_tcp(left, None, WAIT);
+        assert!(accepted.join().unwrap().is_err());
+    });
+}
+
+#[test]
+fn a_pairing_code_binds_the_first_contact_that_uses_it() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    let secret = a.offer_pairing().unwrap();
+    assert!(a.pairing_open() && !a.has_psk(idb));
+    // The scanner knows the address and the secret from the code.
+    b.set_psk(ida, secret);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| a.accept_tcp(right, |_| true, WAIT));
+        b.connect_tcp(left, Some(ida), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert!(!a.pairing_open());
+    assert!(a.has_psk(idb));
+    assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
+    assert_ne!(a.psk_state()[0].1, secret);
+}
+
+#[test]
+fn a_shared_secret_works_over_udp_direct_and_served() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let secret = [5u8; 32];
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    a.set_psk(idb, secret);
+    b.set_psk(ida, secret);
+    let left = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let right = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    left.connect(right.local_addr().unwrap()).unwrap();
+    right.connect(left.local_addr().unwrap()).unwrap();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_udp(right, |_| true, 1200, WAIT));
+        a.connect_udp(left, Some(idb), 1200, WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
+    assert_ne!(a.psk_state()[0].1, secret);
+
+    // The same through one shared server socket.
+    let mut server = Node::new(key(2), Config::default()).unwrap();
+    let mut client = Node::new(key(1), Config::default()).unwrap();
+    server.set_psk(ida, secret);
+    client.set_psk(idb, secret);
+    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = server.serve_udp(socket, 1200, 8, |_| true).unwrap();
+    let stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let server_ref = &mut server;
+        let stop = &stop;
+        let serving = scope.spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                server_ref.poll(Duration::from_millis(5));
+            }
+        });
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        socket.connect(address).unwrap();
+        client.connect_udp(socket, Some(idb), 1200, WAIT).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        stop.store(true, Ordering::Relaxed);
+        serving.join().unwrap();
+    });
+    server.poll(Duration::from_millis(20));
+    assert!(server.peers().any(|p| p == ida));
+    assert_eq!(server.psk_state()[0].1, client.psk_state()[0].1);
+    assert_ne!(server.psk_state()[0].1, secret);
+}
+
+#[test]
+fn a_plain_session_with_a_contact_that_has_a_secret_asks_to_pair_again() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    // A lost its secret (a restored backup); B still holds it.
+    b.set_psk(ida, [4; 32]);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        a.connect_tcp(left, Some(idb), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert!(b.needs_repair(ida));
+    assert!(!a.needs_repair(idb));
+    // Pairing again in person renews the secret and clears the hint.
+    let secret = a.offer_pairing().unwrap();
+    b.set_psk(ida, secret);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| a.accept_tcp(right, |_| true, WAIT));
+        b.connect_tcp(left, Some(ida), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert!(!b.needs_repair(ida));
 }

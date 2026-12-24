@@ -17,6 +17,8 @@ usage: indiemesh [--data-dir DIR] <command>
   status                   show the state of a running node
   address                  print your address
   qr                       show your address as a QR code in the terminal
+  qr pair                  the same with a fresh shared secret: show it in person only,
+                           whoever scans it gets sessions closed to a quantum computer
   connect HOST:PORT        connect to a node (udp:HOST:PORT for UDP)
   network                  list direct neighbours and the number of known routes
   nearby                   list direct neighbours that are not contacts
@@ -257,7 +259,12 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
         },
         ["contacts", "add", address, name] => note(&["add", address, name]),
         ["contacts", verb @ ("block" | "unblock" | "remove"), address] => note(&[verb, address]),
-        ["qr"] => match ask(dir, &["qr"]) {
+        ["qr", mode @ ..] if mode.is_empty() || mode == ["pair"] => match ask(
+            dir,
+            &std::iter::once("qr")
+                .chain(mode.iter().copied())
+                .collect::<Vec<_>>(),
+        ) {
             Ok(a) => {
                 let rows: Vec<&str> = a.lines().filter_map(|l| l.strip_prefix("qr\t")).collect();
                 print!("{}", terminal_code(&rows));

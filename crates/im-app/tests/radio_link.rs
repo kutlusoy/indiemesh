@@ -90,3 +90,49 @@ fn a_stranger_is_not_served_and_a_silent_radio_times_out() {
     });
     assert!(accepted.is_err());
 }
+
+#[test]
+fn a_shared_secret_protects_the_radio_link_and_plain_callers_are_refused() {
+    let air = Medium::default();
+    let (ka, kb) = (key(1), key(2));
+    let (pa, pb) = (dongle(&air), dongle(&air));
+    let (ida, idb) = (ka.peer_id().unwrap(), kb.peer_id().unwrap());
+    let secret = [7u8; 32];
+    let (la, lb) = thread::scope(|s| {
+        let accepted = s.spawn(|| {
+            RadioLink::accept_with(
+                pb,
+                &kb,
+                entropy,
+                lookup(&ka),
+                |p| (p == ida).then_some(secret),
+                |p| p == ida,
+                WAIT,
+            )
+        });
+        let a = RadioLink::connect_with(pa, &ka, idb, Some(secret), entropy, WAIT).unwrap();
+        (a, accepted.join().unwrap().unwrap())
+    });
+    assert_eq!(la.next_psk(), lb.next_psk());
+    assert!(la.next_psk().is_some());
+
+    // The responder holds a secret for the caller: a plain first message is refused.
+    let air = Medium::default();
+    let (pa, pb) = (dongle(&air), dongle(&air));
+    let short = Duration::from_millis(800);
+    thread::scope(|s| {
+        let accepted = s.spawn(|| {
+            RadioLink::accept_with(
+                pb,
+                &kb,
+                entropy,
+                lookup(&ka),
+                |p| (p == ida).then_some(secret),
+                |p| p == ida,
+                short,
+            )
+        });
+        assert!(RadioLink::connect(pa, &ka, idb, entropy, short).is_err());
+        assert!(accepted.join().unwrap().is_err());
+    });
+}
