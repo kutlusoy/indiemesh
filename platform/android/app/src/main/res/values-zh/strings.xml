@@ -123,6 +123,10 @@
     <string name="simple_pair_hide" formatted="false">显示普通二维码</string>
     <string name="simple_nav_chats" formatted="false">聊天</string>
     <string name="simple_nav_me" formatted="false">我</string>
+    <string name="simple_tile_contacts" formatted="false">联系人</string>
+    <string name="simple_tile_unread" formatted="false">未读</string>
+    <string name="simple_tile_direct" formatted="false">直接连接</string>
+    <string name="simple_tile_reachable" formatted="false">可达</string>
     <string name="simple_settings_language" formatted="false">语言</string>
     <string name="simple_settings_language_system" formatted="false">跟随系统</string>
     <string name="simple_backup_password" formatted="false">文件密码</string>

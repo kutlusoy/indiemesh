@@ -283,7 +283,9 @@ public final class SimpleActivity extends Activity {
     }
 
     // One accent, rounded controls, light or dark like the system.
-    private static final int ACCENT = Color.parseColor("#3B6EF5");
+    // Colours of the logo: graphite and white, on a graphite (dark) or a white (light) ground.
+    private int accent() { return Color.parseColor(night() ? "#F1F1F2" : "#444444"); }
+    private int onAccent() { return Color.parseColor(night() ? "#1B1C1F" : "#FFFFFF"); }
 
     private boolean night() {
         return (getResources().getConfiguration().uiMode
@@ -291,11 +293,11 @@ public final class SimpleActivity extends Activity {
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
     }
 
-    private int bg() { return Color.parseColor(night() ? "#121418" : "#F6F7F9"); }
-    private int card() { return Color.parseColor(night() ? "#1C1F26" : "#FFFFFF"); }
-    private int ink() { return Color.parseColor(night() ? "#E8EAED" : "#16181D"); }
-    private int muted() { return Color.parseColor(night() ? "#9AA1AD" : "#626976"); }
-    private int line() { return Color.parseColor(night() ? "#2A2E37" : "#E3E6EA"); }
+    private int bg() { return Color.parseColor(night() ? "#131416" : "#F4F4F5"); }
+    private int card() { return Color.parseColor(night() ? "#1E2024" : "#FFFFFF"); }
+    private int ink() { return Color.parseColor(night() ? "#F1F1F2" : "#1A1A1C"); }
+    private int muted() { return Color.parseColor(night() ? "#9B9FA7" : "#646870"); }
+    private int line() { return Color.parseColor(night() ? "#34373D" : "#E0E0E3"); }
 
     private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
         GradientDrawable shape = new GradientDrawable();
@@ -356,8 +358,8 @@ public final class SimpleActivity extends Activity {
 
     private void style(Button button, boolean primary) {
         button.setAllCaps(false);
-        button.setTextColor(primary ? Color.WHITE : ink());
-        button.setBackground(primary ? rounded(ACCENT, ACCENT, 16) : rounded(card(), line(), 16));
+        button.setTextColor(primary ? onAccent() : ink());
+        button.setBackground(primary ? rounded(accent(), accent(), 16) : rounded(card(), line(), 16));
         button.setMinHeight(dp(56));
         button.setMinimumHeight(dp(56));
         button.setTextSize(16);
@@ -489,11 +491,61 @@ public final class SimpleActivity extends Activity {
     private void home() {
         LinearLayout chats = page();
         LinearLayout me = page();
-        TextView status = title(chats, "");
-        status.setGravity(Gravity.CENTER);
-        status.setTextSize(18);
-        status.setBackground(rounded(card(), line(), 20));
-        status.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        statusCard.setPadding(dp(18), dp(16), dp(18), dp(16));
+        statusCard.setBackground(rounded(card(), line(), 24));
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        GradientDrawable dotShape = new GradientDrawable();
+        dotShape.setShape(GradientDrawable.OVAL);
+        dotShape.setColor(muted());
+        dot.setBackground(dotShape);
+        statusRow.addView(dot, new LinearLayout.LayoutParams(dp(12), dp(12)));
+        TextView status = new TextView(this);
+        status.setTextSize(20);
+        status.setTypeface(null, android.graphics.Typeface.BOLD);
+        status.setTextColor(ink());
+        status.setPadding(dp(10), 0, 0, 0);
+        statusRow.addView(status);
+        statusCard.addView(statusRow);
+        TextView counts = new TextView(this);
+        counts.setTextSize(14);
+        counts.setTextColor(muted());
+        counts.setPadding(0, dp(6), 0, 0);
+        statusCard.addView(counts);
+        chats.addView(statusCard, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout tiles = new LinearLayout(this);
+        tiles.setOrientation(LinearLayout.VERTICAL);
+        me.addView(tiles, 0);
+        TextView[] tileValues = new TextView[4];
+        String[] tileNames = {"simple.tile.contacts", "simple.tile.unread", "simple.tile.direct", "simple.tile.reachable"};
+        for (int r = 0; r < 2; r++) {
+            LinearLayout pair = new LinearLayout(this);
+            for (int c = 0; c < 2; c++) {
+                int i = r * 2 + c;
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setPadding(dp(16), dp(12), dp(16), dp(12));
+                tile.setBackground(rounded(card(), line(), 18));
+                TextView name = new TextView(this);
+                name.setText(t(tileNames[i]));
+                name.setTextSize(13);
+                name.setTextColor(muted());
+                tileValues[i] = new TextView(this);
+                tileValues[i].setText("0");
+                tileValues[i].setTextSize(26);
+                tileValues[i].setTypeface(null, android.graphics.Typeface.BOLD);
+                tileValues[i].setTextColor(ink());
+                tile.addView(name);
+                tile.addView(tileValues[i]);
+                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
+                cell.setMargins(c == 0 ? 0 : dp(5), dp(5), c == 0 ? dp(5) : 0, dp(5));
+                pair.addView(tile, cell);
+            }
+            tiles.addView(pair);
+        }
         TextView address = text(me, "");
         address.setTextIsSelectable(true);
         address.setGravity(Gravity.CENTER);
@@ -558,7 +610,7 @@ public final class SimpleActivity extends Activity {
             item.setText(t(i == 0 ? "simple.nav.chats" : "simple.nav.me"));
             item.setAllCaps(false);
             item.setBackgroundColor(Color.TRANSPARENT);
-            item.setTextColor(homeTab == i ? ACCENT : muted());
+            item.setTextColor(homeTab == i ? ink() : muted());
             item.setTypeface(null, homeTab == i ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             item.setMinHeight(dp(56));
             item.setOnClickListener(v -> {
@@ -585,6 +637,21 @@ public final class SimpleActivity extends Activity {
             status.setText(host.userPaused() ? t("simple.service.paused")
                     : host.batteryPaused() ? t("simple.service.paused_battery")
                     : t(answer.field("status")));
+            boolean linked = !host.userPaused() && !host.batteryPaused()
+                    && !"simple.status.not_connected".equals(answer.field("status"));
+            dotShape.setColor(linked ? Color.parseColor("#3DBE6C") : muted());
+            ask(() -> SimpleHost.get().ask("network"), network -> {
+                if (network == null || !network.ok) return;
+                int direct = 0;
+                for (String[] row : network.lines) if (row.length >= 2 && row[0].equals("neighbour")) direct++;
+                String reachable = network.field("routes").isEmpty() ? "0" : network.field("routes");
+                java.util.Map<String, String> numbers = new java.util.HashMap<>();
+                numbers.put("direct", String.valueOf(direct));
+                numbers.put("reachable", reachable);
+                counts.setText(SimpleText.get(this, "simple.service.counts", numbers));
+                tileValues[2].setText(String.valueOf(direct));
+                tileValues[3].setText(reachable);
+            });
             String mine = answer.field("address");
             address.setText(t("simple.home.my_address") + "\n" + mine);
             if (!qrShown[0]) {
@@ -632,6 +699,10 @@ public final class SimpleActivity extends Activity {
                 });
             }
             if (count == 0) text(contacts, t("simple.home.empty"));
+            int unreadTotal = 0;
+            for (int n : unread.values()) unreadTotal += n;
+            tileValues[0].setText(String.valueOf(count));
+            tileValues[1].setText(String.valueOf(unreadTotal));
             ui.postDelayed(refresh, REFRESH_MS);
         });
         homeLoad.run();
@@ -971,16 +1042,17 @@ public final class SimpleActivity extends Activity {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setPadding(dp(12), dp(8), dp(12), dp(6));
-        cell.setBackground(rounded(mine ? ACCENT : card(), mine ? ACCENT : line(), 16));
+        cell.setBackground(rounded(mine ? accent() : card(), mine ? accent() : line(), 16));
         TextView words = new TextView(this);
         words.setText(body);
         words.setTextSize(16);
-        words.setTextColor(mine ? Color.WHITE : ink());
+        words.setTextColor(mine ? onAccent() : ink());
         words.setTextIsSelectable(true);
         TextView time = new TextView(this);
         time.setText(stamp);
         time.setTextSize(11);
-        time.setTextColor(mine ? Color.parseColor("#CFDBFF") : muted());
+        time.setTextColor(mine ? onAccent() : muted());
+        if (mine) time.setAlpha(0.7f);
         time.setGravity(Gravity.END);
         cell.addView(words);
         cell.addView(time);

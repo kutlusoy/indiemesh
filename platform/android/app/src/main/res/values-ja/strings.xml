@@ -123,6 +123,10 @@
     <string name="simple_pair_hide" formatted="false">通常のコードを表示</string>
     <string name="simple_nav_chats" formatted="false">チャット</string>
     <string name="simple_nav_me" formatted="false">自分</string>
+    <string name="simple_tile_contacts" formatted="false">連絡先</string>
+    <string name="simple_tile_unread" formatted="false">未読</string>
+    <string name="simple_tile_direct" formatted="false">直接接続</string>
+    <string name="simple_tile_reachable" formatted="false">到達可能</string>
     <string name="simple_settings_language" formatted="false">言語</string>
     <string name="simple_settings_language_system" formatted="false">システムの設定</string>
     <string name="simple_backup_password" formatted="false">ファイルのパスワード</string>

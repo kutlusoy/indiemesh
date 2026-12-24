@@ -62,9 +62,11 @@ bool dark(const QWidget *w) { return w->palette().window().color().lightness() <
 
 // One accent, rounded flat controls, light or dark like the system.
 QString sheet(bool night) {
-    const QString bg = night ? "#121418" : "#f6f7f9", card = night ? "#1c1f26" : "#ffffff",
-                  text = night ? "#e8eaed" : "#16181d", muted = night ? "#9aa1ad" : "#626976",
-                  line = night ? "#2a2e37" : "#e3e6ea", accent = "#3b6ef5";
+    // The colours of the logo: graphite and white.
+    const QString bg = night ? "#131416" : "#f4f4f5", card = night ? "#1e2024" : "#ffffff",
+                  text = night ? "#f1f1f2" : "#1a1a1c", muted = night ? "#9b9fa7" : "#646870",
+                  line = night ? "#34373d" : "#e0e0e3", accent = night ? "#f1f1f2" : "#444444",
+                  onAccent = night ? "#1b1c1f" : "#ffffff";
     return QStringLiteral(
         "QMainWindow, QDialog, QStackedWidget, QWidget#page { background: %1; }"
         "QWidget { color: %3; font-size: 14px; }"
@@ -72,7 +74,7 @@ QString sheet(bool night) {
         "QLabel[pill=true] { background: %2; border: 1px solid %5; border-radius: 14px; padding: 6px 14px; }"
         "QPushButton { background: %2; border: 1px solid %5; border-radius: 10px; padding: 9px 14px; }"
         "QPushButton:hover { border-color: %6; }"
-        "QPushButton[primary=true] { background: %6; border-color: %6; color: white; font-weight: 600; }"
+        "QPushButton[primary=true] { background: %6; border-color: %6; color: %7; font-weight: 600; }"
         "QPushButton[nav=true] { background: transparent; border: none; border-radius: 0; padding: 12px; color: %4; }"
         "QPushButton[nav=true]:checked { color: %6; font-weight: 600; border-top: 3px solid %6; }"
         "QLineEdit, QPlainTextEdit { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
@@ -82,7 +84,7 @@ QString sheet(bool night) {
         "QPushButton[ghost=true] { background: transparent; border: none; color: %4; }"
         "QPushButton[ghost=true]:hover { color: %6; }"
         "QFrame[bar=true] { background: %2; border-top: 1px solid %5; }")
-        .arg(bg, card, text, muted, line, accent);
+        .arg(bg, card, text, muted, line, accent, onAccent);
 }
 
 QIcon avatar(const QString &name) {

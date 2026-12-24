@@ -123,6 +123,10 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_pair_hide" formatted="false">Normalen Code zeigen</string>
     <string name="simple_nav_chats" formatted="false">Chats</string>
     <string name="simple_nav_me" formatted="false">Ich</string>
+    <string name="simple_tile_contacts" formatted="false">Kontakte</string>
+    <string name="simple_tile_unread" formatted="false">Ungelesen</string>
+    <string name="simple_tile_direct" formatted="false">Direkt verbunden</string>
+    <string name="simple_tile_reachable" formatted="false">Erreichbar</string>
     <string name="simple_settings_language" formatted="false">Sprache</string>
     <string name="simple_settings_language_system" formatted="false">Wie das System</string>
     <string name="simple_backup_password" formatted="false">Passwort für die Datei</string>

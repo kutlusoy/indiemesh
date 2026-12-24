@@ -123,6 +123,10 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_pair_hide" formatted="false">Mostra il codice normale</string>
     <string name="simple_nav_chats" formatted="false">Chat</string>
     <string name="simple_nav_me" formatted="false">Io</string>
+    <string name="simple_tile_contacts" formatted="false">Contatti</string>
+    <string name="simple_tile_unread" formatted="false">Da leggere</string>
+    <string name="simple_tile_direct" formatted="false">Collegati direttamente</string>
+    <string name="simple_tile_reachable" formatted="false">Raggiungibili</string>
     <string name="simple_settings_language" formatted="false">Lingua</string>
     <string name="simple_settings_language_system" formatted="false">Come il sistema</string>
     <string name="simple_backup_password" formatted="false">Password del file</string>

@@ -123,6 +123,10 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_pair_hide" formatted="false">Afficher le code normal</string>
     <string name="simple_nav_chats" formatted="false">Discussions</string>
     <string name="simple_nav_me" formatted="false">Moi</string>
+    <string name="simple_tile_contacts" formatted="false">Contacts</string>
+    <string name="simple_tile_unread" formatted="false">Non lus</string>
+    <string name="simple_tile_direct" formatted="false">Connexion directe</string>
+    <string name="simple_tile_reachable" formatted="false">Joignables</string>
     <string name="simple_settings_language" formatted="false">Langue</string>
     <string name="simple_settings_language_system" formatted="false">Comme le système</string>
     <string name="simple_backup_password" formatted="false">Mot de passe du fichier</string>

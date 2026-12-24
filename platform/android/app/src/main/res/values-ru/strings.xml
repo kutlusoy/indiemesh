@@ -123,6 +123,10 @@
     <string name="simple_pair_hide" formatted="false">Показать обычный код</string>
     <string name="simple_nav_chats" formatted="false">Чаты</string>
     <string name="simple_nav_me" formatted="false">Я</string>
+    <string name="simple_tile_contacts" formatted="false">Контакты</string>
+    <string name="simple_tile_unread" formatted="false">Непрочитанные</string>
+    <string name="simple_tile_direct" formatted="false">Напрямую</string>
+    <string name="simple_tile_reachable" formatted="false">Доступно</string>
     <string name="simple_settings_language" formatted="false">Язык</string>
     <string name="simple_settings_language_system" formatted="false">Как в системе</string>
     <string name="simple_backup_password" formatted="false">Пароль для файла</string>

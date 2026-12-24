@@ -123,6 +123,10 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_pair_hide" formatted="false">Normal kodu göster</string>
     <string name="simple_nav_chats" formatted="false">Sohbetler</string>
     <string name="simple_nav_me" formatted="false">Ben</string>
+    <string name="simple_tile_contacts" formatted="false">Kişiler</string>
+    <string name="simple_tile_unread" formatted="false">Okunmadı</string>
+    <string name="simple_tile_direct" formatted="false">Doğrudan bağlı</string>
+    <string name="simple_tile_reachable" formatted="false">Erişilebilir</string>
     <string name="simple_settings_language" formatted="false">Dil</string>
     <string name="simple_settings_language_system" formatted="false">Sistem varsayılanı</string>
     <string name="simple_backup_password" formatted="false">Dosya parolası</string>

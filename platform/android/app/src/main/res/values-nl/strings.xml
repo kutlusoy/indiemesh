@@ -123,6 +123,10 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_pair_hide" formatted="false">Normale code tonen</string>
     <string name="simple_nav_chats" formatted="false">Chats</string>
     <string name="simple_nav_me" formatted="false">Ik</string>
+    <string name="simple_tile_contacts" formatted="false">Contacten</string>
+    <string name="simple_tile_unread" formatted="false">Ongelezen</string>
+    <string name="simple_tile_direct" formatted="false">Direct verbonden</string>
+    <string name="simple_tile_reachable" formatted="false">Bereikbaar</string>
     <string name="simple_settings_language" formatted="false">Taal</string>
     <string name="simple_settings_language_system" formatted="false">Zoals het systeem</string>
     <string name="simple_backup_password" formatted="false">Wachtwoord voor het bestand</string>

@@ -123,6 +123,10 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_pair_hide" formatted="false">Pokaż zwykły kod</string>
     <string name="simple_nav_chats" formatted="false">Czaty</string>
     <string name="simple_nav_me" formatted="false">Ja</string>
+    <string name="simple_tile_contacts" formatted="false">Kontakty</string>
+    <string name="simple_tile_unread" formatted="false">Nieprzeczytane</string>
+    <string name="simple_tile_direct" formatted="false">Bezpośrednio</string>
+    <string name="simple_tile_reachable" formatted="false">Osiągalni</string>
     <string name="simple_settings_language" formatted="false">Język</string>
     <string name="simple_settings_language_system" formatted="false">Jak w systemie</string>
     <string name="simple_backup_password" formatted="false">Hasło do pliku</string>
