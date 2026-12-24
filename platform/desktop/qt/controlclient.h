@@ -22,6 +22,15 @@ struct Contact {
     int unread = 0;
 };
 
+// One line of the message list: the newest message of a conversation.
+struct Conversation {
+    QString address;
+    qint64 timeMs = 0;
+    int flags = 0;  // 1 sent by me, 2 delivered, 4 ping
+    int unread = 0;
+    QString preview;
+};
+
 struct Home {
     bool valid = false;
     QString statusKey;
@@ -47,6 +56,7 @@ public:
     bool request(const QStringList &fields, QString *answer) const;
     bool running() const;
     Home home() const;
+    QList<Conversation> chats() const;
     Note add(const QString &address, const QString &name) const;
     Note simple(const QString &command, const QString &address, const QString &extra = QString()) const;
     Note backupDone() const;

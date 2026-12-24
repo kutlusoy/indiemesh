@@ -411,3 +411,85 @@ fn a_pairing_link_makes_a_paired_contact_that_survives_a_restart() {
     // The renewed secret is to be saved, once.
     assert!(e.secrets_changed() && !e.secrets_changed());
 }
+
+#[test]
+fn a_file_goes_to_a_contact_and_the_list_survives_a_restart() {
+    let base = std::env::temp_dir().join(format!("im-easy-files-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let (mut a, mut b) = (easy(1), easy(2));
+    a.add_contact(&address_of(2), "B").unwrap();
+    b.add_contact(&address_of(1), "A").unwrap();
+    a.set_file_dir(base.join("a")).unwrap();
+    b.set_file_dir(base.join("b")).unwrap();
+    connect(&mut a, &mut b);
+    let source = base.join("hello.txt");
+    std::fs::write(&source, b"hello files").unwrap();
+    let id = a.file_send(&address_of(2), "hello.txt", &source).unwrap();
+    let mut offered = false;
+    for _ in 0..3000 {
+        a.poll(Duration::from_millis(2));
+        b.poll(Duration::from_millis(2));
+        if !offered && !b.file_list(&address_of(1)).unwrap().is_empty() {
+            b.file_accept(&id).unwrap();
+            offered = true;
+        }
+        if b.file_path(&id).is_some() {
+            break;
+        }
+    }
+    assert_eq!(
+        std::fs::read(b.file_path(&id).unwrap()).unwrap(),
+        b"hello files"
+    );
+    for _ in 0..50 {
+        a.poll(Duration::from_millis(2));
+        b.poll(Duration::from_millis(2));
+    }
+    assert!(a.chat_changed());
+    let state = b.save();
+    let mut again = Easy::restore(identity(2), &state).unwrap();
+    again.set_file_dir(base.join("b")).unwrap();
+    let list = again.file_list(&address_of(1)).unwrap();
+    assert_eq!((list.len(), list[0].name.as_str()), (1, "hello.txt"));
+    assert!(again.file_path(&id).is_some());
+    again.chat_clear(&address_of(1)).unwrap();
+    assert!(again.file_path(&id).is_none());
+    assert!(matches!(
+        a.file_send(&address_of(3), "x", &source),
+        Err(EasyError::NotContact)
+    ));
+}
+
+#[test]
+fn a_muted_contact_is_remembered_and_forgotten_with_the_contact() {
+    let mut a = easy(1);
+    a.add_contact(&address_of(2), "B").unwrap();
+    assert!(!a.contacts()[0].muted);
+    a.set_muted(&address_of(2), true).unwrap();
+    assert!(a.contacts()[0].muted);
+    assert!(matches!(
+        a.set_muted(&address_of(3), true),
+        Err(EasyError::NotContact)
+    ));
+    let again = Easy::restore(identity(1), &a.save()).unwrap();
+    assert!(again.contacts()[0].muted);
+    a.remove_contact(&address_of(2)).unwrap();
+    a.add_contact(&address_of(2), "B").unwrap();
+    assert!(!a.contacts()[0].muted);
+}
+
+#[test]
+fn the_message_list_has_the_newest_message_and_the_unread_count() {
+    let mut a = easy(1);
+    a.add_contact(&address_of(2), "B").unwrap();
+    assert!(a.chat_summaries().is_empty());
+    a.chat_send(&address_of(2), "first").unwrap();
+    a.chat_send(&address_of(2), "second").unwrap();
+    let list = a.chat_summaries();
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        (list[0].text.as_str(), list[0].outgoing, list[0].unread),
+        ("second", true, 0)
+    );
+}

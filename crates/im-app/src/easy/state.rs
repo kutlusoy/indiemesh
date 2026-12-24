@@ -20,6 +20,10 @@ const CHAT: u8 = 64;
 const ROOMS: u8 = 128;
 /// Marks the optional last section: shared secrets of paired contacts.
 const PSKS: u8 = b'P';
+/// Marks the optional section after it: the list of file transfers.
+const FILES: u8 = b'F';
+/// Marks the optional section after it: muted contacts.
+const MUTED: u8 = b'M';
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -141,6 +145,24 @@ impl Easy {
                 out.extend_from_slice(&previous.unwrap_or([0; 32]));
             }
         }
+        let list = match &self.files {
+            Some(files) => files.save(),
+            None => self.saved_files.clone(),
+        };
+        if list.len() > 3 {
+            out.push(FILES);
+            out.extend_from_slice(&(list.len() as u32).to_be_bytes());
+            out.extend_from_slice(&list);
+        }
+        if !self.muted.is_empty() {
+            out.push(MUTED);
+            out.extend_from_slice(&(self.muted.len() as u16).to_be_bytes());
+            let mut list: Vec<&PeerId> = self.muted.iter().collect();
+            list.sort_by_key(|p| *p.as_bytes());
+            for peer in list {
+                out.extend_from_slice(peer.as_bytes());
+            }
+        }
         out
     }
 
@@ -241,6 +263,23 @@ impl Easy {
                 let previous: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
                 easy.node
                     .restore_psk(peer, current, has_previous.then_some(previous));
+            }
+        }
+        if r.0.first() == Some(&FILES) {
+            r.take(1).map_err(s)?;
+            let length = r.u32().map_err(s)? as usize;
+            easy.saved_files = r.take(length).map_err(s)?.to_vec();
+        }
+        if r.0.first() == Some(&MUTED) {
+            r.take(1).map_err(s)?;
+            let count = usize::from(r.u16().map_err(s)?);
+            if count > MAX_CONTACTS {
+                return Err(s(StateError::Contact));
+            }
+            for _ in 0..count {
+                let id = r.take(PEER_ID_LEN).map_err(s)?;
+                let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
+                easy.muted.insert(peer);
             }
         }
         if !r.0.is_empty() {

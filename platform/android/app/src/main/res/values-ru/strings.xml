@@ -24,6 +24,9 @@
     <string name="simple_contact_unblock" formatted="false">Разблокировать</string>
     <string name="simple_contact_remove" formatted="false">Удалить</string>
     <string name="simple_add_scan" formatted="false">Сканировать код</string>
+    <string name="simple_add_picture" formatted="false">QR-код из картинки</string>
+    <string name="simple_scan_none" formatted="false">В картинке нет QR-кода.</string>
+    <string name="simple_room_qr" formatted="false">Показать QR-код</string>
     <string name="simple_add_nearby" formatted="false">Люди рядом</string>
     <string name="simple_add_paste" formatted="false">Вставить адрес</string>
     <string name="simple_add_confirm" formatted="false">Добавить {name}?
@@ -79,6 +82,7 @@
     <string name="simple_service_stop" formatted="false">Остановить</string>
     <string name="simple_service_paused" formatted="false">На паузе</string>
     <string name="simple_service_paused_battery" formatted="false">На паузе для экономии заряда</string>
+    <string name="simple_service_counts" formatted="false">Напрямую: {direct} · Доступно: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Пауза при низком заряде</string>
     <string name="simple_settings_guard_hint" formatted="false">Ниже 15 процентов без зарядки и в режиме экономии. При зарядке продолжается.</string>
     <string name="simple_tray_open" formatted="false">Открыть IndieMesh</string>
@@ -87,10 +91,27 @@
     <string name="simple_scan_denied" formatted="false">Для сканирования нужна камера. Адрес всё равно можно вставить.</string>
     <string name="simple_error_not_contact" formatted="false">Чат работает только с контактами. Сначала добавьте этого человека.</string>
     <string name="simple_error_chat" formatted="false">Это сообщение нельзя отправить (пустое, слишком длинное или слишком много в очереди).</string>
+    <string name="simple_chat_ping" formatted="false">Пинг</string>
+    <string name="simple_error_ping" formatted="false">Вы только что отправили пинг. Подождите немного.</string>
+    <string name="simple_contact_mute" formatted="false">Отключить звук</string>
+    <string name="simple_contact_unmute" formatted="false">Включить звук</string>
+    <string name="simple_error_file" formatted="false">Этот файл нельзя отправить (пустой, больше 16 МБ, слишком много сразу или нет места).</string>
+    <string name="simple_file_attach" formatted="false">Отправить файл или картинку</string>
+    <string name="simple_file_accept" formatted="false">Принять</string>
+    <string name="simple_file_decline" formatted="false">Отклонить</string>
+    <string name="simple_file_open" formatted="false">Открыть</string>
+    <string name="simple_file_save" formatted="false">Сохранить на устройство</string>
+    <string name="simple_file_waiting" formatted="false">Ожидание контакта</string>
+    <string name="simple_file_offered" formatted="false">Хочет отправить вам файл</string>
+    <string name="simple_file_active" formatted="false">Передаётся</string>
+    <string name="simple_file_done" formatted="false">Готово</string>
+    <string name="simple_file_refused" formatted="false">Отклонено</string>
+    <string name="simple_file_failed" formatted="false">Не удалось</string>
     <string name="simple_chat_open" formatted="false">Сообщение</string>
     <string name="simple_chat_send" formatted="false">Отправить</string>
     <string name="simple_chat_hint" formatted="false">Напишите сообщение</string>
     <string name="simple_chat_empty" formatted="false">Сообщений пока нет.</string>
+    <string name="simple_chats_empty" formatted="false">Пока нет бесед. Откройте контакт и поздоровайтесь.</string>
     <string name="simple_chat_clear" formatted="false">Удалить чат</string>
     <string name="simple_done" formatted="false">Готово.</string>
     <string name="simple_chat_new" formatted="false">новых: {count}</string>
@@ -106,7 +127,7 @@
     <string name="simple_room_share" formatted="false">Поделиться приглашением</string>
     <string name="simple_room_leave" formatted="false">Покинуть комнату</string>
     <string name="simple_room_empty" formatted="false">Комнат пока нет.</string>
-    <string name="simple_room_members" formatted="false">{count} на связи</string>
+    <string name="simple_room_members" formatted="false">{count} онлайн</string>
     <string name="simple_room_ends" formatted="false">до {time}</string>
     <string name="simple_backup_confirm" formatted="false">Я сохранил(а)</string>
     <string name="simple_backup_warn" formatted="false">Держите код в секрете: у кого он есть, тот может занять ваш аккаунт.</string>
@@ -119,6 +140,10 @@
     <string name="simple_pair_hide" formatted="false">Показать обычный код</string>
     <string name="simple_nav_chats" formatted="false">Чаты</string>
     <string name="simple_nav_me" formatted="false">Я</string>
+    <string name="simple_tile_contacts" formatted="false">Контакты</string>
+    <string name="simple_tile_unread" formatted="false">Непрочитанные</string>
+    <string name="simple_tile_direct" formatted="false">Напрямую</string>
+    <string name="simple_tile_reachable" formatted="false">Доступно</string>
     <string name="simple_settings_language" formatted="false">Язык</string>
     <string name="simple_settings_language_system" formatted="false">Как в системе</string>
     <string name="simple_backup_password" formatted="false">Пароль для файла</string>

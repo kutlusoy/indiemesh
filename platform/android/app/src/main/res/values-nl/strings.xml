@@ -24,6 +24,9 @@
     <string name="simple_contact_unblock" formatted="false">Deblokkeren</string>
     <string name="simple_contact_remove" formatted="false">Verwijderen</string>
     <string name="simple_add_scan" formatted="false">Code scannen</string>
+    <string name="simple_add_picture" formatted="false">QR-code uit een afbeelding</string>
+    <string name="simple_scan_none" formatted="false">Geen QR-code gevonden in die afbeelding.</string>
+    <string name="simple_room_qr" formatted="false">Als QR-code tonen</string>
     <string name="simple_add_nearby" formatted="false">Mensen in de buurt</string>
     <string name="simple_add_paste" formatted="false">Adres plakken</string>
     <string name="simple_add_confirm" formatted="false">{name} toevoegen?
@@ -79,6 +82,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_service_stop" formatted="false">Stoppen</string>
     <string name="simple_service_paused" formatted="false">Gepauzeerd</string>
     <string name="simple_service_paused_battery" formatted="false">Gepauzeerd om batterij te sparen</string>
+    <string name="simple_service_counts" formatted="false">Direct verbonden: {direct} · Bereikbaar: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pauzeren bij lage batterij</string>
     <string name="simple_settings_guard_hint" formatted="false">Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh openen</string>
@@ -87,10 +91,27 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_scan_denied" formatted="false">Scannen heeft de camera nodig. Je kunt het adres ook plakken.</string>
     <string name="simple_error_not_contact" formatted="false">Chat werkt alleen met contacten. Voeg deze persoon eerst toe.</string>
     <string name="simple_error_chat" formatted="false">Dit bericht kan niet worden verstuurd (leeg, te lang of te veel wachtend).</string>
+    <string name="simple_chat_ping" formatted="false">Ping</string>
+    <string name="simple_error_ping" formatted="false">Je hebt zojuist gepingd. Wacht even.</string>
+    <string name="simple_contact_mute" formatted="false">Meldingen dempen</string>
+    <string name="simple_contact_unmute" formatted="false">Meldingen aanzetten</string>
+    <string name="simple_error_file" formatted="false">Dit bestand kan niet worden verzonden (leeg, boven 16 MB, te veel tegelijk of geen ruimte).</string>
+    <string name="simple_file_attach" formatted="false">Bestand of afbeelding sturen</string>
+    <string name="simple_file_accept" formatted="false">Accepteren</string>
+    <string name="simple_file_decline" formatted="false">Weigeren</string>
+    <string name="simple_file_open" formatted="false">Openen</string>
+    <string name="simple_file_save" formatted="false">Op apparaat bewaren</string>
+    <string name="simple_file_waiting" formatted="false">Wacht op het contact</string>
+    <string name="simple_file_offered" formatted="false">Wil je een bestand sturen</string>
+    <string name="simple_file_active" formatted="false">Bezig</string>
+    <string name="simple_file_done" formatted="false">Klaar</string>
+    <string name="simple_file_refused" formatted="false">Geweigerd</string>
+    <string name="simple_file_failed" formatted="false">Mislukt</string>
     <string name="simple_chat_open" formatted="false">Bericht</string>
     <string name="simple_chat_send" formatted="false">Verstuur</string>
     <string name="simple_chat_hint" formatted="false">Schrijf een bericht</string>
     <string name="simple_chat_empty" formatted="false">Nog geen berichten.</string>
+    <string name="simple_chats_empty" formatted="false">Nog geen gesprekken. Open een contact en zeg hallo.</string>
     <string name="simple_chat_clear" formatted="false">Chat wissen</string>
     <string name="simple_done" formatted="false">Klaar.</string>
     <string name="simple_chat_new" formatted="false">{count} nieuw</string>
@@ -106,7 +127,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_room_share" formatted="false">Uitnodiging delen</string>
     <string name="simple_room_leave" formatted="false">Ruimte verlaten</string>
     <string name="simple_room_empty" formatted="false">Nog geen ruimtes.</string>
-    <string name="simple_room_members" formatted="false">{count} aanwezig</string>
+    <string name="simple_room_members" formatted="false">{count} online</string>
     <string name="simple_room_ends" formatted="false">tot {time}</string>
     <string name="simple_backup_confirm" formatted="false">Ik heb het bewaard</string>
     <string name="simple_backup_warn" formatted="false">Houd de code geheim: wie hem heeft, kan je account overnemen.</string>
@@ -119,6 +140,10 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_pair_hide" formatted="false">Normale code tonen</string>
     <string name="simple_nav_chats" formatted="false">Chats</string>
     <string name="simple_nav_me" formatted="false">Ik</string>
+    <string name="simple_tile_contacts" formatted="false">Contacten</string>
+    <string name="simple_tile_unread" formatted="false">Ongelezen</string>
+    <string name="simple_tile_direct" formatted="false">Direct verbonden</string>
+    <string name="simple_tile_reachable" formatted="false">Bereikbaar</string>
     <string name="simple_settings_language" formatted="false">Taal</string>
     <string name="simple_settings_language_system" formatted="false">Zoals het systeem</string>
     <string name="simple_backup_password" formatted="false">Wachtwoord voor het bestand</string>

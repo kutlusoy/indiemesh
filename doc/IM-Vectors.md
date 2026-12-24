@@ -130,6 +130,8 @@ The same test file runs the fragmented profile with the same seeds and the same 
 
 ### Chat and rooms
 
+File records ([Files and pictures](IM-Applications.md#37-files-and-pictures-in-chat)) are version 1 and kind 1 OFFER (id 8, size 4, SHA-256 32, name length 1, name), 2 ACCEPT, 3 REFUSE or 4 DONE (id 8, offset 4); the rows below pin OFFER, ACCEPT and DONE.
+
 Pinned by the same file ([Chat](IM-Applications.md#36-chat), rooms). Identities A and B come from the seeds `01 x 32` and `02 x 32` (38 octets each as in the routing vectors). The room has id `03 x 16`, key `04 x 32`, end 60 minutes after 2026-01-01 and name `Hike`. A tag is the first 16 octets of HMAC-SHA256 under the room key over the label and the fields, in order. Records of a chat channel are version 1, kind 1 (text: id 8, time 8 in milliseconds, length 2, text) or kind 2 (ack: id 8); room records are version 1, kind 1 JOIN (room id 16, tag), 2 MSG (room id 16, message id 8, time 8, length 2, text) or 3 JOINED (room id 16, tag); the opener of a room channel is the smaller identity.
 
 | Name | Octets (hex) |
@@ -138,6 +140,11 @@ Pinned by the same file ([Chat](IM-Applications.md#36-chat), rooms). Identities 
 | Service identifier of `indiemesh/room/1` | `52eeebc6f1aec44efc15d795efb7e469` |
 | Chat text: id `07 x 8`, time 1800000000000, `hello` | `01010707070707070707000001a3185c5000000568656c6c6f` |
 | Chat ack: id `07 x 8` | `01020707070707070707` |
+| Chat ping: id `07 x 8`, time 1800000000000 (kind 3, no text) | `01030707070707070707000001a3185c5000` |
+| Service identifier of `indiemesh/file/1` | `0f1384cabaa6bedcb11db0f16e661973` |
+| File OFFER: id `05 x 8`, size 1000, SHA-256 field `06 x 32`, name `a.jpg` | `01010505050505050505000003e8060606060606060606060606060606060606060606060606060606060606060605612e6a7067` |
+| File ACCEPT: id `05 x 8`, offset 300 | `010205050505050505050000012c` |
+| File DONE: id `05 x 8` | `0104050505050505050500000000` |
 | Room invite, the text after `indiemesh-room:` (base32, lower case) | `aebqgaydambqgaydambqgaydambqibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaaaaadybcinfvwk` |
 | Room presence tag of A (label `IndieMesh/IM-0052/v1/room-presence:`, room id, A) | `de1c2c22b297c8a3a60fec234f5343ca` |
 | Room JOIN, opener A, acceptor B (label `IndieMesh/IM-0052/v1/room-join:`, room id, A, B) | `010103030303030303030303030303030303d89e2c05a2b3a2b0dc4ca8bab3315906` |

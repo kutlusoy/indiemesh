@@ -6,6 +6,7 @@
 
 use crate::{
     chat::{self, Chat},
+    file::{self, Files},
     names::{self, NameQuery, NameServer, Suggestions},
     room::{self, Rooms},
     Config, Error, Event, Node, RouterConfig,
@@ -80,6 +81,7 @@ pub enum EasyError {
     NotContact,
     /// The text cannot be sent (empty, too long, outbox full).
     Chat(chat::ChatError),
+    File(file::FileError),
     /// A room cannot be made, joined or written to.
     Room(room::RoomError),
     /// The person is blocked; unblock first.
@@ -99,6 +101,19 @@ impl From<TrustError> for EasyError {
     }
 }
 
+/// The newest message of a conversation and what is unread in it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChatSummary {
+    pub address: Address,
+    pub counter: u64,
+    pub time_ms: u64,
+    pub outgoing: bool,
+    pub delivered: bool,
+    pub ping: bool,
+    pub text: String,
+    pub unread: usize,
+}
+
 /// A contact as the screen lists it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Contact {
@@ -109,6 +124,8 @@ pub struct Contact {
     pub online: bool,
     /// The last session ran without the shared secret: pair again in person.
     pub repair: bool,
+    /// Silenced here: no alert sound for its messages. A local choice, nobody is told.
+    pub muted: bool,
 }
 
 /// When to offer the backup (IM-Clients: simple mode): after first use, then every
@@ -195,6 +212,10 @@ pub struct Easy {
     seen: Vec<PeerId>,
     chat: Chat,
     rooms: Rooms,
+    files: Option<Files>,
+    muted: HashSet<PeerId>,
+    /// Saved list of transfers, taken in by `set_file_dir`.
+    saved_files: Vec<u8>,
 }
 
 fn seconds() -> u64 {
@@ -247,6 +268,9 @@ impl Easy {
             seen: Vec::new(),
             chat: Chat::new(),
             rooms: Rooms::new(),
+            files: None,
+            muted: HashSet::new(),
+            saved_files: Vec::new(),
         })
     }
 
@@ -269,6 +293,9 @@ impl Easy {
             seen: Vec::new(),
             chat: Chat::new(),
             rooms: Rooms::new(),
+            files: None,
+            muted: HashSet::new(),
+            saved_files: Vec::new(),
         })
     }
 
@@ -477,12 +504,39 @@ impl Easy {
         Ok(self.trust.unblock(&peer))
     }
 
+    /// Silences or restores the alert sound of a contact (the messages still arrive).
+    pub fn set_muted(&mut self, text: &str, on: bool) -> Result<(), EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        if !self
+            .trust
+            .get(&peer)
+            .is_some_and(|e| e.level() == Level::Verified)
+        {
+            return Err(EasyError::NotContact);
+        }
+        if on {
+            self.muted.insert(peer);
+        } else {
+            self.muted.remove(&peer);
+        }
+        Ok(())
+    }
+
+    pub fn is_muted(&self, address: &Address) -> bool {
+        address
+            .to_peer_id()
+            .is_ok_and(|peer| self.muted.contains(&peer))
+    }
+
     /// Removes a contact; the person is neither trusted nor blocked after.
     pub fn remove_contact(&mut self, text: &str) -> Result<bool, EasyError> {
         let peer = parse_address(text)
             .and_then(|a| a.to_peer_id())
             .map_err(EasyError::Address)?;
         self.labels.remove(&peer);
+        self.muted.remove(&peer);
         self.node.remove_psk(peer);
         let removed = self.trust.remove(&peer);
         self.node.apply_trust(&self.trust, seconds());
@@ -542,6 +596,25 @@ impl Easy {
         let now_ms = seconds().saturating_mul(1000);
         self.chat
             .send(peer, message, now_ms)
+            .map(|_| ())
+            .map_err(EasyError::Chat)
+    }
+
+    /// Pings a contact: a signal that asks for attention (see `chat`).
+    pub fn chat_ping(&mut self, text: &str) -> Result<(), EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        let known = self
+            .trust
+            .get(&peer)
+            .is_some_and(|e| e.level() == Level::Verified);
+        if !known {
+            return Err(EasyError::NotContact);
+        }
+        let now_ms = seconds().saturating_mul(1000);
+        self.chat
+            .ping(peer, now_ms)
             .map(|_| ())
             .map_err(EasyError::Chat)
     }
@@ -626,7 +699,8 @@ impl Easy {
     /// True once after the chats changed, so that the caller saves the state.
     pub fn chat_changed(&mut self) -> bool {
         let rooms = self.rooms.take_changed();
-        self.chat.take_changed() || rooms
+        let files = self.files.as_mut().is_some_and(Files::take_changed);
+        self.chat.take_changed() || rooms || files
     }
 
     /// The messages of one conversation with a counter above `since`.
@@ -646,12 +720,109 @@ impl Easy {
             .collect()
     }
 
+    /// One line per conversation for the message list, newest first.
+    pub fn chat_summaries(&self) -> Vec<ChatSummary> {
+        self.chat
+            .summaries()
+            .into_iter()
+            .map(|(peer, e, unread)| ChatSummary {
+                address: Address::from_peer_id(&peer),
+                counter: e.counter,
+                time_ms: e.time_ms,
+                outgoing: e.outgoing,
+                delivered: e.delivered,
+                ping: e.ping,
+                text: e.text.clone(),
+                unread,
+            })
+            .collect()
+    }
+
     pub fn chat_clear(&mut self, text: &str) -> Result<(), EasyError> {
         let peer = parse_address(text)
             .and_then(|a| a.to_peer_id())
             .map_err(EasyError::Address)?;
         self.chat.clear(&peer);
+        if let Some(files) = &mut self.files {
+            files.clear(&peer);
+        }
         Ok(())
+    }
+
+    /// Turns on files in chat; they are kept in `dir`.
+    pub fn set_file_dir(&mut self, dir: std::path::PathBuf) -> Result<(), EasyError> {
+        let mut files = Files::new(dir).map_err(|_| EasyError::File(file::FileError::Io))?;
+        if !self.saved_files.is_empty() {
+            files
+                .restore(&std::mem::take(&mut self.saved_files))
+                .map_err(EasyError::File)?;
+        }
+        self.files = Some(files);
+        Ok(())
+    }
+
+    fn files_mut(&mut self) -> Result<&mut Files, EasyError> {
+        self.files
+            .as_mut()
+            .ok_or(EasyError::File(file::FileError::NoFile))
+    }
+
+    /// Sends the file at `path` to a contact under the display name `name`.
+    pub fn file_send(
+        &mut self,
+        text: &str,
+        name: &str,
+        path: &std::path::Path,
+    ) -> Result<String, EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        if !self
+            .trust
+            .get(&peer)
+            .is_some_and(|e| e.level() == Level::Verified)
+        {
+            return Err(EasyError::NotContact);
+        }
+        let id = self
+            .files_mut()?
+            .send(peer, name, path)
+            .map_err(EasyError::File)?;
+        Ok(file::id_text(&id))
+    }
+
+    pub fn file_accept(&mut self, id: &str) -> Result<(), EasyError> {
+        let id = file::parse_id(id).ok_or(EasyError::File(file::FileError::NoFile))?;
+        self.files_mut()?.accept(&id).map_err(EasyError::File)
+    }
+
+    pub fn file_refuse(&mut self, id: &str) -> Result<(), EasyError> {
+        let id = file::parse_id(id).ok_or(EasyError::File(file::FileError::NoFile))?;
+        self.files_mut()?.refuse(&id).map_err(EasyError::File)
+    }
+
+    pub fn file_remove(&mut self, id: &str) -> Result<(), EasyError> {
+        let id = file::parse_id(id).ok_or(EasyError::File(file::FileError::NoFile))?;
+        self.files_mut()?.remove(&id);
+        Ok(())
+    }
+
+    /// Transfers with one contact, oldest first.
+    pub fn file_list(&self, text: &str) -> Result<Vec<file::Info>, EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        Ok(self
+            .files
+            .as_ref()
+            .map(|f| f.list(&peer))
+            .unwrap_or_default())
+    }
+
+    /// Where a finished file lies, for the system viewer or a copy.
+    pub fn file_path(&self, id: &str) -> Option<std::path::PathBuf> {
+        let id = file::parse_id(id)?;
+        self.files.as_ref()?.stored_path(&id)
     }
 
     /// Contacts and blocked people, sorted by label.
@@ -669,6 +840,7 @@ impl Easy {
                     blocked: entry.level() == Level::Blocked,
                     online: online.contains(&peer),
                     repair: self.node.needs_repair(peer),
+                    muted: self.muted.contains(&peer),
                 }
             })
             .collect();
@@ -687,6 +859,9 @@ impl Easy {
         let now_ms = seconds().saturating_mul(1000);
         self.chat.poll(&mut self.node, &self.trust, &events, now_ms);
         self.rooms.poll(&mut self.node, &events, now_ms);
+        if let Some(files) = &mut self.files {
+            files.poll(&mut self.node, &self.trust, &events, now_ms);
+        }
         events
     }
 

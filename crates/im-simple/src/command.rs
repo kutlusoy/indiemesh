@@ -126,13 +126,53 @@ pub fn run(
             out
         }
         ("chat-send", [address, text]) => note(&app.chat_send(address, &unescape(text))),
+        ("mute", [address]) => note(&app.set_muted(address, true)),
+        ("unmute", [address]) => note(&app.set_muted(address, false)),
+        ("chat-ping", [address]) => note(&app.chat_ping(address)),
         ("chat-read", [address]) => note(&app.chat_read(address)),
         ("chat-clear", [address]) => note(&app.chat_clear(address)),
         ("chat-log", [address, since]) => chat_log(app, address, since),
+        ("file-send", [address, path]) => note(&app.file_send(address, path)),
+        ("file-accept", [id]) => note(&app.file_accept(id)),
+        ("file-refuse", [id]) => note(&app.file_refuse(id)),
+        ("file-remove", [id]) => note(&app.file_remove(id)),
+        ("file-path", [id]) => match app.easy().file_path(id) {
+            Some(path) => format!("ok\tsimple.done\tpath={}\n", path.display()),
+            None => err("simple.error.file"),
+        },
+        ("file-save", [id, path]) => note(&app.file_save(id, path)),
+        ("files", [address]) => match app.easy().file_list(address) {
+            Ok(list) => {
+                let mut out = String::from("ok\n");
+                for f in list {
+                    out.push_str(&format!(
+                        "file\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                        im_app::file::id_text(&f.id),
+                        u8::from(f.outgoing),
+                        f.size,
+                        f.done,
+                        state_word(f.state),
+                        escape(&f.name)
+                    ));
+                }
+                out
+            }
+            Err(_) => err("simple.error.address"),
+        },
         ("chats", []) => {
             let mut out = String::from("ok\n");
-            for (address, newest) in app.easy().chats() {
-                out.push_str(&format!("chat\t{}\t{newest}\n", address_text(&address)));
+            for s in app.easy().chat_summaries() {
+                let flags =
+                    u8::from(s.outgoing) | (u8::from(s.delivered) << 1) | (u8::from(s.ping) << 2);
+                let preview: String = s.text.chars().take(60).collect();
+                out.push_str(&format!(
+                    "chat\t{}\t{}\t{}\t{flags}\t{}\t{}\n",
+                    address_text(&s.address),
+                    s.counter,
+                    s.time_ms,
+                    s.unread,
+                    escape(&preview)
+                ));
             }
             out
         }
@@ -162,6 +202,10 @@ pub fn run(
         }
         ("qr", []) => qr(app, false),
         ("qr", ["pair"]) => qr(app, true),
+        ("qr", ["room", id]) => match app.easy().room_invite(id) {
+            Ok(link) => qr_of(link.as_bytes()),
+            Err(_) => err("simple.error.room"),
+        },
         ("backup-file", [password]) if !password.is_empty() => match app.backup_file(password) {
             Ok(file) => format!("ok\tsimple.done\tfile={file}\n"),
             Err(_) => err("simple.error.retry"),
@@ -206,6 +250,18 @@ pub fn run(
             "ok\n".into()
         }
         _ => err("simple.error.retry"),
+    }
+}
+
+fn state_word(state: im_app::file::State) -> &'static str {
+    use im_app::file::State::*;
+    match state {
+        Waiting => "waiting",
+        Offered => "offered",
+        Active => "active",
+        Done => "done",
+        Refused => "refused",
+        Failed => "failed",
     }
 }
 
@@ -257,7 +313,8 @@ fn chat_log(app: &App, address: &str, since: &str) -> String {
             let mut lines = Vec::new();
             let mut size = 0;
             for e in list.iter().rev() {
-                let flags = u8::from(e.outgoing) | (u8::from(e.delivered) << 1);
+                let flags =
+                    u8::from(e.outgoing) | (u8::from(e.delivered) << 1) | (u8::from(e.ping) << 2);
                 let line = format!(
                     "msg\t{}\t{flags}\t{}\t{}\n",
                     e.counter,
@@ -318,7 +375,12 @@ fn qr(app: &mut App, pair: bool) -> String {
         let address = app.home().my_address;
         format!("indiemesh:{}", address.trim_end_matches(".indie"))
     };
-    let Some(code) = crate::qr::encode(link.as_bytes()) else {
+    qr_of(link.as_bytes())
+}
+
+/// `ok` and the rows of the QR code of `bytes`; `err` when they do not fit.
+fn qr_of(bytes: &[u8]) -> String {
+    let Some(code) = crate::qr::encode(bytes) else {
         return err("simple.error.retry");
     };
     let mut out = String::from("ok\n");
@@ -373,11 +435,17 @@ fn home(app: &App) -> String {
         u8::from(app.easy().settings().expert)
     );
     for (address, count) in app.easy().unread() {
-        out.push_str(&format!("unread\t{}\t{count}\n", address_text(&address)));
+        out.push_str(&format!(
+            "unread\t{}\t{count}\t{}\n",
+            address_text(&address),
+            u8::from(app.easy().is_muted(&address))
+        ));
     }
     for row in home.contacts {
-        let flags =
-            u8::from(row.blocked) | (u8::from(row.online) << 1) | (u8::from(row.repair) << 2);
+        let flags = u8::from(row.blocked)
+            | (u8::from(row.online) << 1)
+            | (u8::from(row.repair) << 2)
+            | (u8::from(row.muted) << 3);
         let name = row.name.replace(['\t', '\n', '\r'], " ");
         out.push_str(&format!("contact\t{name}\t{}\t{flags}\n", row.address));
     }
@@ -424,6 +492,18 @@ mod tests {
         assert_eq!(ask("nick", &[""], &mut quit), "ok\tsimple.done\n");
         assert_eq!(unescape(&escape("a\\b\nc\td")), "a\\b\nc\td");
         assert_eq!(ask("chats", &[], &mut quit), "ok\n");
+        assert!(
+            ask("file-send", &[mine, "/nonexistent"], &mut quit).starts_with("err\tsimple.error")
+        );
+        assert_eq!(ask("files", &[mine], &mut quit), "ok\n");
+        assert_eq!(
+            ask("file-accept", &["0011223344556677"], &mut quit),
+            "err\tsimple.error.file\n"
+        );
+        assert_eq!(
+            ask("file-save", &["zz", "/tmp/x"], &mut quit),
+            "err\tsimple.error.file\n"
+        );
         assert_eq!(
             ask("chat-send", &[mine, "hi"], &mut quit),
             "err\tsimple.error.not_contact\n"
@@ -441,6 +521,11 @@ mod tests {
             .to_owned();
         assert!(rooms.contains("\tPicnic\t"));
         assert!(ask("room-invite", &[&id], &mut quit).contains(&link));
+        let room_code = ask("qr", &["room", &id], &mut quit);
+        assert!(
+            room_code.starts_with("ok\n")
+                && room_code.lines().skip(1).all(|r| r.starts_with("qr\t"))
+        );
         assert_eq!(
             ask("room-send", &[&id, "hi\\nthere"], &mut quit),
             "ok\tsimple.done\n"

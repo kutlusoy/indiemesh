@@ -24,6 +24,9 @@
     <string name="simple_contact_unblock" formatted="false">Débloquer</string>
     <string name="simple_contact_remove" formatted="false">Retirer</string>
     <string name="simple_add_scan" formatted="false">Scanner un code</string>
+    <string name="simple_add_picture" formatted="false">Code QR depuis une image</string>
+    <string name="simple_scan_none" formatted="false">Aucun code QR trouvé dans cette image.</string>
+    <string name="simple_room_qr" formatted="false">Afficher en code QR</string>
     <string name="simple_add_nearby" formatted="false">Personnes proches</string>
     <string name="simple_add_paste" formatted="false">Coller une adresse</string>
     <string name="simple_add_confirm" formatted="false">Ajouter {name} ?
@@ -79,6 +82,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_service_stop" formatted="false">Arrêter</string>
     <string name="simple_service_paused" formatted="false">En pause</string>
     <string name="simple_service_paused_battery" formatted="false">En pause pour économiser la batterie</string>
+    <string name="simple_service_counts" formatted="false">Connexion directe : {direct} · Joignables : {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Mettre en pause si la batterie est faible</string>
     <string name="simple_settings_guard_hint" formatted="false">Sous 15 % hors charge et en mode économie d’énergie. Reprend en charge.</string>
     <string name="simple_tray_open" formatted="false">Ouvrir IndieMesh</string>
@@ -87,10 +91,27 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_scan_denied" formatted="false">Le scan a besoin de la caméra. Tu peux toujours coller l’adresse.</string>
     <string name="simple_error_not_contact" formatted="false">Le chat ne fonctionne qu\'avec des contacts. Ajoutez d\'abord cette personne.</string>
     <string name="simple_error_chat" formatted="false">Ce message ne peut pas être envoyé (vide, trop long ou trop de messages en attente).</string>
+    <string name="simple_chat_ping" formatted="false">Ping</string>
+    <string name="simple_error_ping" formatted="false">Vous venez d\'envoyer un ping. Patientez un instant.</string>
+    <string name="simple_contact_mute" formatted="false">Couper les alertes</string>
+    <string name="simple_contact_unmute" formatted="false">Activer les alertes</string>
+    <string name="simple_error_file" formatted="false">Ce fichier ne peut pas être envoyé (vide, plus de 16 Mo, trop à la fois ou plus de place).</string>
+    <string name="simple_file_attach" formatted="false">Envoyer un fichier ou une image</string>
+    <string name="simple_file_accept" formatted="false">Accepter</string>
+    <string name="simple_file_decline" formatted="false">Refuser</string>
+    <string name="simple_file_open" formatted="false">Ouvrir</string>
+    <string name="simple_file_save" formatted="false">Enregistrer sur l\'appareil</string>
+    <string name="simple_file_waiting" formatted="false">En attente du contact</string>
+    <string name="simple_file_offered" formatted="false">Veut vous envoyer un fichier</string>
+    <string name="simple_file_active" formatted="false">En cours</string>
+    <string name="simple_file_done" formatted="false">Terminé</string>
+    <string name="simple_file_refused" formatted="false">Refusé</string>
+    <string name="simple_file_failed" formatted="false">Échec</string>
     <string name="simple_chat_open" formatted="false">Message</string>
     <string name="simple_chat_send" formatted="false">Envoyer</string>
     <string name="simple_chat_hint" formatted="false">Écrire un message</string>
     <string name="simple_chat_empty" formatted="false">Pas encore de messages.</string>
+    <string name="simple_chats_empty" formatted="false">Pas encore de conversation. Ouvrez un contact et dites bonjour.</string>
     <string name="simple_chat_clear" formatted="false">Supprimer le chat</string>
     <string name="simple_done" formatted="false">Fait.</string>
     <string name="simple_chat_new" formatted="false">{count} nouveaux</string>
@@ -106,7 +127,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_room_share" formatted="false">Partager l\'invitation</string>
     <string name="simple_room_leave" formatted="false">Quitter le salon</string>
     <string name="simple_room_empty" formatted="false">Pas encore de salons.</string>
-    <string name="simple_room_members" formatted="false">{count} ici</string>
+    <string name="simple_room_members" formatted="false">{count} en ligne</string>
     <string name="simple_room_ends" formatted="false">jusqu\'à {time}</string>
     <string name="simple_backup_confirm" formatted="false">Je l\'ai enregistré</string>
     <string name="simple_backup_warn" formatted="false">Gardez le code secret : celui qui l\'a peut prendre votre compte.</string>
@@ -119,6 +140,10 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_pair_hide" formatted="false">Afficher le code normal</string>
     <string name="simple_nav_chats" formatted="false">Discussions</string>
     <string name="simple_nav_me" formatted="false">Moi</string>
+    <string name="simple_tile_contacts" formatted="false">Contacts</string>
+    <string name="simple_tile_unread" formatted="false">Non lus</string>
+    <string name="simple_tile_direct" formatted="false">Connexion directe</string>
+    <string name="simple_tile_reachable" formatted="false">Joignables</string>
     <string name="simple_settings_language" formatted="false">Langue</string>
     <string name="simple_settings_language_system" formatted="false">Comme le système</string>
     <string name="simple_backup_password" formatted="false">Mot de passe du fichier</string>

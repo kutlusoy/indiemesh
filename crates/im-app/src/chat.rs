@@ -28,6 +28,9 @@ const SEEN: usize = 64;
 const VERSION: u8 = 1;
 const TEXT: u8 = 1;
 const ACK: u8 = 2;
+const PING: u8 = 3;
+/// Pings from one contact closer than this are dropped.
+pub const PING_GAP_MS: u64 = 10_000;
 const HEAD: usize = 20;
 const MAGIC: [u8; 4] = *b"IMCH";
 
@@ -42,6 +45,8 @@ pub enum ChatError {
     InvalidText,
     /// `MAX_OUTBOX` texts are waiting already.
     OutboxFull,
+    /// A ping went to this contact a moment ago.
+    TooSoon,
     /// The saved chats are damaged.
     Damaged,
 }
@@ -59,6 +64,8 @@ pub struct Entry {
     pub delivered: bool,
     /// Incoming messages: a client showed it. Outgoing ones count as read.
     pub read: bool,
+    /// A ping: no text, a signal that asks for attention.
+    pub ping: bool,
     pub text: String,
 }
 
@@ -68,6 +75,7 @@ struct Queued {
     time_ms: u64,
     queued_ms: u64,
     text: String,
+    ping: bool,
     sent_on: Option<ChannelId>,
 }
 
@@ -84,6 +92,7 @@ pub struct Chat {
     retry_at: HashMap<PeerId, u64>,
     inbound: Vec<ChannelId>,
     seen: HashMap<PeerId, VecDeque<[u8; 8]>>,
+    last_ping: HashMap<PeerId, u64>,
     counter: u64,
     dirty: bool,
 }
@@ -105,8 +114,23 @@ pub(crate) fn encode(id: [u8; 8], time_ms: u64, text: &str) -> Vec<u8> {
     out
 }
 
-/// Strict: the exact length and a valid text.
-fn decode(bytes: &[u8]) -> Option<([u8; 8], u64, String)> {
+pub(crate) fn encode_ping(id: [u8; 8], time_ms: u64) -> Vec<u8> {
+    let mut out = vec![VERSION, PING];
+    out.extend_from_slice(&id);
+    out.extend_from_slice(&time_ms.to_be_bytes());
+    out
+}
+
+/// Strict: the exact length and a valid text; a ping has an empty text.
+fn decode(bytes: &[u8]) -> Option<([u8; 8], u64, String, bool)> {
+    if bytes.len() == 18 && bytes[0] == VERSION && bytes[1] == PING {
+        return Some((
+            bytes[2..10].try_into().expect("eight octets"),
+            u64::from_be_bytes(bytes[10..18].try_into().expect("eight octets")),
+            String::new(),
+            true,
+        ));
+    }
     if bytes.len() < HEAD || bytes[0] != VERSION || bytes[1] != TEXT {
         return None;
     }
@@ -120,6 +144,7 @@ fn decode(bytes: &[u8]) -> Option<([u8; 8], u64, String)> {
             bytes[2..10].try_into().expect("eight octets"),
             u64::from_be_bytes(bytes[10..18].try_into().expect("eight octets")),
             text.to_owned(),
+            false,
         )
     })
 }
@@ -170,9 +195,36 @@ impl Chat {
             time_ms: now_ms,
             queued_ms: now_ms,
             text: text.to_owned(),
+            ping: false,
             sent_on: None,
         });
-        Ok(self.record(peer, id, now_ms, true, text))
+        Ok(self.record(peer, id, now_ms, true, text, false))
+    }
+
+    /// Queues a ping for a contact, at most one every `PING_GAP_MS`.
+    pub fn ping(&mut self, peer: PeerId, now_ms: u64) -> Result<u64, ChatError> {
+        if self
+            .last_ping
+            .get(&peer)
+            .is_some_and(|t| now_ms.saturating_sub(*t) < PING_GAP_MS)
+        {
+            return Err(ChatError::TooSoon);
+        }
+        if self.outbox.len() >= MAX_OUTBOX {
+            return Err(ChatError::OutboxFull);
+        }
+        self.last_ping.insert(peer, now_ms);
+        let id = random_id();
+        self.outbox.push(Queued {
+            peer,
+            id,
+            time_ms: now_ms,
+            queued_ms: now_ms,
+            text: String::new(),
+            ping: true,
+            sent_on: None,
+        });
+        Ok(self.record(peer, id, now_ms, true, "", true))
     }
 
     fn record(
@@ -182,6 +234,7 @@ impl Chat {
         time_ms: u64,
         outgoing: bool,
         text: &str,
+        ping: bool,
     ) -> u64 {
         self.counter += 1;
         self.dirty = true;
@@ -193,6 +246,7 @@ impl Chat {
             outgoing,
             delivered: false,
             read: outgoing,
+            ping,
             text: text.to_owned(),
         });
         while list.len() > MAX_HISTORY {
@@ -217,6 +271,20 @@ impl Chat {
             .filter_map(|(p, l)| l.back().map(|e| (*p, e.counter)))
             .collect();
         list.sort_by_key(|(_, newest)| std::cmp::Reverse(*newest));
+        list
+    }
+
+    /// The newest message and the number of unread ones for every conversation, newest first.
+    pub fn summaries(&self) -> Vec<(PeerId, &Entry, usize)> {
+        let mut list: Vec<(PeerId, &Entry, usize)> = self
+            .history
+            .iter()
+            .filter_map(|(p, l)| {
+                l.back()
+                    .map(|e| (*p, e, l.iter().filter(|x| !x.read).count()))
+            })
+            .collect();
+        list.sort_by_key(|(_, e, _)| std::cmp::Reverse(e.counter));
         list
     }
 
@@ -260,6 +328,7 @@ impl Chat {
         self.history.remove(peer);
         self.outbox.retain(|q| q.peer != *peer);
         self.seen.remove(peer);
+        self.last_ping.remove(peer);
     }
 
     /// Call it after every `Node::poll` with that poll's events.
@@ -332,7 +401,7 @@ impl Chat {
                         break;
                     }
                     Ok(n) => {
-                        let Some((id, time_ms, text)) = decode(&buffer[..n]) else {
+                        let Some((id, time_ms, text, ping)) = decode(&buffer[..n]) else {
                             let _ = node.reset(channel);
                             self.inbound.retain(|c| *c != channel);
                             break;
@@ -348,7 +417,17 @@ impl Chat {
                             if seen.len() > SEEN {
                                 seen.pop_front();
                             }
-                            self.record(peer, id, time_ms, false, &text);
+                            let calm = !ping
+                                || self
+                                    .last_ping
+                                    .get(&peer)
+                                    .is_none_or(|t| now_ms.saturating_sub(*t) >= PING_GAP_MS);
+                            if ping && calm {
+                                self.last_ping.insert(peer, now_ms);
+                            }
+                            if calm {
+                                self.record(peer, id, time_ms, false, &text, ping);
+                            }
                         }
                         let _ = node.send(channel, &ack(id));
                     }
@@ -418,7 +497,11 @@ impl Chat {
                         if queued.sent_on == Some(channel) {
                             continue;
                         }
-                        let record = encode(queued.id, queued.time_ms, &queued.text);
+                        let record = if queued.ping {
+                            encode_ping(queued.id, queued.time_ms)
+                        } else {
+                            encode(queued.id, queued.time_ms, &queued.text)
+                        };
                         if node.send(channel, &record).is_ok() {
                             queued.sent_on = Some(channel);
                         } else {
@@ -440,7 +523,10 @@ impl Chat {
             out.extend_from_slice(&(list.len() as u16).to_be_bytes());
             for e in list {
                 out.push(
-                    u8::from(e.outgoing) | (u8::from(e.delivered) << 1) | (u8::from(e.read) << 2),
+                    u8::from(e.outgoing)
+                        | (u8::from(e.delivered) << 1)
+                        | (u8::from(e.read) << 2)
+                        | (u8::from(e.ping) << 3),
                 );
                 out.extend_from_slice(&e.id);
                 out.extend_from_slice(&e.time_ms.to_be_bytes());
@@ -448,8 +534,10 @@ impl Chat {
                 out.extend_from_slice(e.text.as_bytes());
             }
         }
-        out.extend_from_slice(&(self.outbox.len() as u16).to_be_bytes());
-        for q in &self.outbox {
+        // A ping that did not get out in time is not worth keeping.
+        let kept: Vec<&Queued> = self.outbox.iter().filter(|q| !q.ping).collect();
+        out.extend_from_slice(&(kept.len() as u16).to_be_bytes());
+        for q in kept {
             out.extend_from_slice(q.peer.as_bytes());
             out.extend_from_slice(&q.id);
             out.extend_from_slice(&q.time_ms.to_be_bytes());
@@ -482,10 +570,10 @@ impl Chat {
             fn peer(&mut self) -> Result<PeerId, ChatError> {
                 PeerId::decode(self.take(PEER_ID_LEN)?).map_err(|_| ChatError::Damaged)
             }
-            fn text(&mut self) -> Result<String, ChatError> {
+            fn text(&mut self, ping: bool) -> Result<String, ChatError> {
                 let len = self.u16()?;
                 let text = std::str::from_utf8(self.take(len)?).map_err(|_| ChatError::Damaged)?;
-                if valid(text) {
+                if ping && text.is_empty() || !ping && valid(text) {
                     Ok(text.to_owned())
                 } else {
                     Err(ChatError::Damaged)
@@ -506,13 +594,14 @@ impl Chat {
             }
             for _ in 0..count {
                 let flags = r.take(1)?[0];
-                if flags > 7 {
+                if flags > 15 {
                     return Err(ChatError::Damaged);
                 }
                 let id: [u8; 8] = r.take(8)?.try_into().expect("eight");
                 let time_ms = r.u64()?;
-                let text = r.text()?;
-                chat.record(peer, id, time_ms, flags & 1 != 0, &text);
+                let ping = flags & 8 != 0;
+                let text = r.text(ping)?;
+                chat.record(peer, id, time_ms, flags & 1 != 0, &text, ping);
                 if let Some(entry) = chat.history.get_mut(&peer).and_then(|l| l.back_mut()) {
                     entry.delivered = flags & 2 != 0;
                     entry.read = flags & 4 != 0;
@@ -528,13 +617,14 @@ impl Chat {
             let id: [u8; 8] = r.take(8)?.try_into().expect("eight");
             let time_ms = r.u64()?;
             let queued_ms = r.u64()?;
-            let text = r.text()?;
+            let text = r.text(false)?;
             chat.outbox.push(Queued {
                 peer,
                 id,
                 time_ms,
                 queued_ms,
                 text,
+                ping: false,
                 sent_on: None,
             });
         }

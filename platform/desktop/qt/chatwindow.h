@@ -3,10 +3,14 @@
 #include <QTimer>
 #include <QWidget>
 
+class QDragEnterEvent;
+class QDropEvent;
+
 #include "controlclient.h"
 #include "strings.h"
 
 class QLineEdit;
+class QListWidget;
 class QPlainTextEdit;
 class QPushButton;
 
@@ -21,6 +25,11 @@ public:
 private:
     void send();
     void clear();
+    void sendFile(const QString &path);
+    void reloadFiles();
+    void fileAction(const QString &command);
+    void dragEnterEvent(QDragEnterEvent *event) override;
+    void dropEvent(QDropEvent *event) override;
 
     const ControlClient &client_;
     const Strings &strings_;
@@ -29,7 +38,8 @@ private:
     bool room_;
     QPlainTextEdit *log_;
     QLineEdit *input_;
-    QPushButton *send_, *clear_, *share_;
+    QPushButton *send_, *clear_, *share_, *attach_, *ping_, *accept_, *decline_, *save_;
+    QListWidget *files_;
     QTimer timer_;
     int shown_ = -1;
 };

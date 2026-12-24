@@ -130,7 +130,7 @@ fn texts_are_checked_and_bounded() {
     }
     assert_eq!(chat.send(p, "a", 0), Err(ChatError::OutboxFull));
     for _ in 0..MAX_HISTORY {
-        chat.record(p, [0; 8], 0, false, "h");
+        chat.record(p, [0; 8], 0, false, "h", false);
     }
     assert_eq!(chat.log(&p, 0).len(), MAX_HISTORY);
 }
@@ -140,7 +140,7 @@ fn conversations_and_waiting_texts_survive_a_restart() {
     let mut chat = Chat::new();
     let (p, q) = (key(2).peer_id().unwrap(), key(3).peer_id().unwrap());
     chat.send(p, "one", 5).unwrap();
-    chat.record(q, [4; 8], 7, false, "two");
+    chat.record(q, [4; 8], 7, false, "two", false);
     let again = Chat::restore(&chat.save()).unwrap();
     assert_eq!(texts(&again, &p), ["one"]);
     assert_eq!(texts(&again, &q), ["two"]);
@@ -186,9 +186,9 @@ fn incoming_texts_are_unread_until_a_client_shows_them() {
     let mut chat = Chat::new();
     let (p, q) = (key(2).peer_id().unwrap(), key(3).peer_id().unwrap());
     chat.send(p, "mine", 1).unwrap();
-    chat.record(p, [1; 8], 2, false, "one");
-    chat.record(p, [2; 8], 3, false, "two");
-    chat.record(q, [3; 8], 4, false, "other");
+    chat.record(p, [1; 8], 2, false, "one", false);
+    chat.record(p, [2; 8], 3, false, "two", false);
+    chat.record(q, [3; 8], 4, false, "other", false);
     let count = |chat: &Chat, who: &PeerId| {
         chat.unread()
             .iter()
@@ -202,4 +202,27 @@ fn incoming_texts_are_unread_until_a_client_shows_them() {
     assert_eq!((count(&chat, &p), count(&chat, &q)), (0, 1));
     assert!(chat.take_changed());
     assert_eq!(count(&Chat::restore(&chat.save()).unwrap(), &p), 0);
+}
+
+#[test]
+fn a_ping_arrives_once_in_a_while_and_survives_a_restart() {
+    let (mut a, mut b) = (side(1), side(2));
+    let (pa, pb) = (a.node.peer_id(), b.node.peer_id());
+    add(&mut a, pb);
+    add(&mut b, pa);
+    listening(&mut a, &mut b);
+    join(&mut a.node, &mut b.node);
+    a.chat.ping(pb, 10).unwrap();
+    assert_eq!(a.chat.ping(pb, 5_000), Err(ChatError::TooSoon));
+    assert!(run(&mut a, &mut b, 10, 200, |a, _| a.chat.waiting(&pb) == 0));
+    let log = b.chat.log(&pa, 0);
+    assert_eq!(log.len(), 1);
+    assert!(log[0].ping && !log[0].outgoing && log[0].text.is_empty());
+    assert!(a.chat.log(&pb, 0)[0].delivered);
+    assert_eq!(b.chat.unread(), vec![(pa, 1)]);
+    a.chat.ping(pb, 20_000).unwrap();
+    let again = Chat::restore(&b.chat.save()).unwrap();
+    assert!(again.log(&pa, 0)[0].ping);
+    assert_eq!(decode(&encode_ping([1; 8], 5)).map(|d| d.3), Some(true));
+    assert!(decode(&encode_ping([1; 8], 5)[..17]).is_none());
 }

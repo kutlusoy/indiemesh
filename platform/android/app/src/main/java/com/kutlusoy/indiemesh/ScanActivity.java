@@ -67,7 +67,7 @@ public final class ScanActivity extends Activity implements TextureView.SurfaceT
         hint.setPadding(pad, pad, pad, pad);
         hint.setText(SimpleText.get(this, "simple.scan.hint"));
         root.addView(hint, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
-        setContentView(root);
+        setContentView(Edge.wrap(this, root, Color.BLACK, false));
     }
 
     @Override protected void onResume() {

@@ -32,6 +32,8 @@ public final class SimpleService extends Service {
     static final String STOP = "com.kutlusoy.indiemesh.STOP";
     private static final String CHANNEL = "simple";
     private static final int ID = 7;
+    private static final String ALERTS = "alerts";
+    private static final int ALERT_ID = 8;
     private static final int LOW = 15;
     private static final int OK = 25;
     private static final long WATCH_SECONDS = 15;
@@ -69,7 +71,7 @@ public final class SimpleService extends Service {
         manager.createNotificationChannel(new NotificationChannel(
                 CHANNEL, SimpleText.get(this, "simple.settings.background"),
                 NotificationManager.IMPORTANCE_LOW));
-        Notification notification = notification(SimpleText.get(this, "simple.settings.background"));
+        Notification notification = notification(SimpleText.get(this, "simple.settings.background"), "");
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
@@ -127,6 +129,25 @@ public final class SimpleService extends Service {
         show();
     }
 
+    /** Unread messages of contacts that are not muted at the last look; -1 before the first. A rise makes a sound. */
+    private int lastNews = -1;
+
+    private void alert(int news) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(
+                ALERTS, SimpleText.get(this, "simple.nav.chats"), NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(this, 1,
+                new Intent(this, SimpleActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        manager.notify(ALERT_ID, new Notification.Builder(this, ALERTS)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(SimpleText.get(this, "simple.chat.new",
+                        java.util.Collections.singletonMap("count", String.valueOf(news))))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build());
+    }
+
     private void show() {
         SimpleHost host = SimpleHost.get();
         String line;
@@ -139,22 +160,43 @@ public final class SimpleService extends Service {
             line = home == null ? SimpleText.get(this, "simple.error.no_node")
                     : SimpleText.get(this, home.field("status"));
             int news = 0;
+            int loud = 0;
             if (home != null) {
                 for (String[] row : home.lines) {
                     if (row.length >= 3 && row[0].equals("unread")) {
-                        try { news += Integer.parseInt(row[2]); } catch (NumberFormatException ignored) { }
+                        try {
+                            int n = Integer.parseInt(row[2]);
+                            news += n;
+                            if (row.length < 4 || !row[3].equals("1")) loud += n;
+                        } catch (NumberFormatException ignored) { }
                     }
                 }
+            }
+            if (home != null) {
+                if (lastNews >= 0 && loud > lastNews) alert(news);
+                lastNews = loud;
             }
             if (news > 0) {
                 line = SimpleText.get(this, "simple.chat.new",
                         java.util.Collections.singletonMap("count", String.valueOf(news))) + " \u2022 " + line;
             }
         }
-        getSystemService(NotificationManager.class).notify(ID, notification(line));
+        String counts = "";
+        if (!host.userPaused() && !host.batteryPaused()) {
+            SimpleHost.Answer network = host.ask("network");
+            if (network != null && network.ok) {
+                int direct = 0;
+                for (String[] row : network.lines) if (row.length >= 2 && row[0].equals("neighbour")) direct++;
+                java.util.Map<String, String> numbers = new java.util.HashMap<>();
+                numbers.put("direct", String.valueOf(direct));
+                numbers.put("reachable", network.field("routes").isEmpty() ? "0" : network.field("routes"));
+                counts = SimpleText.get(this, "simple.service.counts", numbers);
+            }
+        }
+        getSystemService(NotificationManager.class).notify(ID, notification(line, counts));
     }
 
-    private Notification notification(String line) {
+    private Notification notification(String line, String counts) {
         SimpleHost host = SimpleHost.get();
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, SimpleActivity.class), PendingIntent.FLAG_IMMUTABLE);
@@ -163,6 +205,8 @@ public final class SimpleService extends Service {
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(line)
+                .setSubText(counts.isEmpty() ? null : counts)
+                .setStyle(new Notification.BigTextStyle().bigText(counts.isEmpty() ? line : line + "\n" + counts))
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true);

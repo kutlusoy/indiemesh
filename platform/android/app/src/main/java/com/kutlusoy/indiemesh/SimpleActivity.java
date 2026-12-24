@@ -35,6 +35,16 @@ import java.util.concurrent.Executors;
  */
 public final class SimpleActivity extends Activity {
     private static final int SCAN = 1;
+    private static final int PICTURE = 4;
+    private static final int ATTACH = 5;
+    private static final int EXPORT = 6;
+    /** A received file waiting for the place the user picks. */
+    private String exportId;
+    private final java.util.Map<String, android.graphics.Bitmap> thumbs =
+            java.util.Collections.synchronizedMap(new java.util.HashMap<>());
+    private static final String ROOM_SCHEME = "indiemesh-room:";
+    /** An invitation that was scanned or read from a picture: the Rooms page starts with it. */
+    private String pendingInvite;
     private static final int SAVE_FILE = 2;
     private static final int OPEN_FILE = 3;
     /** The text of a backup file waiting to be written by the file picker. */
@@ -68,9 +78,11 @@ public final class SimpleActivity extends Activity {
     private int chatShown = -1;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
-            if (screen == Screen.HOME) show(Screen.HOME);
+            if (screen == Screen.HOME && homeLoad != null) homeLoad.run();
         }
     };
+    /** Fills the open Home page in place, so the page is not rebuilt (and does not flicker) on every refresh. */
+    private Runnable homeLoad;
 
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(SimpleText.localized(base));
@@ -110,9 +122,181 @@ public final class SimpleActivity extends Activity {
             }
         }
         if (request == SCAN && result == RESULT_OK && data != null) {
-            pendingLink = data.getStringExtra(ScanActivity.RESULT);
-            if (SimpleHost.hasAccount(this)) show(Screen.ADD);
+            scanned(data.getStringExtra(ScanActivity.RESULT));
         }
+        if (request == ATTACH && result == RESULT_OK && data != null && data.getData() != null && contactAddress != null) {
+            sendPicked(data.getData());
+        }
+        if (request == EXPORT && result == RESULT_OK && data != null && data.getData() != null && exportId != null) {
+            exportFile(exportId, data.getData());
+        }
+        if (request == PICTURE && result == RESULT_OK && data != null && data.getData() != null) {
+            String found = decodePicture(data.getData());
+            if (found == null) {
+                android.widget.Toast.makeText(this, t("simple.scan.none"), android.widget.Toast.LENGTH_LONG).show();
+            } else {
+                scanned(found);
+            }
+        }
+    }
+
+    /** A scanned text goes to the page that can use it: a room invitation to Rooms, anything else to Add. */
+    private void scanned(String text) {
+        if (text == null || !SimpleHost.hasAccount(this)) return;
+        if (text.startsWith(ROOM_SCHEME)) {
+            pendingInvite = text;
+            show(Screen.ROOMS);
+        } else {
+            pendingLink = text;
+            show(Screen.ADD);
+        }
+    }
+
+    /** Copies a picked file (a picture shrunk) and hands it to the node. */
+    private void sendPicked(Uri uri) {
+        String address = contactAddress;
+        ask(() -> {
+            java.io.File copy = null;
+            try {
+                copy = Attach.prepare(this, uri);
+                return SimpleHost.get().ask("file-send", address, copy.getAbsolutePath());
+            } catch (java.io.IOException | RuntimeException e) {
+                return null;
+            } finally {
+                Attach.clean(copy);
+            }
+        }, answer -> {
+            if (answer == null || !answer.ok) {
+                android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+            }
+            if (screen == Screen.CHAT) loadChat();
+        });
+    }
+
+    /** Writes a received file to the document the user chose. */
+    private void exportFile(String id, Uri target) {
+        ask(() -> {
+            SimpleHost.Answer where = SimpleHost.get().ask("file-path", id);
+            if (where == null || !where.ok || !where.values.containsKey("path")) return null;
+            try (java.io.InputStream in = new java.io.FileInputStream(where.values.get("path"));
+                 java.io.OutputStream out = getContentResolver().openOutputStream(target)) {
+                byte[] chunk = new byte[16384];
+                int n;
+                while ((n = in.read(chunk)) > 0) out.write(chunk, 0, n);
+                return where;
+            } catch (java.io.IOException | RuntimeException e) {
+                return null;
+            }
+        }, answer -> {
+            if (answer == null) android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+        });
+    }
+
+    /** Shows a received file with the viewer the user picks, from a read only copy in the cache. */
+    private void openFile(String id, String name) {
+        ask(() -> {
+            SimpleHost.Answer where = SimpleHost.get().ask("file-path", id);
+            if (where == null || !where.ok || !where.values.containsKey("path")) return null;
+            try {
+                java.io.File dir = new java.io.File(getCacheDir(), "open");
+                dir.mkdirs();
+                java.io.File copy = new java.io.File(dir, id + "-" + name.replaceAll("[^A-Za-z0-9._-]", "_"));
+                try (java.io.InputStream in = new java.io.FileInputStream(where.values.get("path"));
+                     java.io.OutputStream out = new java.io.FileOutputStream(copy)) {
+                    byte[] chunk = new byte[16384];
+                    int n;
+                    while ((n = in.read(chunk)) > 0) out.write(chunk, 0, n);
+                }
+                SimpleHost.Answer shown = new SimpleHost.Answer(true, "");
+                shown.values.put("name", copy.getName());
+                return shown;
+            } catch (java.io.IOException | RuntimeException e) {
+                return null;
+            }
+        }, answer -> {
+            if (answer == null) {
+                android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            String dot = name.contains(".") ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT) : "";
+            String mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(dot);
+            Intent view = new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(OpenProvider.uri(this, answer.values.get("name")), mime == null ? "*/*" : mime);
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                startActivity(Intent.createChooser(view, name));
+            } catch (RuntimeException e) {
+                android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void pickAttachment() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        startActivityForResult(pick, ATTACH);
+    }
+
+    private void pickPicture() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        startActivityForResult(pick, PICTURE);
+    }
+
+    /** The text of the first QR code in a picture, or null. The picture is read here and not kept. */
+    private String decodePicture(Uri uri) {
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                android.graphics.BitmapFactory.decodeStream(in, null, bounds);
+            }
+            int sample = 1;
+            while ((bounds.outWidth / sample) * (bounds.outHeight / sample) > 3_000_000) sample *= 2;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            android.graphics.Bitmap bitmap;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                bitmap = android.graphics.BitmapFactory.decodeStream(in, null, options);
+            }
+            if (bitmap == null) return null;
+            int w = bitmap.getWidth();
+            int h = bitmap.getHeight();
+            int[] pixels = new int[w * h];
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
+            bitmap.recycle();
+            byte[] luma = new byte[w * h];
+            for (int i = 0; i < luma.length; i++) {
+                int p = pixels[i];
+                luma[i] = (byte) ((((p >> 16) & 255) * 299 + ((p >> 8) & 255) * 587 + (p & 255) * 114) / 1000);
+            }
+            byte[] text = new byte[1024];
+            int n = NativeBridge.qrDecode(luma, w, h, text);
+            return n > 0 ? new String(text, 0, n, java.nio.charset.StandardCharsets.UTF_8) : null;
+        } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    /** The QR code of `command` in a dialog, or the plain text when it does not fit. */
+    private void showQr(String title, String text, String... command) {
+        ask(() -> SimpleHost.get().ask(command), qr -> {
+            if (qr == null || !qr.ok) {
+                share(text);
+                return;
+            }
+            ImageView big = new ImageView(this);
+            big.setAdjustViewBounds(true);
+            big.setImageBitmap(qrBitmap(qr));
+            LinearLayout box = new LinearLayout(this);
+            box.setPadding(dp(16), dp(16), dp(16), 0);
+            box.addView(big, new LinearLayout.LayoutParams(-1, dp(280)));
+            new AlertDialog.Builder(this).setTitle(title).setView(box)
+                    .setPositiveButton(t("simple.dialog.back"), null)
+                    .setNeutralButton(t("simple.home.share"), (d, w) -> share(text)).show();
+        });
     }
 
     @Override protected void onResume() {
@@ -153,7 +337,7 @@ public final class SimpleActivity extends Activity {
                 show(Screen.HOME);
                 break;
             case CHAT:
-                show(chatRoom ? Screen.ROOMS : Screen.CONTACT);
+                show(chatRoom ? Screen.ROOMS : Screen.HOME);
                 break;
             case ROOMS:
                 show(Screen.HOME);
@@ -178,7 +362,7 @@ public final class SimpleActivity extends Activity {
         if (!host.open(this)) {
             LinearLayout page = page();
             text(page, SimpleText.get(this, "simple.error.no_node"));
-            setContentView(scroll(page));
+            setScreen(scroll(page));
             screen = Screen.WELCOME;
             return;
         }
@@ -197,7 +381,9 @@ public final class SimpleActivity extends Activity {
     }
 
     // One accent, rounded controls, light or dark like the system.
-    private static final int ACCENT = Color.parseColor("#3B6EF5");
+    // Colours of the logo: graphite and white, on a graphite (dark) or a white (light) ground.
+    private int accent() { return Color.parseColor(night() ? "#F1F1F2" : "#444444"); }
+    private int onAccent() { return Color.parseColor(night() ? "#1B1C1F" : "#FFFFFF"); }
 
     private boolean night() {
         return (getResources().getConfiguration().uiMode
@@ -205,11 +391,11 @@ public final class SimpleActivity extends Activity {
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
     }
 
-    private int bg() { return Color.parseColor(night() ? "#121418" : "#F6F7F9"); }
-    private int card() { return Color.parseColor(night() ? "#1C1F26" : "#FFFFFF"); }
-    private int ink() { return Color.parseColor(night() ? "#E8EAED" : "#16181D"); }
-    private int muted() { return Color.parseColor(night() ? "#9AA1AD" : "#626976"); }
-    private int line() { return Color.parseColor(night() ? "#2A2E37" : "#E3E6EA"); }
+    private int bg() { return Color.parseColor(night() ? "#131416" : "#F4F4F5"); }
+    private int card() { return Color.parseColor(night() ? "#1E2024" : "#FFFFFF"); }
+    private int ink() { return Color.parseColor(night() ? "#F1F1F2" : "#1A1A1C"); }
+    private int muted() { return Color.parseColor(night() ? "#9B9FA7" : "#646870"); }
+    private int line() { return Color.parseColor(night() ? "#34373D" : "#E0E0E3"); }
 
     private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
         GradientDrawable shape = new GradientDrawable();
@@ -258,19 +444,26 @@ public final class SimpleActivity extends Activity {
         if (text.equals(t("simple.dialog.back"))) {
             button.setBackground(null);
             button.setTextColor(muted());
+            button.setTypeface(null, android.graphics.Typeface.NORMAL);
+            button.setElevation(0);
         }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(8);
+        params.topMargin = dp(10);
         page.addView(button, params);
         return button;
     }
 
     private void style(Button button, boolean primary) {
         button.setAllCaps(false);
-        button.setTextColor(primary ? Color.WHITE : ink());
-        button.setBackground(primary ? rounded(ACCENT, ACCENT, 12) : rounded(card(), line(), 12));
-        button.setMinHeight(dp(48));
+        button.setTextColor(primary ? onAccent() : ink());
+        button.setBackground(primary ? rounded(accent(), accent(), 16) : rounded(card(), line(), 16));
+        button.setMinHeight(dp(56));
+        button.setMinimumHeight(dp(56));
+        button.setTextSize(16);
+        button.setTypeface(null, android.graphics.Typeface.BOLD);
+        button.setPadding(dp(20), dp(12), dp(20), dp(12));
+        button.setElevation(primary ? dp(2) : 0);
         button.setStateListAnimator(null);
     }
 
@@ -327,6 +520,10 @@ public final class SimpleActivity extends Activity {
 
     // ---- screens ---------------------------------------------------------------------
 
+    private void setScreen(View content) {
+        setContentView(Edge.wrap(this, content, bg(), !night()));
+    }
+
     private void show(Screen next) {
         ui.removeCallbacks(refresh);
         ui.removeCallbacks(chatRefresh);
@@ -352,7 +549,7 @@ public final class SimpleActivity extends Activity {
         text(page, t("simple.welcome.body"));
         style(button(page, t("simple.welcome.start"), v -> openAndShowHome()), true);
         button(page, t("simple.welcome.restore"), v -> show(Screen.RESTORE));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
     }
 
     private void restore() {
@@ -384,19 +581,72 @@ public final class SimpleActivity extends Activity {
             });
         }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.WELCOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
     }
 
     private int homeTab;
+    /** The Chats tab of the bar; its label shows how many messages wait. */
+    private Button navChats;
 
     private void home() {
         LinearLayout chats = page();
+        LinearLayout people = page();
         LinearLayout me = page();
-        TextView status = title(chats, "");
-        status.setGravity(Gravity.CENTER);
-        status.setTextSize(18);
-        status.setBackground(rounded(card(), line(), 20));
-        status.setPadding(dp(12), dp(8), dp(12), dp(8));
+        LinearLayout statusCard = new LinearLayout(this);
+        statusCard.setOrientation(LinearLayout.VERTICAL);
+        statusCard.setPadding(dp(18), dp(16), dp(18), dp(16));
+        statusCard.setBackground(rounded(card(), line(), 24));
+        LinearLayout statusRow = new LinearLayout(this);
+        statusRow.setGravity(Gravity.CENTER_VERTICAL);
+        View dot = new View(this);
+        GradientDrawable dotShape = new GradientDrawable();
+        dotShape.setShape(GradientDrawable.OVAL);
+        dotShape.setColor(muted());
+        dot.setBackground(dotShape);
+        statusRow.addView(dot, new LinearLayout.LayoutParams(dp(12), dp(12)));
+        TextView status = new TextView(this);
+        status.setTextSize(20);
+        status.setTypeface(null, android.graphics.Typeface.BOLD);
+        status.setTextColor(ink());
+        status.setPadding(dp(10), 0, 0, 0);
+        statusRow.addView(status);
+        statusCard.addView(statusRow);
+        TextView counts = new TextView(this);
+        counts.setTextSize(14);
+        counts.setTextColor(muted());
+        counts.setPadding(0, dp(6), 0, 0);
+        statusCard.addView(counts);
+        chats.addView(statusCard, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout tiles = new LinearLayout(this);
+        tiles.setOrientation(LinearLayout.VERTICAL);
+        me.addView(tiles, 0);
+        TextView[] tileValues = new TextView[4];
+        String[] tileNames = {"simple.tile.contacts", "simple.tile.unread", "simple.tile.direct", "simple.tile.reachable"};
+        for (int r = 0; r < 2; r++) {
+            LinearLayout pair = new LinearLayout(this);
+            for (int c = 0; c < 2; c++) {
+                int i = r * 2 + c;
+                LinearLayout tile = new LinearLayout(this);
+                tile.setOrientation(LinearLayout.VERTICAL);
+                tile.setPadding(dp(16), dp(12), dp(16), dp(12));
+                tile.setBackground(rounded(card(), line(), 18));
+                TextView name = new TextView(this);
+                name.setText(t(tileNames[i]));
+                name.setTextSize(13);
+                name.setTextColor(muted());
+                tileValues[i] = new TextView(this);
+                tileValues[i].setText("0");
+                tileValues[i].setTextSize(26);
+                tileValues[i].setTypeface(null, android.graphics.Typeface.BOLD);
+                tileValues[i].setTextColor(ink());
+                tile.addView(name);
+                tile.addView(tileValues[i]);
+                LinearLayout.LayoutParams cell = new LinearLayout.LayoutParams(0, -2, 1);
+                cell.setMargins(c == 0 ? 0 : dp(5), dp(5), c == 0 ? dp(5) : 0, dp(5));
+                pair.addView(tile, cell);
+            }
+            tiles.addView(pair);
+        }
         TextView address = text(me, "");
         address.setTextIsSelectable(true);
         address.setGravity(Gravity.CENTER);
@@ -438,11 +688,14 @@ public final class SimpleActivity extends Activity {
         LinearLayout banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
         chats.addView(banner);
+        LinearLayout conversations = new LinearLayout(this);
+        conversations.setOrientation(LinearLayout.VERTICAL);
+        chats.addView(conversations);
         LinearLayout contacts = new LinearLayout(this);
         contacts.setOrientation(LinearLayout.VERTICAL);
-        chats.addView(contacts);
-        style(button(chats, t("simple.home.add"), v -> show(Screen.ADD)), true);
-        button(chats, t("simple.room.rooms"), v -> show(Screen.ROOMS));
+        people.addView(contacts);
+        style(button(people, t("simple.home.add"), v -> show(Screen.ADD)), true);
+        button(people, t("simple.room.rooms"), v -> show(Screen.ROOMS));
         Button pause = button(me, "", v -> {
             SimpleHost host = SimpleHost.get();
             host.setUserPaused(!host.userPaused());
@@ -452,16 +705,17 @@ public final class SimpleActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(bg());
-        root.addView(scroll(homeTab == 0 ? chats : me), new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(scroll(homeTab == 0 ? chats : homeTab == 1 ? people : me), new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout bar = new LinearLayout(this);
         bar.setBackgroundColor(card());
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             final int tab = i;
             Button item = new Button(this);
-            item.setText(t(i == 0 ? "simple.nav.chats" : "simple.nav.me"));
+            item.setText(t(i == 0 ? "simple.nav.chats" : i == 1 ? "simple.tile.contacts" : "simple.nav.me"));
+            if (i == 0) navChats = item;
             item.setAllCaps(false);
             item.setBackgroundColor(Color.TRANSPARENT);
-            item.setTextColor(homeTab == i ? ACCENT : muted());
+            item.setTextColor(homeTab == i ? ink() : muted());
             item.setTypeface(null, homeTab == i ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
             item.setMinHeight(dp(56));
             item.setOnClickListener(v -> {
@@ -471,10 +725,13 @@ public final class SimpleActivity extends Activity {
             bar.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-        setContentView(root);
+        setScreen(root);
 
-        ask(() -> SimpleHost.get().ask("home"), answer -> {
+        final boolean[] qrShown = {false};
+        homeLoad = () -> ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (screen != Screen.HOME) return;
+            banner.removeAllViews();
+            contacts.removeAllViews();
             if (answer == null || !answer.ok) {
                 status.setText(t("simple.error.no_node"));
                 ui.postDelayed(refresh, REFRESH_MS);
@@ -485,11 +742,31 @@ public final class SimpleActivity extends Activity {
             status.setText(host.userPaused() ? t("simple.service.paused")
                     : host.batteryPaused() ? t("simple.service.paused_battery")
                     : t(answer.field("status")));
+            boolean linked = !host.userPaused() && !host.batteryPaused()
+                    && !"simple.status.not_connected".equals(answer.field("status"));
+            dotShape.setColor(linked ? Color.parseColor("#3DBE6C") : muted());
+            ask(() -> SimpleHost.get().ask("network"), network -> {
+                if (network == null || !network.ok) return;
+                int direct = 0;
+                for (String[] row : network.lines) if (row.length >= 2 && row[0].equals("neighbour")) direct++;
+                String reachable = network.field("routes").isEmpty() ? "0" : network.field("routes");
+                java.util.Map<String, String> numbers = new java.util.HashMap<>();
+                numbers.put("direct", String.valueOf(direct));
+                numbers.put("reachable", reachable);
+                counts.setText(SimpleText.get(this, "simple.service.counts", numbers));
+                tileValues[2].setText(String.valueOf(direct));
+                tileValues[3].setText(reachable);
+            });
             String mine = answer.field("address");
             address.setText(t("simple.home.my_address") + "\n" + mine);
-            ask(() -> SimpleHost.get().ask("qr"), qr -> {
-                if (qr != null && qr.ok) code.setImageBitmap(qrBitmap(qr));
-            });
+            if (!qrShown[0]) {
+                ask(() -> SimpleHost.get().ask("qr"), qr -> {
+                    if (qr != null && qr.ok) {
+                        code.setImageBitmap(qrBitmap(qr));
+                        qrShown[0] = true;
+                    }
+                });
+            }
             copy.setOnClickListener(v -> copy(mine));
             share.setOnClickListener(v -> share(mine));
             String shortForm = answer.field("short");
@@ -513,6 +790,7 @@ public final class SimpleActivity extends Activity {
                 String state = (flags & 1) != 0 ? t("simple.contact.blocked")
                         : (flags & 4) != 0 ? t("simple.contact.repair")
                         : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
+                if ((flags & 8) != 0) state += " \u2022 \uD83D\uDD15";
                 String name = line[1];
                 String who = line[2];
                 Integer news = unread.get(who);
@@ -527,8 +805,106 @@ public final class SimpleActivity extends Activity {
                 });
             }
             if (count == 0) text(contacts, t("simple.home.empty"));
+            int unreadTotal = 0;
+            for (int n : unread.values()) unreadTotal += n;
+            if (navChats != null) {
+                navChats.setText(t("simple.nav.chats") + (unreadTotal > 0 ? "  \u25CF " + unreadTotal : ""));
+            }
+            java.util.Map<String, String> names = new java.util.HashMap<>();
+            for (String[] line : answer.lines) {
+                if (line.length >= 4 && line[0].equals("contact")) names.put(line[2], line[1]);
+            }
+            ask(() -> SimpleHost.get().ask("chats"), listed -> {
+                if (listed == null || screen != Screen.HOME) return;
+                conversations.removeAllViews();
+                int shown = 0;
+                for (String[] chat : listed.lines) {
+                    if (chat.length < 7 || !chat[0].equals("chat") || !names.containsKey(chat[1])) continue;
+                    conversationRow(conversations, names.get(chat[1]), chat[1], chat);
+                    shown++;
+                }
+                if (shown == 0) {
+                    TextView empty = text(conversations, t("simple.chats.empty"));
+                    empty.setTextColor(muted());
+                }
+            });
+            tileValues[0].setText(String.valueOf(count));
+            tileValues[1].setText(String.valueOf(unreadTotal));
             ui.postDelayed(refresh, REFRESH_MS);
         });
+        homeLoad.run();
+    }
+
+    /** One conversation of the message list: avatar, name, newest message, time and the unread badge. */
+    private void conversationRow(LinearLayout list, String name, String address, String[] chat) {
+        int flags = parse(chat[4]);
+        int news = parse(chat[5]);
+        boolean mine = (flags & 1) != 0;
+        String preview = (flags & 4) != 0 ? "\uD83D\uDD14 " + t("simple.chat.ping") : unescape(chat[6]).replace('\n', ' ');
+        if (mine) preview = ((flags & 2) != 0 ? "\u2713 " : "\u2026 ") + preview;
+        long ms = 0;
+        try { ms = Long.parseLong(chat[3]); } catch (NumberFormatException ignored) { }
+        java.util.Date when = new java.util.Date(ms);
+        boolean today = android.text.format.DateUtils.isToday(ms);
+        String stamp = today ? java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(when)
+                : java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(when);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(rounded(card(), line(), 14));
+        row.setOnClickListener(v -> {
+            contactName = name;
+            contactAddress = address;
+            chatRoom = false;
+            homeTab = 0;
+            show(Screen.CHAT);
+        });
+        row.addView(avatar(name, 18), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(12), 0, dp(8), 0);
+        TextView first = new TextView(this);
+        first.setText(name);
+        first.setTextSize(16);
+        first.setSingleLine(true);
+        first.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        first.setTextColor(ink());
+        first.setTypeface(null, news > 0 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        TextView second = new TextView(this);
+        second.setText(preview);
+        second.setTextSize(14);
+        second.setSingleLine(true);
+        second.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        second.setTextColor(news > 0 ? ink() : muted());
+        words.addView(first);
+        words.addView(second);
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setGravity(Gravity.END);
+        TextView time = new TextView(this);
+        time.setText(stamp);
+        time.setTextSize(12);
+        time.setTextColor(news > 0 ? ink() : muted());
+        side.addView(time);
+        if (news > 0) {
+            TextView badge = new TextView(this);
+            badge.setText(String.valueOf(news));
+            badge.setTextSize(12);
+            badge.setTypeface(null, android.graphics.Typeface.BOLD);
+            badge.setTextColor(onAccent());
+            badge.setGravity(Gravity.CENTER);
+            badge.setMinWidth(dp(22));
+            badge.setPadding(dp(7), dp(2), dp(7), dp(2));
+            badge.setBackground(rounded(accent(), accent(), 11));
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(-2, -2);
+            badgeParams.topMargin = dp(4);
+            side.addView(badge, badgeParams);
+        }
+        row.addView(side, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        list.addView(row, params);
     }
 
     /** A round avatar with the initial; the colour follows the name. */
@@ -605,6 +981,7 @@ public final class SimpleActivity extends Activity {
         title(page, t("simple.home.add"));
         button(page, t("simple.add.scan"), v -> startActivityForResult(
                 new Intent(this, ScanActivity.class), SCAN));
+        button(page, t("simple.add.picture"), v -> pickPicture());
         EditText address = field(page, t("simple.add.paste"), false);
         if (pendingLink != null) {
             address.setText(pendingLink);
@@ -631,7 +1008,7 @@ public final class SimpleActivity extends Activity {
                 .setNegativeButton(t("simple.dialog.back"), null).show();
         }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
             if (answer == null || screen != Screen.ADD) return;
             boolean any = false;
@@ -691,6 +1068,7 @@ public final class SimpleActivity extends Activity {
                     .setNegativeButton(t("simple.expert.cancel"), null).show();
         });
         Button toggle = button(page, "", v -> { });
+        Button mute = button(page, "", v -> { });
         Button remove = button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
                 .setPositiveButton(t("simple.contact.remove"), (d, w) ->
@@ -698,20 +1076,25 @@ public final class SimpleActivity extends Activity {
                 .setNegativeButton(t("simple.expert.cancel"), null).show());
         remove.setTextColor(Color.parseColor("#D64545"));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.CONTACT) return;
             boolean blocked = false;
             boolean online = false;
             boolean repair = false;
+            boolean muted = false;
             for (String[] line : answer.lines) {
                 if (line.length >= 4 && line[0].equals("contact") && line[2].equals(contactAddress)) {
                     int flags = parse(line[3]);
                     blocked = (flags & 1) != 0;
                     online = (flags & 2) != 0;
                     repair = (flags & 4) != 0;
+                    muted = (flags & 8) != 0;
                 }
             }
+            mute.setText(t(muted ? "simple.contact.unmute" : "simple.contact.mute"));
+            mute.setOnClickListener(v -> ask(
+                    () -> SimpleHost.get().ask(muted ? "unmute" : "mute", contactAddress), a -> show(Screen.CONTACT)));
             state.setText(blocked ? t("simple.contact.blocked")
                     : repair ? t("simple.contact.repair")
                     : online ? t("simple.contact.online") : t("simple.contact.offline"));
@@ -762,7 +1145,7 @@ public final class SimpleActivity extends Activity {
         back.setTextSize(30);
         back.setTextColor(ink());
         back.setGravity(Gravity.CENTER);
-        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.CONTACT));
+        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.HOME));
         head.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
         head.addView(avatar(contactName, 16), new LinearLayout.LayoutParams(dp(36), dp(36)));
         TextView who = new TextView(this);
@@ -771,7 +1154,19 @@ public final class SimpleActivity extends Activity {
         who.setTypeface(null, android.graphics.Typeface.BOLD);
         who.setTextColor(ink());
         who.setPadding(dp(12), 0, 0, 0);
+        if (!chatRoom) who.setOnClickListener(v -> show(Screen.CONTACT));
         head.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!chatRoom) {
+            TextView ping = new TextView(this);
+            ping.setText("\uD83D\uDD14");
+            ping.setTextSize(20);
+            ping.setGravity(Gravity.CENTER);
+            ping.setContentDescription(t("simple.chat.ping"));
+            ping.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("chat-ping", contactAddress), a -> {
+                if (a != null && !a.ok) note(a); else loadChat();
+            }));
+            head.addView(ping, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        }
         TextView more = new TextView(this);
         more.setText("\u22EE");
         more.setTextSize(22);
@@ -798,6 +1193,16 @@ public final class SimpleActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMaxLines(4);
+        if (!chatRoom) {
+            TextView attach = new TextView(this);
+            attach.setText("+");
+            attach.setTextSize(28);
+            attach.setTextColor(ink());
+            attach.setGravity(Gravity.CENTER);
+            attach.setContentDescription(t("simple.file.attach"));
+            attach.setOnClickListener(v -> pickAttachment());
+            row.addView(attach, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        }
         row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button send = new Button(this);
         send.setText(t("simple.chat.send"));
@@ -818,7 +1223,7 @@ public final class SimpleActivity extends Activity {
         sendParams.leftMargin = dp(8);
         row.addView(send, sendParams);
         root.addView(row);
-        setContentView(root);
+        setScreen(root);
         chatShown = -1;
         loadChat();
     }
@@ -827,12 +1232,23 @@ public final class SimpleActivity extends Activity {
     private void chatMenu() {
         String drop = t(chatRoom ? "simple.room.leave" : "simple.chat.clear");
         java.util.List<String> names = new java.util.ArrayList<>();
-        if (chatRoom) names.add(t("simple.room.share"));
+        if (chatRoom) {
+            names.add(t("simple.room.share"));
+            names.add(t("simple.room.qr"));
+        }
         names.add(drop);
         new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, which) -> {
             if (chatRoom && which == 0) {
                 ask(() -> SimpleHost.get().ask("room-invite", contactAddress), a -> {
                     if (a != null && a.ok && a.values.containsKey("invite")) share(a.values.get("invite"));
+                });
+                return;
+            }
+            if (chatRoom && which == 1) {
+                ask(() -> SimpleHost.get().ask("room-invite", contactAddress), a -> {
+                    if (a != null && a.ok && a.values.containsKey("invite")) {
+                        showQr(t("simple.room.qr"), a.values.get("invite"), "qr", "room", contactAddress);
+                    }
                 });
                 return;
             }
@@ -853,16 +1269,17 @@ public final class SimpleActivity extends Activity {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setPadding(dp(12), dp(8), dp(12), dp(6));
-        cell.setBackground(rounded(mine ? ACCENT : card(), mine ? ACCENT : line(), 16));
+        cell.setBackground(rounded(mine ? accent() : card(), mine ? accent() : line(), 16));
         TextView words = new TextView(this);
         words.setText(body);
         words.setTextSize(16);
-        words.setTextColor(mine ? Color.WHITE : ink());
+        words.setTextColor(mine ? onAccent() : ink());
         words.setTextIsSelectable(true);
         TextView time = new TextView(this);
         time.setText(stamp);
         time.setTextSize(11);
-        time.setTextColor(mine ? Color.parseColor("#CFDBFF") : muted());
+        time.setTextColor(mine ? onAccent() : muted());
+        if (mine) time.setAlpha(0.7f);
         time.setGravity(Gravity.END);
         cell.addView(words);
         cell.addView(time);
@@ -874,8 +1291,105 @@ public final class SimpleActivity extends Activity {
         chatLog.addView(cell, params);
     }
 
+    private static String sizeText(long octets) {
+        if (octets >= 1 << 20) return String.format(java.util.Locale.ROOT, "%.1f MB", octets / 1048576.0);
+        return String.format(java.util.Locale.ROOT, "%d KB", Math.max(1, (octets + 1023) / 1024));
+    }
+
+    /** One file of the conversation: name, state, progress, answer buttons, and for a finished picture a preview. */
+    private void fileCard(String[] f) {
+        String id = f[1];
+        boolean mine = f[2].equals("1");
+        long size = parse(f[3]);
+        long done = parse(f[4]);
+        String state = f[5];
+        String name = unescape(f[6]);
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(14), dp(10), dp(14), dp(10));
+        cell.setBackground(rounded(card(), line(), 16));
+        TextView title = new TextView(this);
+        title.setText(name);
+        title.setTextSize(16);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setTextColor(ink());
+        cell.addView(title);
+        TextView sub = new TextView(this);
+        sub.setText(sizeText(size) + " \u00B7 " + t("simple.file." + (state.equals("offered") && mine ? "waiting" : state)));
+        sub.setTextSize(13);
+        sub.setTextColor(muted());
+        cell.addView(sub);
+        if (state.equals("done")) {
+            ask(() -> {
+                if (thumbs.containsKey(id)) return null;
+                SimpleHost.Answer where = SimpleHost.get().ask("file-path", id);
+                if (where != null && where.ok && where.values.containsKey("path")) {
+                    thumbs.put(id, Attach.thumbnail(where.values.get("path"), 320));
+                }
+                return null;
+            }, x -> {
+                android.graphics.Bitmap picture = thumbs.get(id);
+                if (picture != null && cell.getChildCount() == 2) {
+                    android.widget.ImageView view = new android.widget.ImageView(this);
+                    view.setImageBitmap(picture);
+                    view.setAdjustViewBounds(true);
+                    view.setPadding(0, dp(8), 0, 0);
+                    cell.addView(view, new LinearLayout.LayoutParams(-2, dp(180)));
+                }
+            });
+            cell.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setItems(new String[] {t("simple.file.open"), t("simple.file.save")}, (d, which) -> {
+                        if (which == 0) {
+                            openFile(id, name);
+                        } else {
+                            exportId = id;
+                            Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                            create.addCategory(Intent.CATEGORY_OPENABLE);
+                            create.setType("*/*");
+                            create.putExtra(Intent.EXTRA_TITLE, name);
+                            startActivityForResult(create, EXPORT);
+                        }
+                    }).show());
+        } else if (state.equals("active") && size > 0) {
+            android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(100);
+            bar.setProgress((int) (done * 100 / size));
+            cell.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        } else if (state.equals("offered") && !mine) {
+            LinearLayout answers = new LinearLayout(this);
+            Button accept = new Button(this);
+            accept.setText(t("simple.file.accept"));
+            style(accept, true);
+            accept.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("file-accept", id), a -> loadChat()));
+            Button decline = new Button(this);
+            decline.setText(t("simple.file.decline"));
+            style(decline, false);
+            decline.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("file-refuse", id), a -> loadChat()));
+            LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(48), 1f);
+            left.rightMargin = dp(6);
+            LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 1f);
+            answers.addView(accept, left);
+            answers.addView(decline, right);
+            cell.addView(answers, new LinearLayout.LayoutParams(-1, -2));
+        } else if (state.equals("refused") || state.equals("failed")) {
+            cell.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("file-remove", id), a -> loadChat()));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(6);
+        params.leftMargin = mine ? dp(48) : 0;
+        params.rightMargin = mine ? 0 : dp(48);
+        chatLog.addView(cell, params);
+    }
+
     private void loadChat() {
-        ask(() -> SimpleHost.get().ask(chatRoom ? "room-log" : "chat-log", contactAddress, "0"), answer -> {
+        ask(() -> {
+            SimpleHost.Answer log = SimpleHost.get().ask(chatRoom ? "room-log" : "chat-log", contactAddress, "0");
+            if (log != null && !chatRoom) {
+                SimpleHost.Answer files = SimpleHost.get().ask("files", contactAddress);
+                if (files != null) log.lines.addAll(files.lines);
+            }
+            return log;
+        }, answer -> {
             if (answer == null || screen != Screen.CHAT) return;
             java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
             chatLog.removeAllViews();
@@ -885,12 +1399,18 @@ public final class SimpleActivity extends Activity {
                 int flags = parse(line[2]);
                 boolean mine = (flags & 1) != 0;
                 String mark = !mine || chatRoom ? "" : (flags & 2) != 0 ? " \u2713" : " \u2026";
-                String body = unescape(line[chatRoom ? 5 : 4]);
+                String body = (flags & 4) != 0 ? "\uD83D\uDD14 " + t("simple.chat.ping") : unescape(line[chatRoom ? 5 : 4]);
                 if (chatRoom && !mine) body = line[4] + ": " + body;
                 long ms = 0;
                 try { ms = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }
                 bubble(body, clock.format(new java.util.Date(ms)) + mark, mine);
                 count++;
+            }
+            for (String[] f : answer.lines) {
+                if (f.length >= 7 && f[0].equals("file")) {
+                    fileCard(f);
+                    count++;
+                }
             }
             if (count > 0) ask(() -> SimpleHost.get().ask(chatRoom ? "room-read" : "chat-read", contactAddress), a -> { });
             if (count == 0) {
@@ -929,12 +1449,19 @@ public final class SimpleActivity extends Activity {
                 }));
         text(page, t("simple.room.join"));
         EditText invite = field(page, t("simple.room.invite"), false);
-        button(page, t("simple.room.join"), v -> ask(
+        if (pendingInvite != null) {
+            invite.setText(pendingInvite);
+            pendingInvite = null;
+        }
+        button(page, t("simple.add.scan"), v -> startActivityForResult(
+                new Intent(this, ScanActivity.class), SCAN));
+        button(page, t("simple.add.picture"), v -> pickPicture());
+        style(button(page, t("simple.room.join"), v -> ask(
                 () -> SimpleHost.get().ask("room-join", invite.getText().toString().trim()), answer -> {
                     if (answer != null && answer.ok) show(Screen.ROOMS); else note(answer);
-                }));
+                })), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("rooms"), answer -> {
             if (answer == null || screen != Screen.ROOMS) return;
             int count = 0;
@@ -1016,7 +1543,7 @@ public final class SimpleActivity extends Activity {
         });
         button(page, t("simple.backup.later"), v ->
                 ask(() -> SimpleHost.get().ask("backup-later"), a -> show(Screen.HOME)));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("recovery-code"), answer -> {
             if (answer == null || !answer.ok || screen != Screen.BACKUP) {
                 note(answer);
@@ -1046,7 +1573,7 @@ public final class SimpleActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         page.addView(list);
         button(page, t("simple.dialog.back"), v -> ask(() -> SimpleHost.get().ask("backup-done"), a -> show(Screen.HOME)));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("backup-shares", String.valueOf(sharesNeeded), String.valueOf(sharesTotal)), answer -> {
             if (answer == null || !answer.ok || screen != Screen.SHARES) {
                 note(answer);
@@ -1113,7 +1640,7 @@ public final class SimpleActivity extends Activity {
         hint(page, SimpleText.get(this, "simple.version",
                 Collections.singletonMap("version", versionName())));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         background.setChecked(prefs().getBoolean("background", false));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.SETTINGS) return;
@@ -1179,7 +1706,7 @@ public final class SimpleActivity extends Activity {
             ask(() -> SimpleHost.get().ask("dial", parts[0], parts[1], parts[2]), this::note);
         });
         button(page, t("simple.dialog.back"), v -> show(Screen.SETTINGS));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
             StringBuilder out = new StringBuilder();

@@ -24,6 +24,9 @@
     <string name="simple_contact_unblock" formatted="false">Engeli kaldır</string>
     <string name="simple_contact_remove" formatted="false">Kaldır</string>
     <string name="simple_add_scan" formatted="false">Kod tara</string>
+    <string name="simple_add_picture" formatted="false">Resimden QR kodu</string>
+    <string name="simple_scan_none" formatted="false">Resimde QR kodu bulunamadı.</string>
+    <string name="simple_room_qr" formatted="false">QR kodu olarak göster</string>
     <string name="simple_add_nearby" formatted="false">Yakındaki insanlar</string>
     <string name="simple_add_paste" formatted="false">Adres yapıştır</string>
     <string name="simple_add_confirm" formatted="false">{name} eklensin mi?
@@ -79,6 +82,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_service_stop" formatted="false">Durdur</string>
     <string name="simple_service_paused" formatted="false">Duraklatıldı</string>
     <string name="simple_service_paused_battery" formatted="false">Pil tasarrufu için duraklatıldı</string>
+    <string name="simple_service_counts" formatted="false">Doğrudan bağlı: {direct} · Erişilebilir: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pil azken duraklat</string>
     <string name="simple_settings_guard_hint" formatted="false">Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh’i aç</string>
@@ -87,10 +91,27 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_scan_denied" formatted="false">Taramak için kamera gerekir. Adresi yine de yapıştırabilirsin.</string>
     <string name="simple_error_not_contact" formatted="false">Sohbet yalnızca kişilerle çalışır. Önce bu kişiyi ekleyin.</string>
     <string name="simple_error_chat" formatted="false">Bu ileti gönderilemez (boş, çok uzun veya çok fazla bekleyen var).</string>
+    <string name="simple_chat_ping" formatted="false">Ping</string>
+    <string name="simple_error_ping" formatted="false">Az önce ping gönderdin. Biraz bekle.</string>
+    <string name="simple_contact_mute" formatted="false">Bildirimleri sessize al</string>
+    <string name="simple_contact_unmute" formatted="false">Bildirimleri aç</string>
+    <string name="simple_error_file" formatted="false">Bu dosya gönderilemiyor (boş, 16 MB üstü, aynı anda çok fazla ya da yer yok).</string>
+    <string name="simple_file_attach" formatted="false">Dosya veya resim gönder</string>
+    <string name="simple_file_accept" formatted="false">Kabul et</string>
+    <string name="simple_file_decline" formatted="false">Reddet</string>
+    <string name="simple_file_open" formatted="false">Aç</string>
+    <string name="simple_file_save" formatted="false">Cihaza kaydet</string>
+    <string name="simple_file_waiting" formatted="false">Kişi bekleniyor</string>
+    <string name="simple_file_offered" formatted="false">Sana dosya göndermek istiyor</string>
+    <string name="simple_file_active" formatted="false">Sürüyor</string>
+    <string name="simple_file_done" formatted="false">Tamam</string>
+    <string name="simple_file_refused" formatted="false">Reddedildi</string>
+    <string name="simple_file_failed" formatted="false">Başarısız</string>
     <string name="simple_chat_open" formatted="false">İleti</string>
     <string name="simple_chat_send" formatted="false">Gönder</string>
     <string name="simple_chat_hint" formatted="false">İleti yazın</string>
     <string name="simple_chat_empty" formatted="false">Henüz ileti yok.</string>
+    <string name="simple_chats_empty" formatted="false">Henüz sohbet yok. Bir kişiyi açıp merhaba de.</string>
     <string name="simple_chat_clear" formatted="false">Sohbeti sil</string>
     <string name="simple_done" formatted="false">Tamam.</string>
     <string name="simple_chat_new" formatted="false">{count} yeni</string>
@@ -106,7 +127,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_room_share" formatted="false">Daveti paylaş</string>
     <string name="simple_room_leave" formatted="false">Odadan ayrıl</string>
     <string name="simple_room_empty" formatted="false">Henüz oda yok.</string>
-    <string name="simple_room_members" formatted="false">{count} burada</string>
+    <string name="simple_room_members" formatted="false">{count} çevrimiçi</string>
     <string name="simple_room_ends" formatted="false">{time} ’e kadar</string>
     <string name="simple_backup_confirm" formatted="false">Kaydettim</string>
     <string name="simple_backup_warn" formatted="false">Kodu gizli tutun: onu bilen hesabınızı devralabilir.</string>
@@ -119,6 +140,10 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_pair_hide" formatted="false">Normal kodu göster</string>
     <string name="simple_nav_chats" formatted="false">Sohbetler</string>
     <string name="simple_nav_me" formatted="false">Ben</string>
+    <string name="simple_tile_contacts" formatted="false">Kişiler</string>
+    <string name="simple_tile_unread" formatted="false">Okunmadı</string>
+    <string name="simple_tile_direct" formatted="false">Doğrudan bağlı</string>
+    <string name="simple_tile_reachable" formatted="false">Erişilebilir</string>
     <string name="simple_settings_language" formatted="false">Dil</string>
     <string name="simple_settings_language_system" formatted="false">Sistem varsayılanı</string>
     <string name="simple_backup_password" formatted="false">Dosya parolası</string>

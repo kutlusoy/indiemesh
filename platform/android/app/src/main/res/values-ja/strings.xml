@@ -24,6 +24,9 @@
     <string name="simple_contact_unblock" formatted="false">ブロック解除</string>
     <string name="simple_contact_remove" formatted="false">削除</string>
     <string name="simple_add_scan" formatted="false">コードをスキャン</string>
+    <string name="simple_add_picture" formatted="false">画像からQRコードを読む</string>
+    <string name="simple_scan_none" formatted="false">この画像にはQRコードがありませんでした。</string>
+    <string name="simple_room_qr" formatted="false">QRコードで表示</string>
     <string name="simple_add_nearby" formatted="false">近くの人</string>
     <string name="simple_add_paste" formatted="false">アドレスを貼り付け</string>
     <string name="simple_add_confirm" formatted="false">{name} を追加しますか？
@@ -79,6 +82,7 @@
     <string name="simple_service_stop" formatted="false">停止</string>
     <string name="simple_service_paused" formatted="false">一時停止中</string>
     <string name="simple_service_paused_battery" formatted="false">電池節約のため一時停止中</string>
+    <string name="simple_service_counts" formatted="false">直接接続: {direct} · 到達可能: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">電池が少ないときは一時停止</string>
     <string name="simple_settings_guard_hint" formatted="false">充電していない状態で15％未満、または省電力モードのとき。充電すると再開します。</string>
     <string name="simple_tray_open" formatted="false">IndieMesh を開く</string>
@@ -87,10 +91,27 @@
     <string name="simple_scan_denied" formatted="false">スキャンにはカメラが必要です。宛先は貼り付けでも追加できます。</string>
     <string name="simple_error_not_contact" formatted="false">チャットは連絡先とのみ使えます。先にこの人を追加してください。</string>
     <string name="simple_error_chat" formatted="false">このメッセージは送れません（空、長すぎる、または待機中が多すぎます）。</string>
+    <string name="simple_chat_ping" formatted="false">ピン</string>
+    <string name="simple_error_ping" formatted="false">ピンを送ったばかりです。少し待ってください。</string>
+    <string name="simple_contact_mute" formatted="false">通知音を消す</string>
+    <string name="simple_contact_unmute" formatted="false">通知音をオンにする</string>
+    <string name="simple_error_file" formatted="false">このファイルは送信できません（空、16 MB 超、同時に多すぎる、または空き容量なし）。</string>
+    <string name="simple_file_attach" formatted="false">ファイルや画像を送る</string>
+    <string name="simple_file_accept" formatted="false">受け取る</string>
+    <string name="simple_file_decline" formatted="false">断る</string>
+    <string name="simple_file_open" formatted="false">開く</string>
+    <string name="simple_file_save" formatted="false">端末に保存</string>
+    <string name="simple_file_waiting" formatted="false">相手を待っています</string>
+    <string name="simple_file_offered" formatted="false">ファイルを送ろうとしています</string>
+    <string name="simple_file_active" formatted="false">送受信中</string>
+    <string name="simple_file_done" formatted="false">完了</string>
+    <string name="simple_file_refused" formatted="false">断られました</string>
+    <string name="simple_file_failed" formatted="false">失敗しました</string>
     <string name="simple_chat_open" formatted="false">メッセージ</string>
     <string name="simple_chat_send" formatted="false">送信</string>
     <string name="simple_chat_hint" formatted="false">メッセージを入力</string>
     <string name="simple_chat_empty" formatted="false">メッセージはまだありません。</string>
+    <string name="simple_chats_empty" formatted="false">まだ会話がありません。連絡先を開いて挨拶しましょう。</string>
     <string name="simple_chat_clear" formatted="false">チャットを削除</string>
     <string name="simple_done" formatted="false">完了しました。</string>
     <string name="simple_chat_new" formatted="false">新着 {count}</string>
@@ -106,7 +127,7 @@
     <string name="simple_room_share" formatted="false">招待を共有</string>
     <string name="simple_room_leave" formatted="false">ルームを退出</string>
     <string name="simple_room_empty" formatted="false">ルームはまだありません。</string>
-    <string name="simple_room_members" formatted="false">{count} 人</string>
+    <string name="simple_room_members" formatted="false">{count} 人オンライン</string>
     <string name="simple_room_ends" formatted="false">{time} まで</string>
     <string name="simple_backup_confirm" formatted="false">保存しました</string>
     <string name="simple_backup_warn" formatted="false">コードは秘密にしてください。持っている人はあなたのアカウントを使えます。</string>
@@ -119,6 +140,10 @@
     <string name="simple_pair_hide" formatted="false">通常のコードを表示</string>
     <string name="simple_nav_chats" formatted="false">チャット</string>
     <string name="simple_nav_me" formatted="false">自分</string>
+    <string name="simple_tile_contacts" formatted="false">連絡先</string>
+    <string name="simple_tile_unread" formatted="false">未読</string>
+    <string name="simple_tile_direct" formatted="false">直接接続</string>
+    <string name="simple_tile_reachable" formatted="false">到達可能</string>
     <string name="simple_settings_language" formatted="false">言語</string>
     <string name="simple_settings_language_system" formatted="false">システムの設定</string>
     <string name="simple_backup_password" formatted="false">ファイルのパスワード</string>

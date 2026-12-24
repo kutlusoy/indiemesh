@@ -72,6 +72,7 @@ fn error_note(error: &EasyError) -> Note {
         EasyError::Short => "simple.error.short",
         EasyError::NotContact => "simple.error.not_contact",
         EasyError::Chat(_) => "simple.error.chat",
+        EasyError::File(_) => "simple.error.file",
         EasyError::Room(im_app::room::RoomError::Invite) => "simple.error.invite",
         EasyError::Room(im_app::room::RoomError::Ended) => "simple.error.room_ended",
         EasyError::Room(_) => "simple.error.room",
@@ -87,6 +88,7 @@ pub struct Row {
     pub blocked: bool,
     pub online: bool,
     pub repair: bool,
+    pub muted: bool,
 }
 
 /// Everything the home screen shows.
@@ -135,6 +137,9 @@ impl App {
             },
             None => Easy::start(identity, Settings::default()).map_err(node_error)?,
         };
+        let mut easy = easy;
+        easy.set_file_dir(store.dir().join("files"))
+            .map_err(|_| io::Error::other("files"))?;
         Ok(Self {
             store,
             easy,
@@ -203,6 +208,86 @@ impl App {
             Ok(()) => {
                 self.persist();
                 Note::ok("simple.done")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    /// Sends the file at `path`; the name shown is the last part of the path.
+    pub fn file_send(&mut self, address: &str, path: &str) -> Note {
+        let path = std::path::Path::new(path);
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        match self.easy.file_send(address, name, path) {
+            Ok(id) => {
+                self.persist();
+                Note::ok("simple.done").with("id", &id)
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn file_accept(&mut self, id: &str) -> Note {
+        let result = self.easy.file_accept(id);
+        self.file_note(result)
+    }
+
+    pub fn file_refuse(&mut self, id: &str) -> Note {
+        let result = self.easy.file_refuse(id);
+        self.file_note(result)
+    }
+
+    pub fn file_remove(&mut self, id: &str) -> Note {
+        let result = self.easy.file_remove(id);
+        self.file_note(result)
+    }
+
+    /// Copies a received file to `target`, which must not exist yet.
+    pub fn file_save(&mut self, id: &str, target: &str) -> Note {
+        let Some(from) = self.easy.file_path(id) else {
+            return Note::error("simple.error.file");
+        };
+        let copied = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(target)
+            .and_then(|mut out| std::io::copy(&mut std::fs::File::open(from)?, &mut out));
+        match copied {
+            Ok(_) => Note::ok("simple.done"),
+            Err(_) => Note::error("simple.error.file"),
+        }
+    }
+
+    fn file_note(&mut self, result: Result<(), EasyError>) -> Note {
+        match result {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn set_muted(&mut self, address: &str, on: bool) -> Note {
+        match self.easy.set_muted(address, on) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn chat_ping(&mut self, address: &str) -> Note {
+        match self.easy.chat_ping(address) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(EasyError::Chat(im_app::chat::ChatError::TooSoon)) => {
+                Note::error("simple.error.ping")
             }
             Err(error) => error_note(&error),
         }
@@ -410,6 +495,7 @@ fn row(contact: Contact) -> Row {
         blocked: contact.blocked,
         online: contact.online,
         repair: contact.repair,
+        muted: contact.muted,
     }
 }
 

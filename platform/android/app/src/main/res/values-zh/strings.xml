@@ -24,6 +24,9 @@
     <string name="simple_contact_unblock" formatted="false">取消屏蔽</string>
     <string name="simple_contact_remove" formatted="false">移除</string>
     <string name="simple_add_scan" formatted="false">扫描二维码</string>
+    <string name="simple_add_picture" formatted="false">从图片读取二维码</string>
+    <string name="simple_scan_none" formatted="false">图片中没有找到二维码。</string>
+    <string name="simple_room_qr" formatted="false">显示为二维码</string>
     <string name="simple_add_nearby" formatted="false">附近的人</string>
     <string name="simple_add_paste" formatted="false">粘贴地址</string>
     <string name="simple_add_confirm" formatted="false">添加 {name}？
@@ -79,6 +82,7 @@
     <string name="simple_service_stop" formatted="false">停止</string>
     <string name="simple_service_paused" formatted="false">已暂停</string>
     <string name="simple_service_paused_battery" formatted="false">为节省电量已暂停</string>
+    <string name="simple_service_counts" formatted="false">直接连接：{direct} · 可达：{reachable}</string>
     <string name="simple_settings_guard" formatted="false">电量低时暂停</string>
     <string name="simple_settings_guard_hint" formatted="false">未充电且低于15%时，以及省电模式下。充电时会继续。</string>
     <string name="simple_tray_open" formatted="false">打开 IndieMesh</string>
@@ -87,10 +91,27 @@
     <string name="simple_scan_denied" formatted="false">扫描需要相机。你仍然可以粘贴地址。</string>
     <string name="simple_error_not_contact" formatted="false">聊天仅限联系人。请先添加此人。</string>
     <string name="simple_error_chat" formatted="false">无法发送此消息（为空、过长或等待中的太多）。</string>
+    <string name="simple_chat_ping" formatted="false">提醒</string>
+    <string name="simple_error_ping" formatted="false">你刚刚发送过提醒，请稍等。</string>
+    <string name="simple_contact_mute" formatted="false">静音提醒</string>
+    <string name="simple_contact_unmute" formatted="false">开启提醒</string>
+    <string name="simple_error_file" formatted="false">无法发送此文件（为空、超过 16 MB、同时太多或空间不足）。</string>
+    <string name="simple_file_attach" formatted="false">发送文件或图片</string>
+    <string name="simple_file_accept" formatted="false">接受</string>
+    <string name="simple_file_decline" formatted="false">拒绝</string>
+    <string name="simple_file_open" formatted="false">打开</string>
+    <string name="simple_file_save" formatted="false">保存到设备</string>
+    <string name="simple_file_waiting" formatted="false">等待联系人</string>
+    <string name="simple_file_offered" formatted="false">想给你发送文件</string>
+    <string name="simple_file_active" formatted="false">传输中</string>
+    <string name="simple_file_done" formatted="false">完成</string>
+    <string name="simple_file_refused" formatted="false">已拒绝</string>
+    <string name="simple_file_failed" formatted="false">失败</string>
     <string name="simple_chat_open" formatted="false">消息</string>
     <string name="simple_chat_send" formatted="false">发送</string>
     <string name="simple_chat_hint" formatted="false">输入消息</string>
     <string name="simple_chat_empty" formatted="false">还没有消息。</string>
+    <string name="simple_chats_empty" formatted="false">还没有对话。打开联系人打个招呼吧。</string>
     <string name="simple_chat_clear" formatted="false">删除聊天</string>
     <string name="simple_done" formatted="false">完成。</string>
     <string name="simple_chat_new" formatted="false">{count} 条新消息</string>
@@ -106,7 +127,7 @@
     <string name="simple_room_share" formatted="false">分享邀请</string>
     <string name="simple_room_leave" formatted="false">离开房间</string>
     <string name="simple_room_empty" formatted="false">还没有房间。</string>
-    <string name="simple_room_members" formatted="false">在线 {count} 人</string>
+    <string name="simple_room_members" formatted="false">{count} 人在线</string>
     <string name="simple_room_ends" formatted="false">至 {time}</string>
     <string name="simple_backup_confirm" formatted="false">我已保存</string>
     <string name="simple_backup_warn" formatted="false">请保密此代码：拥有它的人可以接管你的账户。</string>
@@ -119,6 +140,10 @@
     <string name="simple_pair_hide" formatted="false">显示普通二维码</string>
     <string name="simple_nav_chats" formatted="false">聊天</string>
     <string name="simple_nav_me" formatted="false">我</string>
+    <string name="simple_tile_contacts" formatted="false">联系人</string>
+    <string name="simple_tile_unread" formatted="false">未读</string>
+    <string name="simple_tile_direct" formatted="false">直接连接</string>
+    <string name="simple_tile_reachable" formatted="false">可达</string>
     <string name="simple_settings_language" formatted="false">语言</string>
     <string name="simple_settings_language_system" formatted="false">跟随系统</string>
     <string name="simple_backup_password" formatted="false">文件密码</string>

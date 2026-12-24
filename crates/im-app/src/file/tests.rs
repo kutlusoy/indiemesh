@@ -1,0 +1,181 @@
+use super::*;
+use crate::{
+    gateway::tests::{join, key},
+    Config,
+};
+use std::time::Duration;
+
+const TICK: Duration = Duration::from_millis(2);
+
+struct Side {
+    node: Node,
+    files: Files,
+    trust: TrustStore<8>,
+}
+
+fn dir(name: &str) -> PathBuf {
+    let path = std::env::temp_dir().join(format!("im-file-{}-{name}", std::process::id()));
+    let _ = fs::remove_dir_all(&path);
+    path
+}
+
+fn side(seed: u8, name: &str) -> Side {
+    let node = Node::new(key(seed), Config::default()).unwrap();
+    let trust = TrustStore::new(node.peer_id());
+    Side {
+        node,
+        files: Files::new(dir(name)).unwrap(),
+        trust,
+    }
+}
+
+fn add(side: &mut Side, other: PeerId) {
+    side.trust.trust_verified(other, Caps::MESSAGE).unwrap();
+}
+
+fn step(a: &mut Side, b: &mut Side, now: u64) {
+    for s in [&mut *a, &mut *b] {
+        let events = s.node.poll(TICK);
+        s.files.poll(&mut s.node, &s.trust, &events, now);
+    }
+}
+
+fn run(
+    a: &mut Side,
+    b: &mut Side,
+    from: u64,
+    rounds: u64,
+    done: impl Fn(&Side, &Side) -> bool,
+) -> bool {
+    for i in 0..rounds {
+        step(a, b, from + i);
+        if done(a, b) {
+            return true;
+        }
+    }
+    false
+}
+
+fn pair(name: &str) -> (Side, Side, PeerId, PeerId) {
+    let (mut a, mut b) = (side(1, &format!("{name}a")), side(2, &format!("{name}b")));
+    let (pa, pb) = (a.node.peer_id(), b.node.peer_id());
+    add(&mut a, pb);
+    add(&mut b, pa);
+    step(&mut a, &mut b, 0);
+    join(&mut a.node, &mut b.node);
+    (a, b, pa, pb)
+}
+
+fn source(name: &str, size: usize) -> (PathBuf, Vec<u8>) {
+    let data: Vec<u8> = (0..size).map(|i| (i * 7 + i / 251) as u8).collect();
+    let path = dir(name);
+    fs::write(&path, &data).unwrap();
+    (path, data)
+}
+
+fn state(side: &Side, id: &FileId) -> State {
+    side.files.info(id).unwrap().state
+}
+
+#[test]
+fn a_picture_arrives_without_a_tap_and_matches() {
+    let (mut a, mut b, pa, pb) = pair("pic");
+    let (path, data) = source("pic-src", 100_000);
+    let id = a.files.send(pb, "photo.jpg", &path).unwrap();
+    assert!(run(&mut a, &mut b, 1, 3000, |a, _| state(a, &id) == State::Done));
+    assert_eq!(fs::read(b.files.stored_path(&id).unwrap()).unwrap(), data);
+    let got = b.files.list(&pa);
+    assert_eq!(got.len(), 1);
+    assert_eq!(
+        (got[0].name.as_str(), got[0].state),
+        ("photo.jpg", State::Done)
+    );
+}
+
+#[test]
+fn another_file_waits_for_a_tap() {
+    let (mut a, mut b, pa, pb) = pair("tap");
+    let (path, data) = source("tap-src", 20_000);
+    let id = a.files.send(pb, "notes.txt", &path).unwrap();
+    run(&mut a, &mut b, 1, 300, |_, b| b.files.info(&id).is_some());
+    assert_eq!(state(&b, &id), State::Offered);
+    assert!(!run(&mut a, &mut b, 400, 200, |a, _| state(a, &id)
+        == State::Done));
+    b.files.accept(&id).unwrap();
+    assert!(run(&mut a, &mut b, 700, 2000, |a, _| state(a, &id)
+        == State::Done));
+    assert_eq!(state(&b, &id), State::Done);
+    assert_eq!(fs::read(b.files.stored_path(&id).unwrap()).unwrap(), data);
+    assert_eq!(b.files.list(&pa)[0].size, 20_000);
+}
+
+#[test]
+fn a_refused_file_is_not_kept() {
+    let (mut a, mut b, _, pb) = pair("no");
+    let (path, _) = source("no-src", 5_000);
+    let id = a.files.send(pb, "x.bin", &path).unwrap();
+    run(&mut a, &mut b, 1, 300, |_, b| b.files.info(&id).is_some());
+    b.files.refuse(&id).unwrap();
+    assert!(run(&mut a, &mut b, 400, 500, |a, _| state(a, &id)
+        == State::Refused));
+    assert!(b.files.stored_path(&id).is_none());
+}
+
+#[test]
+fn a_stranger_gets_no_file() {
+    let (mut a, mut b, pa, pb) = pair("stranger");
+    b.trust = TrustStore::new(b.node.peer_id());
+    let (path, _) = source("stranger-src", 5_000);
+    let id = a.files.send(pb, "x.png", &path).unwrap();
+    run(&mut a, &mut b, 1, 300, |_, _| false);
+    assert!(b.files.list(&pa).is_empty());
+    assert_ne!(state(&a, &id), State::Done);
+}
+
+#[test]
+fn an_interrupted_transfer_resumes() {
+    let (mut a, mut b, _, pb) = pair("resume");
+    let (path, data) = source("resume-src", 300_000);
+    let id = a.files.send(pb, "big.png", &path).unwrap();
+    run(&mut a, &mut b, 1, 3000, |_, b| {
+        b.files.info(&id).is_some_and(|i| i.done > 20_000)
+    });
+    let mid = b.files.info(&id).unwrap().done;
+    assert!(mid > 0 && mid < 300_000);
+    let ca = a.files.items[0].channel.unwrap();
+    a.node.reset(ca).unwrap();
+    assert!(run(&mut a, &mut b, 5_000, 60_000, |a, _| state(a, &id)
+        == State::Done));
+    assert_eq!(fs::read(b.files.stored_path(&id).unwrap()).unwrap(), data);
+}
+
+#[test]
+fn names_and_offers_are_checked() {
+    assert!(valid_name("a b.txt"));
+    for bad in ["", ".", "..", "a/b", "a\\b", "c:x", "a\nb"] {
+        assert!(!valid_name(bad), "{bad:?}");
+    }
+    let hash = [7u8; 32];
+    let offer = encode_offer(&[1; 8], 9, &hash, "x.txt");
+    assert_eq!(decode_offer(&offer).unwrap().3, "x.txt");
+    assert!(decode_offer(&offer[..offer.len() - 1]).is_none());
+    let mut bad = offer.clone();
+    bad[1] = 9;
+    assert!(decode_offer(&bad).is_none());
+    assert!(decode_reply(&reply(ACCEPT, &[1; 8], 5)).is_some());
+    assert!(decode_reply(&[1, 1, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0, 0]).is_none());
+}
+
+#[test]
+fn limits_are_kept() {
+    let (mut a, _, _, pb) = pair("limit");
+    let empty = dir("limit-empty");
+    fs::write(&empty, b"").unwrap();
+    assert_eq!(a.files.send(pb, "e", &empty), Err(FileError::InvalidSize));
+    let (path, _) = source("limit-src", 10);
+    assert_eq!(a.files.send(pb, "a/b", &path), Err(FileError::InvalidName));
+    for _ in 0..MAX_ACTIVE {
+        a.files.send(pb, "f.bin", &path).unwrap();
+    }
+    assert_eq!(a.files.send(pb, "f.bin", &path), Err(FileError::TooMany));
+}

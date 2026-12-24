@@ -157,6 +157,12 @@ def check_chat(rows):
     check((bytes([1, 1]) + bytes([7]) * 8 + when + struct.pack(">H", 5) + b"hello").hex()
           == find(rows, "Chat text")[0], "chat text")
     check((bytes([1, 2]) + bytes([7]) * 8).hex() == find(rows, "Chat ack")[0], "chat ack")
+    check((bytes([1, 3]) + bytes([7]) * 8 + when).hex() == find(rows, "Chat ping")[0], "chat ping")
+    check(service_id("indiemesh/file/1").hex() == find(rows, "Service identifier of `indiemesh/file/1`")[0], "file service")
+    offer = bytes([1, 1]) + bytes([5]) * 8 + struct.pack(">I", 1000) + bytes([6]) * 32 + bytes([5]) + b"a.jpg"
+    check(offer.hex() == find(rows, "File OFFER")[0], "file offer")
+    check((bytes([1, 2]) + bytes([5]) * 8 + struct.pack(">I", 300)).hex() == find(rows, "File ACCEPT")[0], "file accept")
+    check((bytes([1, 4]) + bytes([5]) * 8 + struct.pack(">I", 0)).hex() == find(rows, "File DONE")[0], "file done")
     data = bytes([1]) + rid + key + struct.pack(">I", 60) + bytes([4]) + b"Hike"
     check(base64.b32encode(data).decode().lower().rstrip("=") == find(rows, "Room invite")[0], "room invite")
 

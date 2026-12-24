@@ -32,6 +32,7 @@ public:
     void showPage(Page page);
     // The two places of Home: 0 chats, 1 me.
     void selectTab(int index);
+    void openChat(const QString &address, const QString &name);
     Page current() const;
     // Texts that still show a raw catalogue key (for the self test).
     QStringList missingTexts();
@@ -82,13 +83,14 @@ private:
 
     QLabel *welcomeTitle_, *welcomeBody_, *status_, *addressLabel_, *addressValue_, *backupBanner_, *qr_;
     QStackedWidget *tabs_ = nullptr;
-    QPushButton *navChats_ = nullptr, *navMe_ = nullptr;
+    QPushButton *navChats_ = nullptr, *navPeople_ = nullptr, *navMe_ = nullptr;
     bool pairing_ = false;
     QPushButton *pair_ = nullptr;
     QLabel *pairHint_ = nullptr;
     QPushButton *roomsButton_, *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
     QLabel *contactsTitle_;
     QListWidget *list_;
+    QListWidget *convs_;
     QLineEdit *addAddress_, *addName_, *restoreCode_;
     QLabel *addError_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;

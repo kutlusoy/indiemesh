@@ -62,9 +62,11 @@ bool dark(const QWidget *w) { return w->palette().window().color().lightness() <
 
 // One accent, rounded flat controls, light or dark like the system.
 QString sheet(bool night) {
-    const QString bg = night ? "#121418" : "#f6f7f9", card = night ? "#1c1f26" : "#ffffff",
-                  text = night ? "#e8eaed" : "#16181d", muted = night ? "#9aa1ad" : "#626976",
-                  line = night ? "#2a2e37" : "#e3e6ea", accent = "#3b6ef5";
+    // The colours of the logo: graphite and white.
+    const QString bg = night ? "#131416" : "#f4f4f5", card = night ? "#1e2024" : "#ffffff",
+                  text = night ? "#f1f1f2" : "#1a1a1c", muted = night ? "#9b9fa7" : "#646870",
+                  line = night ? "#34373d" : "#e0e0e3", accent = night ? "#f1f1f2" : "#444444",
+                  onAccent = night ? "#1b1c1f" : "#ffffff";
     return QStringLiteral(
         "QMainWindow, QDialog, QStackedWidget, QWidget#page { background: %1; }"
         "QWidget { color: %3; font-size: 14px; }"
@@ -72,7 +74,7 @@ QString sheet(bool night) {
         "QLabel[pill=true] { background: %2; border: 1px solid %5; border-radius: 14px; padding: 6px 14px; }"
         "QPushButton { background: %2; border: 1px solid %5; border-radius: 10px; padding: 9px 14px; }"
         "QPushButton:hover { border-color: %6; }"
-        "QPushButton[primary=true] { background: %6; border-color: %6; color: white; font-weight: 600; }"
+        "QPushButton[primary=true] { background: %6; border-color: %6; color: %7; font-weight: 600; }"
         "QPushButton[nav=true] { background: transparent; border: none; border-radius: 0; padding: 12px; color: %4; }"
         "QPushButton[nav=true]:checked { color: %6; font-weight: 600; border-top: 3px solid %6; }"
         "QLineEdit, QPlainTextEdit { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
@@ -82,7 +84,7 @@ QString sheet(bool night) {
         "QPushButton[ghost=true] { background: transparent; border: none; color: %4; }"
         "QPushButton[ghost=true]:hover { color: %6; }"
         "QFrame[bar=true] { background: %2; border-top: 1px solid %5; }")
-        .arg(bg, card, text, muted, line, accent);
+        .arg(bg, card, text, muted, line, accent, onAccent);
 }
 
 QIcon avatar(const QString &name) {
@@ -202,6 +204,7 @@ QWidget *MainWindow::buildHome() {
     backupNow_ = new QPushButton;
     contactsTitle_ = label();
     list_ = new QListWidget;
+    convs_ = new QListWidget;
     add_ = new QPushButton;
     settings_ = new QPushButton;
     roomsButton_ = new QPushButton;
@@ -248,6 +251,12 @@ QWidget *MainWindow::buildHome() {
     for (QLabel *l : {addressLabel_, myName_, contactsTitle_, pairHint_}) l->setProperty("muted", true);
     add_->setProperty("primary", true);
     pair_->setProperty("primary", true);
+    convs_->setIconSize(QSize(40, 40));
+    convs_->setSpacing(2);
+    connect(convs_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        const QString address = item->data(Qt::UserRole).toString();
+        if (!address.isEmpty()) openChat(address, item->data(Qt::UserRole + 1).toString());
+    });
     list_->setIconSize(QSize(40, 40));
     list_->setSpacing(2);
     auto *chats = new QWidget;
@@ -258,11 +267,16 @@ QWidget *MainWindow::buildHome() {
     cl->addWidget(status_);
     cl->addWidget(backupBanner_);
     cl->addWidget(backupNow_);
-    cl->addWidget(list_, 1);
+    cl->addWidget(convs_, 1);
+    auto *people = new QWidget;
+    auto *pl2 = new QVBoxLayout(people);
+    pl2->setContentsMargins(20, 20, 20, 12);
+    pl2->setSpacing(12);
+    pl2->addWidget(list_, 1);
     auto *actions = new QHBoxLayout;
     actions->addWidget(add_, 2);
     actions->addWidget(roomsButton_, 1);
-    cl->addLayout(actions);
+    pl2->addLayout(actions);
     auto *me = new QWidget;
     auto *ml = new QVBoxLayout(me);
     ml->setContentsMargins(20, 20, 20, 12);
@@ -284,22 +298,25 @@ QWidget *MainWindow::buildHome() {
     ml->addWidget(settings_);
     tabs_ = new QStackedWidget;
     tabs_->addWidget(chats);
+    tabs_->addWidget(people);
     tabs_->addWidget(me);
     navChats_ = new QPushButton;
+    navPeople_ = new QPushButton;
     navMe_ = new QPushButton;
     auto *bar = new QFrame;
     bar->setProperty("bar", true);
     auto *bl = new QHBoxLayout(bar);
     bl->setContentsMargins(0, 0, 0, 0);
     bl->setSpacing(0);
-    for (QPushButton *b : {navChats_, navMe_}) {
+    for (QPushButton *b : {navChats_, navPeople_, navMe_}) {
         b->setProperty("nav", true);
         b->setCheckable(true);
         b->setCursor(Qt::PointingHandCursor);
         bl->addWidget(b);
     }
     connect(navChats_, &QPushButton::clicked, this, [this] { selectTab(0); });
-    connect(navMe_, &QPushButton::clicked, this, [this] { selectTab(1); });
+    connect(navPeople_, &QPushButton::clicked, this, [this] { selectTab(1); });
+    connect(navMe_, &QPushButton::clicked, this, [this] { selectTab(2); });
     auto *page = new QWidget;
     page->setObjectName(QStringLiteral("page"));
     auto *pl = new QVBoxLayout(page);
@@ -311,10 +328,19 @@ QWidget *MainWindow::buildHome() {
     return page;
 }
 
+void MainWindow::openChat(const QString &address, const QString &name) {
+    ChatWindow *&window = chats_[address];
+    if (!window) window = new ChatWindow(client_, strings_, address, name);
+    window->show();
+    window->raise();
+    window->activateWindow();
+}
+
 void MainWindow::selectTab(int index) {
     tabs_->setCurrentIndex(index);
     navChats_->setChecked(index == 0);
-    navMe_->setChecked(index == 1);
+    navPeople_->setChecked(index == 1);
+    navMe_->setChecked(index == 2);
 }
 
 QWidget *MainWindow::buildAdd() {
@@ -483,11 +509,7 @@ QWidget *MainWindow::buildContact() {
     connect(contactChat_, &QPushButton::clicked, this, [this] {
         if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
         const Contact c = last_.contacts.at(selected_);
-        ChatWindow *&window = chats_[c.address];
-        if (!window) window = new ChatWindow(client_, strings_, c.address, c.name);
-        window->show();
-        window->raise();
-        window->activateWindow();
+        openChat(c.address, c.name);
     });
     connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     return column({contactName_, contactAddress_, contactState_, contactChat_, contactRename_, contactBlock_, contactRemove_, contactBack_});
@@ -673,6 +695,7 @@ void MainWindow::applyTexts() {
     restoreLink_->setText(t("simple.welcome.restore"));
     addressLabel_->setText(t("simple.home.my_address"));
     navChats_->setText(t("simple.nav.chats"));
+    navPeople_->setText(t("simple.tile.contacts"));
     navMe_->setText(t("simple.nav.me"));
     copy_->setText(t("simple.home.copy"));
     pair_->setText(t(pairing_ ? "simple.pair.hide" : "simple.pair.show"));
@@ -892,6 +915,34 @@ void MainWindow::refresh() {
             auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.home.empty")));
             item->setFlags(Qt::NoItemFlags);
             list_->addItem(item);
+        }
+        navChats_->setText(strings_.get(QStringLiteral("simple.nav.chats")) + (home.unread > 0 ? QStringLiteral("  \u25CF %1").arg(home.unread) : QString()));
+        convs_->clear();
+        for (const Conversation &conv : client_.chats()) {
+            QString name;
+            for (const Contact &c : home.contacts) {
+                if (c.address == conv.address) name = c.name;
+            }
+            if (name.isEmpty()) continue;
+            QString preview = (conv.flags & 4) ? QString::fromUtf8("\xF0\x9F\x94\x94 ") + strings_.get(QStringLiteral("simple.chat.ping")) : conv.preview;
+            if (conv.flags & 1) preview = ((conv.flags & 2) ? QStringLiteral("\u2713 ") : QStringLiteral("\u2026 ")) + preview;
+            const QDateTime when = QDateTime::fromMSecsSinceEpoch(conv.timeMs);
+            const QString stamp = when.date() == QDate::currentDate() ? when.toString(QStringLiteral("HH:mm")) : QLocale().toString(when.date(), QLocale::ShortFormat);
+            const QString badge = conv.unread > 0 ? QStringLiteral("  \u25CF %1").arg(conv.unread) : QString();
+            auto *item = new QListWidgetItem(avatar(name), name + QStringLiteral("  \u00B7  ") + stamp + badge + QLatin1Char('\n') + preview);
+            if (conv.unread > 0) {
+                QFont f = item->font();
+                f.setBold(true);
+                item->setFont(f);
+            }
+            item->setData(Qt::UserRole, conv.address);
+            item->setData(Qt::UserRole + 1, name);
+            convs_->addItem(item);
+        }
+        if (convs_->count() == 0) {
+            auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.chats.empty")));
+            item->setFlags(Qt::NoItemFlags);
+            convs_->addItem(item);
         }
     }
 }
