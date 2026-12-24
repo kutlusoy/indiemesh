@@ -178,7 +178,7 @@ public final class SimpleActivity extends Activity {
         if (!host.open(this)) {
             LinearLayout page = page();
             text(page, SimpleText.get(this, "simple.error.no_node"));
-            setContentView(scroll(page));
+            setScreen(scroll(page));
             screen = Screen.WELCOME;
             return;
         }
@@ -327,6 +327,10 @@ public final class SimpleActivity extends Activity {
 
     // ---- screens ---------------------------------------------------------------------
 
+    private void setScreen(View content) {
+        setContentView(Edge.wrap(this, content, bg(), !night()));
+    }
+
     private void show(Screen next) {
         ui.removeCallbacks(refresh);
         ui.removeCallbacks(chatRefresh);
@@ -352,7 +356,7 @@ public final class SimpleActivity extends Activity {
         text(page, t("simple.welcome.body"));
         style(button(page, t("simple.welcome.start"), v -> openAndShowHome()), true);
         button(page, t("simple.welcome.restore"), v -> show(Screen.RESTORE));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
     }
 
     private void restore() {
@@ -384,7 +388,7 @@ public final class SimpleActivity extends Activity {
             });
         }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.WELCOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
     }
 
     private int homeTab;
@@ -471,7 +475,7 @@ public final class SimpleActivity extends Activity {
             bar.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
         }
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
-        setContentView(root);
+        setScreen(root);
 
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (screen != Screen.HOME) return;
@@ -631,7 +635,7 @@ public final class SimpleActivity extends Activity {
                 .setNegativeButton(t("simple.dialog.back"), null).show();
         }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
             if (answer == null || screen != Screen.ADD) return;
             boolean any = false;
@@ -698,7 +702,7 @@ public final class SimpleActivity extends Activity {
                 .setNegativeButton(t("simple.expert.cancel"), null).show());
         remove.setTextColor(Color.parseColor("#D64545"));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.CONTACT) return;
             boolean blocked = false;
@@ -818,7 +822,7 @@ public final class SimpleActivity extends Activity {
         sendParams.leftMargin = dp(8);
         row.addView(send, sendParams);
         root.addView(row);
-        setContentView(root);
+        setScreen(root);
         chatShown = -1;
         loadChat();
     }
@@ -934,7 +938,7 @@ public final class SimpleActivity extends Activity {
                     if (answer != null && answer.ok) show(Screen.ROOMS); else note(answer);
                 }));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("rooms"), answer -> {
             if (answer == null || screen != Screen.ROOMS) return;
             int count = 0;
@@ -1016,7 +1020,7 @@ public final class SimpleActivity extends Activity {
         });
         button(page, t("simple.backup.later"), v ->
                 ask(() -> SimpleHost.get().ask("backup-later"), a -> show(Screen.HOME)));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("recovery-code"), answer -> {
             if (answer == null || !answer.ok || screen != Screen.BACKUP) {
                 note(answer);
@@ -1046,7 +1050,7 @@ public final class SimpleActivity extends Activity {
         list.setOrientation(LinearLayout.VERTICAL);
         page.addView(list);
         button(page, t("simple.dialog.back"), v -> ask(() -> SimpleHost.get().ask("backup-done"), a -> show(Screen.HOME)));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("backup-shares", String.valueOf(sharesNeeded), String.valueOf(sharesTotal)), answer -> {
             if (answer == null || !answer.ok || screen != Screen.SHARES) {
                 note(answer);
@@ -1113,7 +1117,7 @@ public final class SimpleActivity extends Activity {
         hint(page, SimpleText.get(this, "simple.version",
                 Collections.singletonMap("version", versionName())));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         background.setChecked(prefs().getBoolean("background", false));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.SETTINGS) return;
@@ -1179,7 +1183,7 @@ public final class SimpleActivity extends Activity {
             ask(() -> SimpleHost.get().ask("dial", parts[0], parts[1], parts[2]), this::note);
         });
         button(page, t("simple.dialog.back"), v -> show(Screen.SETTINGS));
-        setContentView(scroll(page));
+        setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
             StringBuilder out = new StringBuilder();
