@@ -68,9 +68,11 @@ public final class SimpleActivity extends Activity {
     private int chatShown = -1;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
-            if (screen == Screen.HOME) show(Screen.HOME);
+            if (screen == Screen.HOME && homeLoad != null) homeLoad.run();
         }
     };
+    /** Fills the open Home page in place, so the page is not rebuilt (and does not flicker) on every refresh. */
+    private Runnable homeLoad;
 
     @Override protected void attachBaseContext(android.content.Context base) {
         super.attachBaseContext(SimpleText.localized(base));
@@ -258,10 +260,12 @@ public final class SimpleActivity extends Activity {
         if (text.equals(t("simple.dialog.back"))) {
             button.setBackground(null);
             button.setTextColor(muted());
+            button.setTypeface(null, android.graphics.Typeface.NORMAL);
+            button.setElevation(0);
         }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        params.topMargin = dp(8);
+        params.topMargin = dp(10);
         page.addView(button, params);
         return button;
     }
@@ -269,8 +273,13 @@ public final class SimpleActivity extends Activity {
     private void style(Button button, boolean primary) {
         button.setAllCaps(false);
         button.setTextColor(primary ? Color.WHITE : ink());
-        button.setBackground(primary ? rounded(ACCENT, ACCENT, 12) : rounded(card(), line(), 12));
-        button.setMinHeight(dp(48));
+        button.setBackground(primary ? rounded(ACCENT, ACCENT, 16) : rounded(card(), line(), 16));
+        button.setMinHeight(dp(56));
+        button.setMinimumHeight(dp(56));
+        button.setTextSize(16);
+        button.setTypeface(null, android.graphics.Typeface.BOLD);
+        button.setPadding(dp(20), dp(12), dp(20), dp(12));
+        button.setElevation(primary ? dp(2) : 0);
         button.setStateListAnimator(null);
     }
 
@@ -477,8 +486,11 @@ public final class SimpleActivity extends Activity {
         root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
         setScreen(root);
 
-        ask(() -> SimpleHost.get().ask("home"), answer -> {
+        final boolean[] qrShown = {false};
+        homeLoad = () -> ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (screen != Screen.HOME) return;
+            banner.removeAllViews();
+            contacts.removeAllViews();
             if (answer == null || !answer.ok) {
                 status.setText(t("simple.error.no_node"));
                 ui.postDelayed(refresh, REFRESH_MS);
@@ -491,9 +503,14 @@ public final class SimpleActivity extends Activity {
                     : t(answer.field("status")));
             String mine = answer.field("address");
             address.setText(t("simple.home.my_address") + "\n" + mine);
-            ask(() -> SimpleHost.get().ask("qr"), qr -> {
-                if (qr != null && qr.ok) code.setImageBitmap(qrBitmap(qr));
-            });
+            if (!qrShown[0]) {
+                ask(() -> SimpleHost.get().ask("qr"), qr -> {
+                    if (qr != null && qr.ok) {
+                        code.setImageBitmap(qrBitmap(qr));
+                        qrShown[0] = true;
+                    }
+                });
+            }
             copy.setOnClickListener(v -> copy(mine));
             share.setOnClickListener(v -> share(mine));
             String shortForm = answer.field("short");
@@ -533,6 +550,7 @@ public final class SimpleActivity extends Activity {
             if (count == 0) text(contacts, t("simple.home.empty"));
             ui.postDelayed(refresh, REFRESH_MS);
         });
+        homeLoad.run();
     }
 
     /** A round avatar with the initial; the colour follows the name. */
