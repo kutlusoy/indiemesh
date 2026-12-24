@@ -147,6 +147,135 @@ fn psk_vectors_are_stable() {
     }
 }
 
+/// The compact radio handshake (IM-Radio: compact profile) under a shared
+/// secret `07 x 32`: `Noise_IKpsk2`, the static keys are the X25519 forms of
+/// the identities. Entropy block 0 is the initiator ephemeral key, block 1
+/// the responder ephemeral key.
+fn compact_psk_vectors() -> Vec<(&'static str, Vec<u8>)> {
+    use im_session::compact;
+    COUNTER.with(|c| c.set(0));
+    let (a, b) = (key(1), key(2));
+    let psk = [7u8; 32];
+    let (initiator, first) =
+        compact::Initiator::start_psk(&a, b.peer_id().unwrap(), psk, entropy).unwrap();
+    let known = a.peer_id().unwrap();
+    let (mut responder_session, second, next_responder) = compact::accept_psk(
+        &b,
+        entropy,
+        &first,
+        |s| (s == &known.x25519_public()).then_some(known),
+        |_| Some(psk),
+    )
+    .unwrap();
+    let (mut initiator_session, next_initiator) = initiator.finish_next(&second).unwrap();
+    assert_eq!(next_initiator, Some(next_responder));
+    let mut record = [0u8; 64];
+    let n = initiator_session.seal(b"vector", 64, &mut record).unwrap();
+    let mut plain = [0u8; 64];
+    let m = responder_session.open(&record[..n], &mut plain).unwrap();
+    assert_eq!(&plain[..m], b"vector");
+    vec![
+        ("compact_psk_first", first.to_vec()),
+        ("compact_psk_second", second.to_vec()),
+        ("compact_psk_next", next_responder.to_vec()),
+    ]
+}
+
+const PINNED_COMPACT_PSK: &[(&str, &str)] = &[
+    ("compact_psk_first", "0146209134864fc8472924a25a584e302f3ed3f654c111a52fdd6dd98b0167444175990af7259066f63495c6b9970a59bc07c177ce3ef71976788744ffd7def38a5fc67ba8b105615fbd1081ac254a39f46429421224d2c066f413def714f7482d"),
+    ("compact_psk_second", "7494a68d2bd6c875d99598a7b92cc360a4074f683c0aff49cd77070d14803a5187a0ad05275327eefcdc889b72ab6188"),
+    ("compact_psk_next", "773e3902d26d7a2b55653124294573227c4e32e32b2948ef5bc3fc87dad5e0ed"),
+];
+
+#[test]
+#[ignore]
+fn print_compact_psk_vectors() {
+    for (name, bytes) in compact_psk_vectors() {
+        println!("(\"{name}\", \"{}\"),", hex(&bytes));
+    }
+}
+
+#[test]
+fn compact_psk_vectors_are_stable() {
+    let produced = compact_psk_vectors();
+    assert_eq!(produced.len(), PINNED_COMPACT_PSK.len());
+    for ((name, bytes), (pinned_name, pinned)) in produced.iter().zip(PINNED_COMPACT_PSK) {
+        assert_eq!(name, pinned_name);
+        assert_eq!(&hex(bytes), pinned, "{name}");
+    }
+}
+
+/// The datagram handshake under a shared secret `07 x 32`, with the Retry of
+/// the plain datagram vectors. Entropy as in `psk_vectors`.
+fn datagram_psk_vectors() -> Vec<(&'static str, Vec<u8>)> {
+    use im_session::datagram::Flight;
+    use im_session::open::{
+        cookie::{parse_retry, CookieGate},
+        datagram::{Initiator, Mode, Responder},
+    };
+    COUNTER.with(|c| c.set(0));
+    let (a, b) = (key(1), key(2));
+    let psk = [7u8; 32];
+    let gate = CookieGate::new([0x11; 32]);
+    let retry = gate.retry(b"192.0.2.1:4000", 1_000_000);
+    let prefix = parse_retry(&retry).unwrap();
+    let (initiator, first) = Initiator::start_psk(&a, None, Mode::Datagram, psk, entropy).unwrap();
+    let with_cookie = initiator.with_cookie(&prefix);
+    let (responder, second) =
+        Responder::accept_psk(&b, Mode::Datagram, entropy, &first, &[psk]).unwrap();
+    let Flight::Accepted((waiting, third, initiator_proof)) = initiator.receive_flight(&a, &second)
+    else {
+        panic!("second flight")
+    };
+    let next_initiator = waiting.next_psk();
+    let Flight::Accepted(await_proof) = responder.receive_flight(&third) else {
+        panic!("third flight")
+    };
+    let Flight::Accepted(pending) = await_proof.receive_flight(&initiator_proof) else {
+        panic!("initiator proof")
+    };
+    assert_eq!(pending.next_psk(), next_initiator);
+    let (_, responder_proof) = pending.admit(&b).unwrap();
+    let Flight::Accepted(_) = waiting.finish_flight(&responder_proof) else {
+        panic!("responder proof")
+    };
+    vec![
+        ("datagram_psk_first_with_cookie", with_cookie),
+        ("datagram_psk_second", second.to_vec()),
+        ("datagram_psk_third", third.to_vec()),
+        ("datagram_psk_initiator_proof", initiator_proof.to_vec()),
+        ("datagram_psk_responder_proof", responder_proof.to_vec()),
+        ("datagram_psk_next", next_initiator.unwrap().to_vec()),
+    ]
+}
+
+const PINNED_DATAGRAM_PSK: &[(&str, &str)] = &[
+    ("datagram_psk_first_with_cookie", "00000010ada283168a148c8505a385192c87c0cae8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce250d9f248becffcb1473009b7eb4423b860"),
+    ("datagram_psk_second", "006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60b0c11f29a375d0287da59d13f1631167d162f725456be85a14cc697140df043f3"),
+    ("datagram_psk_third", "319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa881aa63c70d410871a63a4c0bf4ec6a41f3a188a9470653eaa80c44a241cfce2b"),
+    ("datagram_psk_initiator_proof", "0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e2bda5526ce3bc70837d2fa83c42dde480649c0f1f559c59f0a5864ebbdafa27119965cbaa78fe20204266b8a9c6321caa265418277cf22ef040b6ef626e25328702075b90f5841421c7421065da9424a5"),
+    ("datagram_psk_responder_proof", "8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcaf952dc07901e1d8c2b29e14dfbf2f4cda21a4b9e6aa9f778ce46317b02411cdd6aa21d3e121fb8f4589090ccd55c2a25aad4736ceced8007ccfc1a322d207c34d63029049763e9b1b55779eaa0485fa9b"),
+    ("datagram_psk_next", "cb94173f701b720f156ac7d2243d303f545d04217706d6294aa75b5c738f04f5"),
+];
+
+#[test]
+#[ignore]
+fn print_datagram_psk_vectors() {
+    for (name, bytes) in datagram_psk_vectors() {
+        println!("(\"{name}\", \"{}\"),", hex(&bytes));
+    }
+}
+
+#[test]
+fn datagram_psk_vectors_are_stable() {
+    let produced = datagram_psk_vectors();
+    assert_eq!(produced.len(), PINNED_DATAGRAM_PSK.len());
+    for ((name, bytes), (pinned_name, pinned)) in produced.iter().zip(PINNED_DATAGRAM_PSK) {
+        assert_eq!(name, pinned_name);
+        assert_eq!(&hex(bytes), pinned, "{name}");
+    }
+}
+
 /// Two sessions of `mode` from the open datagram handshake (IM-Links: open handshake), with the fixed entropy.
 fn open_pair(
     mode: open::datagram::Mode,
