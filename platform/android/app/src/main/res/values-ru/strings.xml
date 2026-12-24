@@ -92,6 +92,17 @@
     <string name="simple_error_not_contact" formatted="false">Чат работает только с контактами. Сначала добавьте этого человека.</string>
     <string name="simple_error_chat" formatted="false">Это сообщение нельзя отправить (пустое, слишком длинное или слишком много в очереди).</string>
     <string name="simple_error_file" formatted="false">Этот файл нельзя отправить (пустой, больше 16 МБ, слишком много сразу или нет места).</string>
+    <string name="simple_file_attach" formatted="false">Отправить файл или картинку</string>
+    <string name="simple_file_accept" formatted="false">Принять</string>
+    <string name="simple_file_decline" formatted="false">Отклонить</string>
+    <string name="simple_file_open" formatted="false">Открыть</string>
+    <string name="simple_file_save" formatted="false">Сохранить на устройство</string>
+    <string name="simple_file_waiting" formatted="false">Ожидание контакта</string>
+    <string name="simple_file_offered" formatted="false">Хочет отправить вам файл</string>
+    <string name="simple_file_active" formatted="false">Передаётся</string>
+    <string name="simple_file_done" formatted="false">Готово</string>
+    <string name="simple_file_refused" formatted="false">Отклонено</string>
+    <string name="simple_file_failed" formatted="false">Не удалось</string>
     <string name="simple_chat_open" formatted="false">Сообщение</string>
     <string name="simple_chat_send" formatted="false">Отправить</string>
     <string name="simple_chat_hint" formatted="false">Напишите сообщение</string>

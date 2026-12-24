@@ -92,6 +92,17 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_error_not_contact" formatted="false">Chat geht nur mit Kontakten. Füge die Person zuerst hinzu.</string>
     <string name="simple_error_chat" formatted="false">Diese Nachricht kann nicht gesendet werden (leer, zu lang oder zu viele warten).</string>
     <string name="simple_error_file" formatted="false">Diese Datei kann nicht gesendet werden (leer, über 16 MB, zu viele gleichzeitig oder kein Platz).</string>
+    <string name="simple_file_attach" formatted="false">Datei oder Bild senden</string>
+    <string name="simple_file_accept" formatted="false">Annehmen</string>
+    <string name="simple_file_decline" formatted="false">Ablehnen</string>
+    <string name="simple_file_open" formatted="false">Öffnen</string>
+    <string name="simple_file_save" formatted="false">Auf dem Gerät speichern</string>
+    <string name="simple_file_waiting" formatted="false">Wartet auf den Kontakt</string>
+    <string name="simple_file_offered" formatted="false">Möchte dir eine Datei senden</string>
+    <string name="simple_file_active" formatted="false">Wird übertragen</string>
+    <string name="simple_file_done" formatted="false">Fertig</string>
+    <string name="simple_file_refused" formatted="false">Abgelehnt</string>
+    <string name="simple_file_failed" formatted="false">Fehlgeschlagen</string>
     <string name="simple_chat_open" formatted="false">Nachricht</string>
     <string name="simple_chat_send" formatted="false">Senden</string>
     <string name="simple_chat_hint" formatted="false">Nachricht schreiben</string>

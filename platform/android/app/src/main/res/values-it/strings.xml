@@ -92,6 +92,17 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_error_not_contact" formatted="false">La chat funziona solo con i contatti. Aggiungi prima questa persona.</string>
     <string name="simple_error_chat" formatted="false">Questo messaggio non può essere inviato (vuoto, troppo lungo o troppi in attesa).</string>
     <string name="simple_error_file" formatted="false">Questo file non può essere inviato (vuoto, oltre 16 MB, troppi insieme o spazio esaurito).</string>
+    <string name="simple_file_attach" formatted="false">Invia un file o un\'immagine</string>
+    <string name="simple_file_accept" formatted="false">Accetta</string>
+    <string name="simple_file_decline" formatted="false">Rifiuta</string>
+    <string name="simple_file_open" formatted="false">Apri</string>
+    <string name="simple_file_save" formatted="false">Salva sul dispositivo</string>
+    <string name="simple_file_waiting" formatted="false">In attesa del contatto</string>
+    <string name="simple_file_offered" formatted="false">Vuole inviarti un file</string>
+    <string name="simple_file_active" formatted="false">In corso</string>
+    <string name="simple_file_done" formatted="false">Fatto</string>
+    <string name="simple_file_refused" formatted="false">Rifiutato</string>
+    <string name="simple_file_failed" formatted="false">Non riuscito</string>
     <string name="simple_chat_open" formatted="false">Messaggio</string>
     <string name="simple_chat_send" formatted="false">Invia</string>
     <string name="simple_chat_hint" formatted="false">Scrivi un messaggio</string>

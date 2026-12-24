@@ -92,6 +92,17 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_error_not_contact" formatted="false">Chat werkt alleen met contacten. Voeg deze persoon eerst toe.</string>
     <string name="simple_error_chat" formatted="false">Dit bericht kan niet worden verstuurd (leeg, te lang of te veel wachtend).</string>
     <string name="simple_error_file" formatted="false">Dit bestand kan niet worden verzonden (leeg, boven 16 MB, te veel tegelijk of geen ruimte).</string>
+    <string name="simple_file_attach" formatted="false">Bestand of afbeelding sturen</string>
+    <string name="simple_file_accept" formatted="false">Accepteren</string>
+    <string name="simple_file_decline" formatted="false">Weigeren</string>
+    <string name="simple_file_open" formatted="false">Openen</string>
+    <string name="simple_file_save" formatted="false">Op apparaat bewaren</string>
+    <string name="simple_file_waiting" formatted="false">Wacht op het contact</string>
+    <string name="simple_file_offered" formatted="false">Wil je een bestand sturen</string>
+    <string name="simple_file_active" formatted="false">Bezig</string>
+    <string name="simple_file_done" formatted="false">Klaar</string>
+    <string name="simple_file_refused" formatted="false">Geweigerd</string>
+    <string name="simple_file_failed" formatted="false">Mislukt</string>
     <string name="simple_chat_open" formatted="false">Bericht</string>
     <string name="simple_chat_send" formatted="false">Verstuur</string>
     <string name="simple_chat_hint" formatted="false">Schrijf een bericht</string>

@@ -92,6 +92,17 @@
     <string name="simple_error_not_contact" formatted="false">チャットは連絡先とのみ使えます。先にこの人を追加してください。</string>
     <string name="simple_error_chat" formatted="false">このメッセージは送れません（空、長すぎる、または待機中が多すぎます）。</string>
     <string name="simple_error_file" formatted="false">このファイルは送信できません（空、16 MB 超、同時に多すぎる、または空き容量なし）。</string>
+    <string name="simple_file_attach" formatted="false">ファイルや画像を送る</string>
+    <string name="simple_file_accept" formatted="false">受け取る</string>
+    <string name="simple_file_decline" formatted="false">断る</string>
+    <string name="simple_file_open" formatted="false">開く</string>
+    <string name="simple_file_save" formatted="false">端末に保存</string>
+    <string name="simple_file_waiting" formatted="false">相手を待っています</string>
+    <string name="simple_file_offered" formatted="false">ファイルを送ろうとしています</string>
+    <string name="simple_file_active" formatted="false">送受信中</string>
+    <string name="simple_file_done" formatted="false">完了</string>
+    <string name="simple_file_refused" formatted="false">断られました</string>
+    <string name="simple_file_failed" formatted="false">失敗しました</string>
     <string name="simple_chat_open" formatted="false">メッセージ</string>
     <string name="simple_chat_send" formatted="false">送信</string>
     <string name="simple_chat_hint" formatted="false">メッセージを入力</string>

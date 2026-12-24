@@ -15,6 +15,11 @@
         android:label="@string/app_name"
         android:theme="@style/App"
         android:usesCleartextTraffic="false">
+        <provider
+            android:name="com.kutlusoy.indiemesh.OpenProvider"
+            android:authorities="${applicationId}.files"
+            android:exported="false"
+            android:grantUriPermissions="true" />
         <service
             android:name="com.kutlusoy.indiemesh.SimpleService"
             android:exported="false"

@@ -36,6 +36,12 @@ import java.util.concurrent.Executors;
 public final class SimpleActivity extends Activity {
     private static final int SCAN = 1;
     private static final int PICTURE = 4;
+    private static final int ATTACH = 5;
+    private static final int EXPORT = 6;
+    /** A received file waiting for the place the user picks. */
+    private String exportId;
+    private final java.util.Map<String, android.graphics.Bitmap> thumbs =
+            java.util.Collections.synchronizedMap(new java.util.HashMap<>());
     private static final String ROOM_SCHEME = "indiemesh-room:";
     /** An invitation that was scanned or read from a picture: the Rooms page starts with it. */
     private String pendingInvite;
@@ -118,6 +124,12 @@ public final class SimpleActivity extends Activity {
         if (request == SCAN && result == RESULT_OK && data != null) {
             scanned(data.getStringExtra(ScanActivity.RESULT));
         }
+        if (request == ATTACH && result == RESULT_OK && data != null && data.getData() != null && contactAddress != null) {
+            sendPicked(data.getData());
+        }
+        if (request == EXPORT && result == RESULT_OK && data != null && data.getData() != null && exportId != null) {
+            exportFile(exportId, data.getData());
+        }
         if (request == PICTURE && result == RESULT_OK && data != null && data.getData() != null) {
             String found = decodePicture(data.getData());
             if (found == null) {
@@ -138,6 +150,92 @@ public final class SimpleActivity extends Activity {
             pendingLink = text;
             show(Screen.ADD);
         }
+    }
+
+    /** Copies a picked file (a picture shrunk) and hands it to the node. */
+    private void sendPicked(Uri uri) {
+        String address = contactAddress;
+        ask(() -> {
+            java.io.File copy = null;
+            try {
+                copy = Attach.prepare(this, uri);
+                return SimpleHost.get().ask("file-send", address, copy.getAbsolutePath());
+            } catch (java.io.IOException | RuntimeException e) {
+                return null;
+            } finally {
+                Attach.clean(copy);
+            }
+        }, answer -> {
+            if (answer == null || !answer.ok) {
+                android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+            }
+            if (screen == Screen.CHAT) loadChat();
+        });
+    }
+
+    /** Writes a received file to the document the user chose. */
+    private void exportFile(String id, Uri target) {
+        ask(() -> {
+            SimpleHost.Answer where = SimpleHost.get().ask("file-path", id);
+            if (where == null || !where.ok || !where.values.containsKey("path")) return null;
+            try (java.io.InputStream in = new java.io.FileInputStream(where.values.get("path"));
+                 java.io.OutputStream out = getContentResolver().openOutputStream(target)) {
+                byte[] chunk = new byte[16384];
+                int n;
+                while ((n = in.read(chunk)) > 0) out.write(chunk, 0, n);
+                return where;
+            } catch (java.io.IOException | RuntimeException e) {
+                return null;
+            }
+        }, answer -> {
+            if (answer == null) android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+        });
+    }
+
+    /** Shows a received file with the viewer the user picks, from a read only copy in the cache. */
+    private void openFile(String id, String name) {
+        ask(() -> {
+            SimpleHost.Answer where = SimpleHost.get().ask("file-path", id);
+            if (where == null || !where.ok || !where.values.containsKey("path")) return null;
+            try {
+                java.io.File dir = new java.io.File(getCacheDir(), "open");
+                dir.mkdirs();
+                java.io.File copy = new java.io.File(dir, id + "-" + name.replaceAll("[^A-Za-z0-9._-]", "_"));
+                try (java.io.InputStream in = new java.io.FileInputStream(where.values.get("path"));
+                     java.io.OutputStream out = new java.io.FileOutputStream(copy)) {
+                    byte[] chunk = new byte[16384];
+                    int n;
+                    while ((n = in.read(chunk)) > 0) out.write(chunk, 0, n);
+                }
+                SimpleHost.Answer shown = new SimpleHost.Answer(true, "");
+                shown.values.put("name", copy.getName());
+                return shown;
+            } catch (java.io.IOException | RuntimeException e) {
+                return null;
+            }
+        }, answer -> {
+            if (answer == null) {
+                android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+                return;
+            }
+            String dot = name.contains(".") ? name.substring(name.lastIndexOf('.') + 1).toLowerCase(java.util.Locale.ROOT) : "";
+            String mime = android.webkit.MimeTypeMap.getSingleton().getMimeTypeFromExtension(dot);
+            Intent view = new Intent(Intent.ACTION_VIEW);
+            view.setDataAndType(OpenProvider.uri(this, answer.values.get("name")), mime == null ? "*/*" : mime);
+            view.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
+            try {
+                startActivity(Intent.createChooser(view, name));
+            } catch (RuntimeException e) {
+                android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+            }
+        });
+    }
+
+    private void pickAttachment() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("*/*");
+        startActivityForResult(pick, ATTACH);
     }
 
     private void pickPicture() {
@@ -976,6 +1074,16 @@ public final class SimpleActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMaxLines(4);
+        if (!chatRoom) {
+            TextView attach = new TextView(this);
+            attach.setText("+");
+            attach.setTextSize(28);
+            attach.setTextColor(ink());
+            attach.setGravity(Gravity.CENTER);
+            attach.setContentDescription(t("simple.file.attach"));
+            attach.setOnClickListener(v -> pickAttachment());
+            row.addView(attach, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        }
         row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button send = new Button(this);
         send.setText(t("simple.chat.send"));
@@ -1064,8 +1172,105 @@ public final class SimpleActivity extends Activity {
         chatLog.addView(cell, params);
     }
 
+    private static String sizeText(long octets) {
+        if (octets >= 1 << 20) return String.format(java.util.Locale.ROOT, "%.1f MB", octets / 1048576.0);
+        return String.format(java.util.Locale.ROOT, "%d KB", Math.max(1, (octets + 1023) / 1024));
+    }
+
+    /** One file of the conversation: name, state, progress, answer buttons, and for a finished picture a preview. */
+    private void fileCard(String[] f) {
+        String id = f[1];
+        boolean mine = f[2].equals("1");
+        long size = parse(f[3]);
+        long done = parse(f[4]);
+        String state = f[5];
+        String name = unescape(f[6]);
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(14), dp(10), dp(14), dp(10));
+        cell.setBackground(rounded(card(), line(), 16));
+        TextView title = new TextView(this);
+        title.setText(name);
+        title.setTextSize(16);
+        title.setTypeface(null, android.graphics.Typeface.BOLD);
+        title.setTextColor(ink());
+        cell.addView(title);
+        TextView sub = new TextView(this);
+        sub.setText(sizeText(size) + " \u00B7 " + t("simple.file." + (state.equals("offered") && mine ? "waiting" : state)));
+        sub.setTextSize(13);
+        sub.setTextColor(muted());
+        cell.addView(sub);
+        if (state.equals("done")) {
+            ask(() -> {
+                if (thumbs.containsKey(id)) return null;
+                SimpleHost.Answer where = SimpleHost.get().ask("file-path", id);
+                if (where != null && where.ok && where.values.containsKey("path")) {
+                    thumbs.put(id, Attach.thumbnail(where.values.get("path"), 320));
+                }
+                return null;
+            }, x -> {
+                android.graphics.Bitmap picture = thumbs.get(id);
+                if (picture != null && cell.getChildCount() == 2) {
+                    android.widget.ImageView view = new android.widget.ImageView(this);
+                    view.setImageBitmap(picture);
+                    view.setAdjustViewBounds(true);
+                    view.setPadding(0, dp(8), 0, 0);
+                    cell.addView(view, new LinearLayout.LayoutParams(-2, dp(180)));
+                }
+            });
+            cell.setOnClickListener(v -> new AlertDialog.Builder(this)
+                    .setItems(new String[] {t("simple.file.open"), t("simple.file.save")}, (d, which) -> {
+                        if (which == 0) {
+                            openFile(id, name);
+                        } else {
+                            exportId = id;
+                            Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                            create.addCategory(Intent.CATEGORY_OPENABLE);
+                            create.setType("*/*");
+                            create.putExtra(Intent.EXTRA_TITLE, name);
+                            startActivityForResult(create, EXPORT);
+                        }
+                    }).show());
+        } else if (state.equals("active") && size > 0) {
+            android.widget.ProgressBar bar = new android.widget.ProgressBar(this, null, android.R.attr.progressBarStyleHorizontal);
+            bar.setMax(100);
+            bar.setProgress((int) (done * 100 / size));
+            cell.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        } else if (state.equals("offered") && !mine) {
+            LinearLayout answers = new LinearLayout(this);
+            Button accept = new Button(this);
+            accept.setText(t("simple.file.accept"));
+            style(accept, true);
+            accept.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("file-accept", id), a -> loadChat()));
+            Button decline = new Button(this);
+            decline.setText(t("simple.file.decline"));
+            style(decline, false);
+            decline.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("file-refuse", id), a -> loadChat()));
+            LinearLayout.LayoutParams left = new LinearLayout.LayoutParams(0, dp(48), 1f);
+            left.rightMargin = dp(6);
+            LinearLayout.LayoutParams right = new LinearLayout.LayoutParams(0, dp(48), 1f);
+            answers.addView(accept, left);
+            answers.addView(decline, right);
+            cell.addView(answers, new LinearLayout.LayoutParams(-1, -2));
+        } else if (state.equals("refused") || state.equals("failed")) {
+            cell.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("file-remove", id), a -> loadChat()));
+        }
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(6);
+        params.leftMargin = mine ? dp(48) : 0;
+        params.rightMargin = mine ? 0 : dp(48);
+        chatLog.addView(cell, params);
+    }
+
     private void loadChat() {
-        ask(() -> SimpleHost.get().ask(chatRoom ? "room-log" : "chat-log", contactAddress, "0"), answer -> {
+        ask(() -> {
+            SimpleHost.Answer log = SimpleHost.get().ask(chatRoom ? "room-log" : "chat-log", contactAddress, "0");
+            if (log != null && !chatRoom) {
+                SimpleHost.Answer files = SimpleHost.get().ask("files", contactAddress);
+                if (files != null) log.lines.addAll(files.lines);
+            }
+            return log;
+        }, answer -> {
             if (answer == null || screen != Screen.CHAT) return;
             java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
             chatLog.removeAllViews();
@@ -1081,6 +1286,12 @@ public final class SimpleActivity extends Activity {
                 try { ms = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }
                 bubble(body, clock.format(new java.util.Date(ms)) + mark, mine);
                 count++;
+            }
+            for (String[] f : answer.lines) {
+                if (f.length >= 7 && f[0].equals("file")) {
+                    fileCard(f);
+                    count++;
+                }
             }
             if (count > 0) ask(() -> SimpleHost.get().ask(chatRoom ? "room-read" : "chat-read", contactAddress), a -> { });
             if (count == 0) {

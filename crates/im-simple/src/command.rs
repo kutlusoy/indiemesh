@@ -133,6 +133,10 @@ pub fn run(
         ("file-accept", [id]) => note(&app.file_accept(id)),
         ("file-refuse", [id]) => note(&app.file_refuse(id)),
         ("file-remove", [id]) => note(&app.file_remove(id)),
+        ("file-path", [id]) => match app.easy().file_path(id) {
+            Some(path) => format!("ok\tsimple.done\tpath={}\n", path.display()),
+            None => err("simple.error.file"),
+        },
         ("file-save", [id, path]) => note(&app.file_save(id, path)),
         ("files", [address]) => match app.easy().file_list(address) {
             Ok(list) => {

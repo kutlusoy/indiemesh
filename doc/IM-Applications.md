@@ -130,6 +130,8 @@ Core built (F1), the rest planned. Text chat (3.6) stays text; a file or a pictu
 
 **Built (F3).** The commands of [IM-Clients](IM-Clients.md) (`file-send`, `file-accept`, `file-refuse`, `file-remove`, `file-save`, `files`) and the command line (`send`, `files`, `accept`, `refuse`, `save`). The desktop daemon (control channel, so the Qt window) and the Android app reach them through the same command handler; only their screens are missing (F4, F5).
 
+**Built (F4).** Android: the "+" button, shrinking, file cards, accept, decline, open, save, preview (see [IM-Clients](IM-Clients.md)). Only compiled by CI; not yet seen on a device.
+
 **Steps.** F1 `im_app::file` (done, see above; a lossy link test is still open). F2 chat integration (done): the file list per contact, the saved state, resume after restart, clearing, the storage cap. F3 control channel commands and the command line. F4 Android: picker, shrinking, progress, thumbnails, open and save. F5 Qt: window, drop, save. F6 vectors for the records and a fuzz target for the decoder. F7 rooms (not for 1.0).
 
 ## 4. Gateway
