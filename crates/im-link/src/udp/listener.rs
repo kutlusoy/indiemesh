@@ -12,6 +12,7 @@ use super::{
     unix_ms, UdpError,
 };
 use im_core::identity::{IdentityKey, PeerId};
+use im_session::open::FIRST_PSK_LEN;
 use im_session::{
     datagram::{DatagramError, Flight, Session, MAX_RECORD},
     open::{
@@ -19,11 +20,11 @@ use im_session::{
         datagram::{AwaitInitiatorProof, Mode, Responder},
         PROOF_RECORD_LEN, SECOND_LEN, THIRD_LEN,
     },
-    FIRST_LEN,
+    Psk, FIRST_LEN,
 };
 use std::{
     boxed::Box,
-    collections::HashMap,
+    collections::{HashMap, HashSet},
     io,
     net::{SocketAddr, UdpSocket},
     time::{Duration, Instant},
@@ -76,6 +77,8 @@ pub enum Event {
     Expired { peer: PeerId },
 }
 
+// Both variants live inside a boxed `Pending`; the size gap is per handshake only.
+#[allow(clippy::large_enum_variant)]
 enum Stage {
     Third(Box<Responder>),
     Proof(AwaitInitiatorProof),
@@ -123,6 +126,9 @@ pub struct UdpListener {
     by_peer: HashMap<PeerId, SocketAddr>,
     pending: usize,
     epoch: Instant,
+    secrets: Vec<Psk>,
+    require: HashSet<PeerId>,
+    renewals: HashMap<PeerId, (Psk, Psk)>,
 }
 
 impl UdpListener {
@@ -145,7 +151,23 @@ impl UdpListener {
             by_peer: HashMap::new(),
             pending: 0,
             epoch: Instant::now(),
+            secrets: Vec::new(),
+            require: HashSet::new(),
+            renewals: HashMap::new(),
         })
+    }
+
+    /// The shared secrets initiators may name, and the contacts that are
+    /// served only under one. Set before each `poll`.
+    pub fn set_secrets(&mut self, secrets: Vec<Psk>, require: HashSet<PeerId>) {
+        self.secrets = secrets;
+        self.require = require;
+    }
+
+    /// The secret a session just used and the one for next time, once, after
+    /// `Event::Accepted` of a peer that ran under a secret.
+    pub fn take_renewal(&mut self, peer: PeerId) -> Option<(Psk, Psk)> {
+        self.renewals.remove(&peer)
     }
 
     pub fn local_addr(&self) -> io::Result<SocketAddr> {
@@ -437,20 +459,24 @@ impl UdpListener {
     fn start(&mut self, identity: &IdentityKey, from: SocketAddr, packet: &[u8], now: Instant) {
         let (address, length) = address_bytes(from);
         let address = &address[..length];
-        if packet.len() == FIRST_LEN {
+        if packet.len() == FIRST_LEN || packet.len() == FIRST_PSK_LEN {
             let retry = self.gate.retry(address, unix_ms());
             self.reply(from, &retry);
             return;
         }
-        if packet.len() != PREFIX_LEN + FIRST_LEN
+        if !(packet.len() == PREFIX_LEN + FIRST_LEN || packet.len() == PREFIX_LEN + FIRST_PSK_LEN)
             || !self.gate.verify(address, unix_ms(), &packet[..PREFIX_LEN])
             || self.pending >= self.config.max_handshakes
         {
             return;
         }
-        let Ok((responder, second)) =
-            Responder::accept(identity, Mode::Datagram, entropy, &packet[PREFIX_LEN..])
-        else {
+        let message = &packet[PREFIX_LEN..];
+        let accepted = if message.len() == FIRST_PSK_LEN {
+            Responder::accept_psk(identity, Mode::Datagram, entropy, message, &self.secrets)
+        } else {
+            Responder::accept(identity, Mode::Datagram, entropy, message)
+        };
+        let Ok((responder, second)) = accepted else {
             return;
         };
         // A valid cookie from the address of an old session starts afresh.
@@ -503,7 +529,8 @@ impl UdpListener {
                 if packet.len() != THIRD_LEN {
                     // A repeated first message means the second was lost.
                     let (address, length) = address_bytes(from);
-                    if packet.len() == PREFIX_LEN + FIRST_LEN
+                    if (packet.len() == PREFIX_LEN + FIRST_LEN
+                        || packet.len() == PREFIX_LEN + FIRST_PSK_LEN)
                         && self
                             .gate
                             .verify(&address[..length], unix_ms(), &packet[..PREFIX_LEN])
@@ -555,6 +582,11 @@ impl UdpListener {
         F: FnMut(PeerId, SocketAddr) -> bool,
     {
         let peer = authenticated.peer();
+        let used = authenticated.used_psk();
+        let renewal = used.zip(authenticated.next_psk());
+        if used.is_none() && self.require.contains(&peer) {
+            return;
+        }
         let replaces = self.by_peer.get(&peer).copied();
         let room = self.by_peer.len() - usize::from(replaces.is_some()) < self.config.max_sessions;
         if !room || !policy(peer, from) {
@@ -575,6 +607,9 @@ impl UdpListener {
             self.forget(old);
         }
         self.reply(from, &proof);
+        if let Some(renewal) = renewal {
+            self.renewals.insert(peer, renewal);
+        }
         self.by_peer.insert(peer, from);
         self.entries.insert(
             from,

@@ -25,7 +25,7 @@ pub const PLAIN_SUITE: u8 = 0;
 pub const PSK_SUITE: u8 = 1;
 /// `e`, then a nonce and a tag that name the shared secret without showing it, sealed with the tag of the payload.
 pub const FIRST_PSK_LEN: usize = 32 + HINT_LEN + TAG_LEN;
-const HINT_LEN: usize = 8;
+pub(crate) const HINT_LEN: usize = 8;
 pub const SECOND_LEN: usize = 96;
 pub const THIRD_LEN: usize = 64;
 pub const PROOF_RECORD_LEN: usize = PROOF_LEN + TAG_LEN;
@@ -60,7 +60,7 @@ pub(crate) fn build(
     build_with(entropy, initiator, prologue, None)
 }
 
-fn build_with(
+pub(crate) fn build_with(
     entropy: EntropySource,
     initiator: bool,
     prologue: &[u8],
@@ -81,7 +81,7 @@ fn build_with(
     })
 }
 
-fn hint_tag(psk: &Psk, nonce: &[u8]) -> [u8; HINT_LEN / 2] {
+pub(crate) fn hint_tag(psk: &Psk, nonce: &[u8]) -> [u8; HINT_LEN / 2] {
     use sha2::{Digest, Sha256};
     let mut hash = Sha256::new();
     hash.update(HINT_LABEL);

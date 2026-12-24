@@ -1932,3 +1932,53 @@ fn a_pairing_code_binds_the_first_contact_that_uses_it() {
     assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
     assert_ne!(a.psk_state()[0].1, secret);
 }
+
+#[test]
+fn a_shared_secret_works_over_udp_direct_and_served() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let secret = [5u8; 32];
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    a.set_psk(idb, secret);
+    b.set_psk(ida, secret);
+    let left = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let right = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    left.connect(right.local_addr().unwrap()).unwrap();
+    right.connect(left.local_addr().unwrap()).unwrap();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_udp(right, |_| true, 1200, WAIT));
+        a.connect_udp(left, Some(idb), 1200, WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
+    assert_ne!(a.psk_state()[0].1, secret);
+
+    // The same through one shared server socket.
+    let mut server = Node::new(key(2), Config::default()).unwrap();
+    let mut client = Node::new(key(1), Config::default()).unwrap();
+    server.set_psk(ida, secret);
+    client.set_psk(idb, secret);
+    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = server.serve_udp(socket, 1200, 8, |_| true).unwrap();
+    let stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let server_ref = &mut server;
+        let stop = &stop;
+        let serving = scope.spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                server_ref.poll(Duration::from_millis(5));
+            }
+        });
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        socket.connect(address).unwrap();
+        client.connect_udp(socket, Some(idb), 1200, WAIT).unwrap();
+        thread::sleep(Duration::from_millis(100));
+        stop.store(true, Ordering::Relaxed);
+        serving.join().unwrap();
+    });
+    server.poll(Duration::from_millis(20));
+    assert!(server.peers().any(|p| p == ida));
+    assert_eq!(server.psk_state()[0].1, client.psk_state()[0].1);
+    assert_ne!(server.psk_state()[0].1, secret);
+}

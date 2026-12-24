@@ -1,5 +1,6 @@
 use crate::admission::{Admission, Error as AdmissionError};
 use im_core::identity::{IdentityKey, PeerId};
+use im_session::open::FIRST_PSK_LEN;
 use im_session::{
     datagram::{DatagramError, Flight, Session, MAX_RECORD},
     fragment::{
@@ -13,7 +14,7 @@ use im_session::{
         datagram as open_datagram, PROOF_RECORD_LEN, SECOND_LEN as OPEN_SECOND_LEN,
         THIRD_LEN as OPEN_THIRD_LEN,
     },
-    EntropyError, SessionError, FIRST_LEN,
+    EntropyError, Psk, SessionError, FIRST_LEN,
 };
 use std::{
     io,
@@ -285,9 +286,34 @@ pub(super) fn initiate_open_session(
     timeout: Duration,
     mode: open_datagram::Mode,
 ) -> Result<Session, UdpError> {
+    initiate_open_session_psk(socket, local, expected, None, mtu, timeout, mode).map(|(s, _)| s)
+}
+
+/// Like `initiate_open_session`, under a secret shared with the responder
+/// when `psk` is given; also returns the secret for the next session.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn initiate_open_session_psk(
+    socket: &UdpSocket,
+    local: &IdentityKey,
+    expected: Option<PeerId>,
+    psk: Option<Psk>,
+    mtu: usize,
+    timeout: Duration,
+    mode: open_datagram::Mode,
+) -> Result<(Session, Option<Psk>), UdpError> {
     let until = deadline(timeout)?;
     prepare(socket, mtu)?;
-    let (initiator, first) = open_datagram::Initiator::start(local, expected, mode, entropy)?;
+    let (initiator, first) = match psk {
+        Some(psk) => {
+            let (state, first) =
+                open_datagram::Initiator::start_psk(local, expected, mode, psk, entropy)?;
+            (state, first.to_vec())
+        }
+        None => {
+            let (state, first) = open_datagram::Initiator::start(local, expected, mode, entropy)?;
+            (state, first.to_vec())
+        }
+    };
     send(socket, &first, until)?;
     let mut packet = [0; OPEN_SECOND_LEN + 1];
     let mut cookie = None;
@@ -298,9 +324,7 @@ pub(super) fn initiate_open_session(
         let state = initiator.take().ok_or(UdpError::HandshakeBudget)?;
         let current = cookie
             .as_ref()
-            .map_or(&first[..], |packet: &[u8; PREFIX_LEN + FIRST_LEN]| {
-                &packet[..]
-            });
+            .map_or(&first[..], |packet: &std::vec::Vec<u8>| &packet[..]);
         let n = recv_resending(socket, &mut packet, until, &mut backoff, &[current])?;
         if let Some(prefix) = parse_retry(&packet[..n]) {
             if cookie.is_none() {
@@ -338,10 +362,11 @@ pub(super) fn initiate_open_session(
             waiting = Some(state);
             continue;
         }
+        let next = state.next_psk();
         match state.finish_flight(&record[..n]) {
             Flight::Accepted(session) => {
                 remaining(until)?;
-                return Ok(session);
+                return Ok((session, next));
             }
             Flight::Discard(previous, _) => waiting = Some(previous),
             Flight::Fatal(error) => return Err(error.into()),
@@ -368,6 +393,40 @@ pub(super) fn accept_open_session<F>(
 where
     F: FnOnce(PeerId) -> bool,
 {
+    let (session, proof, _) = accept_open_session_psk(
+        admission,
+        gate,
+        socket,
+        local,
+        &[],
+        |peer, _| policy(peer),
+        mtu,
+        timeout,
+        mode,
+    )?;
+    Ok((session, proof))
+}
+
+/// What a secret handshake leaves: the secret used and the one for next time.
+pub(super) type Secrets = Option<(Psk, Psk)>;
+
+/// Like `accept_open_session`, and also serves initiators that name one of
+/// `secrets`; `policy` learns whether the session runs under a secret.
+#[allow(clippy::too_many_arguments)]
+pub(super) fn accept_open_session_psk<F>(
+    admission: &Admission,
+    gate: &CookieGate,
+    socket: &UdpSocket,
+    local: &IdentityKey,
+    secrets: &[Psk],
+    policy: F,
+    mtu: usize,
+    timeout: Duration,
+    mode: open_datagram::Mode,
+) -> Result<(Session, [u8; PROOF_RECORD_LEN], Secrets), UdpError>
+where
+    F: FnOnce(PeerId, bool) -> bool,
+{
     prepare(socket, mtu)?;
     let peer = socket.peer_addr()?;
     let (address, address_len) = address_bytes(peer);
@@ -376,35 +435,44 @@ where
         .acquire(peer.ip(), timeout)
         .map_err(UdpError::Admission)?;
     let until = deadline(permit.timeout())?;
-    let mut packet = [0; PREFIX_LEN + FIRST_LEN + 1];
+    let mut packet = [0; PREFIX_LEN + FIRST_PSK_LEN + 1];
     let mut accepted = None;
     for _ in 0..MAX_REJECTED_FLIGHTS {
         let n = recv(socket, &mut packet, until)?;
-        if n == FIRST_LEN {
+        if n == FIRST_LEN || n == FIRST_PSK_LEN {
             // The Retry is never longer than the datagram that triggered it.
             send(socket, &gate.retry(address, unix_ms()), until)?;
-        } else if n == PREFIX_LEN + FIRST_LEN
+        } else if (n == PREFIX_LEN + FIRST_LEN || n == PREFIX_LEN + FIRST_PSK_LEN)
             && gate.verify(address, unix_ms(), &packet[..PREFIX_LEN])
         {
-            match open_datagram::Responder::accept(local, mode, entropy, &packet[PREFIX_LEN..n]) {
+            let message = &packet[PREFIX_LEN..n];
+            let result = if message.len() == FIRST_PSK_LEN {
+                open_datagram::Responder::accept_psk(local, mode, entropy, message, secrets)
+            } else {
+                open_datagram::Responder::accept(local, mode, entropy, message)
+            };
+            match result {
                 Ok(value) => {
                     accepted = Some(value);
                     break;
                 }
                 Err(SessionError::InvalidPeerPacket) => continue,
+                Err(SessionError::Authentication) if message.len() == FIRST_PSK_LEN => continue,
                 Err(error) => return Err(error.into()),
             }
         }
     }
     let (responder, second) = accepted.ok_or(UdpError::HandshakeBudget)?;
     send(socket, &second, until)?;
-    let mut third = [0; OPEN_THIRD_LEN + 1];
+    let mut third = [0; PREFIX_LEN + FIRST_PSK_LEN + 1];
     let mut responder = Some(responder);
     let mut waiting = None;
     for _ in 0..MAX_REJECTED_FLIGHTS {
         let state = responder.take().ok_or(UdpError::HandshakeBudget)?;
         let n = recv(socket, &mut third, until)?;
-        if n == PREFIX_LEN + FIRST_LEN && gate.verify(address, unix_ms(), &third[..PREFIX_LEN]) {
+        if (n == PREFIX_LEN + FIRST_LEN || n == PREFIX_LEN + FIRST_PSK_LEN)
+            && gate.verify(address, unix_ms(), &third[..PREFIX_LEN])
+        {
             // The initiator repeated its first message: the second was lost.
             send(socket, &second, until)?;
             responder = Some(state);
@@ -433,13 +501,15 @@ where
         waiting,
         open_datagram::AwaitInitiatorProof::receive_flight,
     )?;
-    if !policy(pending.peer()) {
+    let used = pending.used_psk();
+    if !policy(pending.peer(), used.is_some()) {
         return Err(UdpError::Rejected);
     }
+    let secrets = used.zip(pending.next_psk());
     let (session, proof) = pending.admit(local)?;
     send(socket, &proof, until)?;
     remaining(until)?;
-    Ok((session, proof))
+    Ok((session, proof, secrets))
 }
 
 /// One independently keyed association on an exclusively owned connected socket.
@@ -452,6 +522,7 @@ pub struct UdpLink {
     /// initiator has not yet sent a record (it retransmits when the proof
     /// was lost).
     unconfirmed: Unconfirmed,
+    secrets: Option<(Psk, Psk)>,
 }
 
 impl UdpLink {
@@ -477,7 +548,81 @@ impl UdpLink {
             session,
             mtu,
             unconfirmed: None,
+            secrets: None,
         })
+    }
+
+    /// Like `initiate_open`, under a secret shared with the responder.
+    pub fn initiate_open_psk(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        psk: Psk,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<Self, UdpError> {
+        let (session, next) = initiate_open_session_psk(
+            &socket,
+            local,
+            expected,
+            Some(psk),
+            mtu,
+            timeout,
+            open_datagram::Mode::Datagram,
+        )?;
+        Ok(Self {
+            socket,
+            session,
+            mtu,
+            unconfirmed: None,
+            secrets: next.map(|next| (psk, next)),
+        })
+    }
+
+    /// Like `accept_open`, and also serves initiators that name one of
+    /// `secrets`; `policy` learns whether the session runs under a secret.
+    #[allow(clippy::too_many_arguments)]
+    pub fn accept_open_psk<F>(
+        admission: &Admission,
+        gate: &CookieGate,
+        socket: UdpSocket,
+        local: &IdentityKey,
+        secrets: &[Psk],
+        policy: F,
+        mtu: usize,
+        timeout: Duration,
+    ) -> Result<Self, UdpError>
+    where
+        F: FnOnce(PeerId, bool) -> bool,
+    {
+        let (session, proof, used) = accept_open_session_psk(
+            admission,
+            gate,
+            &socket,
+            local,
+            secrets,
+            policy,
+            mtu,
+            timeout,
+            open_datagram::Mode::Datagram,
+        )?;
+        Ok(Self {
+            socket,
+            session,
+            mtu,
+            unconfirmed: Some((proof, 0)),
+            secrets: used,
+        })
+    }
+
+    /// The secret this link runs under, when there is one.
+    pub fn used_psk(&self) -> Option<Psk> {
+        self.secrets.map(|(used, _)| used)
+    }
+
+    /// The secret for the next session, when this one runs under a secret.
+    pub fn next_psk(&self) -> Option<Psk> {
+        self.secrets.map(|(_, next)| next)
     }
 
     /// Open profile (IM-Links: open handshake) with stateless Retry address validation.
@@ -509,6 +654,7 @@ impl UdpLink {
             session,
             mtu,
             unconfirmed: Some((proof, 0)),
+            secrets: None,
         })
     }
 

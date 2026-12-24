@@ -413,10 +413,7 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let remote = stream.peer_addr().ok();
-        let psk = expected
-            .and_then(|peer| self.psks.get(&peer))
-            .map(|p| p.current);
-        let link = match psk {
+        let link = match self.secret_of(expected) {
             Some(psk) => {
                 TcpLink::initiate_open_psk(stream, &self.identity, expected, psk, timeout)?
             }
@@ -440,20 +437,9 @@ impl Node {
     {
         self.check_capacity()?;
         let remote = stream.peer_addr().ok();
-        let pairing = self.pairing;
-        let secrets: Vec<Psk> = self
-            .psks
-            .values()
-            .flat_map(|p| [Some(p.current), p.previous])
-            .chain([pairing])
-            .flatten()
-            .collect();
-        let with_secret: HashSet<PeerId> = self.psks.keys().copied().collect();
-        let strict = self.strict_psk;
+        let (secrets, require) = self.accept_secrets();
         // In strict mode a contact that has a shared secret is not served without it.
-        let policy = |peer: PeerId, used: bool| {
-            (used || !strict || !with_secret.contains(&peer)) && policy(peer)
-        };
+        let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
         let link = TcpLink::accept_open_psk(
             &self.admission,
             stream,
@@ -466,6 +452,28 @@ impl Node {
         let id = self.add(Link::Tcp(Box::new(link)), Some(false))?;
         self.note_remote(id, remote);
         Ok(id)
+    }
+
+    /// The secrets an initiator may name, and the contacts served only under one.
+    fn accept_secrets(&self) -> (Vec<Psk>, HashSet<PeerId>) {
+        let secrets = self
+            .psks
+            .values()
+            .flat_map(|p| [Some(p.current), p.previous])
+            .chain([self.pairing])
+            .flatten()
+            .collect();
+        let require = if self.strict_psk {
+            self.psks.keys().copied().collect()
+        } else {
+            HashSet::new()
+        };
+        (secrets, require)
+    }
+
+    fn secret_of(&self, peer: Option<PeerId>) -> Option<Psk> {
+        peer.and_then(|peer| self.psks.get(&peer))
+            .map(|p| p.current)
     }
 
     /// Sets the secret shared with a contact (from an invitation); sessions
@@ -642,7 +650,18 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let remote = socket.peer_addr().ok();
-        let link = UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?;
+        let link = match self.secret_of(expected) {
+            Some(psk) => UdpStreamLink::initiate_open_psk(
+                socket,
+                &self.identity,
+                expected,
+                psk,
+                mtu,
+                timeout,
+            )?,
+            None => UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?,
+        };
+        self.renew_psk(link.peer(), link.next_psk());
         let id = self.add(Link::UdpStream(Box::new(link)), Some(true))?;
         self.note_remote(id, remote);
         Ok(id)
@@ -661,15 +680,19 @@ impl Node {
         F: FnOnce(PeerId) -> bool,
     {
         self.check_capacity()?;
-        let link = UdpStreamLink::accept_open(
+        let (secrets, require) = self.accept_secrets();
+        let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
+        let link = UdpStreamLink::accept_open_psk(
             &self.admission,
             &self.gate,
             socket,
             &self.identity,
+            &secrets,
             policy,
             mtu,
             timeout,
         )?;
+        self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
         self.add(Link::UdpStream(Box::new(link)), Some(false))
     }
 
@@ -683,7 +706,13 @@ impl Node {
         timeout: Duration,
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
-        let link = UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?;
+        let link = match self.secret_of(expected) {
+            Some(psk) => {
+                UdpLink::initiate_open_psk(socket, &self.identity, expected, psk, mtu, timeout)?
+            }
+            None => UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?,
+        };
+        self.renew_psk(link.peer(), link.next_psk());
         self.attach_udp_datagrams(link)
     }
 
@@ -699,15 +728,19 @@ impl Node {
         F: FnOnce(PeerId) -> bool,
     {
         self.check_capacity()?;
-        let link = UdpLink::accept_open(
+        let (secrets, require) = self.accept_secrets();
+        let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
+        let link = UdpLink::accept_open_psk(
             &self.admission,
             &self.gate,
             socket,
             &self.identity,
+            &secrets,
             policy,
             mtu,
             timeout,
         )?;
+        self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
         self.attach_udp_datagrams(link)
     }
 
@@ -1145,6 +1178,22 @@ impl Node {
             .filter(|p| matches!(p.link, Link::Served(_)))
             .map(|p| p.id)
             .collect();
+        let (secrets, require) = {
+            let secrets = self
+                .psks
+                .values()
+                .flat_map(|p| [Some(p.current), p.previous])
+                .chain([self.pairing])
+                .flatten()
+                .collect();
+            let require = if self.strict_psk {
+                self.psks.keys().copied().collect()
+            } else {
+                HashSet::new()
+            };
+            (secrets, require)
+        };
+        server.listener.set_secrets(secrets, require);
         let policy = &server.policy;
         let events = server
             .listener
@@ -1155,6 +1204,13 @@ impl Node {
         for event in events {
             match event {
                 listener::Event::Accepted { peer, address } => {
+                    let renewal = self
+                        .udp_server
+                        .as_mut()
+                        .and_then(|server| server.listener.take_renewal(peer));
+                    if let Some((used, next)) = renewal {
+                        self.renew_or_bind_psk(peer, Some(used), Some(next));
+                    }
                     if let Some(index) = self
                         .peers
                         .iter()
