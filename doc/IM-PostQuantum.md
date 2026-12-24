@@ -43,6 +43,16 @@ Contacts that met in person (QR code, invitation) share a 32 octet secret that g
 - Sessions with strangers (open handshake, first radio contact) get no such protection. This is a hard limit: only a KEM can protect a first contact against recording. See decision D1.
 - After a restore from the seed the secrets are gone and contacts must pair again; the interface says so.
 
+### 4.1a Strangers: a KEM as the pre-shared key (design)
+
+For a first contact over IP the secret comes from a KEM instead of a QR code, with the same Noise mechanism as 4.1 and no new construction: before message 1 the responder sends its KEM public key (in the first flight that the cookie exchange already costs, [IM-Links](IM-Links.md)), the initiator encapsulates, sends the ciphertext with message 1 and both use the shared secret as the `psk` of `XXpsk0`. The result is secure while either the KEM secret or the X25519 exchange holds (a hybrid), passive recording is defeated, and the authentication of the identities stays in the Noise pattern. Cost on the wire: about 2.2 KB down and 4.5 KB up (HQC-128), once per link, on TCP, UDP streams and any link with a fragment layer. The standard pieces are Noise (psk modifier), HQC and SHA-256; nothing else is new. An active attacker who substitutes the KEM key still has to break X25519 in real time.
+
+| Path | Secret from | Size per link | Notes |
+| --- | --- | --- | --- |
+| TCP, UDP stream, Wi-Fi, Ethernet, 4G/5G | contact secret (4.1) or KEM (4.1a) | 0 or about 6.7 KB | the full protection, default on |
+| ESP-NOW and BLE with fragments | contact secret, or KEM over fragments | 0 or about 27 frames | KEM only at first contact, once per neighbour |
+| LoRa (51 to 222 octets, duty cycle) | contact secret only | 0 | a 6.7 KB exchange costs minutes of airtime; first contact stays classical, the risk of D1 |
+
 ### 4.2 Identity from hashes (authentication and addresses)
 
 - **Address version 2.** The payload stays 32 octets but is the SHA-256 of a hash based root public key, so the address length and the display forms do not change and the address no longer reveals a curve key. Version 1 and 2 coexist; there is no downgrade of an address that has a version 2 form.
@@ -79,7 +89,7 @@ Estimate for an ESP32 class chip, assuming about 10 microseconds per software SH
 - **D1. Strangers (decided by the owner: protect them too, and accept the risk only where it is not possible).** Protection of a first contact against recording needs a KEM next to X25519 in the open handshake. The choice is HQC (code based: neither lattice nor curve; public key about 2.2 KB, ciphertext about 4.5 KB), on IP links and streams only, as a hybrid so that it is secure while either part holds. It is possible, but not for the first stable release unless a library qualifies: the pure Rust crate `hqc-kem` is a 0.1 release candidate without an outside review, and the standard was not final when this was written. Rule: the suite is reserved in the frozen format (section 7); it is switched on when a stable, reviewed implementation exists and passes the known answer tests. Until then the risk stands and is documented: sessions with strangers and radio first contacts can be recorded today and read later by an attacker with a large quantum computer; contacts with a shared secret (4.1) cannot. A state actor that records traffic is the case this covers.
 - **D2. Root parameter set:** 128s (small, 30 seconds to sign on a chip) or 128f (large, 2 seconds). Recommendation: 128s, because the root signs rarely.
 - **D3. Announcements:** keep Ed25519 for 1.0 or take the hash chain. Recommendation: keep for 1.0 and specify the chain separately, because routing does not decide who a peer is.
-- **D4. Timing:** the three layers are independent. 4.1 and the address version 2 must be in the frozen format; the LMS certificates can follow as a profile of the identity proof.
+- **D4. Timing (decided by the owner: fast and secure from the start, on every path, as the standard).** No later add-on: the frozen format 1.0 contains the suite octet, the `psk` handshakes, the address version 2 and the certificate slot, and the default suite on IP links is the hybrid. The KEM library is the gate: it needs a stable release and a review before 1.0 is declared; if none exists then, the suite stays reserved and D1 stands. Speed: the added work per link is one KEM operation pair and a few hashes (HQC-128 takes milliseconds on a PC, to be measured on boards), and the hash based verification is not slower than Ed25519.
 
 ## 7. Effect on the freeze
 
