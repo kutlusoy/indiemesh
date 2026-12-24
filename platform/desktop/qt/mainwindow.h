@@ -108,7 +108,7 @@ private:
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
     QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
     QCheckBox *relay_, *bridge_, *expert_, *background_;
-    QLabel *nearbyTitle_;
+    QLabel *nearbyTitle_, *addTitle_;
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;
     QLabel *languageLabel_;

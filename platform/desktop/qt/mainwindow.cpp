@@ -66,7 +66,7 @@ QString sheet(bool night) {
                   text = night ? "#e8eaed" : "#16181d", muted = night ? "#9aa1ad" : "#626976",
                   line = night ? "#2a2e37" : "#e3e6ea", accent = "#3b6ef5";
     return QStringLiteral(
-        "QMainWindow, QStackedWidget, QWidget#page { background: %1; }"
+        "QMainWindow, QDialog, QStackedWidget, QWidget#page { background: %1; }"
         "QWidget { color: %3; font-size: 14px; }"
         "QLabel[muted=true] { color: %4; }"
         "QLabel[pill=true] { background: %2; border: 1px solid %5; border-radius: 14px; padding: 6px 14px; }"
@@ -79,6 +79,8 @@ QString sheet(bool night) {
         "QListWidget { background: %2; border: 1px solid %5; border-radius: 12px; padding: 4px; outline: 0; }"
         "QListWidget::item { padding: 8px; border-radius: 8px; }"
         "QListWidget::item:selected, QListWidget::item:hover { background: %5; color: %3; }"
+        "QPushButton[ghost=true] { background: transparent; border: none; color: %4; }"
+        "QPushButton[ghost=true]:hover { color: %6; }"
         "QFrame[bar=true] { background: %2; border-top: 1px solid %5; }")
         .arg(bg, card, text, muted, line, accent);
 }
@@ -107,7 +109,7 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     : client_(dataDir), strings_(lang) {
     setWindowTitle(QStringLiteral("IndieMesh"));
     resize(460, 680);
-    setStyleSheet(sheet(dark(this)));
+    qApp->setStyleSheet(sheet(dark(this)));
     stack_ = new QStackedWidget;
     setCentralWidget(stack_);
     stack_->addWidget(buildWelcome());
@@ -119,6 +121,13 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildSettings());
     stack_->addWidget(buildRooms());
     for (QLabel *l : {relayHint_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, nickLabel_, languageLabel_})
+        l->setProperty("muted", true);
+    // One main action per page, back and later are quiet.
+    for (QPushButton *b : {start_, addConfirm_, restoreConfirm_, backupDone_, nickSave_, roomCreate_, roomJoin_, contactChat_, limitsSave_})
+        b->setProperty("primary", true);
+    for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, backupLater_})
+        b->setProperty("ghost", true);
+    for (QLabel *l : {nearbyTitle_, contactAddress_, contactState_, roomInfo_, restoreError_, addError_})
         l->setProperty("muted", true);
     background_->setChecked(background::autostart());
     setupTray();
@@ -337,7 +346,8 @@ QWidget *MainWindow::buildAdd() {
         }
     });
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({nearbyTitle_, nearbyList_, addAddress_, addName_, addError_, addConfirm_, addBack_});
+    addTitle_ = label(true);
+    return column({addTitle_, nearbyTitle_, nearbyList_, addAddress_, addName_, addError_, addConfirm_, addBack_});
 }
 
 QWidget *MainWindow::buildRooms() {
@@ -722,6 +732,7 @@ void MainWindow::applyTexts() {
     if (trayOpen_) trayOpen_->setText(t("simple.tray.open"));
     if (trayQuit_) trayQuit_->setText(t("simple.tray.quit"));
     nearbyTitle_->setText(t("simple.add.nearby"));
+    addTitle_->setText(t("simple.home.add"));
     languageLabel_->setText(t("simple.settings.language"));
     {
         static const QList<QPair<QString, QString>> names = {

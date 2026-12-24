@@ -254,6 +254,10 @@ public final class SimpleActivity extends Activity {
         button.setText(text);
         button.setOnClickListener(action);
         style(button, false);
+        if (text.equals(t("simple.dialog.back"))) {
+            button.setBackground(null);
+            button.setTextColor(muted());
+        }
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         params.topMargin = dp(8);
@@ -604,7 +608,7 @@ public final class SimpleActivity extends Activity {
         nearby.setOrientation(LinearLayout.VERTICAL);
         text(page, t("simple.add.nearby"));
         page.addView(nearby);
-        button(page, t("simple.home.add"), v -> {
+        style(button(page, t("simple.home.add"), v -> {
             String a = address.getText().toString().trim();
             String n = name.getText().toString().trim();
             if (a.contains("\t") || n.contains("\t") || a.isEmpty()) return;
@@ -618,7 +622,7 @@ public final class SimpleActivity extends Activity {
                         if (answer != null && answer.ok) show(Screen.HOME);
                     }))
                 .setNegativeButton(t("simple.dialog.back"), null).show();
-        });
+        }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setContentView(scroll(page));
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
