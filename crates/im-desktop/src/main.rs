@@ -27,6 +27,10 @@ usage: indiemesh [--data-dir DIR] <command>
   relay on|off             help others reach each other (on by default)
   contacts                 list contacts
   chat ADDRESS [TEXT]      send a text to a contact, or show the conversation
+  send ADDRESS PATH        send a file or picture to a contact
+  files ADDRESS            list the files with a contact (id, direction, size, state)
+  accept ID | refuse ID    take or decline an offered file
+  save ID PATH             copy a received file out
   room new NAME HOURS      make a temporary room, prints its invite
   room join INVITE | leave ID | invite ID | send ID TEXT | log ID
   room                     list the rooms
@@ -204,6 +208,24 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             }
             Err(e) => fail(&e),
         },
+        ["send", address, path] => note(&["file-send", address, path]),
+        ["files", address] => match ask(dir, &["files", address]) {
+            Ok(answer) => {
+                for line in answer.lines().skip(1) {
+                    let f: Vec<&str> = line.split('\t').collect();
+                    if let ["file", id, out, size, done, state, name] = f.as_slice() {
+                        let arrow = if *out == "1" { ">" } else { "<" };
+                        let name = im_simple::command::unescape(name);
+                        println!("{id} {arrow} {name} {done}/{size} {state}");
+                    }
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
+        ["accept", id] => note(&["file-accept", id]),
+        ["refuse", id] => note(&["file-refuse", id]),
+        ["save", id, path] => note(&["file-save", id, path]),
         ["room", "new", name, hours] => match ask(dir, &["room-new", name, hours]) {
             Ok(answer) => match answer.trim_end().split_once("invite=") {
                 Some((_, link)) => {

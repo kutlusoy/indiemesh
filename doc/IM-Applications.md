@@ -128,6 +128,8 @@ Core built (F1), the rest planned. Text chat (3.6) stays text; a file or a pictu
 
 **Built (F2).** `Easy::{set_file_dir, file_send, file_accept, file_refuse, file_remove, file_list, file_path}`; a host that has a data directory turns files on with `set_file_dir`. The list of transfers is a last section `F` of the saved state (after the shared secrets), finished files stay in the directory under their id, an unfinished transfer continues after a restart, a missing file drops its entry; clearing a chat deletes its files; refused and failed transfers take no room and are not saved. Error text `simple.error.file`. Clients merge the file list with `chat_log` by time.
 
+**Built (F3).** The commands of [IM-Clients](IM-Clients.md) (`file-send`, `file-accept`, `file-refuse`, `file-remove`, `file-save`, `files`) and the command line (`send`, `files`, `accept`, `refuse`, `save`). The desktop daemon (control channel, so the Qt window) and the Android app reach them through the same command handler; only their screens are missing (F4, F5).
+
 **Steps.** F1 `im_app::file` (done, see above; a lossy link test is still open). F2 chat integration (done): the file list per contact, the saved state, resume after restart, clearing, the storage cap. F3 control channel commands and the command line. F4 Android: picker, shrinking, progress, thumbnails, open and save. F5 Qt: window, drop, save. F6 vectors for the records and a fuzz target for the decoder. F7 rooms (not for 1.0).
 
 ## 4. Gateway

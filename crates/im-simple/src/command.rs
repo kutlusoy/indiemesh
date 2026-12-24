@@ -129,6 +129,29 @@ pub fn run(
         ("chat-read", [address]) => note(&app.chat_read(address)),
         ("chat-clear", [address]) => note(&app.chat_clear(address)),
         ("chat-log", [address, since]) => chat_log(app, address, since),
+        ("file-send", [address, path]) => note(&app.file_send(address, path)),
+        ("file-accept", [id]) => note(&app.file_accept(id)),
+        ("file-refuse", [id]) => note(&app.file_refuse(id)),
+        ("file-remove", [id]) => note(&app.file_remove(id)),
+        ("file-save", [id, path]) => note(&app.file_save(id, path)),
+        ("files", [address]) => match app.easy().file_list(address) {
+            Ok(list) => {
+                let mut out = String::from("ok\n");
+                for f in list {
+                    out.push_str(&format!(
+                        "file\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                        im_app::file::id_text(&f.id),
+                        u8::from(f.outgoing),
+                        f.size,
+                        f.done,
+                        state_word(f.state),
+                        escape(&f.name)
+                    ));
+                }
+                out
+            }
+            Err(_) => err("simple.error.address"),
+        },
         ("chats", []) => {
             let mut out = String::from("ok\n");
             for (address, newest) in app.easy().chats() {
@@ -210,6 +233,18 @@ pub fn run(
             "ok\n".into()
         }
         _ => err("simple.error.retry"),
+    }
+}
+
+fn state_word(state: im_app::file::State) -> &'static str {
+    use im_app::file::State::*;
+    match state {
+        Waiting => "waiting",
+        Offered => "offered",
+        Active => "active",
+        Done => "done",
+        Refused => "refused",
+        Failed => "failed",
     }
 }
 
@@ -433,6 +468,18 @@ mod tests {
         assert_eq!(ask("nick", &[""], &mut quit), "ok\tsimple.done\n");
         assert_eq!(unescape(&escape("a\\b\nc\td")), "a\\b\nc\td");
         assert_eq!(ask("chats", &[], &mut quit), "ok\n");
+        assert!(
+            ask("file-send", &[mine, "/nonexistent"], &mut quit).starts_with("err\tsimple.error")
+        );
+        assert_eq!(ask("files", &[mine], &mut quit), "ok\n");
+        assert_eq!(
+            ask("file-accept", &["0011223344556677"], &mut quit),
+            "err\tsimple.error.file\n"
+        );
+        assert_eq!(
+            ask("file-save", &["zz", "/tmp/x"], &mut quit),
+            "err\tsimple.error.file\n"
+        );
         assert_eq!(
             ask("chat-send", &[mine, "hi"], &mut quit),
             "err\tsimple.error.not_contact\n"

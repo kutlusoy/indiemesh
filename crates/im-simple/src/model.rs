@@ -136,6 +136,9 @@ impl App {
             },
             None => Easy::start(identity, Settings::default()).map_err(node_error)?,
         };
+        let mut easy = easy;
+        easy.set_file_dir(store.dir().join("files"))
+            .map_err(|_| io::Error::other("files"))?;
         Ok(Self {
             store,
             easy,
@@ -201,6 +204,63 @@ impl App {
 
     pub fn chat_send(&mut self, address: &str, text: &str) -> Note {
         match self.easy.chat_send(address, text) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    /// Sends the file at `path`; the name shown is the last part of the path.
+    pub fn file_send(&mut self, address: &str, path: &str) -> Note {
+        let path = std::path::Path::new(path);
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        match self.easy.file_send(address, name, path) {
+            Ok(id) => {
+                self.persist();
+                Note::ok("simple.done").with("id", &id)
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn file_accept(&mut self, id: &str) -> Note {
+        let result = self.easy.file_accept(id);
+        self.file_note(result)
+    }
+
+    pub fn file_refuse(&mut self, id: &str) -> Note {
+        let result = self.easy.file_refuse(id);
+        self.file_note(result)
+    }
+
+    pub fn file_remove(&mut self, id: &str) -> Note {
+        let result = self.easy.file_remove(id);
+        self.file_note(result)
+    }
+
+    /// Copies a received file to `target`, which must not exist yet.
+    pub fn file_save(&mut self, id: &str, target: &str) -> Note {
+        let Some(from) = self.easy.file_path(id) else {
+            return Note::error("simple.error.file");
+        };
+        let copied = std::fs::OpenOptions::new()
+            .write(true)
+            .create_new(true)
+            .open(target)
+            .and_then(|mut out| std::io::copy(&mut std::fs::File::open(from)?, &mut out));
+        match copied {
+            Ok(_) => Note::ok("simple.done"),
+            Err(_) => Note::error("simple.error.file"),
+        }
+    }
+
+    fn file_note(&mut self, result: Result<(), EasyError>) -> Note {
+        match result {
             Ok(()) => {
                 self.persist();
                 Note::ok("simple.done")
