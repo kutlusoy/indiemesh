@@ -71,7 +71,7 @@
     <string name="simple_bridge_done" formatted="false">完成。</string>
     <string name="simple_bridge_failed" formatted="false">没有成功。请检查词语后重试。</string>
     <string name="simple_settings_nick" formatted="false">你的昵称</string>
-    <string name="simple_settings_nick_hint" formatted="false">附近的人会看到 name@abc12345.indie。留空则不显示名字。</string>
+    <string name="simple_settings_nick_hint" formatted="false">附近的人会看到你是 名字@abc12345.indie。只有名字由你决定；abc12345 是你地址的前3个和后5个字符。留空则不显示名字。</string>
     <string name="simple_error_short" formatted="false">附近没有人符合这个短地址。请使用完整地址。</string>
     <string name="simple_service_pause" formatted="false">暂停</string>
     <string name="simple_service_resume" formatted="false">继续</string>

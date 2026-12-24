@@ -71,7 +71,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_bridge_done" formatted="false">Terminé.</string>
     <string name="simple_bridge_failed" formatted="false">Cela n\'a pas fonctionné. Vérifiez les mots et réessayez.</string>
     <string name="simple_settings_nick" formatted="false">Ton pseudo</string>
-    <string name="simple_settings_nick_hint" formatted="false">Les personnes proches le voient sous la forme nom@abc12345.indie. Laisse vide pour rester sans nom.</string>
+    <string name="simple_settings_nick_hint" formatted="false">Les personnes proches vous voient comme nom@abc12345.indie. Seul le nom est le vôtre ; abc12345 sont les 3 premiers et les 5 derniers caractères de votre adresse. Laissez vide pour rester sans nom.</string>
     <string name="simple_error_short" formatted="false">Personne à proximité ne correspond à cette adresse courte. Utilise l’adresse complète.</string>
     <string name="simple_service_pause" formatted="false">Pause</string>
     <string name="simple_service_resume" formatted="false">Reprendre</string>

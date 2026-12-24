@@ -67,7 +67,7 @@
   "simple.bridge.done": "Hecho.",
   "simple.bridge.failed": "No ha funcionado. Revisa las palabras e inténtalo de nuevo.",
   "simple.settings.nick": "Tu apodo",
-  "simple.settings.nick.hint": "Quienes están cerca lo ven como nombre@abc12345.indie. Déjalo vacío para no tener nombre.",
+  "simple.settings.nick.hint": "Las personas cercanas te ven como nombre@abc12345.indie. Solo el nombre es tuyo; abc12345 son los primeros 3 y los últimos 5 caracteres de tu dirección. Déjalo vacío para seguir sin nombre.",
   "simple.error.short": "Nadie cercano coincide con esta dirección corta. Usa la dirección completa.",
   "simple.service.pause": "Pausa",
   "simple.service.resume": "Reanudar",

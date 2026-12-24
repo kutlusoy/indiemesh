@@ -71,7 +71,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_bridge_done" formatted="false">Gotowe.</string>
     <string name="simple_bridge_failed" formatted="false">Nie udało się. Sprawdź słowa i spróbuj ponownie.</string>
     <string name="simple_settings_nick" formatted="false">Twój pseudonim</string>
-    <string name="simple_settings_nick_hint" formatted="false">Osoby w pobliżu widzą go jako nazwa@abc12345.indie. Zostaw puste, aby pozostać bez nazwy.</string>
+    <string name="simple_settings_nick_hint" formatted="false">Osoby w pobliżu widzą cię jako nazwa@abc12345.indie. Tylko nazwa jest twoja; abc12345 to pierwsze 3 i ostatnie 5 znaków twojego adresu. Zostaw puste, by pozostać bez nazwy.</string>
     <string name="simple_error_short" formatted="false">Nikt w pobliżu nie pasuje do tego krótkiego adresu. Użyj pełnego adresu.</string>
     <string name="simple_service_pause" formatted="false">Wstrzymaj</string>
     <string name="simple_service_resume" formatted="false">Wznów</string>

@@ -67,7 +67,7 @@
   "simple.bridge.done": "完了しました。",
   "simple.bridge.failed": "うまくいきませんでした。言葉を確認してもう一度お試しください。",
   "simple.settings.nick": "あなたのニックネーム",
-  "simple.settings.nick.hint": "近くの人には name@abc12345.indie と表示されます。空のままなら名前なしです。",
+  "simple.settings.nick.hint": "近くの人にはname@abc12345.indieと表示されます。自分で決められるのは名前だけで、abc12345はあなたのアドレスの最初の3文字と最後の5文字です。空欄のままなら名前なしです。",
   "simple.error.short": "この短い宛先に合う近くの人がいません。完全な宛先を使ってください。",
   "simple.service.pause": "一時停止",
   "simple.service.resume": "再開",

@@ -71,7 +71,7 @@
     <string name="simple_bridge_done" formatted="false">完了しました。</string>
     <string name="simple_bridge_failed" formatted="false">うまくいきませんでした。言葉を確認してもう一度お試しください。</string>
     <string name="simple_settings_nick" formatted="false">あなたのニックネーム</string>
-    <string name="simple_settings_nick_hint" formatted="false">近くの人には name@abc12345.indie と表示されます。空のままなら名前なしです。</string>
+    <string name="simple_settings_nick_hint" formatted="false">近くの人にはname@abc12345.indieと表示されます。自分で決められるのは名前だけで、abc12345はあなたのアドレスの最初の3文字と最後の5文字です。空欄のままなら名前なしです。</string>
     <string name="simple_error_short" formatted="false">この短い宛先に合う近くの人がいません。完全な宛先を使ってください。</string>
     <string name="simple_service_pause" formatted="false">一時停止</string>
     <string name="simple_service_resume" formatted="false">再開</string>

@@ -71,7 +71,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_bridge_done" formatted="false">Klaar.</string>
     <string name="simple_bridge_failed" formatted="false">Dat lukte niet. Controleer de woorden en probeer opnieuw.</string>
     <string name="simple_settings_nick" formatted="false">Je bijnaam</string>
-    <string name="simple_settings_nick_hint" formatted="false">Mensen in de buurt zien het als naam@abc12345.indie. Laat leeg om zonder naam te blijven.</string>
+    <string name="simple_settings_nick_hint" formatted="false">Mensen in de buurt zien je als naam@abc12345.indie. Alleen de naam is van jou; abc12345 zijn de eerste 3 en laatste 5 tekens van je adres. Laat leeg om naamloos te blijven.</string>
     <string name="simple_error_short" formatted="false">Niemand in de buurt past bij dit korte adres. Gebruik het volledige adres.</string>
     <string name="simple_service_pause" formatted="false">Pauze</string>
     <string name="simple_service_resume" formatted="false">Hervatten</string>

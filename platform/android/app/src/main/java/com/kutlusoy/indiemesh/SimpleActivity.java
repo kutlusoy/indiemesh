@@ -8,6 +8,8 @@ import android.content.Intent;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
 import android.graphics.Color;
+import android.graphics.drawable.GradientDrawable;
+import android.view.Gravity;
 import android.net.Uri;
 import android.os.Bundle;
 import android.os.Handler;
@@ -194,6 +196,29 @@ public final class SimpleActivity extends Activity {
         return (int) (value * getResources().getDisplayMetrics().density);
     }
 
+    // One accent, rounded controls, light or dark like the system.
+    private static final int ACCENT = Color.parseColor("#3B6EF5");
+
+    private boolean night() {
+        return (getResources().getConfiguration().uiMode
+                & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
+                == android.content.res.Configuration.UI_MODE_NIGHT_YES;
+    }
+
+    private int bg() { return Color.parseColor(night() ? "#121418" : "#F6F7F9"); }
+    private int card() { return Color.parseColor(night() ? "#1C1F26" : "#FFFFFF"); }
+    private int ink() { return Color.parseColor(night() ? "#E8EAED" : "#16181D"); }
+    private int muted() { return Color.parseColor(night() ? "#9AA1AD" : "#626976"); }
+    private int line() { return Color.parseColor(night() ? "#2A2E37" : "#E3E6EA"); }
+
+    private GradientDrawable rounded(int fill, int stroke, int radiusDp) {
+        GradientDrawable shape = new GradientDrawable();
+        shape.setColor(fill);
+        shape.setCornerRadius(dp(radiusDp));
+        shape.setStroke(dp(1), stroke);
+        return shape;
+    }
+
     private LinearLayout page() {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
@@ -203,6 +228,7 @@ public final class SimpleActivity extends Activity {
 
     private ScrollView scroll(LinearLayout page) {
         ScrollView scroll = new ScrollView(this);
+        scroll.setBackgroundColor(bg());
         scroll.addView(page);
         return scroll;
     }
@@ -211,6 +237,7 @@ public final class SimpleActivity extends Activity {
         TextView view = new TextView(this);
         view.setText(text);
         view.setTextSize(16);
+        view.setTextColor(ink());
         view.setPadding(0, dp(6), 0, dp(6));
         page.addView(view);
         return view;
@@ -226,15 +253,30 @@ public final class SimpleActivity extends Activity {
         Button button = new Button(this);
         button.setText(text);
         button.setOnClickListener(action);
-        page.addView(button, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+        style(button, false);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        params.topMargin = dp(8);
+        page.addView(button, params);
         return button;
+    }
+
+    private void style(Button button, boolean primary) {
+        button.setAllCaps(false);
+        button.setTextColor(primary ? Color.WHITE : ink());
+        button.setBackground(primary ? rounded(ACCENT, ACCENT, 12) : rounded(card(), line(), 12));
+        button.setMinHeight(dp(48));
+        button.setStateListAnimator(null);
     }
 
     private EditText field(LinearLayout page, String hint, boolean multiline) {
         EditText edit = new EditText(this);
         edit.setHint(hint);
         edit.setSingleLine(!multiline);
+        edit.setTextColor(ink());
+        edit.setHintTextColor(muted());
+        edit.setBackground(rounded(card(), line(), 12));
+        edit.setPadding(dp(12), dp(10), dp(12), dp(10));
         edit.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                 | (multiline ? InputType.TYPE_TEXT_FLAG_MULTI_LINE : 0));
         page.addView(edit);
@@ -340,26 +382,39 @@ public final class SimpleActivity extends Activity {
         setContentView(scroll(page));
     }
 
+    private int homeTab;
+
     private void home() {
-        LinearLayout page = page();
-        TextView status = title(page, "");
-        TextView address = text(page, "");
+        LinearLayout chats = page();
+        LinearLayout me = page();
+        TextView status = title(chats, "");
+        status.setGravity(Gravity.CENTER);
+        status.setTextSize(18);
+        status.setBackground(rounded(card(), line(), 20));
+        status.setPadding(dp(12), dp(8), dp(12), dp(8));
+        TextView address = text(me, "");
         address.setTextIsSelectable(true);
-        TextView myName = text(page, "");
+        address.setGravity(Gravity.CENTER);
+        address.setTextColor(muted());
+        TextView myName = text(me, "");
+        myName.setGravity(Gravity.CENTER);
+        myName.setTextColor(muted());
         ImageView code = new ImageView(this);
         code.setAdjustViewBounds(true);
         code.setMaxHeight(dp(240));
         code.setContentDescription(t("simple.home.my_address"));
-        page.addView(code, new LinearLayout.LayoutParams(dp(240), dp(240)));
+        me.addView(code, 0, new LinearLayout.LayoutParams(-1, dp(240)));
         LinearLayout row = new LinearLayout(this);
-        page.addView(row);
+        me.addView(row);
         Button copy = new Button(this);
         copy.setText(t("simple.home.copy"));
+        style(copy, false);
         row.addView(copy, new LinearLayout.LayoutParams(0, -2, 1));
         Button share = new Button(this);
         share.setText(t("simple.home.share"));
+        style(share, false);
         row.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
-        button(page, t("simple.pair.show"), v -> ask(() -> SimpleHost.get().ask("qr", "pair"), qr -> {
+        Button pair = button(me, t("simple.pair.show"), v -> ask(() -> SimpleHost.get().ask("qr", "pair"), qr -> {
             if (qr == null || !qr.ok) return;
             LinearLayout box = new LinearLayout(this);
             box.setOrientation(LinearLayout.VERTICAL);
@@ -374,21 +429,44 @@ public final class SimpleActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(t("simple.pair.show")).setView(box)
                 .setPositiveButton(t("simple.dialog.back"), null).show();
         }));
+        style(pair, true);
         LinearLayout banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
-        page.addView(banner);
+        chats.addView(banner);
         LinearLayout contacts = new LinearLayout(this);
         contacts.setOrientation(LinearLayout.VERTICAL);
-        page.addView(contacts);
-        button(page, t("simple.home.add"), v -> show(Screen.ADD));
-        button(page, t("simple.room.rooms"), v -> show(Screen.ROOMS));
-        Button pause = button(page, "", v -> {
+        chats.addView(contacts);
+        style(button(chats, t("simple.home.add"), v -> show(Screen.ADD)), true);
+        button(chats, t("simple.room.rooms"), v -> show(Screen.ROOMS));
+        Button pause = button(me, "", v -> {
             SimpleHost host = SimpleHost.get();
             host.setUserPaused(!host.userPaused());
             show(Screen.HOME);
         });
-        button(page, t("simple.settings.title"), v -> show(Screen.SETTINGS));
-        setContentView(scroll(page));
+        button(me, t("simple.settings.title"), v -> show(Screen.SETTINGS));
+        LinearLayout root = new LinearLayout(this);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(bg());
+        root.addView(scroll(homeTab == 0 ? chats : me), new LinearLayout.LayoutParams(-1, 0, 1));
+        LinearLayout bar = new LinearLayout(this);
+        bar.setBackgroundColor(card());
+        for (int i = 0; i < 2; i++) {
+            final int tab = i;
+            Button item = new Button(this);
+            item.setText(t(i == 0 ? "simple.nav.chats" : "simple.nav.me"));
+            item.setAllCaps(false);
+            item.setBackgroundColor(Color.TRANSPARENT);
+            item.setTextColor(homeTab == i ? ACCENT : muted());
+            item.setTypeface(null, homeTab == i ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+            item.setMinHeight(dp(56));
+            item.setOnClickListener(v -> {
+                homeTab = tab;
+                show(Screen.HOME);
+            });
+            bar.addView(item, new LinearLayout.LayoutParams(0, -2, 1));
+        }
+        root.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+        setContentView(root);
 
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (screen != Screen.HOME) return;
@@ -436,7 +514,7 @@ public final class SimpleActivity extends Activity {
                     state = SimpleText.get(this, "simple.chat.new",
                             Collections.singletonMap("count", String.valueOf(news))) + " \u2022 " + state;
                 }
-                button(contacts, name + "\n" + state, v -> {
+                contactRow(contacts, name, state, v -> {
                     contactName = name;
                     contactAddress = who;
                     show(Screen.CONTACT);
@@ -445,6 +523,42 @@ public final class SimpleActivity extends Activity {
             if (count == 0) text(contacts, t("simple.home.empty"));
             ui.postDelayed(refresh, REFRESH_MS);
         });
+    }
+
+    /** A list row: round avatar with the initial, the name and a second line. */
+    private void contactRow(LinearLayout list, String name, String state, View.OnClickListener action) {
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(rounded(card(), line(), 14));
+        row.setOnClickListener(action);
+        TextView avatar = new TextView(this);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setTextColor(Color.WHITE);
+        avatar.setTextSize(18);
+        avatar.setText(name.isEmpty() ? "?" : name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase());
+        GradientDrawable disc = new GradientDrawable();
+        disc.setShape(GradientDrawable.OVAL);
+        disc.setColor(Color.HSVToColor(new float[] {Math.abs(name.hashCode()) % 360, 0.5f, 0.78f}));
+        avatar.setBackground(disc);
+        row.addView(avatar, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(12), 0, 0, 0);
+        TextView first = new TextView(this);
+        first.setText(name);
+        first.setTextSize(16);
+        first.setTextColor(ink());
+        TextView second = new TextView(this);
+        second.setText(state);
+        second.setTextSize(13);
+        second.setTextColor(muted());
+        words.addView(first);
+        words.addView(second);
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        list.addView(row, params);
     }
 
     private static int parse(String number) {
@@ -1025,6 +1139,7 @@ public final class SimpleActivity extends Activity {
     private CheckBox check(LinearLayout page, String label) {
         CheckBox box = new CheckBox(this);
         box.setText(label);
+        box.setTextColor(ink());
         page.addView(box);
         return box;
     }

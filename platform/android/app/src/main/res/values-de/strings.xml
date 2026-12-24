@@ -71,7 +71,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_bridge_done" formatted="false">Erledigt.</string>
     <string name="simple_bridge_failed" formatted="false">Das hat nicht geklappt. Prüfe die Eingabe und versuche es erneut.</string>
     <string name="simple_settings_nick" formatted="false">Dein Spitzname</string>
-    <string name="simple_settings_nick_hint" formatted="false">Menschen in der Nähe sehen ihn als name@abc12345.indie. Leer lassen, um ohne Namen zu bleiben.</string>
+    <string name="simple_settings_nick_hint" formatted="false">Menschen in der Nähe sehen dich als name@abc12345.indie. Nur der Name ist deiner; abc12345 sind die ersten 3 und letzten 5 Zeichen deiner Adresse. Leer lassen, um namenlos zu bleiben.</string>
     <string name="simple_error_short" formatted="false">In der Nähe passt niemand zu dieser Kurzadresse. Bitte nimm die vollständige Adresse.</string>
     <string name="simple_service_pause" formatted="false">Pause</string>
     <string name="simple_service_resume" formatted="false">Fortsetzen</string>

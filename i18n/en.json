@@ -67,7 +67,7 @@
   "simple.bridge.done": "Done.",
   "simple.bridge.failed": "That did not work. Check the words and try again.",
   "simple.settings.nick": "Your nickname",
-  "simple.settings.nick.hint": "People nearby see it as name@abc12345.indie. Leave it empty to stay unnamed.",
+  "simple.settings.nick.hint": "People nearby see you as name@abc12345.indie. Only the name is yours; abc12345 is the first 3 and last 5 characters of your address. Leave it empty to stay unnamed.",
   "simple.error.short": "Nobody nearby matches this short address. Please use the full address.",
   "simple.service.pause": "Pause",
   "simple.service.resume": "Resume",

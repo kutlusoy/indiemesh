@@ -67,7 +67,7 @@
   "simple.bridge.done": "完成。",
   "simple.bridge.failed": "没有成功。请检查词语后重试。",
   "simple.settings.nick": "你的昵称",
-  "simple.settings.nick.hint": "附近的人会看到 name@abc12345.indie。留空则不显示名字。",
+  "simple.settings.nick.hint": "附近的人会看到你是 名字@abc12345.indie。只有名字由你决定；abc12345 是你地址的前3个和后5个字符。留空则不显示名字。",
   "simple.error.short": "附近没有人符合这个短地址。请使用完整地址。",
   "simple.service.pause": "暂停",
   "simple.service.resume": "继续",

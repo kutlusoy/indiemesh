@@ -71,7 +71,7 @@
     <string name="simple_bridge_done" formatted="false">Готово.</string>
     <string name="simple_bridge_failed" formatted="false">Не получилось. Проверьте слова и попробуйте снова.</string>
     <string name="simple_settings_nick" formatted="false">Ваш псевдоним</string>
-    <string name="simple_settings_nick_hint" formatted="false">Люди рядом видят его как имя@abc12345.indie. Оставьте пустым, чтобы остаться без имени.</string>
+    <string name="simple_settings_nick_hint" formatted="false">Люди рядом видят вас как имя@abc12345.indie. Ваше только имя; abc12345 это первые 3 и последние 5 символов вашего адреса. Оставьте пустым, чтобы остаться без имени.</string>
     <string name="simple_error_short" formatted="false">Рядом нет никого с таким коротким адресом. Используйте полный адрес.</string>
     <string name="simple_service_pause" formatted="false">Пауза</string>
     <string name="simple_service_resume" formatted="false">Продолжить</string>

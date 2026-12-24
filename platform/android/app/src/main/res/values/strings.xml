@@ -71,7 +71,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_bridge_done" formatted="false">Done.</string>
     <string name="simple_bridge_failed" formatted="false">That did not work. Check the words and try again.</string>
     <string name="simple_settings_nick" formatted="false">Your nickname</string>
-    <string name="simple_settings_nick_hint" formatted="false">People nearby see it as name@abc12345.indie. Leave it empty to stay unnamed.</string>
+    <string name="simple_settings_nick_hint" formatted="false">People nearby see you as name@abc12345.indie. Only the name is yours; abc12345 is the first 3 and last 5 characters of your address. Leave it empty to stay unnamed.</string>
     <string name="simple_error_short" formatted="false">Nobody nearby matches this short address. Please use the full address.</string>
     <string name="simple_service_pause" formatted="false">Pause</string>
     <string name="simple_service_resume" formatted="false">Resume</string>

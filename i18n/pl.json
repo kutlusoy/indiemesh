@@ -67,7 +67,7 @@
   "simple.bridge.done": "Gotowe.",
   "simple.bridge.failed": "Nie udało się. Sprawdź słowa i spróbuj ponownie.",
   "simple.settings.nick": "Twój pseudonim",
-  "simple.settings.nick.hint": "Osoby w pobliżu widzą go jako nazwa@abc12345.indie. Zostaw puste, aby pozostać bez nazwy.",
+  "simple.settings.nick.hint": "Osoby w pobliżu widzą cię jako nazwa@abc12345.indie. Tylko nazwa jest twoja; abc12345 to pierwsze 3 i ostatnie 5 znaków twojego adresu. Zostaw puste, by pozostać bez nazwy.",
   "simple.error.short": "Nikt w pobliżu nie pasuje do tego krótkiego adresu. Użyj pełnego adresu.",
   "simple.service.pause": "Wstrzymaj",
   "simple.service.resume": "Wznów",
