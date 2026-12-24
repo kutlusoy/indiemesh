@@ -126,6 +126,8 @@ pub fn run(
             out
         }
         ("chat-send", [address, text]) => note(&app.chat_send(address, &unescape(text))),
+        ("mute", [address]) => note(&app.set_muted(address, true)),
+        ("unmute", [address]) => note(&app.set_muted(address, false)),
         ("chat-ping", [address]) => note(&app.chat_ping(address)),
         ("chat-read", [address]) => note(&app.chat_read(address)),
         ("chat-clear", [address]) => note(&app.chat_clear(address)),
@@ -423,11 +425,17 @@ fn home(app: &App) -> String {
         u8::from(app.easy().settings().expert)
     );
     for (address, count) in app.easy().unread() {
-        out.push_str(&format!("unread\t{}\t{count}\n", address_text(&address)));
+        out.push_str(&format!(
+            "unread\t{}\t{count}\t{}\n",
+            address_text(&address),
+            u8::from(app.easy().is_muted(&address))
+        ));
     }
     for row in home.contacts {
-        let flags =
-            u8::from(row.blocked) | (u8::from(row.online) << 1) | (u8::from(row.repair) << 2);
+        let flags = u8::from(row.blocked)
+            | (u8::from(row.online) << 1)
+            | (u8::from(row.repair) << 2)
+            | (u8::from(row.muted) << 3);
         let name = row.name.replace(['\t', '\n', '\r'], " ");
         out.push_str(&format!("contact\t{name}\t{}\t{flags}\n", row.address));
     }

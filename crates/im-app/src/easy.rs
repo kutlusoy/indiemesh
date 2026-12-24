@@ -111,6 +111,8 @@ pub struct Contact {
     pub online: bool,
     /// The last session ran without the shared secret: pair again in person.
     pub repair: bool,
+    /// Silenced here: no alert sound for its messages. A local choice, nobody is told.
+    pub muted: bool,
 }
 
 /// When to offer the backup (IM-Clients: simple mode): after first use, then every
@@ -198,6 +200,7 @@ pub struct Easy {
     chat: Chat,
     rooms: Rooms,
     files: Option<Files>,
+    muted: HashSet<PeerId>,
     /// Saved list of transfers, taken in by `set_file_dir`.
     saved_files: Vec<u8>,
 }
@@ -253,6 +256,7 @@ impl Easy {
             chat: Chat::new(),
             rooms: Rooms::new(),
             files: None,
+            muted: HashSet::new(),
             saved_files: Vec::new(),
         })
     }
@@ -277,6 +281,7 @@ impl Easy {
             chat: Chat::new(),
             rooms: Rooms::new(),
             files: None,
+            muted: HashSet::new(),
             saved_files: Vec::new(),
         })
     }
@@ -486,12 +491,39 @@ impl Easy {
         Ok(self.trust.unblock(&peer))
     }
 
+    /// Silences or restores the alert sound of a contact (the messages still arrive).
+    pub fn set_muted(&mut self, text: &str, on: bool) -> Result<(), EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        if !self
+            .trust
+            .get(&peer)
+            .is_some_and(|e| e.level() == Level::Verified)
+        {
+            return Err(EasyError::NotContact);
+        }
+        if on {
+            self.muted.insert(peer);
+        } else {
+            self.muted.remove(&peer);
+        }
+        Ok(())
+    }
+
+    pub fn is_muted(&self, address: &Address) -> bool {
+        address
+            .to_peer_id()
+            .is_ok_and(|peer| self.muted.contains(&peer))
+    }
+
     /// Removes a contact; the person is neither trusted nor blocked after.
     pub fn remove_contact(&mut self, text: &str) -> Result<bool, EasyError> {
         let peer = parse_address(text)
             .and_then(|a| a.to_peer_id())
             .map_err(EasyError::Address)?;
         self.labels.remove(&peer);
+        self.muted.remove(&peer);
         self.node.remove_psk(peer);
         let removed = self.trust.remove(&peer);
         self.node.apply_trust(&self.trust, seconds());
@@ -777,6 +809,7 @@ impl Easy {
                     blocked: entry.level() == Level::Blocked,
                     online: online.contains(&peer),
                     repair: self.node.needs_repair(peer),
+                    muted: self.muted.contains(&peer),
                 }
             })
             .collect();

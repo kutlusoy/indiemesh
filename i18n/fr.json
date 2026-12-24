@@ -89,6 +89,8 @@
   "simple.error.chat": "Ce message ne peut pas être envoyé (vide, trop long ou trop de messages en attente).",
   "simple.chat.ping": "Ping",
   "simple.error.ping": "Vous venez d'envoyer un ping. Patientez un instant.",
+  "simple.contact.mute": "Couper les alertes",
+  "simple.contact.unmute": "Activer les alertes",
   "simple.error.file": "Ce fichier ne peut pas être envoyé (vide, plus de 16 Mo, trop à la fois ou plus de place).",
   "simple.file.attach": "Envoyer un fichier ou une image",
   "simple.file.accept": "Accepter",

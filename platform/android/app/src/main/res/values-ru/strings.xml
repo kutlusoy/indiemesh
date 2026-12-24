@@ -93,6 +93,8 @@
     <string name="simple_error_chat" formatted="false">Это сообщение нельзя отправить (пустое, слишком длинное или слишком много в очереди).</string>
     <string name="simple_chat_ping" formatted="false">Пинг</string>
     <string name="simple_error_ping" formatted="false">Вы только что отправили пинг. Подождите немного.</string>
+    <string name="simple_contact_mute" formatted="false">Отключить звук</string>
+    <string name="simple_contact_unmute" formatted="false">Включить звук</string>
     <string name="simple_error_file" formatted="false">Этот файл нельзя отправить (пустой, больше 16 МБ, слишком много сразу или нет места).</string>
     <string name="simple_file_attach" formatted="false">Отправить файл или картинку</string>
     <string name="simple_file_accept" formatted="false">Принять</string>

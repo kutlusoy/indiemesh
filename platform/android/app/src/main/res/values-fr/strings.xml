@@ -93,6 +93,8 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_error_chat" formatted="false">Ce message ne peut pas être envoyé (vide, trop long ou trop de messages en attente).</string>
     <string name="simple_chat_ping" formatted="false">Ping</string>
     <string name="simple_error_ping" formatted="false">Vous venez d\'envoyer un ping. Patientez un instant.</string>
+    <string name="simple_contact_mute" formatted="false">Couper les alertes</string>
+    <string name="simple_contact_unmute" formatted="false">Activer les alertes</string>
     <string name="simple_error_file" formatted="false">Ce fichier ne peut pas être envoyé (vide, plus de 16 Mo, trop à la fois ou plus de place).</string>
     <string name="simple_file_attach" formatted="false">Envoyer un fichier ou une image</string>
     <string name="simple_file_accept" formatted="false">Accepter</string>

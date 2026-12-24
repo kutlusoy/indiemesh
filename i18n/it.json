@@ -89,6 +89,8 @@
   "simple.error.chat": "Questo messaggio non può essere inviato (vuoto, troppo lungo o troppi in attesa).",
   "simple.chat.ping": "Ping",
   "simple.error.ping": "Hai appena inviato un ping. Attendi un momento.",
+  "simple.contact.mute": "Silenzia gli avvisi",
+  "simple.contact.unmute": "Attiva gli avvisi",
   "simple.error.file": "Questo file non può essere inviato (vuoto, oltre 16 MB, troppi insieme o spazio esaurito).",
   "simple.file.attach": "Invia un file o un'immagine",
   "simple.file.accept": "Accetta",

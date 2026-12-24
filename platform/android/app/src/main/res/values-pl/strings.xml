@@ -93,6 +93,8 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_error_chat" formatted="false">Nie można wysłać tej wiadomości (pusta, za długa lub za dużo oczekujących).</string>
     <string name="simple_chat_ping" formatted="false">Ping</string>
     <string name="simple_error_ping" formatted="false">Właśnie wysłano ping. Poczekaj chwilę.</string>
+    <string name="simple_contact_mute" formatted="false">Wycisz powiadomienia</string>
+    <string name="simple_contact_unmute" formatted="false">Włącz powiadomienia</string>
     <string name="simple_error_file" formatted="false">Nie można wysłać tego pliku (pusty, ponad 16 MB, za dużo naraz lub brak miejsca).</string>
     <string name="simple_file_attach" formatted="false">Wyślij plik lub obraz</string>
     <string name="simple_file_accept" formatted="false">Przyjmij</string>

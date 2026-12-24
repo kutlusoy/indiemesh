@@ -89,6 +89,8 @@
   "simple.error.chat": "Nie można wysłać tej wiadomości (pusta, za długa lub za dużo oczekujących).",
   "simple.chat.ping": "Ping",
   "simple.error.ping": "Właśnie wysłano ping. Poczekaj chwilę.",
+  "simple.contact.mute": "Wycisz powiadomienia",
+  "simple.contact.unmute": "Włącz powiadomienia",
   "simple.error.file": "Nie można wysłać tego pliku (pusty, ponad 16 MB, za dużo naraz lub brak miejsca).",
   "simple.file.attach": "Wyślij plik lub obraz",
   "simple.file.accept": "Przyjmij",

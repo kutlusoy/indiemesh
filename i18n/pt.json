@@ -89,6 +89,8 @@
   "simple.error.chat": "Não é possível enviar esta mensagem (vazia, demasiado longa ou demasiadas em espera).",
   "simple.chat.ping": "Ping",
   "simple.error.ping": "Acabou de enviar um ping. Aguarde um momento.",
+  "simple.contact.mute": "Silenciar avisos",
+  "simple.contact.unmute": "Ativar avisos",
   "simple.error.file": "Não é possível enviar este ficheiro (vazio, mais de 16 MB, demasiados em simultâneo ou sem espaço).",
   "simple.file.attach": "Enviar ficheiro ou imagem",
   "simple.file.accept": "Aceitar",

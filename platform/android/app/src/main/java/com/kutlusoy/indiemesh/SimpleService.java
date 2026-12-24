@@ -129,7 +129,7 @@ public final class SimpleService extends Service {
         show();
     }
 
-    /** Unread messages at the last look; -1 before the first. A rise makes a sound. */
+    /** Unread messages of contacts that are not muted at the last look; -1 before the first. A rise makes a sound. */
     private int lastNews = -1;
 
     private void alert(int news) {
@@ -160,16 +160,21 @@ public final class SimpleService extends Service {
             line = home == null ? SimpleText.get(this, "simple.error.no_node")
                     : SimpleText.get(this, home.field("status"));
             int news = 0;
+            int loud = 0;
             if (home != null) {
                 for (String[] row : home.lines) {
                     if (row.length >= 3 && row[0].equals("unread")) {
-                        try { news += Integer.parseInt(row[2]); } catch (NumberFormatException ignored) { }
+                        try {
+                            int n = Integer.parseInt(row[2]);
+                            news += n;
+                            if (row.length < 4 || !row[3].equals("1")) loud += n;
+                        } catch (NumberFormatException ignored) { }
                     }
                 }
             }
             if (home != null) {
-                if (lastNews >= 0 && news > lastNews) alert(news);
-                lastNews = news;
+                if (lastNews >= 0 && loud > lastNews) alert(news);
+                lastNews = loud;
             }
             if (news > 0) {
                 line = SimpleText.get(this, "simple.chat.new",

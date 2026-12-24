@@ -93,6 +93,8 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_error_chat" formatted="false">Bu ileti gönderilemez (boş, çok uzun veya çok fazla bekleyen var).</string>
     <string name="simple_chat_ping" formatted="false">Ping</string>
     <string name="simple_error_ping" formatted="false">Az önce ping gönderdin. Biraz bekle.</string>
+    <string name="simple_contact_mute" formatted="false">Bildirimleri sessize al</string>
+    <string name="simple_contact_unmute" formatted="false">Bildirimleri aç</string>
     <string name="simple_error_file" formatted="false">Bu dosya gönderilemiyor (boş, 16 MB üstü, aynı anda çok fazla ya da yer yok).</string>
     <string name="simple_file_attach" formatted="false">Dosya veya resim gönder</string>
     <string name="simple_file_accept" formatted="false">Kabul et</string>

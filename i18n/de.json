@@ -89,6 +89,8 @@
   "simple.error.chat": "Diese Nachricht kann nicht gesendet werden (leer, zu lang oder zu viele warten).",
   "simple.chat.ping": "Ping",
   "simple.error.ping": "Du hast gerade gepingt. Warte einen Moment.",
+  "simple.contact.mute": "Töne stummschalten",
+  "simple.contact.unmute": "Töne einschalten",
   "simple.error.file": "Diese Datei kann nicht gesendet werden (leer, über 16 MB, zu viele gleichzeitig oder kein Platz).",
   "simple.file.attach": "Datei oder Bild senden",
   "simple.file.accept": "Annehmen",

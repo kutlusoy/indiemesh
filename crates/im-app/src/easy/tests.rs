@@ -460,3 +460,21 @@ fn a_file_goes_to_a_contact_and_the_list_survives_a_restart() {
         Err(EasyError::NotContact)
     ));
 }
+
+#[test]
+fn a_muted_contact_is_remembered_and_forgotten_with_the_contact() {
+    let mut a = easy(1);
+    a.add_contact(&address_of(2), "B").unwrap();
+    assert!(!a.contacts()[0].muted);
+    a.set_muted(&address_of(2), true).unwrap();
+    assert!(a.contacts()[0].muted);
+    assert!(matches!(
+        a.set_muted(&address_of(3), true),
+        Err(EasyError::NotContact)
+    ));
+    let again = Easy::restore(identity(1), &a.save()).unwrap();
+    assert!(again.contacts()[0].muted);
+    a.remove_contact(&address_of(2)).unwrap();
+    a.add_contact(&address_of(2), "B").unwrap();
+    assert!(!a.contacts()[0].muted);
+}

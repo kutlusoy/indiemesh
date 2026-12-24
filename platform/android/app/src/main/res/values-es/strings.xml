@@ -93,6 +93,8 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_error_chat" formatted="false">No se puede enviar este mensaje (vacío, demasiado largo o demasiados en espera).</string>
     <string name="simple_chat_ping" formatted="false">Ping</string>
     <string name="simple_error_ping" formatted="false">Acabas de enviar un ping. Espera un momento.</string>
+    <string name="simple_contact_mute" formatted="false">Silenciar avisos</string>
+    <string name="simple_contact_unmute" formatted="false">Activar avisos</string>
     <string name="simple_error_file" formatted="false">No se puede enviar este archivo (vacío, más de 16 MB, demasiados a la vez o sin espacio).</string>
     <string name="simple_file_attach" formatted="false">Enviar archivo o imagen</string>
     <string name="simple_file_accept" formatted="false">Aceptar</string>

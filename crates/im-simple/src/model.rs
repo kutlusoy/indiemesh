@@ -88,6 +88,7 @@ pub struct Row {
     pub blocked: bool,
     pub online: bool,
     pub repair: bool,
+    pub muted: bool,
 }
 
 /// Everything the home screen shows.
@@ -261,6 +262,16 @@ impl App {
 
     fn file_note(&mut self, result: Result<(), EasyError>) -> Note {
         match result {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn set_muted(&mut self, address: &str, on: bool) -> Note {
+        match self.easy.set_muted(address, on) {
             Ok(()) => {
                 self.persist();
                 Note::ok("simple.done")
@@ -484,6 +495,7 @@ fn row(contact: Contact) -> Row {
         blocked: contact.blocked,
         online: contact.online,
         repair: contact.repair,
+        muted: contact.muted,
     }
 }
 

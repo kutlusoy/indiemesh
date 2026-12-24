@@ -783,6 +783,7 @@ public final class SimpleActivity extends Activity {
                 String state = (flags & 1) != 0 ? t("simple.contact.blocked")
                         : (flags & 4) != 0 ? t("simple.contact.repair")
                         : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
+                if ((flags & 8) != 0) state += " \u2022 \uD83D\uDD15";
                 String name = line[1];
                 String who = line[2];
                 Integer news = unread.get(who);
@@ -967,6 +968,7 @@ public final class SimpleActivity extends Activity {
                     .setNegativeButton(t("simple.expert.cancel"), null).show();
         });
         Button toggle = button(page, "", v -> { });
+        Button mute = button(page, "", v -> { });
         Button remove = button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
                 .setPositiveButton(t("simple.contact.remove"), (d, w) ->
@@ -980,14 +982,19 @@ public final class SimpleActivity extends Activity {
             boolean blocked = false;
             boolean online = false;
             boolean repair = false;
+            boolean muted = false;
             for (String[] line : answer.lines) {
                 if (line.length >= 4 && line[0].equals("contact") && line[2].equals(contactAddress)) {
                     int flags = parse(line[3]);
                     blocked = (flags & 1) != 0;
                     online = (flags & 2) != 0;
                     repair = (flags & 4) != 0;
+                    muted = (flags & 8) != 0;
                 }
             }
+            mute.setText(t(muted ? "simple.contact.unmute" : "simple.contact.mute"));
+            mute.setOnClickListener(v -> ask(
+                    () -> SimpleHost.get().ask(muted ? "unmute" : "mute", contactAddress), a -> show(Screen.CONTACT)));
             state.setText(blocked ? t("simple.contact.blocked")
                     : repair ? t("simple.contact.repair")
                     : online ? t("simple.contact.online") : t("simple.contact.offline"));

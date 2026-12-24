@@ -89,6 +89,8 @@
   "simple.error.chat": "Dit bericht kan niet worden verstuurd (leeg, te lang of te veel wachtend).",
   "simple.chat.ping": "Ping",
   "simple.error.ping": "Je hebt zojuist gepingd. Wacht even.",
+  "simple.contact.mute": "Meldingen dempen",
+  "simple.contact.unmute": "Meldingen aanzetten",
   "simple.error.file": "Dit bestand kan niet worden verzonden (leeg, boven 16 MB, te veel tegelijk of geen ruimte).",
   "simple.file.attach": "Bestand of afbeelding sturen",
   "simple.file.accept": "Accepteren",

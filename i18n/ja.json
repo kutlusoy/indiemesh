@@ -89,6 +89,8 @@
   "simple.error.chat": "このメッセージは送れません（空、長すぎる、または待機中が多すぎます）。",
   "simple.chat.ping": "ピン",
   "simple.error.ping": "ピンを送ったばかりです。少し待ってください。",
+  "simple.contact.mute": "通知音を消す",
+  "simple.contact.unmute": "通知音をオンにする",
   "simple.error.file": "このファイルは送信できません（空、16 MB 超、同時に多すぎる、または空き容量なし）。",
   "simple.file.attach": "ファイルや画像を送る",
   "simple.file.accept": "受け取る",

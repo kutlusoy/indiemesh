@@ -1304,7 +1304,8 @@ pub unsafe extern "C" fn im_easy_contact(
             *label_len = l;
             *flags = u32::from(contact.blocked)
                 | (u32::from(contact.online) << 1)
-                | (u32::from(contact.repair) << 2);
+                | (u32::from(contact.repair) << 2)
+                | (u32::from(contact.muted) << 3);
         }
         if address_capacity < a || label_capacity < l || address.is_null() || label.is_null() {
             return ERR_TOO_LARGE;
