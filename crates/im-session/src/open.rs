@@ -337,6 +337,7 @@ impl Responder {
             local: self.local,
             peer,
             next,
+            used: self.psk,
         })
     }
 }
@@ -348,12 +349,18 @@ pub struct PendingResponder {
     local: PeerId,
     peer: PeerId,
     next: Option<Psk>,
+    used: Option<Psk>,
 }
 
 impl PendingResponder {
     /// The secret for the next session with this peer, when one was used.
     pub fn next_psk(&self) -> Option<Psk> {
         self.next
+    }
+
+    /// The secret the session runs under, when there is one.
+    pub fn used_psk(&self) -> Option<Psk> {
+        self.used
     }
 
     /// Whether the session runs under a shared secret.

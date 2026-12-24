@@ -340,6 +340,7 @@ impl Easy {
 
     /// Adds a person by the address text or the full `.indie` name.
     pub fn add_contact(&mut self, text: &str, label: &str) -> Result<Address, EasyError> {
+        let (text, secret) = split_secret(text)?;
         let short = names::parse_short(text);
         let (text, label) = match &short {
             Some((nick, key)) => {
@@ -359,7 +360,44 @@ impl Easy {
         self.trust.trust_verified(peer, Caps::MESSAGE)?;
         self.labels.insert(peer, label.to_owned());
         self.node.apply_trust(&self.trust, seconds());
+        if let Some(secret) = secret {
+            self.node.set_psk(peer, secret);
+        }
         Ok(address)
+    }
+
+    /// The contact link with a fresh shared secret in it, for a QR code that
+    /// is shown in person: whoever scans it becomes a contact whose sessions
+    /// are closed to a quantum computer, and the first one to use it is bound
+    /// to the secret on this side. Showing another code replaces the offer.
+    pub fn pairing_link(&mut self) -> Result<String, EasyError> {
+        let secret = self.node.offer_pairing().map_err(EasyError::Node)?;
+        let hex: String = secret.iter().map(|b| format!("{b:02x}")).collect();
+        Ok(format!(
+            "indiemesh:{}?k={hex}",
+            host_text(&self.node.address()).trim_end_matches(".indie")
+        ))
+    }
+
+    /// True once after the shared secrets changed: save the state.
+    pub fn secrets_changed(&mut self) -> bool {
+        self.node.take_psk_changed()
+    }
+
+    /// Whether sessions with this contact run under a shared secret.
+    pub fn is_paired(&self, text: &str) -> bool {
+        parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .is_ok_and(|peer| self.node.has_psk(peer))
+    }
+
+    /// Forgets the shared secret of a contact: the next pairing starts again.
+    pub fn unpair(&mut self, text: &str) -> Result<(), EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        self.node.remove_psk(peer);
+        Ok(())
     }
 
     /// Gives a contact a new name.
@@ -443,6 +481,7 @@ impl Easy {
             .and_then(|a| a.to_peer_id())
             .map_err(EasyError::Address)?;
         self.labels.remove(&peer);
+        self.node.remove_psk(peer);
         let removed = self.trust.remove(&peer);
         self.node.apply_trust(&self.trust, seconds());
         Ok(removed)
@@ -690,6 +729,24 @@ impl Easy {
 pub fn host_text(address: &Address) -> String {
     let text = address.encode();
     format!("{}.indie", String::from_utf8_lossy(&text))
+}
+
+/// Splits `?k=<64 hex digits>` (a pairing code) off a contact link.
+fn split_secret(text: &str) -> Result<(&str, Option<[u8; 32]>), EasyError> {
+    let Some((head, tail)) = text.split_once("?k=") else {
+        return Ok((text, None));
+    };
+    let bad = || EasyError::Address(AddressError::InvalidHost);
+    let tail = tail.trim();
+    if tail.len() != 64 || !tail.is_ascii() {
+        return Err(bad());
+    }
+    let mut secret = [0u8; 32];
+    for (byte, pair) in secret.iter_mut().zip(tail.as_bytes().chunks(2)) {
+        let pair = std::str::from_utf8(pair).map_err(|_| bad())?;
+        *byte = u8::from_str_radix(pair, 16).map_err(|_| bad())?;
+    }
+    Ok((head, Some(secret)))
 }
 
 /// Accepts the bare address text or `[service.]<address>.indie`.

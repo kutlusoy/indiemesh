@@ -1899,7 +1899,8 @@ fn a_shared_secret_is_used_renewed_and_required_between_nodes() {
         assert!(c.connect_tcp(left, Some(idb), WAIT).is_err());
         assert!(accepted.join().unwrap().is_err());
     });
-    // A plain caller is refused by a node that holds a secret for it.
+    // In strict mode a plain caller is refused by a node that holds a secret for it.
+    b.set_strict_psk(true);
     let mut plain = Node::new(key(1), Config::default()).unwrap();
     a.remove_psk(idb);
     assert!(!a.has_psk(idb) && b.has_psk(ida));
@@ -1909,4 +1910,25 @@ fn a_shared_secret_is_used_renewed_and_required_between_nodes() {
         let _ = plain.connect_tcp(left, None, WAIT);
         assert!(accepted.join().unwrap().is_err());
     });
+}
+
+#[test]
+fn a_pairing_code_binds_the_first_contact_that_uses_it() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    let secret = a.offer_pairing().unwrap();
+    assert!(a.pairing_open() && !a.has_psk(idb));
+    // The scanner knows the address and the secret from the code.
+    b.set_psk(ida, secret);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| a.accept_tcp(right, |_| true, WAIT));
+        b.connect_tcp(left, Some(ida), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert!(!a.pairing_open());
+    assert!(a.has_psk(idb));
+    assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
+    assert_ne!(a.psk_state()[0].1, secret);
 }

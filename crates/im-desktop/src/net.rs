@@ -225,6 +225,7 @@ impl Net {
             self.next_known += 1;
             let _ = dial(app, &target, None, HANDSHAKE_TIMEOUT);
         }
+        app.save_secrets();
     }
 
     /// Replaces the way a dongle is found (tests).

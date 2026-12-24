@@ -131,17 +131,18 @@ impl RadioLink {
         known: impl Fn(&[u8; 32]) -> Option<PeerId>,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
-        Self::accept_with(port, local, entropy, known, |_| None, timeout)
+        Self::accept_with(port, local, entropy, known, |_| None, |_| false, timeout)
     }
 
-    /// Like `accept`; a neighbour for which `psk_of` gives a secret is served
-    /// only under that secret.
+    /// Like `accept`; `psk_of` gives the secret to use for a neighbour, and a
+    /// neighbour for which `requires` is true is served only under it.
     pub fn accept_with(
         mut port: Box<dyn RadioPort + Send>,
         local: &IdentityKey,
         entropy: EntropySource,
         known: impl Fn(&[u8; 32]) -> Option<PeerId>,
         psk_of: impl Fn(PeerId) -> Option<Psk>,
+        requires: impl Fn(PeerId) -> bool,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
         let until = Instant::now() + timeout;
@@ -152,7 +153,7 @@ impl RadioLink {
             };
             let opened = match frame.data.len() {
                 FIRST_LEN => {
-                    let plain = |key: &[u8; 32]| known(key).filter(|p| psk_of(*p).is_none());
+                    let plain = |key: &[u8; 32]| known(key).filter(|p| !requires(*p));
                     compact::accept(local, entropy, &frame.data, plain)
                         .map(|(session, reply)| (session, reply, None))
                 }

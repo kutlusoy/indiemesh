@@ -106,6 +106,7 @@ fn a_shared_secret_protects_the_radio_link_and_plain_callers_are_refused() {
                 entropy,
                 lookup(&ka),
                 |p| (p == ida).then_some(secret),
+                |p| p == ida,
                 WAIT,
             )
         });
@@ -127,6 +128,7 @@ fn a_shared_secret_protects_the_radio_link_and_plain_callers_are_refused() {
                 entropy,
                 lookup(&ka),
                 |p| (p == ida).then_some(secret),
+                |p| p == ida,
                 short,
             )
         });

@@ -160,7 +160,8 @@ pub fn run(
             }
             out
         }
-        ("qr", []) => qr(app),
+        ("qr", []) => qr(app, false),
+        ("qr", ["pair"]) => qr(app, true),
         ("backup-file", [password]) if !password.is_empty() => match app.backup_file(password) {
             Ok(file) => format!("ok\tsimple.done\tfile={file}\n"),
             Err(_) => err("simple.error.retry"),
@@ -306,9 +307,17 @@ fn room_log(app: &App, id: &str, since: &str) -> String {
 }
 
 /// The own contact link as a QR code: `ok`, then one line of 0 and 1 per row.
-fn qr(app: &App) -> String {
-    let address = app.home().my_address;
-    let link = format!("indiemesh:{}", address.trim_end_matches(".indie"));
+/// With `pair` the link carries a fresh shared secret (show it in person only).
+fn qr(app: &mut App, pair: bool) -> String {
+    let link = if pair {
+        match app.easy_mut().pairing_link() {
+            Ok(link) => link,
+            Err(_) => return err("simple.error.retry"),
+        }
+    } else {
+        let address = app.home().my_address;
+        format!("indiemesh:{}", address.trim_end_matches(".indie"))
+    };
     let Some(code) = crate::qr::encode(link.as_bytes()) else {
         return err("simple.error.retry");
     };
@@ -396,6 +405,8 @@ mod tests {
         let code = ask("qr", &[], &mut quit);
         let rows: Vec<&str> = code.lines().skip(1).collect();
         assert!(code.starts_with("ok\n") && rows.len() == 33);
+        let pair = ask("qr", &["pair"], &mut quit);
+        assert!(pair.starts_with("ok\n") && pair.lines().skip(1).all(|r| r.starts_with("qr\t")));
         assert!(rows
             .iter()
             .all(|r| r.len() == 3 + 33 && r.starts_with("qr\t")));

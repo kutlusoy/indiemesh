@@ -18,6 +18,8 @@ const REMINDER_SHOWN: u8 = 16;
 const NICK: u8 = 32;
 const CHAT: u8 = 64;
 const ROOMS: u8 = 128;
+/// Marks the optional last section: shared secrets of paired contacts.
+const PSKS: u8 = b'P';
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -126,6 +128,19 @@ impl Easy {
             out.extend_from_slice(&(rooms.len() as u32).to_be_bytes());
             out.extend_from_slice(&rooms);
         }
+        // Shared secrets of paired contacts (post-quantum draft): count, then
+        // contact, current secret, and the previous one when there is one.
+        let psks = self.node.psk_state();
+        if !psks.is_empty() {
+            out.push(PSKS);
+            out.extend_from_slice(&(psks.len() as u16).to_be_bytes());
+            for (peer, current, previous) in psks {
+                out.extend_from_slice(peer.as_bytes());
+                out.extend_from_slice(&current);
+                out.push(u8::from(previous.is_some()));
+                out.extend_from_slice(&previous.unwrap_or([0; 32]));
+            }
+        }
         out
     }
 
@@ -211,6 +226,22 @@ impl Easy {
             let now_ms = super::seconds().saturating_mul(1000);
             easy.rooms = super::Rooms::restore(r.take(length).map_err(s)?, now_ms)
                 .map_err(|_| s(StateError::Contact))?;
+        }
+        if r.0.first() == Some(&PSKS) {
+            r.take(1).map_err(s)?;
+            let count = usize::from(r.u16().map_err(s)?);
+            if count > MAX_CONTACTS {
+                return Err(s(StateError::Contact));
+            }
+            for _ in 0..count {
+                let id = r.take(PEER_ID_LEN).map_err(s)?;
+                let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
+                let current: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
+                let has_previous = r.u8().map_err(s)? == 1;
+                let previous: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
+                easy.node
+                    .restore_psk(peer, current, has_previous.then_some(previous));
+            }
         }
         if !r.0.is_empty() {
             return Err(s(StateError::Trailing));

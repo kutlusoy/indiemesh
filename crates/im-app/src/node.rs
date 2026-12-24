@@ -295,6 +295,10 @@ pub struct Node {
     /// Where each direct peer was reached from or to (IM-Routing: address book).
     remotes: HashMap<PeerId, SocketAddr>,
     psks: HashMap<PeerId, PskPair>,
+    /// A secret offered in a pairing code that nobody has used yet.
+    pairing: Option<Psk>,
+    strict_psk: bool,
+    psk_changed: bool,
 }
 
 struct UdpServer {
@@ -350,6 +354,9 @@ impl Node {
             udp_server: None,
             remotes: HashMap::new(),
             psks: HashMap::new(),
+            pairing: None,
+            strict_psk: false,
+            psk_changed: false,
         })
     }
 
@@ -433,16 +440,20 @@ impl Node {
     {
         self.check_capacity()?;
         let remote = stream.peer_addr().ok();
+        let pairing = self.pairing;
         let secrets: Vec<Psk> = self
             .psks
             .values()
             .flat_map(|p| [Some(p.current), p.previous])
+            .chain([pairing])
             .flatten()
             .collect();
         let with_secret: HashSet<PeerId> = self.psks.keys().copied().collect();
-        // A contact that has a shared secret is not served without it.
-        let policy =
-            |peer: PeerId, used: bool| (used || !with_secret.contains(&peer)) && policy(peer);
+        let strict = self.strict_psk;
+        // In strict mode a contact that has a shared secret is not served without it.
+        let policy = |peer: PeerId, used: bool| {
+            (used || !strict || !with_secret.contains(&peer)) && policy(peer)
+        };
         let link = TcpLink::accept_open_psk(
             &self.admission,
             stream,
@@ -451,7 +462,7 @@ impl Node {
             policy,
             timeout,
         )?;
-        self.renew_psk(link.peer(), link.next_psk());
+        self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
         let id = self.add(Link::Tcp(Box::new(link)), Some(false))?;
         self.note_remote(id, remote);
         Ok(id)
@@ -461,6 +472,7 @@ impl Node {
     /// with that contact then run under it and renew it, and plain sessions
     /// with it are refused.
     pub fn set_psk(&mut self, peer: PeerId, psk: Psk) {
+        self.psk_changed = true;
         self.psks.insert(
             peer,
             PskPair {
@@ -476,7 +488,13 @@ impl Node {
 
     /// Forgets the secret: the contact must pair again.
     pub fn remove_psk(&mut self, peer: PeerId) {
+        self.psk_changed = true;
         self.psks.remove(&peer);
+    }
+
+    /// True once after the secrets changed: the state is to be saved.
+    pub fn take_psk_changed(&mut self) -> bool {
+        std::mem::take(&mut self.psk_changed)
     }
 
     /// The secrets to keep across restarts: contact, current, previous.
@@ -491,7 +509,46 @@ impl Node {
         self.psks.insert(peer, PskPair { current, previous });
     }
 
+    /// A pairing code that nobody has used yet: the secret in it is accepted
+    /// from whoever scans it, and binds to that contact on first use.
+    pub fn offer_pairing(&mut self) -> Result<Psk, Error> {
+        let mut secret = [0; 32];
+        entropy(&mut secret).map_err(|_| Error::InvalidConfig)?;
+        self.pairing = Some(secret);
+        Ok(secret)
+    }
+
+    pub fn pairing_open(&self) -> bool {
+        self.pairing.is_some()
+    }
+
+    /// In strict mode a contact that has a shared secret is not served, and
+    /// not dialled, without it. Off until every link type carries the suite.
+    pub fn set_strict_psk(&mut self, strict: bool) {
+        self.strict_psk = strict;
+    }
+
+    fn renew_or_bind_psk(&mut self, peer: PeerId, used: Option<Psk>, next: Option<Psk>) {
+        let Some(next) = next else {
+            return;
+        };
+        if used.is_some() && used == self.pairing && !self.psks.contains_key(&peer) {
+            self.pairing = None;
+            self.psk_changed = true;
+            self.psks.insert(
+                peer,
+                PskPair {
+                    current: next,
+                    previous: None,
+                },
+            );
+        } else {
+            self.renew_psk(peer, Some(next));
+        }
+    }
+
     fn renew_psk(&mut self, peer: PeerId, next: Option<Psk>) {
+        self.psk_changed = true;
         let Some(next) = next else {
             return;
         };
@@ -552,16 +609,20 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let known = move |key: &[u8; 32]| (peer.x25519_public() == *key).then_some(peer);
-        let current = self.psks.get(&peer).map(|p| p.current);
+        let held = self.psks.get(&peer).map(|p| p.current);
+        let pairing = self.pairing;
+        let requires = self.strict_psk && held.is_some();
         let link = RadioLink::accept_with(
             port,
             &self.identity,
             entropy,
             known,
-            move |_| current,
+            move |_| held.or(pairing),
+            move |_| requires,
             timeout,
         )?;
-        self.renew_psk(peer, link.next_psk());
+        let used = link.next_psk().map(|_| held.or(pairing)).unwrap_or(None);
+        self.renew_or_bind_psk(peer, used, link.next_psk());
         self.attach_radio(link)
     }
 

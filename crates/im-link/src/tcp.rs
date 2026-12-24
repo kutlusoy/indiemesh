@@ -119,6 +119,7 @@ pub struct TcpLink {
     session: Option<Session>,
     peer: PeerId,
     next_psk: Option<Psk>,
+    used_psk: Option<Psk>,
 }
 
 impl TcpLink {
@@ -187,6 +188,7 @@ impl TcpLink {
             peer: session.peer(),
             session: Some(session),
             next_psk: next,
+            used_psk: psk,
         })
     }
 
@@ -274,6 +276,7 @@ impl TcpLink {
             return Err(LinkError::Rejected);
         }
         let next = pending.next_psk();
+        let used = pending.used_psk();
         let (session, proof) = pending.admit(local)?;
         write_all(&mut stream, &proof, until)?;
         remaining(until)?;
@@ -282,7 +285,13 @@ impl TcpLink {
             peer: session.peer(),
             session: Some(session),
             next_psk: next,
+            used_psk: used,
         })
+    }
+
+    /// The secret this link runs under, when there is one.
+    pub fn used_psk(&self) -> Option<Psk> {
+        self.used_psk
     }
 
     /// The secret for the next session with this peer, when a secret was used.
