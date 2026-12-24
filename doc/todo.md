@@ -17,7 +17,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [ ] K2. Compact radio handshake ([IM-Radio](IM-Radio.md#4-compact-profile)): built; pinned vectors and outside review before the wire freeze.
 - [ ] K3. Radio: fragments for MTUs below 96 octets; the protocol, driver, radio link and the PC side (serial port, beacons) are done ([IM-Radio](IM-Radio.md#3-radio-port)).
 - [ ] B5. Fuzzing: eight `cargo-fuzz` targets run in CI (30 seconds each); open: the datagram session, the open handshake over TCP and UDP, fragments, chat records, long runs with a kept corpus; handshake transcript vectors.
-- [ ] PQ. Decide the [post-quantum draft](IM-PostQuantum.md) (D1 to D4) before the wire freeze: PSK handshake, address version 2, suite octet, certificate slot; then build, with NIST known answer vectors.
+- [ ] PQ. Decide the [post-quantum draft](IM-PostQuantum.md) (D1 to D4; D1 decided: HQC hybrid for strangers once a stable, reviewed library exists, until then the risk is documented) before the wire freeze: PSK handshake, address version 2, suite octet, certificate slot; then build, with NIST known answer vectors.
 - [ ] Beacon: IPv6 link-local, the gateway bit (when the daemon runs a gateway), BLE and Wi-Fi Aware carriers.
 - [x] Documents: one per area, restructured and tightened against the code. Re-read each against the code before 1.0 (open: the 1.0 review).
 - [ ] Topics: lazy gossip. Names: a screen for suggestions. macOS keychain.
