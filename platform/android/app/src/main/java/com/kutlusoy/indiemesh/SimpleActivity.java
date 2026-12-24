@@ -63,7 +63,7 @@ public final class SimpleActivity extends Activity {
     };
     /** The open conversation: a contact (chat-*) or a room (room-*). */
     private boolean chatRoom;
-    private TextView chatLog;
+    private LinearLayout chatLog;
     private ScrollView chatScroll;
     private int chatShown = -1;
     private final Runnable refresh = new Runnable() {
@@ -246,6 +246,7 @@ public final class SimpleActivity extends Activity {
     private TextView title(LinearLayout page, String text) {
         TextView view = text(page, text);
         view.setTextSize(24);
+        view.setTypeface(null, android.graphics.Typeface.BOLD);
         return view;
     }
 
@@ -349,7 +350,7 @@ public final class SimpleActivity extends Activity {
         LinearLayout page = page();
         title(page, t("simple.welcome.title"));
         text(page, t("simple.welcome.body"));
-        button(page, t("simple.welcome.start"), v -> openAndShowHome());
+        style(button(page, t("simple.welcome.start"), v -> openAndShowHome()), true);
         button(page, t("simple.welcome.restore"), v -> show(Screen.RESTORE));
         setContentView(scroll(page));
     }
@@ -368,7 +369,7 @@ public final class SimpleActivity extends Activity {
         EditText password = field(page, t("simple.restore.password"), false);
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         TextView message = text(page, "");
-        button(page, t("simple.restore.start"), v -> {
+        style(button(page, t("simple.restore.start"), v -> {
             String typed = code.getText().toString();
             if (typed.trim().startsWith("indiemesh-backup:")) typed = typed.trim() + " " + password.getText();
             final String secret = typed;
@@ -381,7 +382,7 @@ public final class SimpleActivity extends Activity {
                     message.setText(SimpleText.get(this, answer));
                 }
             });
-        });
+        }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.WELCOME));
         setContentView(scroll(page));
     }
@@ -530,6 +531,20 @@ public final class SimpleActivity extends Activity {
         });
     }
 
+    /** A round avatar with the initial; the colour follows the name. */
+    private TextView avatar(String name, int textSp) {
+        TextView avatar = new TextView(this);
+        avatar.setGravity(Gravity.CENTER);
+        avatar.setTextColor(Color.WHITE);
+        avatar.setTextSize(textSp);
+        avatar.setText(name.isEmpty() ? "?" : name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase());
+        GradientDrawable disc = new GradientDrawable();
+        disc.setShape(GradientDrawable.OVAL);
+        disc.setColor(Color.HSVToColor(new float[] {Math.abs(name.hashCode()) % 360, 0.5f, 0.78f}));
+        avatar.setBackground(disc);
+        return avatar;
+    }
+
     /** A list row: round avatar with the initial, the name and a second line. */
     private void contactRow(LinearLayout list, String name, String state, View.OnClickListener action) {
         LinearLayout row = new LinearLayout(this);
@@ -537,16 +552,7 @@ public final class SimpleActivity extends Activity {
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
         row.setBackground(rounded(card(), line(), 14));
         row.setOnClickListener(action);
-        TextView avatar = new TextView(this);
-        avatar.setGravity(Gravity.CENTER);
-        avatar.setTextColor(Color.WHITE);
-        avatar.setTextSize(18);
-        avatar.setText(name.isEmpty() ? "?" : name.substring(0, name.offsetByCodePoints(0, 1)).toUpperCase());
-        GradientDrawable disc = new GradientDrawable();
-        disc.setShape(GradientDrawable.OVAL);
-        disc.setColor(Color.HSVToColor(new float[] {Math.abs(name.hashCode()) % 360, 0.5f, 0.78f}));
-        avatar.setBackground(disc);
-        row.addView(avatar, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        row.addView(avatar(name, 18), new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(12), 0, 0, 0);
@@ -647,14 +653,25 @@ public final class SimpleActivity extends Activity {
 
     private void contact() {
         LinearLayout page = page();
-        title(page, contactName);
+        TextView face = avatar(contactName, 34);
+        LinearLayout.LayoutParams faceSize = new LinearLayout.LayoutParams(dp(88), dp(88));
+        faceSize.gravity = Gravity.CENTER_HORIZONTAL;
+        faceSize.topMargin = dp(8);
+        page.addView(face, faceSize);
+        TextView heading = title(page, contactName);
+        heading.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView state = text(page, "");
+        state.setGravity(Gravity.CENTER_HORIZONTAL);
+        state.setTextColor(muted());
         TextView address = text(page, contactAddress);
         address.setTextIsSelectable(true);
-        TextView state = text(page, "");
-        button(page, t("simple.chat.open"), v -> {
+        address.setTextSize(13);
+        address.setTextColor(muted());
+        address.setGravity(Gravity.CENTER_HORIZONTAL);
+        style(button(page, t("simple.chat.open"), v -> {
             chatRoom = false;
             show(Screen.CHAT);
-        });
+        }), true);
         button(page, t("simple.contact.rename"), v -> {
             EditText rename = new EditText(this);
             rename.setSingleLine(true);
@@ -674,11 +691,12 @@ public final class SimpleActivity extends Activity {
                     .setNegativeButton(t("simple.expert.cancel"), null).show();
         });
         Button toggle = button(page, "", v -> { });
-        button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
+        Button remove = button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
                 .setPositiveButton(t("simple.contact.remove"), (d, w) ->
                         ask(() -> SimpleHost.get().ask("remove", contactAddress), a -> show(Screen.HOME)))
                 .setNegativeButton(t("simple.expert.cancel"), null).show());
+        remove.setTextColor(Color.parseColor("#D64545"));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setContentView(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
@@ -734,26 +752,56 @@ public final class SimpleActivity extends Activity {
     private void chat() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setPadding(dp(16), dp(16), dp(16), dp(8));
-        title(root, contactName);
+        root.setBackgroundColor(bg());
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(dp(8), dp(10), dp(16), dp(10));
+        head.setBackgroundColor(card());
+        TextView back = new TextView(this);
+        back.setText("\u2039");
+        back.setTextSize(30);
+        back.setTextColor(ink());
+        back.setGravity(Gravity.CENTER);
+        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.CONTACT));
+        head.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
+        head.addView(avatar(contactName, 16), new LinearLayout.LayoutParams(dp(36), dp(36)));
+        TextView who = new TextView(this);
+        who.setText(contactName);
+        who.setTextSize(18);
+        who.setTypeface(null, android.graphics.Typeface.BOLD);
+        who.setTextColor(ink());
+        who.setPadding(dp(12), 0, 0, 0);
+        head.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
+        TextView more = new TextView(this);
+        more.setText("\u22EE");
+        more.setTextSize(22);
+        more.setTextColor(muted());
+        more.setGravity(Gravity.CENTER);
+        more.setOnClickListener(v -> chatMenu());
+        head.addView(more, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        root.addView(head);
         chatScroll = new ScrollView(this);
-        chatLog = new TextView(this);
-        chatLog.setTextSize(16);
-        chatLog.setPadding(0, dp(6), 0, dp(6));
-        chatLog.setTextIsSelectable(true);
+        chatLog = new LinearLayout(this);
+        chatLog.setOrientation(LinearLayout.VERTICAL);
+        chatLog.setPadding(dp(12), dp(8), dp(12), dp(8));
         chatScroll.addView(chatLog);
-        root.addView(chatScroll, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(8), dp(12), dp(8));
         EditText input = new EditText(this);
         input.setHint(t("simple.chat.hint"));
+        input.setHintTextColor(muted());
+        input.setTextColor(ink());
+        input.setBackground(rounded(card(), line(), 22));
+        input.setPadding(dp(16), dp(10), dp(16), dp(10));
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMaxLines(4);
         row.addView(input, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         Button send = new Button(this);
         send.setText(t("simple.chat.send"));
+        style(send, true);
         send.setOnClickListener(v -> {
             String message = input.getText().toString().trim();
             if (message.isEmpty()) return;
@@ -766,46 +814,71 @@ public final class SimpleActivity extends Activity {
                 }
             });
         });
-        row.addView(send);
+        LinearLayout.LayoutParams sendParams = new LinearLayout.LayoutParams(-2, dp(44));
+        sendParams.leftMargin = dp(8);
+        row.addView(send, sendParams);
         root.addView(row);
-        LinearLayout bottom = new LinearLayout(this);
-        bottom.setOrientation(LinearLayout.HORIZONTAL);
-        Button clear = new Button(this);
-        clear.setText(t(chatRoom ? "simple.room.leave" : "simple.chat.clear"));
-        clear.setOnClickListener(v -> new AlertDialog.Builder(this)
-                .setMessage(t(chatRoom ? "simple.room.leave" : "simple.chat.clear") + ": " + contactName)
-                .setPositiveButton(t(chatRoom ? "simple.room.leave" : "simple.chat.clear"), (d, w) -> {
-                    if (chatRoom) {
-                        ask(() -> SimpleHost.get().ask("room-leave", contactAddress), a -> show(Screen.ROOMS));
-                    } else {
-                        ask(() -> SimpleHost.get().ask("chat-clear", contactAddress), a -> loadChat());
-                    }
-                })
-                .setNegativeButton(t("simple.expert.cancel"), null).show());
-        Button back = new Button(this);
-        back.setText(t("simple.dialog.back"));
-        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.CONTACT));
-        bottom.addView(clear, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        bottom.addView(back, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        if (chatRoom) {
-            Button invite = new Button(this);
-            invite.setText(t("simple.room.share"));
-            invite.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("room-invite", contactAddress), a -> {
-                if (a != null && a.ok && a.values.containsKey("invite")) share(a.values.get("invite"));
-            }));
-            root.addView(invite);
-        }
-        root.addView(bottom);
         setContentView(root);
         chatShown = -1;
         loadChat();
+    }
+
+    /** Clear or leave, and for a room share the invitation. */
+    private void chatMenu() {
+        String drop = t(chatRoom ? "simple.room.leave" : "simple.chat.clear");
+        java.util.List<String> names = new java.util.ArrayList<>();
+        if (chatRoom) names.add(t("simple.room.share"));
+        names.add(drop);
+        new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, which) -> {
+            if (chatRoom && which == 0) {
+                ask(() -> SimpleHost.get().ask("room-invite", contactAddress), a -> {
+                    if (a != null && a.ok && a.values.containsKey("invite")) share(a.values.get("invite"));
+                });
+                return;
+            }
+            new AlertDialog.Builder(this)
+                    .setMessage(drop + ": " + contactName)
+                    .setPositiveButton(drop, (d2, w) -> {
+                        if (chatRoom) {
+                            ask(() -> SimpleHost.get().ask("room-leave", contactAddress), x -> show(Screen.ROOMS));
+                        } else {
+                            ask(() -> SimpleHost.get().ask("chat-clear", contactAddress), x -> loadChat());
+                        }
+                    })
+                    .setNegativeButton(t("simple.expert.cancel"), null).show();
+        }).show();
+    }
+
+    private void bubble(String body, String stamp, boolean mine) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(12), dp(8), dp(12), dp(6));
+        cell.setBackground(rounded(mine ? ACCENT : card(), mine ? ACCENT : line(), 16));
+        TextView words = new TextView(this);
+        words.setText(body);
+        words.setTextSize(16);
+        words.setTextColor(mine ? Color.WHITE : ink());
+        words.setTextIsSelectable(true);
+        TextView time = new TextView(this);
+        time.setText(stamp);
+        time.setTextSize(11);
+        time.setTextColor(mine ? Color.parseColor("#CFDBFF") : muted());
+        time.setGravity(Gravity.END);
+        cell.addView(words);
+        cell.addView(time);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-2, -2);
+        params.gravity = mine ? Gravity.END : Gravity.START;
+        params.topMargin = dp(4);
+        params.leftMargin = mine ? dp(48) : 0;
+        params.rightMargin = mine ? 0 : dp(48);
+        chatLog.addView(cell, params);
     }
 
     private void loadChat() {
         ask(() -> SimpleHost.get().ask(chatRoom ? "room-log" : "chat-log", contactAddress, "0"), answer -> {
             if (answer == null || screen != Screen.CHAT) return;
             java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
-            StringBuilder out = new StringBuilder();
+            chatLog.removeAllViews();
             int count = 0;
             for (String[] line : answer.lines) {
                 if (line.length < (chatRoom ? 6 : 5) || !line[0].equals("msg")) continue;
@@ -816,12 +889,15 @@ public final class SimpleActivity extends Activity {
                 if (chatRoom && !mine) body = line[4] + ": " + body;
                 long ms = 0;
                 try { ms = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }
-                out.append(mine ? "> " : "< ").append(body).append("  ")
-                        .append(clock.format(new java.util.Date(ms))).append(mark).append("\n\n");
+                bubble(body, clock.format(new java.util.Date(ms)) + mark, mine);
                 count++;
             }
             if (count > 0) ask(() -> SimpleHost.get().ask(chatRoom ? "room-read" : "chat-read", contactAddress), a -> { });
-            chatLog.setText(count == 0 ? t("simple.chat.empty") : out.toString().trim());
+            if (count == 0) {
+                TextView empty = text(chatLog, t("simple.chat.empty"));
+                empty.setTextColor(muted());
+                empty.setGravity(Gravity.CENTER_HORIZONTAL);
+            }
             if (count != chatShown) {
                 chatShown = count;
                 chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
