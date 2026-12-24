@@ -112,6 +112,20 @@ How it works without a server: the room topic (a topic id from the room id) carr
 
 **Open for the owner.** Whether direct history should be kept at all by default. The default room lifetime. Whether a room may also have a fixed creator who can close it for everybody (as above, a courtesy) or none.
 
+### 3.7 Files and pictures in chat
+
+Planned, not built. Text chat (3.6) stays text; a file or a picture is a separate transfer between two contacts, shown as one entry in the conversation (a thumbnail for a picture, name and size for another file). Rooms do not carry files in 1.0.
+
+**Transfer.** The service `indiemesh/file/1`, one Stream channel per file over the session to the contact (direct or routed, never a mailbox). Contacts only, like chat (`Caps::MESSAGE`); strangers are refused. The sender opens the channel and writes an OFFER: version 1, kind 1, file id (8 random octets), size (4 octets), SHA-256 of the content (32), name length (1) and name (UTF-8, at most 64 octets, no path separator, no control character). The receiver answers ACCEPT (kind 2: id, offset it already has, so an interrupted transfer resumes) or REFUSE (kind 3: id). After ACCEPT the sender streams the rest of the bytes; the receiver checks size and SHA-256 and answers DONE (kind 4: id) or REFUSE, which is what "delivered" means. A wrong hash or a wrong size discards the file. Nothing is trusted from the offer: the name is only shown, never used as a path.
+
+**Limits and consent.** At most 16 MiB per file, 8 files in flight, 256 MiB of received and sent files kept (oldest first; clearing a chat deletes its files). A **picture** of at most 4 MiB is accepted automatically; every other file waits for a tap on Accept, so a contact cannot fill the phone or hand over something unasked. A link that carries only small datagrams (a radio link, path MTU under 1000 octets) refuses files unless the user chose to send anyway; a routed session over a radio hop is slow and costs airtime. A file for a contact who is away waits in the outbox like a text (seven days) and starts when the session is up.
+
+**Privacy.** The app offers to **shrink a picture before sending** (long side 1280 pixels, re-encoded as JPEG, which also drops the location and camera data of the metadata); on by default for pictures, off for other files. Files are stored in the data directory under the file id, never under the sent name, and are never opened or executed by the program; the user opens or saves them with the system's own viewer or save dialog. Pictures are decoded only by the platform's decoder (Android `BitmapFactory`, Qt `QImage`), never by IndieMesh code, and only after the hash matched. Relays see only the volume of the routed session, as always ([IM-Anonymity](IM-Anonymity.md)).
+
+**Clients.** Commands `file-send ADDRESS PATH [shrink]` (the client puts the file where the node can read it: on Android it copies it into the app's cache first), `file-accept ID`, `file-refuse ID`, `file-save ID PATH` (copies a received file out). `chat-log` lines gain a kind: a `file` line with counter, flags, time, file id, size, state (waiting, sending or receiving with percent, done, refused, failed) and name. Android: an attach button next to the input (system file picker, and the camera later), a progress bar in the entry, tap to open or save. Qt: drag and drop onto the chat window and a button.
+
+**Steps.** F1 `im_app::file`: records, strict decoding, the transfer state machine over a Stream channel, hash check, resume, limits, tests over two nodes and a lossy link. F2 chat integration: a file entry in the history, the saved state, the outbox, clearing, the storage cap. F3 control channel commands and the command line. F4 Android: picker, shrinking, progress, thumbnails, open and save. F5 Qt: window, drop, save. F6 vectors for the records and a fuzz target for the decoder. F7 rooms (not for 1.0).
+
 ## 4. Gateway
 
 Status: first implementation in `im-app` (`gateway`, `socks`), tested over a direct link and across a relay. No IP tunnel.
