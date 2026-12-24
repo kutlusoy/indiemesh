@@ -72,6 +72,8 @@ pub struct Net {
     known: Vec<String>,
     next_known: usize,
     last_redial: Instant,
+    /// Who answered at an endpoint last time, so a contact with a shared secret is dialled under it.
+    answered: Vec<(String, PeerId)>,
     beacons: Option<Beacons>,
     radio: Radio,
     /// Endpoint, last attempt, first heard, and whether this node dials first.
@@ -171,6 +173,7 @@ impl Net {
             known,
             next_known: 0,
             last_redial: Instant::now(),
+            answered: Vec::new(),
             beacons,
             radio: Radio::new(Box::new(move || radio::find(want_radio.as_deref()))),
             heard: Vec::new(),
@@ -223,7 +226,7 @@ impl Net {
             self.last_redial = Instant::now();
             let target = self.known[self.next_known % self.known.len()].clone();
             self.next_known += 1;
-            let _ = dial(app, &target, None, HANDSHAKE_TIMEOUT);
+            let _ = self.dial_endpoint(app, &target, HANDSHAKE_TIMEOUT);
         }
         app.save_secrets();
     }
@@ -316,7 +319,10 @@ impl Net {
             *at = now;
             let addr = *endpoint;
             self.last_beacon_dial = now;
-            if dial(app, &format!("udp:{addr}"), None, BEACON_DIAL_TIMEOUT).is_ok() {
+            if self
+                .dial_endpoint(app, &format!("udp:{addr}"), BEACON_DIAL_TIMEOUT)
+                .is_ok()
+            {
                 self.verified(Endpoint { addr, udp: true }, now);
             }
         }
@@ -380,7 +386,7 @@ impl Net {
         let mut byte = [0u8; 1];
         let _ = getrandom::fill(&mut byte);
         self.book_wait = self.book_dial_every + self.book_dial_every * u32::from(byte[0]) / 256;
-        match dial(app, &endpoint.text(), None, BOOK_DIAL_TIMEOUT) {
+        match self.dial_endpoint(app, &endpoint.text(), BOOK_DIAL_TIMEOUT) {
             Ok(peer) => {
                 self.verified(endpoint, now);
                 if rotate {
@@ -393,6 +399,45 @@ impl Net {
             }
             Err(()) => self.book.mark_fail(endpoint, now),
         }
+    }
+
+    /// Dials an endpoint that names no key. If a contact with a shared secret
+    /// answered there before, the dial pins and uses that secret. A contact
+    /// met plain is closed and dialled again under the secret.
+    fn dial_endpoint(
+        &mut self,
+        app: &mut App,
+        target: &str,
+        timeout: Duration,
+    ) -> Result<PeerId, ()> {
+        let known = self
+            .answered
+            .iter()
+            .find(|(t, _)| t == target)
+            .map(|(_, peer)| *peer)
+            .filter(|peer| app.easy().node().has_psk(*peer));
+        if let Some(peer) = known {
+            if dial(app, target, Some(peer), timeout).is_ok() {
+                return Ok(peer);
+            }
+        }
+        let peer = dial(app, target, None, timeout)?;
+        if app.easy().node().has_psk(peer) {
+            // The endpoint named no key, so the first session was plain: redo it under the secret.
+            let _ = app.easy_mut().node_mut().close_peer(peer);
+            self.remember_answer(target, peer);
+            return dial(app, target, Some(peer), timeout).map(|_| peer);
+        }
+        self.remember_answer(target, peer);
+        Ok(peer)
+    }
+
+    fn remember_answer(&mut self, target: &str, peer: PeerId) {
+        self.answered.retain(|(t, _)| t != target);
+        if self.answered.len() >= 256 {
+            self.answered.remove(0);
+        }
+        self.answered.push((target.to_owned(), peer));
     }
 
     fn verified(&mut self, endpoint: Endpoint, now: Instant) {
@@ -586,7 +631,7 @@ impl Dialer for Net {
     }
 
     fn connect(&mut self, app: &mut App, target: &str) -> Note {
-        match dial(app, target, None, HANDSHAKE_TIMEOUT) {
+        match self.dial_endpoint(app, target, HANDSHAKE_TIMEOUT) {
             Ok(_) => {
                 self.remember(target);
                 if let Some(endpoint) = endpoint_of(target) {

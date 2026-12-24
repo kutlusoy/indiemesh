@@ -403,3 +403,40 @@ fn three_nodes_on_one_radio_medium_link_with_each_other() {
     let counts: Vec<usize> = handles.into_iter().map(|h| h.join().unwrap()).collect();
     assert_eq!(counts, vec![2, 2, 2]);
 }
+
+#[test]
+fn an_endpoint_without_a_key_is_dialled_under_the_secret_of_its_contact() {
+    let (dl, dc) = (dir("psk-listener"), dir("psk-client"));
+    let mut server = App::open(Store::open(&dl).unwrap(), Lang::En).unwrap();
+    let mut client = App::open(Store::open(&dc).unwrap(), Lang::En).unwrap();
+    let (sp, cp) = (
+        server.easy().node().peer_id(),
+        client.easy().node().peer_id(),
+    );
+    let secret = [5u8; 32];
+    server.easy_mut().node_mut().set_psk(cp, secret);
+    client.easy_mut().node_mut().set_psk(sp, secret);
+    let mut server_net = Net::start(&dl, &mut server, LOCAL, None).unwrap();
+    let ports = server_net.ports();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let handle = thread::spawn(move || {
+        while !flag.load(Ordering::Relaxed) {
+            server.tick(Duration::from_millis(5));
+            server_net.step(&mut server);
+        }
+        let _ = fs::remove_dir_all(dl);
+    });
+    let mut net = Net::start(&dc, &mut client, LOCAL, None).unwrap();
+    let target = format!("127.0.0.1:{}", ports.0);
+    assert_eq!(
+        net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
+        Ok(sp)
+    );
+    assert!(client.easy().node().peers().any(|p| p == sp));
+    // The session that stayed is the one under the secret: it renewed it.
+    assert_ne!(client.easy().node().psk_state()[0].1, secret);
+    stop.store(true, Ordering::Relaxed);
+    handle.join().unwrap();
+    let _ = fs::remove_dir_all(dc);
+}
