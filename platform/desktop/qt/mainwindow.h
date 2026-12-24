@@ -79,6 +79,9 @@ private:
     QMap<QString, ChatWindow *> roomWindows_;
 
     QLabel *welcomeTitle_, *welcomeBody_, *status_, *addressLabel_, *addressValue_, *backupBanner_, *qr_;
+    bool pairing_ = false;
+    QPushButton *pair_ = nullptr;
+    QLabel *pairHint_ = nullptr;
     QPushButton *roomsButton_, *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
     QLabel *contactsTitle_;
     QListWidget *list_;

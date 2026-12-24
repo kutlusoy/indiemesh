@@ -359,6 +359,21 @@ public final class SimpleActivity extends Activity {
         Button share = new Button(this);
         share.setText(t("simple.home.share"));
         row.addView(share, new LinearLayout.LayoutParams(0, -2, 1));
+        button(page, t("simple.pair.show"), v -> ask(() -> SimpleHost.get().ask("qr", "pair"), qr -> {
+            if (qr == null || !qr.ok) return;
+            LinearLayout box = new LinearLayout(this);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setPadding(dp(16), dp(16), dp(16), 0);
+            ImageView big = new ImageView(this);
+            big.setAdjustViewBounds(true);
+            big.setImageBitmap(qrBitmap(qr));
+            box.addView(big, new LinearLayout.LayoutParams(-1, dp(280)));
+            TextView hint = new TextView(this);
+            hint.setText(t("simple.pair.hint"));
+            box.addView(hint);
+            new AlertDialog.Builder(this).setTitle(t("simple.pair.show")).setView(box)
+                .setPositiveButton(t("simple.dialog.back"), null).show();
+        }));
         LinearLayout banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
         page.addView(banner);

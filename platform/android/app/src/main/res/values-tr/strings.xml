@@ -113,6 +113,9 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_settings_expert_hint" formatted="false">Teknik ayrıntıları ve ham durumu gösterir.</string>
     <string name="simple_add_nobody" formatted="false">Şu anda yakında kimse yok.</string>
     <string name="simple_home_my_name" formatted="false">Başkaları sizi şöyle görür</string>
+    <string name="simple_pair_show" formatted="false">Yüz yüze eşleştir</string>
+    <string name="simple_pair_hint" formatted="false">Bu kodu yalnızca yanınızdaki kişiye gösterin. Bağlantınızı gelecekteki kuantum bilgisayarlara karşı bile korur. Yalnızca bir kez geçerlidir.</string>
+    <string name="simple_pair_hide" formatted="false">Normal kodu göster</string>
     <string name="simple_settings_language" formatted="false">Dil</string>
     <string name="simple_settings_language_system" formatted="false">Sistem varsayılanı</string>
     <string name="simple_backup_password" formatted="false">Dosya parolası</string>

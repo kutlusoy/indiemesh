@@ -113,6 +113,9 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_settings_expert_hint" formatted="false">Pokazuje szczegóły techniczne i surowy stan.</string>
     <string name="simple_add_nobody" formatted="false">Teraz nikogo w pobliżu.</string>
     <string name="simple_home_my_name" formatted="false">Inni widzą cię jako</string>
+    <string name="simple_pair_show" formatted="false">Sparuj osobiście</string>
+    <string name="simple_pair_hint" formatted="false">Pokaż ten kod tylko osobie obok ciebie. Chroni wasze połączenie nawet przed przyszłymi komputerami kwantowymi. Działa tylko raz.</string>
+    <string name="simple_pair_hide" formatted="false">Pokaż zwykły kod</string>
     <string name="simple_settings_language" formatted="false">Język</string>
     <string name="simple_settings_language_system" formatted="false">Jak w systemie</string>
     <string name="simple_backup_password" formatted="false">Hasło do pliku</string>

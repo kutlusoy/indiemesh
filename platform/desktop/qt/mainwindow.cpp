@@ -132,6 +132,13 @@ QWidget *MainWindow::buildHome() {
     qr_ = new QLabel;
     qr_->setAlignment(Qt::AlignCenter);
     copy_ = new QPushButton;
+    pair_ = new QPushButton;
+    pairHint_ = label();
+    pairHint_->setVisible(false);
+    connect(pair_, &QPushButton::clicked, this, [this] {
+        pairing_ = !pairing_;
+        showCode();
+    });
     backupBanner_ = label();
     backupNow_ = new QPushButton;
     contactsTitle_ = label();
@@ -178,7 +185,7 @@ QWidget *MainWindow::buildHome() {
     new QShortcut(QKeySequence(Qt::Key_Escape), this, [this] {
         if (stack_->currentIndex() != HomePage && stack_->currentIndex() != Welcome) showPage(HomePage);
     });
-    return column({status_, addressLabel_, addressValue_, myName_, qr_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
+    return column({status_, addressLabel_, addressValue_, myName_, qr_, pairHint_, copy_, pair_, backupBanner_, backupNow_, contactsTitle_, list_,
                    add_, roomsButton_, settings_});
 }
 
@@ -537,6 +544,8 @@ void MainWindow::applyTexts() {
     restoreLink_->setText(t("simple.welcome.restore"));
     addressLabel_->setText(t("simple.home.my_address"));
     copy_->setText(t("simple.home.copy"));
+    pair_->setText(t(pairing_ ? "simple.pair.hide" : "simple.pair.show"));
+    pairHint_->setText(t("simple.pair.hint"));
     backupBanner_->setText(t("simple.backup.body"));
     backupNow_->setText(t("simple.backup.title"));
     contactsTitle_->setText(t("simple.contact.title"));
@@ -644,7 +653,9 @@ QWidget *MainWindow::pageWidget(Page page) const {
 // The own contact link as a QR code; the node draws the rows, this paints them.
 void MainWindow::showCode() {
     QString answer;
-    if (!client_.request({QStringLiteral("qr")}, &answer)) return;
+    QStringList request{QStringLiteral("qr")};
+    if (pairing_) request << QStringLiteral("pair");
+    if (!client_.request(request, &answer)) return;
     const QStringList lines = answer.split(QLatin1Char('\n'), Qt::SkipEmptyParts);
     QStringList rows;
     for (const QString &line : lines)
@@ -659,6 +670,8 @@ void MainWindow::showCode() {
             if (rows[y][x] == QLatin1Char('1')) image.setPixel(x + quiet, y + quiet, qRgb(0, 0, 0));
     qr_->setPixmap(QPixmap::fromImage(image.scaled(side * scale, side * scale, Qt::KeepAspectRatio, Qt::FastTransformation)));
     qr_->setAccessibleName(strings_.get(QStringLiteral("simple.home.my_address")));
+    pairHint_->setVisible(pairing_);
+    pair_->setText(strings_.get(pairing_ ? QStringLiteral("simple.pair.hide") : QStringLiteral("simple.pair.show")));
 }
 
 void MainWindow::refresh() {

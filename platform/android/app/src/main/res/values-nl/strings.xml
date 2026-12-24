@@ -113,6 +113,9 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_settings_expert_hint" formatted="false">Toont technische details en de ruwe status.</string>
     <string name="simple_add_nobody" formatted="false">Op dit moment niemand in de buurt.</string>
     <string name="simple_home_my_name" formatted="false">Anderen zien je als</string>
+    <string name="simple_pair_show" formatted="false">Persoonlijk koppelen</string>
+    <string name="simple_pair_hint" formatted="false">Toon deze code alleen aan de persoon naast je. Hij beschermt jullie verbinding ook tegen toekomstige quantumcomputers. Hij werkt één keer.</string>
+    <string name="simple_pair_hide" formatted="false">Normale code tonen</string>
     <string name="simple_settings_language" formatted="false">Taal</string>
     <string name="simple_settings_language_system" formatted="false">Zoals het systeem</string>
     <string name="simple_backup_password" formatted="false">Wachtwoord voor het bestand</string>

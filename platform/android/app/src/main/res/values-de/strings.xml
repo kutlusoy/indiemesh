@@ -113,6 +113,9 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_settings_expert_hint" formatted="false">Zeigt technische Einzelheiten und den Rohstatus.</string>
     <string name="simple_add_nobody" formatted="false">Gerade niemand in der Nähe.</string>
     <string name="simple_home_my_name" formatted="false">Andere sehen dich als</string>
+    <string name="simple_pair_show" formatted="false">Persönlich koppeln</string>
+    <string name="simple_pair_hint" formatted="false">Zeige diesen Code nur der Person neben dir. Er schützt eure Verbindung auch gegen künftige Quantencomputer. Er gilt nur einmal.</string>
+    <string name="simple_pair_hide" formatted="false">Normalen Code zeigen</string>
     <string name="simple_settings_language" formatted="false">Sprache</string>
     <string name="simple_settings_language_system" formatted="false">Wie das System</string>
     <string name="simple_backup_password" formatted="false">Passwort für die Datei</string>
