@@ -483,8 +483,14 @@ impl Files {
         let have = fs::metadata(part)
             .map_or(0, |m| m.len())
             .min(u64::from(item.info.size)) as u32;
-        let file = OpenOptions::new().create(true).append(true).open(part)?;
+        // Not append mode: Windows refuses to resize a file that was opened for appending only.
+        let mut file = OpenOptions::new()
+            .create(true)
+            .truncate(false)
+            .write(true)
+            .open(part)?;
         file.set_len(u64::from(have))?;
+        file.seek(SeekFrom::End(0))?;
         item.file = Some(file);
         item.info.done = have;
         item.info.state = State::Active;
@@ -511,9 +517,10 @@ impl Files {
 
     /// Forgets a transfer and deletes its file.
     pub fn remove(&mut self, id: &FileId) {
+        // Windows cannot delete a file that is still open.
+        self.items.retain(|i| i.info.id != *id);
         let _ = fs::remove_file(self.path(id));
         let _ = fs::remove_file(self.part(id));
-        self.items.retain(|i| i.info.id != *id);
         self.changed = true;
     }
 

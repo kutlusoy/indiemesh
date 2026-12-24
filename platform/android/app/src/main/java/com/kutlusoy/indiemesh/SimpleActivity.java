@@ -748,7 +748,7 @@ public final class SimpleActivity extends Activity {
             ask(() -> SimpleHost.get().ask("network"), network -> {
                 if (network == null || !network.ok) return;
                 int direct = 0;
-                for (String[] row : network.lines) if (row.length >= 2 && row[0].equals("neighbour")) direct++;
+                for (String[] neighbour : network.lines) if (neighbour.length >= 2 && neighbour[0].equals("neighbour")) direct++;
                 String reachable = network.field("routes").isEmpty() ? "0" : network.field("routes");
                 java.util.Map<String, String> numbers = new java.util.HashMap<>();
                 numbers.put("direct", String.valueOf(direct));
