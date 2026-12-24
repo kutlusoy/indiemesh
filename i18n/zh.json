@@ -112,6 +112,8 @@
   "simple.pair.show": "当面配对",
   "simple.pair.hint": "只把这个码给身边的人看。它能让你们之间的连接即使面对未来的量子计算机也安全。仅可使用一次。",
   "simple.pair.hide": "显示普通二维码",
+  "simple.nav.chats": "聊天",
+  "simple.nav.me": "我",
   "simple.settings.language": "语言",
   "simple.settings.language.system": "跟随系统",
   "simple.backup.password": "文件密码",

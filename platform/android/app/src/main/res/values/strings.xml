@@ -116,6 +116,8 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_pair_show" formatted="false">Pair in person</string>
     <string name="simple_pair_hint" formatted="false">Show this code only to the person next to you. It protects your connection with them even against future quantum computers. It works once.</string>
     <string name="simple_pair_hide" formatted="false">Show normal code</string>
+    <string name="simple_nav_chats" formatted="false">Chats</string>
+    <string name="simple_nav_me" formatted="false">Me</string>
     <string name="simple_settings_language" formatted="false">Language</string>
     <string name="simple_settings_language_system" formatted="false">System default</string>
     <string name="simple_backup_password" formatted="false">Password for the file</string>

@@ -112,6 +112,8 @@
   "simple.pair.show": "Associer en personne",
   "simple.pair.hint": "Montrez ce code uniquement à la personne à côté de vous. Il protège votre connexion même contre les futurs ordinateurs quantiques. Il ne sert qu'une fois.",
   "simple.pair.hide": "Afficher le code normal",
+  "simple.nav.chats": "Discussions",
+  "simple.nav.me": "Moi",
   "simple.settings.language": "Langue",
   "simple.settings.language.system": "Comme le système",
   "simple.backup.password": "Mot de passe du fichier",

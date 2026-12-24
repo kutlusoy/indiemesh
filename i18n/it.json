@@ -112,6 +112,8 @@
   "simple.pair.show": "Abbina di persona",
   "simple.pair.hint": "Mostra questo codice solo alla persona accanto a te. Protegge la vostra connessione anche dai futuri computer quantistici. Vale una sola volta.",
   "simple.pair.hide": "Mostra il codice normale",
+  "simple.nav.chats": "Chat",
+  "simple.nav.me": "Io",
   "simple.settings.language": "Lingua",
   "simple.settings.language.system": "Come il sistema",
   "simple.backup.password": "Password del file",

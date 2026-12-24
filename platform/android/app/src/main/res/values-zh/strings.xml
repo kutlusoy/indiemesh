@@ -116,6 +116,8 @@
     <string name="simple_pair_show" formatted="false">当面配对</string>
     <string name="simple_pair_hint" formatted="false">只把这个码给身边的人看。它能让你们之间的连接即使面对未来的量子计算机也安全。仅可使用一次。</string>
     <string name="simple_pair_hide" formatted="false">显示普通二维码</string>
+    <string name="simple_nav_chats" formatted="false">聊天</string>
+    <string name="simple_nav_me" formatted="false">我</string>
     <string name="simple_settings_language" formatted="false">语言</string>
     <string name="simple_settings_language_system" formatted="false">跟随系统</string>
     <string name="simple_backup_password" formatted="false">文件密码</string>

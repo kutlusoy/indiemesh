@@ -112,6 +112,8 @@
   "simple.pair.show": "Связать лично",
   "simple.pair.hint": "Покажите этот код только человеку рядом с вами. Он защищает ваше соединение даже от будущих квантовых компьютеров. Работает один раз.",
   "simple.pair.hide": "Показать обычный код",
+  "simple.nav.chats": "Чаты",
+  "simple.nav.me": "Я",
   "simple.settings.language": "Язык",
   "simple.settings.language.system": "Как в системе",
   "simple.backup.password": "Пароль для файла",

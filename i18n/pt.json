@@ -112,6 +112,8 @@
   "simple.pair.show": "Emparelhar pessoalmente",
   "simple.pair.hint": "Mostre este código apenas à pessoa ao seu lado. Ele protege a ligação entre vocês até contra futuros computadores quânticos. Só vale uma vez.",
   "simple.pair.hide": "Mostrar código normal",
+  "simple.nav.chats": "Conversas",
+  "simple.nav.me": "Eu",
   "simple.settings.language": "Idioma",
   "simple.settings.language.system": "Como o sistema",
   "simple.backup.password": "Palavra-passe do ficheiro",

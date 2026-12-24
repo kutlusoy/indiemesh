@@ -112,6 +112,8 @@
   "simple.pair.show": "Persönlich koppeln",
   "simple.pair.hint": "Zeige diesen Code nur der Person neben dir. Er schützt eure Verbindung auch gegen künftige Quantencomputer. Er gilt nur einmal.",
   "simple.pair.hide": "Normalen Code zeigen",
+  "simple.nav.chats": "Chats",
+  "simple.nav.me": "Ich",
   "simple.settings.language": "Sprache",
   "simple.settings.language.system": "Wie das System",
   "simple.backup.password": "Passwort für die Datei",

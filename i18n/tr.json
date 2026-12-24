@@ -112,6 +112,8 @@
   "simple.pair.show": "Yüz yüze eşleştir",
   "simple.pair.hint": "Bu kodu yalnızca yanınızdaki kişiye gösterin. Bağlantınızı gelecekteki kuantum bilgisayarlara karşı bile korur. Yalnızca bir kez geçerlidir.",
   "simple.pair.hide": "Normal kodu göster",
+  "simple.nav.chats": "Sohbetler",
+  "simple.nav.me": "Ben",
   "simple.settings.language": "Dil",
   "simple.settings.language.system": "Sistem varsayılanı",
   "simple.backup.password": "Dosya parolası",

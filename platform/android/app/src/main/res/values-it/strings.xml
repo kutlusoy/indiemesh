@@ -116,6 +116,8 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_pair_show" formatted="false">Abbina di persona</string>
     <string name="simple_pair_hint" formatted="false">Mostra questo codice solo alla persona accanto a te. Protegge la vostra connessione anche dai futuri computer quantistici. Vale una sola volta.</string>
     <string name="simple_pair_hide" formatted="false">Mostra il codice normale</string>
+    <string name="simple_nav_chats" formatted="false">Chat</string>
+    <string name="simple_nav_me" formatted="false">Io</string>
     <string name="simple_settings_language" formatted="false">Lingua</string>
     <string name="simple_settings_language_system" formatted="false">Come il sistema</string>
     <string name="simple_backup_password" formatted="false">Password del file</string>

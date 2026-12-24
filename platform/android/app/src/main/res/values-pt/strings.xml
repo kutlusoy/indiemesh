@@ -116,6 +116,8 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_pair_show" formatted="false">Emparelhar pessoalmente</string>
     <string name="simple_pair_hint" formatted="false">Mostre este código apenas à pessoa ao seu lado. Ele protege a ligação entre vocês até contra futuros computadores quânticos. Só vale uma vez.</string>
     <string name="simple_pair_hide" formatted="false">Mostrar código normal</string>
+    <string name="simple_nav_chats" formatted="false">Conversas</string>
+    <string name="simple_nav_me" formatted="false">Eu</string>
     <string name="simple_settings_language" formatted="false">Idioma</string>
     <string name="simple_settings_language_system" formatted="false">Como o sistema</string>
     <string name="simple_backup_password" formatted="false">Palavra-passe do ficheiro</string>
