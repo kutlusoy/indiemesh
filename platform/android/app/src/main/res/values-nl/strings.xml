@@ -91,6 +91,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_scan_denied" formatted="false">Scannen heeft de camera nodig. Je kunt het adres ook plakken.</string>
     <string name="simple_error_not_contact" formatted="false">Chat werkt alleen met contacten. Voeg deze persoon eerst toe.</string>
     <string name="simple_error_chat" formatted="false">Dit bericht kan niet worden verstuurd (leeg, te lang of te veel wachtend).</string>
+    <string name="simple_error_file" formatted="false">Dit bestand kan niet worden verzonden (leeg, boven 16 MB, te veel tegelijk of geen ruimte).</string>
     <string name="simple_chat_open" formatted="false">Bericht</string>
     <string name="simple_chat_send" formatted="false">Verstuur</string>
     <string name="simple_chat_hint" formatted="false">Schrijf een bericht</string>

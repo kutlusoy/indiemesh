@@ -87,6 +87,7 @@
   "simple.scan.denied": "Zum Scannen wird die Kamera gebraucht. Du kannst die Adresse trotzdem einfügen.",
   "simple.error.not_contact": "Chat geht nur mit Kontakten. Füge die Person zuerst hinzu.",
   "simple.error.chat": "Diese Nachricht kann nicht gesendet werden (leer, zu lang oder zu viele warten).",
+  "simple.error.file": "Diese Datei kann nicht gesendet werden (leer, über 16 MB, zu viele gleichzeitig oder kein Platz).",
   "simple.chat.open": "Nachricht",
   "simple.chat.send": "Senden",
   "simple.chat.hint": "Nachricht schreiben",

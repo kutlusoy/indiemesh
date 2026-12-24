@@ -87,6 +87,7 @@
   "simple.scan.denied": "Le scan a besoin de la caméra. Tu peux toujours coller l’adresse.",
   "simple.error.not_contact": "Le chat ne fonctionne qu'avec des contacts. Ajoutez d'abord cette personne.",
   "simple.error.chat": "Ce message ne peut pas être envoyé (vide, trop long ou trop de messages en attente).",
+  "simple.error.file": "Ce fichier ne peut pas être envoyé (vide, plus de 16 Mo, trop à la fois ou plus de place).",
   "simple.chat.open": "Message",
   "simple.chat.send": "Envoyer",
   "simple.chat.hint": "Écrire un message",

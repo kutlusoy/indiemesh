@@ -153,6 +153,21 @@ fn is_picture(name: &str) -> bool {
         .any(|ext| lower.ends_with(ext))
 }
 
+pub fn id_text(id: &FileId) -> String {
+    hex(id)
+}
+
+pub fn parse_id(text: &str) -> Option<FileId> {
+    if text.len() != 16 || !text.is_ascii() {
+        return None;
+    }
+    let mut id = [0u8; 8];
+    for (i, byte) in id.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * i..2 * i + 2], 16).ok()?;
+    }
+    Some(id)
+}
+
 fn hex(id: &FileId) -> String {
     id.iter().map(|b| format!("{b:02x}")).collect()
 }
@@ -245,7 +260,11 @@ impl Files {
     }
 
     fn stored(&self) -> u64 {
-        self.items.iter().map(|i| u64::from(i.info.size)).sum()
+        self.items
+            .iter()
+            .filter(|i| !matches!(i.info.state, State::Refused | State::Failed))
+            .map(|i| u64::from(i.info.size))
+            .sum()
     }
 
     fn active(&self) -> usize {
@@ -275,6 +294,116 @@ impl Files {
         self.info(id)
             .filter(|i| i.state == State::Done)
             .map(|_| self.path(id))
+    }
+
+    /// The list of transfers, to keep with the other state. The files stay in the directory.
+    pub fn save(&self) -> Vec<u8> {
+        let mut out = vec![VERSION];
+        let kept: Vec<&Item> = self
+            .items
+            .iter()
+            .filter(|i| !matches!(i.info.state, State::Refused | State::Failed))
+            .collect();
+        out.extend_from_slice(&(kept.len() as u16).to_be_bytes());
+        for item in kept {
+            out.extend_from_slice(item.info.peer.as_bytes());
+            out.extend_from_slice(&item.info.id);
+            out.push(u8::from(item.info.outgoing) | (u8::from(item.accepted) << 1));
+            out.push(u8::from(item.info.state == State::Done));
+            out.extend_from_slice(&item.info.size.to_be_bytes());
+            out.extend_from_slice(&item.hash);
+            out.push(item.info.name.len() as u8);
+            out.extend_from_slice(item.info.name.as_bytes());
+        }
+        out
+    }
+
+    /// Takes a saved list back. Entries whose file is gone are dropped; a
+    /// strict reader: damaged bytes leave the list empty and return an error.
+    pub fn restore(&mut self, bytes: &[u8]) -> Result<(), FileError> {
+        let mut r = bytes;
+        let mut take = |n: usize| -> Result<&[u8], FileError> {
+            if r.len() < n {
+                return Err(FileError::Io);
+            }
+            let (head, rest) = r.split_at(n);
+            r = rest;
+            Ok(head)
+        };
+        if take(1)? != [VERSION] {
+            return Err(FileError::Io);
+        }
+        let count = usize::from(u16::from_be_bytes(take(2)?.try_into().expect("two")));
+        let mut items = Vec::new();
+        for _ in 0..count {
+            let peer =
+                PeerId::decode(take(im_core::identity::PEER_ID_LEN)?).map_err(|_| FileError::Io)?;
+            let id: FileId = take(8)?.try_into().expect("eight");
+            let flags = take(1)?[0];
+            let done = take(1)?[0] == 1;
+            let size = u32::from_be_bytes(take(4)?.try_into().expect("four"));
+            let hash: [u8; 32] = take(32)?.try_into().expect("32");
+            let length = usize::from(take(1)?[0]);
+            let name = std::str::from_utf8(take(length)?).map_err(|_| FileError::Io)?;
+            if !valid_name(name) || size == 0 || size > MAX_FILE || flags > 3 || items.len() >= 1024
+            {
+                return Err(FileError::Io);
+            }
+            let outgoing = flags & 1 != 0;
+            let have = fs::metadata(self.path(&id)).is_ok();
+            if (done || outgoing) && !have {
+                continue;
+            }
+            let partial = fs::metadata(self.part(&id))
+                .map_or(0, |m| m.len())
+                .min(u64::from(size)) as u32;
+            let (state, moved) = match (done, outgoing) {
+                (true, _) => (State::Done, size),
+                (false, true) => (State::Waiting, 0),
+                (false, false) if flags & 2 != 0 => (State::Active, partial),
+                (false, false) => (State::Offered, 0),
+            };
+            items.push(Item {
+                info: Info {
+                    id,
+                    peer,
+                    outgoing,
+                    name: name.to_owned(),
+                    size,
+                    state,
+                    done: moved,
+                },
+                hash,
+                channel: None,
+                stage: Stage::Idle,
+                tx: Vec::new(),
+                rx: Vec::new(),
+                accepted: flags & 2 != 0,
+                file: None,
+                read: 0,
+                retry_at: 0,
+                tries: 0,
+                closing: false,
+            });
+        }
+        if !r.is_empty() {
+            return Err(FileError::Io);
+        }
+        self.items = items;
+        Ok(())
+    }
+
+    /// Forgets every transfer with `peer` and deletes the files.
+    pub fn clear(&mut self, peer: &PeerId) {
+        let ids: Vec<FileId> = self
+            .items
+            .iter()
+            .filter(|i| i.info.peer == *peer)
+            .map(|i| i.info.id)
+            .collect();
+        for id in ids {
+            self.remove(&id);
+        }
     }
 
     /// True once after something changed, so that clients look again.

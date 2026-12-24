@@ -87,6 +87,7 @@
   "simple.scan.denied": "Skanowanie wymaga aparatu. Adres nadal możesz wkleić.",
   "simple.error.not_contact": "Czat działa tylko z kontaktami. Najpierw dodaj tę osobę.",
   "simple.error.chat": "Nie można wysłać tej wiadomości (pusta, za długa lub za dużo oczekujących).",
+  "simple.error.file": "Nie można wysłać tego pliku (pusty, ponad 16 MB, za dużo naraz lub brak miejsca).",
   "simple.chat.open": "Wiadomość",
   "simple.chat.send": "Wyślij",
   "simple.chat.hint": "Napisz wiadomość",

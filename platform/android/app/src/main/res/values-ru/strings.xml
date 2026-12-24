@@ -91,6 +91,7 @@
     <string name="simple_scan_denied" formatted="false">Для сканирования нужна камера. Адрес всё равно можно вставить.</string>
     <string name="simple_error_not_contact" formatted="false">Чат работает только с контактами. Сначала добавьте этого человека.</string>
     <string name="simple_error_chat" formatted="false">Это сообщение нельзя отправить (пустое, слишком длинное или слишком много в очереди).</string>
+    <string name="simple_error_file" formatted="false">Этот файл нельзя отправить (пустой, больше 16 МБ, слишком много сразу или нет места).</string>
     <string name="simple_chat_open" formatted="false">Сообщение</string>
     <string name="simple_chat_send" formatted="false">Отправить</string>
     <string name="simple_chat_hint" formatted="false">Напишите сообщение</string>

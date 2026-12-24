@@ -91,6 +91,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_scan_denied" formatted="false">Skanowanie wymaga aparatu. Adres nadal możesz wkleić.</string>
     <string name="simple_error_not_contact" formatted="false">Czat działa tylko z kontaktami. Najpierw dodaj tę osobę.</string>
     <string name="simple_error_chat" formatted="false">Nie można wysłać tej wiadomości (pusta, za długa lub za dużo oczekujących).</string>
+    <string name="simple_error_file" formatted="false">Nie można wysłać tego pliku (pusty, ponad 16 MB, za dużo naraz lub brak miejsca).</string>
     <string name="simple_chat_open" formatted="false">Wiadomość</string>
     <string name="simple_chat_send" formatted="false">Wyślij</string>
     <string name="simple_chat_hint" formatted="false">Napisz wiadomość</string>

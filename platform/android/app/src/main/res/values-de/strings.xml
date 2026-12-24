@@ -91,6 +91,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_scan_denied" formatted="false">Zum Scannen wird die Kamera gebraucht. Du kannst die Adresse trotzdem einfügen.</string>
     <string name="simple_error_not_contact" formatted="false">Chat geht nur mit Kontakten. Füge die Person zuerst hinzu.</string>
     <string name="simple_error_chat" formatted="false">Diese Nachricht kann nicht gesendet werden (leer, zu lang oder zu viele warten).</string>
+    <string name="simple_error_file" formatted="false">Diese Datei kann nicht gesendet werden (leer, über 16 MB, zu viele gleichzeitig oder kein Platz).</string>
     <string name="simple_chat_open" formatted="false">Nachricht</string>
     <string name="simple_chat_send" formatted="false">Senden</string>
     <string name="simple_chat_hint" formatted="false">Nachricht schreiben</string>

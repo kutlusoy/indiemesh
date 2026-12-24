@@ -91,6 +91,7 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_scan_denied" formatted="false">Escanear necesita la cámara. Aún puedes pegar la dirección.</string>
     <string name="simple_error_not_contact" formatted="false">El chat solo funciona con contactos. Añade primero a esta persona.</string>
     <string name="simple_error_chat" formatted="false">No se puede enviar este mensaje (vacío, demasiado largo o demasiados en espera).</string>
+    <string name="simple_error_file" formatted="false">No se puede enviar este archivo (vacío, más de 16 MB, demasiados a la vez o sin espacio).</string>
     <string name="simple_chat_open" formatted="false">Mensaje</string>
     <string name="simple_chat_send" formatted="false">Enviar</string>
     <string name="simple_chat_hint" formatted="false">Escribe un mensaje</string>

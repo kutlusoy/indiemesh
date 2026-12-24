@@ -411,3 +411,52 @@ fn a_pairing_link_makes_a_paired_contact_that_survives_a_restart() {
     // The renewed secret is to be saved, once.
     assert!(e.secrets_changed() && !e.secrets_changed());
 }
+
+#[test]
+fn a_file_goes_to_a_contact_and_the_list_survives_a_restart() {
+    let base = std::env::temp_dir().join(format!("im-easy-files-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&base);
+    std::fs::create_dir_all(&base).unwrap();
+    let (mut a, mut b) = (easy(1), easy(2));
+    a.add_contact(&address_of(2), "B").unwrap();
+    b.add_contact(&address_of(1), "A").unwrap();
+    a.set_file_dir(base.join("a")).unwrap();
+    b.set_file_dir(base.join("b")).unwrap();
+    connect(&mut a, &mut b);
+    let source = base.join("hello.txt");
+    std::fs::write(&source, b"hello files").unwrap();
+    let id = a.file_send(&address_of(2), "hello.txt", &source).unwrap();
+    let mut offered = false;
+    for _ in 0..3000 {
+        a.poll(Duration::from_millis(2));
+        b.poll(Duration::from_millis(2));
+        if !offered && !b.file_list(&address_of(1)).unwrap().is_empty() {
+            b.file_accept(&id).unwrap();
+            offered = true;
+        }
+        if b.file_path(&id).is_some() {
+            break;
+        }
+    }
+    assert_eq!(
+        std::fs::read(b.file_path(&id).unwrap()).unwrap(),
+        b"hello files"
+    );
+    for _ in 0..50 {
+        a.poll(Duration::from_millis(2));
+        b.poll(Duration::from_millis(2));
+    }
+    assert!(a.chat_changed());
+    let state = b.save();
+    let mut again = Easy::restore(identity(2), &state).unwrap();
+    again.set_file_dir(base.join("b")).unwrap();
+    let list = again.file_list(&address_of(1)).unwrap();
+    assert_eq!((list.len(), list[0].name.as_str()), (1, "hello.txt"));
+    assert!(again.file_path(&id).is_some());
+    again.chat_clear(&address_of(1)).unwrap();
+    assert!(again.file_path(&id).is_none());
+    assert!(matches!(
+        a.file_send(&address_of(3), "x", &source),
+        Err(EasyError::NotContact)
+    ));
+}

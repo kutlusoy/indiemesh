@@ -91,6 +91,7 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_scan_denied" formatted="false">Per la scansione serve la fotocamera. Puoi comunque incollare l’indirizzo.</string>
     <string name="simple_error_not_contact" formatted="false">La chat funziona solo con i contatti. Aggiungi prima questa persona.</string>
     <string name="simple_error_chat" formatted="false">Questo messaggio non può essere inviato (vuoto, troppo lungo o troppi in attesa).</string>
+    <string name="simple_error_file" formatted="false">Questo file non può essere inviato (vuoto, oltre 16 MB, troppi insieme o spazio esaurito).</string>
     <string name="simple_chat_open" formatted="false">Messaggio</string>
     <string name="simple_chat_send" formatted="false">Invia</string>
     <string name="simple_chat_hint" formatted="false">Scrivi un messaggio</string>

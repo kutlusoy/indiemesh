@@ -72,6 +72,7 @@ fn error_note(error: &EasyError) -> Note {
         EasyError::Short => "simple.error.short",
         EasyError::NotContact => "simple.error.not_contact",
         EasyError::Chat(_) => "simple.error.chat",
+        EasyError::File(_) => "simple.error.file",
         EasyError::Room(im_app::room::RoomError::Invite) => "simple.error.invite",
         EasyError::Room(im_app::room::RoomError::Ended) => "simple.error.room_ended",
         EasyError::Room(_) => "simple.error.room",

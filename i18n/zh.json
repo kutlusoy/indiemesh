@@ -87,6 +87,7 @@
   "simple.scan.denied": "扫描需要相机。你仍然可以粘贴地址。",
   "simple.error.not_contact": "聊天仅限联系人。请先添加此人。",
   "simple.error.chat": "无法发送此消息（为空、过长或等待中的太多）。",
+  "simple.error.file": "无法发送此文件（为空、超过 16 MB、同时太多或空间不足）。",
   "simple.chat.open": "消息",
   "simple.chat.send": "发送",
   "simple.chat.hint": "输入消息",

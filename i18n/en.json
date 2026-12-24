@@ -87,6 +87,7 @@
   "simple.scan.denied": "Scanning needs the camera. You can still paste the address.",
   "simple.error.not_contact": "Chat works with contacts only. Add this person first.",
   "simple.error.chat": "This message cannot be sent (empty, too long, or too many waiting).",
+  "simple.error.file": "This file cannot be sent (empty, over 16 MB, too many at once, or no space).",
   "simple.chat.open": "Message",
   "simple.chat.send": "Send",
   "simple.chat.hint": "Write a message",

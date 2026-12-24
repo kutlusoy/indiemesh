@@ -87,6 +87,7 @@
   "simple.scan.denied": "スキャンにはカメラが必要です。宛先は貼り付けでも追加できます。",
   "simple.error.not_contact": "チャットは連絡先とのみ使えます。先にこの人を追加してください。",
   "simple.error.chat": "このメッセージは送れません（空、長すぎる、または待機中が多すぎます）。",
+  "simple.error.file": "このファイルは送信できません（空、16 MB 超、同時に多すぎる、または空き容量なし）。",
   "simple.chat.open": "メッセージ",
   "simple.chat.send": "送信",
   "simple.chat.hint": "メッセージを入力",
