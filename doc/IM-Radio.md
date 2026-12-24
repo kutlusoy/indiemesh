@@ -98,6 +98,8 @@ Every ESP32 board should work as a router and relay by itself, with nothing to c
 
 **Not possible yet.** Today no board runs on its own. The firmware in `firmware/dongle` is only a radio adapter: it needs a PC or phone (running the node) on its USB port, and it has not run on a board yet. The node on the chip (steps 1 to 3 above), flash storage for the identity, the status LED and, for LoRa, the SX126x driver are all missing.
 
+**Feasibility so far (host measurements, step 1 only in part).** `crates/im-route/tests/footprint.rs` and `crates/im-app/tests/footprint.rs` count heap bytes on the PC (64 bit, so a 32 bit chip needs somewhat less). A router with the `lite` limits (4 neighbours, 256 destinations, 32 service records) holds 320 offered destinations in about 90 KiB of heap; an idle node with 4 peers, small windows and routing is a 3.7 KB struct and no heap of note. Sessions, queued frames and channels come on top, so a relay with a few neighbours should fit into the 400 KB of RAM of a C6 with room to spare; this is an estimate until it runs on a chip. Not measured: program size in flash, stack use, the time of one signature check on a RISC-V chip at 160 MHz (it bounds how many announcements per second a relay can verify, `verify_per_second`), and the radio stack running beside the node. The ESP-IDF build of `im-app` needs the Espressif toolchain and a board, and has not been tried.
+
 **Parts for one standalone relay** (what to buy once the firmware exists; sizes and ranges are estimates, nothing is measured):
 
 | Part | What and why |
