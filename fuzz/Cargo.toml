@@ -1,0 +1,69 @@
+[package]
+name = "indiemesh-fuzz"
+version = "0.0.0"
+edition = "2021"
+publish = false
+
+[package.metadata]
+cargo-fuzz = true
+
+[dependencies]
+libfuzzer-sys = "0.4"
+getrandom = "0.4"
+im-core = { path = "../crates/im-core" }
+im-session = { path = "../crates/im-session" }
+im-route = { path = "../crates/im-route" }
+im-app = { path = "../crates/im-app" }
+im-radio = { path = "../crates/im-radio" }
+im-discovery = { path = "../crates/im-discovery", features = ["beacon"] }
+im-backup = { path = "../crates/im-backup" }
+
+[workspace]
+
+[[bin]]
+name = "route_wire"
+path = "fuzz_targets/route_wire.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "app_frame"
+path = "fuzz_targets/app_frame.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "core_text"
+path = "fuzz_targets/core_text.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "core_trust"
+path = "fuzz_targets/core_trust.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "session_open"
+path = "fuzz_targets/session_open.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "radio_frame"
+path = "fuzz_targets/radio_frame.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "app_records"
+path = "fuzz_targets/app_records.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "backup_text"
+path = "fuzz_targets/backup_text.rs"
+test = false
+doc = false

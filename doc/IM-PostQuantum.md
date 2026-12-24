@@ -1,0 +1,86 @@
+# Post-quantum draft
+
+A draft, not a decision: how IndieMesh could survive a quantum computer using hashes and symmetric keys first, and where that is not enough. It answers the directive "resolve the post-quantum strategy before the wire format is frozen". Nothing here is implemented.
+
+Contents: [1 Goals](#1-goals); [2 What is exposed today](#2-what-is-exposed-today); [3 What hashes can and cannot do](#3-what-hashes-can-and-cannot-do); [4 Proposal](#4-proposal); [5 Measurements](#5-measurements); [6 Decisions for the owner](#6-decisions-for-the-owner); [7 Effect on the freeze](#7-effect-on-the-freeze).
+
+## 1. Goals
+
+- No trust in a single mathematical family: the lattice schemes (ML-KEM, ML-DSA) are young and the elliptic curves are known to fall to a large quantum computer. Prefer hash and symmetric constructions, whose security rests on the least assumptions.
+- Cheap on weak hardware (ESP32 class: no heavy memory, no long stalls) and small on radio frames (96 to 250 octets).
+- No new primitives and no experimental profiles: only reviewed, standardised building blocks (NIST SP 800-208, FIPS 205, Noise).
+- No silent downgrade, no central party, no exclusion: addresses stay self-authenticating.
+- Two threats are different. Recorded traffic can be broken later (confidentiality, urgent, because recording is cheap today). A forged signature needs the quantum computer at the time of the attack (authentication, less urgent, but an address that is a curve key is forgeable for good).
+
+## 2. What is exposed today
+
+| Use | Primitive | Quantum attacker can |
+| --- | --- | --- |
+| Link and end to end handshake (`Noise_XX`) | X25519 | read recorded sessions later |
+| Sealed messages (offline mail) | X25519 | read recorded messages later |
+| Compact radio handshake (`IK`) | X25519 | read recorded radio sessions later |
+| Identity proof in the handshake | Ed25519 | impersonate any address in real time |
+| Address (version 1) | the Ed25519 key itself | derive the secret key from the public one, for every address ever used |
+| Invitations, introductions, revocations, name claims, service records | Ed25519 | forge statements |
+| Routing announcements | Ed25519 | misdirect or poison sequence numbers; [IM-Routing](IM-Routing.md#3-announcements): this cannot impersonate, the end to end handshake still decides |
+| Session records, hashes, keys at rest | ChaCha20-Poly1305, SHA-256, Argon2id, HMAC | nothing practical (Grover halves a 256 bit key to 128 bits) |
+
+## 3. What hashes can and cannot do
+
+- **Signatures from hashes exist and are mature.** SLH-DSA (FIPS 205, SPHINCS+) is stateless; LMS and XMSS (RFC 8554, RFC 8391, NIST SP 800-208) are stateful and much smaller and faster. Public keys are 32 octets.
+- **Key agreement from hashes does not exist** in any practical form. There is no hash based KEM; Merkle puzzles need quadratic work. The honest options against recorded traffic are a shared secret that a quantum computer never sees (section 4.1), or a KEM from another family: ML-KEM (lattice), HQC (code based, selected by NIST in 2025, standard not final when this was written: check), Classic McEliece (code based, public keys of 261 KB, not usable here).
+- **Sizes are the price.** A hash based signature is 0.9 to 17 KB. That does not fit a 250 octet radio frame, so it can only travel on IP links and streams, once per link, never per frame.
+
+## 4. Proposal
+
+Three layers, each usable alone, in the order of urgency.
+
+### 4.1 A symmetric secret in the handshake (confidentiality)
+
+Contacts that met in person (QR code, invitation) share a 32 octet secret that goes into the Noise handshake as a pre-shared key (`XXpsk3`, `IKpsk2`; supported by the Snow library already in use). The key schedule then depends on the secret as well as on X25519: an attacker must break both, and a quantum computer alone cannot read the session. Cost: zero octets on the wire, one more hash. It works on every link class, including the compact radio handshake, whose neighbours are cached anyway.
+
+- The invitation carries the secret; both sides store it with the contact. A contact that has one refuses sessions without it (no silent downgrade).
+- Sessions with strangers (open handshake, first radio contact) get no such protection. This is a hard limit: only a KEM can protect a first contact against recording. See decision D1.
+- After a restore from the seed the secrets are gone and contacts must pair again; the interface says so.
+
+### 4.2 Identity from hashes (authentication and addresses)
+
+- **Address version 2.** The payload stays 32 octets but is the SHA-256 of a hash based root public key, so the address length and the display forms do not change and the address no longer reveals a curve key. Version 1 and 2 coexist; there is no downgrade of an address that has a version 2 form.
+- **Root key: SLH-DSA-SHA2-128s** (signature 7856 octets, public key 32), stateless, derived from the backup seed exactly like today, so the backup, restore and the recovery shares need no change. It signs rarely: certificates for operational keys and long lived statements.
+- **Operational key: LMS** (SHA-256/192, height 10, Winternitz 8; signature about 900 octets, 1024 signatures per key, computed from RFC 8554, not measured). It signs the identity proof of each link and the short statements. State is a counter in the device's storage, advanced in steps of 16 before use so that a crash never repeats a leaf. The operational key is never restored from a backup: a restored identity makes a new one and certifies it with the root. This removes the known weakness of stateful schemes (rolled back state signs twice) from the backup path.
+- **Certificate:** the root signs `(operational public key, valid until, serial)`. A link proof carries the certificate (about 8 KB) on the first link of an epoch and a 4 octet serial afterwards.
+- **Where it travels:** IP links and streams only. Radio links rely on 4.1 and on the cached neighbour identity.
+- **Standalone relays** make their own root at first start (one signature of about 30 seconds on an ESP32, estimated, then never again within the epoch).
+
+### 4.3 Routing announcements
+
+Announcements are the one place where a hash based signature cannot work (1 to 8 KB per sequence number). Two ways, to be decided (D3):
+
+- **Keep Ed25519 on announcements** and document that a quantum attacker can misdirect or silence routes but not impersonate or read. Smallest change; the announcement stays 129 octets.
+- **Hash chain authenticator** (the idea of SEAD, Hu, Johnson and Perrig 2002, only hashes): the destination publishes the anchor `h_n` of a hash chain as its routing handle and reveals `h_(n-s)` for sequence `s`. A router checks the element against the last one it verified (a few hashes) and nobody can announce a sequence the destination has not revealed. The announcement shrinks to about 91 octets and needs no curve and no certificate for routing; the handshake binds the handle to the identity. Open: the cost of verifying a handle seen for the first time (up to `n` hashes, to be bounded by the work nonce and a short chain of chains), the lifetime of a chain and what a restored identity does (it starts a new chain). It touches the routing handle, so it needs its own review.
+
+## 5. Measurements
+
+Measured on the build host (one x86-64 core, `slh-dsa` 0.2 and `ed25519-dalek` 2, release build, one 32 octet SHA-256 takes 77 ns there). They show sizes and the work in hash calls; the time on a board is an estimate and must be measured.
+
+| Scheme | Public key | Signature | Sign | Verify | Work (hash calls, sign / verify) |
+| --- | --- | --- | --- | --- | --- |
+| Ed25519 | 32 | 64 | 0.03 ms | 0.06 ms | |
+| SLH-DSA-SHA2-128s | 32 | 7856 | 246 ms | 0.27 ms | about 3.2 million / 3500 |
+| SLH-DSA-SHA2-128f | 32 | 17088 | 13 ms | 0.8 ms | about 170 000 / 10 000 |
+| SLH-DSA-SHA2-192s | 48 | 16224 | 614 ms | 0.57 ms | |
+| SLH-DSA-SHA2-256s | 64 | 29792 | 591 ms | 0.61 ms | |
+| LMS SHA-256/192 H10 W8 | 48 | about 900 | | | about 3300 / 3500 (computed) |
+
+Estimate for an ESP32 class chip, assuming about 10 microseconds per software SHA-256 block (not measured; the hardware SHA unit may be faster): SLH-DSA-128s signs in about 30 seconds and verifies in about 35 ms; 128f signs in about 2 seconds; LMS signs and verifies in about 30 to 40 ms. Verifying hash based signatures is not slower than Ed25519 on such a chip; signing with the root is the cost, which is why the root signs rarely and an operational LMS key signs the links. The other cost is memory: an LMS key keeps its tree (1024 leaves, about 24 KB) or recomputes it.
+
+## 6. Decisions for the owner
+
+- **D1. Strangers.** Pure hash and symmetric means no protection of a first contact against recording. Either accept and document it, or add a KEM next to X25519 in the open handshake: HQC (code based, avoids lattices and curves at once, about 2.2 KB public key and 4.5 KB ciphertext, standard not final) on IP links only. A hybrid is secure while either part holds. Recommendation: accept for 1.0, document, revisit when HQC is final.
+- **D2. Root parameter set:** 128s (small, 30 seconds to sign on a chip) or 128f (large, 2 seconds). Recommendation: 128s, because the root signs rarely.
+- **D3. Announcements:** keep Ed25519 for 1.0 or take the hash chain. Recommendation: keep for 1.0 and specify the chain separately, because routing does not decide who a peer is.
+- **D4. Timing:** the three layers are independent. 4.1 and the address version 2 must be in the frozen format; the LMS certificates can follow as a profile of the identity proof.
+
+## 7. Effect on the freeze
+
+The frozen wire format must at least contain: a suite octet in the handshake prologue (so `XXpsk3` and later suites are possible without a new protocol), the address version 2 in the encoding (it can be allowed and unused), and a certificate slot in the identity proof. Without these three the later steps are a new protocol version, not an extension. Test vectors for the PSK handshake and the SLH-DSA verification (NIST known answer tests) go into [IM-Vectors](IM-Vectors.md) when the layers are built. An outside review of this draft is part of the 1.0 review.

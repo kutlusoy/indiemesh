@@ -19,7 +19,7 @@ Two nodes need no prior knowledge of each other. One of them dials (a TCP or UDP
 | Reliable messages | selective repeat for one message at a time | `im_session::fragment::reliable` |
 | Reliable stream | ordered, exactly-once records with congestion control over UDP | `im_link::udp::{transport, stream}` |
 
-All profiles use `Noise_XX_25519_ChaChaPoly_SHA256` (Snow 0.10) and the Ed25519 identity of [Identity](IM-Identity.md#1-identity). The primitives are not post-quantum secure; a post-quantum identity would be a new address version.
+All profiles use `Noise_XX_25519_ChaChaPoly_SHA256` (Snow 0.10) and the Ed25519 identity of [Identity](IM-Identity.md#1-identity). The primitives are not post-quantum secure ([IM-PostQuantum](IM-PostQuantum.md)); a post-quantum identity would be a new address version.
 
 The session crate is `no_std` with `alloc`. Entropy comes from a platform callback that must fill the whole buffer or fail; no static Noise key is stored, every handshake creates a fresh one.
 

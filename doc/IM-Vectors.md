@@ -17,7 +17,9 @@ The signature covers the identity, sequence, lifetime, flags and nonce. The work
 
 ## Decoder robustness
 
-Every decoder of untrusted input is run by tests against random and corrupted octets: the routing frames (`im-route`, wire and router), the application frames (`im-app::frame`), the gateway request and the SOCKS5 greeting and request. The tests assert that nothing panics and that table and queue bounds hold. They are deterministic and fast; they are not a replacement for coverage guided fuzzing, which remains open.
+Coverage guided fuzzing (`fuzz/`, cargo-fuzz and libFuzzer, nightly Rust) runs eight targets: the routing frames, the application frames, addresses and identities, invitations and introductions and revocations, sealed messages and the compact handshake and retry packets, serial dongle messages and beacons, address book payloads and name claims and room invites, and backup codes and shares. `cargo +nightly fuzz run <target>` in `fuzz/` starts one; CI runs each for 30 seconds on every push, and a crash fails the build. Not yet covered: the datagram session after a handshake, the open handshake over TCP and UDP, fragments and the chat records, and long runs (hours) with a kept corpus.
+
+Every decoder of untrusted input is also run by tests against random and corrupted octets: the routing frames (`im-route`, wire and router), the application frames (`im-app::frame`), the gateway request and the SOCKS5 greeting and request. The tests assert that nothing panics and that table and queue bounds hold. They are deterministic and fast; they are not a replacement for coverage guided fuzzing, which remains open.
 
 ## Not covered yet
 

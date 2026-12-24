@@ -127,3 +127,9 @@ impl Reason {
         }
     }
 }
+
+/// Entry point for the fuzz target of the frame decoder.
+#[doc(hidden)]
+pub fn fuzz_frame(bytes: &[u8]) {
+    let _ = frame::decode(bytes);
+}

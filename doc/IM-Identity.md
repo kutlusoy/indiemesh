@@ -58,7 +58,7 @@ rkeohxlubhyzl7ks3mwtzos5olfgocn7dwkbeg7toseadnapn5oh2zib
 - An address is persistent; reusing it links contexts.
 - Inputs from links and QR codes are untrusted; the parser is bounded, allocates nothing and rejects early.
 
-Open: fuzz targets for `Address::decode` and `parse_host`, the IPv6 mapping and its collision handling, a signed key migration statement, whether `.indie` is delegated in the public DNS root (matters only for leaks, which are forbidden anyway).
+Open: the IPv6 mapping and its collision handling, a signed key migration statement, whether `.indie` is delegated in the public DNS root (matters only for leaks, which are forbidden anyway).
 
 ## 3. Trust
 
