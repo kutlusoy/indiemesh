@@ -107,6 +107,7 @@
   "simple.chat.send": "Gönder",
   "simple.chat.hint": "İleti yazın",
   "simple.chat.empty": "Henüz ileti yok.",
+  "simple.chats.empty": "Henüz sohbet yok. Bir kişiyi açıp merhaba de.",
   "simple.chat.clear": "Sohbeti sil",
   "simple.done": "Tamam.",
   "simple.chat.new": "{count} yeni",

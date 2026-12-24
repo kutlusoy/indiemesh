@@ -107,6 +107,7 @@
   "simple.chat.send": "送信",
   "simple.chat.hint": "メッセージを入力",
   "simple.chat.empty": "メッセージはまだありません。",
+  "simple.chats.empty": "まだ会話がありません。連絡先を開いて挨拶しましょう。",
   "simple.chat.clear": "チャットを削除",
   "simple.done": "完了しました。",
   "simple.chat.new": "新着 {count}",

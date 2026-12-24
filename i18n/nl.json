@@ -107,6 +107,7 @@
   "simple.chat.send": "Verstuur",
   "simple.chat.hint": "Schrijf een bericht",
   "simple.chat.empty": "Nog geen berichten.",
+  "simple.chats.empty": "Nog geen gesprekken. Open een contact en zeg hallo.",
   "simple.chat.clear": "Chat wissen",
   "simple.done": "Klaar.",
   "simple.chat.new": "{count} nieuw",

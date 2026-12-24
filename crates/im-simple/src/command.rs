@@ -161,8 +161,18 @@ pub fn run(
         },
         ("chats", []) => {
             let mut out = String::from("ok\n");
-            for (address, newest) in app.easy().chats() {
-                out.push_str(&format!("chat\t{}\t{newest}\n", address_text(&address)));
+            for s in app.easy().chat_summaries() {
+                let flags =
+                    u8::from(s.outgoing) | (u8::from(s.delivered) << 1) | (u8::from(s.ping) << 2);
+                let preview: String = s.text.chars().take(60).collect();
+                out.push_str(&format!(
+                    "chat\t{}\t{}\t{}\t{flags}\t{}\t{}\n",
+                    address_text(&s.address),
+                    s.counter,
+                    s.time_ms,
+                    s.unread,
+                    escape(&preview)
+                ));
             }
             out
         }

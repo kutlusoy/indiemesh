@@ -107,6 +107,7 @@
   "simple.chat.send": "Wyślij",
   "simple.chat.hint": "Napisz wiadomość",
   "simple.chat.empty": "Brak wiadomości.",
+  "simple.chats.empty": "Brak rozmów. Otwórz kontakt i się przywitaj.",
   "simple.chat.clear": "Usuń czat",
   "simple.done": "Gotowe.",
   "simple.chat.new": "{count} nowych",

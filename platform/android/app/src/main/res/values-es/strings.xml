@@ -111,6 +111,7 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_chat_send" formatted="false">Enviar</string>
     <string name="simple_chat_hint" formatted="false">Escribe un mensaje</string>
     <string name="simple_chat_empty" formatted="false">Aún no hay mensajes.</string>
+    <string name="simple_chats_empty" formatted="false">Aún no hay conversaciones. Abre un contacto y saluda.</string>
     <string name="simple_chat_clear" formatted="false">Borrar chat</string>
     <string name="simple_done" formatted="false">Hecho.</string>
     <string name="simple_chat_new" formatted="false">{count} nuevos</string>

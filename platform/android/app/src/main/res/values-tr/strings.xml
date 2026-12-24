@@ -111,6 +111,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_chat_send" formatted="false">Gönder</string>
     <string name="simple_chat_hint" formatted="false">İleti yazın</string>
     <string name="simple_chat_empty" formatted="false">Henüz ileti yok.</string>
+    <string name="simple_chats_empty" formatted="false">Henüz sohbet yok. Bir kişiyi açıp merhaba de.</string>
     <string name="simple_chat_clear" formatted="false">Sohbeti sil</string>
     <string name="simple_done" formatted="false">Tamam.</string>
     <string name="simple_chat_new" formatted="false">{count} yeni</string>

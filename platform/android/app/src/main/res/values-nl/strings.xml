@@ -111,6 +111,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_chat_send" formatted="false">Verstuur</string>
     <string name="simple_chat_hint" formatted="false">Schrijf een bericht</string>
     <string name="simple_chat_empty" formatted="false">Nog geen berichten.</string>
+    <string name="simple_chats_empty" formatted="false">Nog geen gesprekken. Open een contact en zeg hallo.</string>
     <string name="simple_chat_clear" formatted="false">Chat wissen</string>
     <string name="simple_done" formatted="false">Klaar.</string>
     <string name="simple_chat_new" formatted="false">{count} nieuw</string>

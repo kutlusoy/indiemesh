@@ -107,6 +107,7 @@
   "simple.chat.send": "发送",
   "simple.chat.hint": "输入消息",
   "simple.chat.empty": "还没有消息。",
+  "simple.chats.empty": "还没有对话。打开联系人打个招呼吧。",
   "simple.chat.clear": "删除聊天",
   "simple.done": "完成。",
   "simple.chat.new": "{count} 条新消息",

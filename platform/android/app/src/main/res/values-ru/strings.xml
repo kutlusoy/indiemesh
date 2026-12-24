@@ -111,6 +111,7 @@
     <string name="simple_chat_send" formatted="false">Отправить</string>
     <string name="simple_chat_hint" formatted="false">Напишите сообщение</string>
     <string name="simple_chat_empty" formatted="false">Сообщений пока нет.</string>
+    <string name="simple_chats_empty" formatted="false">Пока нет бесед. Откройте контакт и поздоровайтесь.</string>
     <string name="simple_chat_clear" formatted="false">Удалить чат</string>
     <string name="simple_done" formatted="false">Готово.</string>
     <string name="simple_chat_new" formatted="false">новых: {count}</string>

@@ -337,7 +337,7 @@ public final class SimpleActivity extends Activity {
                 show(Screen.HOME);
                 break;
             case CHAT:
-                show(chatRoom ? Screen.ROOMS : Screen.CONTACT);
+                show(chatRoom ? Screen.ROOMS : Screen.HOME);
                 break;
             case ROOMS:
                 show(Screen.HOME);
@@ -585,9 +585,12 @@ public final class SimpleActivity extends Activity {
     }
 
     private int homeTab;
+    /** The Chats tab of the bar; its label shows how many messages wait. */
+    private Button navChats;
 
     private void home() {
         LinearLayout chats = page();
+        LinearLayout people = page();
         LinearLayout me = page();
         LinearLayout statusCard = new LinearLayout(this);
         statusCard.setOrientation(LinearLayout.VERTICAL);
@@ -685,11 +688,14 @@ public final class SimpleActivity extends Activity {
         LinearLayout banner = new LinearLayout(this);
         banner.setOrientation(LinearLayout.VERTICAL);
         chats.addView(banner);
+        LinearLayout conversations = new LinearLayout(this);
+        conversations.setOrientation(LinearLayout.VERTICAL);
+        chats.addView(conversations);
         LinearLayout contacts = new LinearLayout(this);
         contacts.setOrientation(LinearLayout.VERTICAL);
-        chats.addView(contacts);
-        style(button(chats, t("simple.home.add"), v -> show(Screen.ADD)), true);
-        button(chats, t("simple.room.rooms"), v -> show(Screen.ROOMS));
+        people.addView(contacts);
+        style(button(people, t("simple.home.add"), v -> show(Screen.ADD)), true);
+        button(people, t("simple.room.rooms"), v -> show(Screen.ROOMS));
         Button pause = button(me, "", v -> {
             SimpleHost host = SimpleHost.get();
             host.setUserPaused(!host.userPaused());
@@ -699,13 +705,14 @@ public final class SimpleActivity extends Activity {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(bg());
-        root.addView(scroll(homeTab == 0 ? chats : me), new LinearLayout.LayoutParams(-1, 0, 1));
+        root.addView(scroll(homeTab == 0 ? chats : homeTab == 1 ? people : me), new LinearLayout.LayoutParams(-1, 0, 1));
         LinearLayout bar = new LinearLayout(this);
         bar.setBackgroundColor(card());
-        for (int i = 0; i < 2; i++) {
+        for (int i = 0; i < 3; i++) {
             final int tab = i;
             Button item = new Button(this);
-            item.setText(t(i == 0 ? "simple.nav.chats" : "simple.nav.me"));
+            item.setText(t(i == 0 ? "simple.nav.chats" : i == 1 ? "simple.tile.contacts" : "simple.nav.me"));
+            if (i == 0) navChats = item;
             item.setAllCaps(false);
             item.setBackgroundColor(Color.TRANSPARENT);
             item.setTextColor(homeTab == i ? ink() : muted());
@@ -800,11 +807,104 @@ public final class SimpleActivity extends Activity {
             if (count == 0) text(contacts, t("simple.home.empty"));
             int unreadTotal = 0;
             for (int n : unread.values()) unreadTotal += n;
+            if (navChats != null) {
+                navChats.setText(t("simple.nav.chats") + (unreadTotal > 0 ? "  \u25CF " + unreadTotal : ""));
+            }
+            java.util.Map<String, String> names = new java.util.HashMap<>();
+            for (String[] line : answer.lines) {
+                if (line.length >= 4 && line[0].equals("contact")) names.put(line[2], line[1]);
+            }
+            ask(() -> SimpleHost.get().ask("chats"), listed -> {
+                if (listed == null || screen != Screen.HOME) return;
+                conversations.removeAllViews();
+                int shown = 0;
+                for (String[] chat : listed.lines) {
+                    if (chat.length < 7 || !chat[0].equals("chat") || !names.containsKey(chat[1])) continue;
+                    conversationRow(conversations, names.get(chat[1]), chat[1], chat);
+                    shown++;
+                }
+                if (shown == 0) {
+                    TextView empty = text(conversations, t("simple.chats.empty"));
+                    empty.setTextColor(muted());
+                }
+            });
             tileValues[0].setText(String.valueOf(count));
             tileValues[1].setText(String.valueOf(unreadTotal));
             ui.postDelayed(refresh, REFRESH_MS);
         });
         homeLoad.run();
+    }
+
+    /** One conversation of the message list: avatar, name, newest message, time and the unread badge. */
+    private void conversationRow(LinearLayout list, String name, String address, String[] chat) {
+        int flags = parse(chat[4]);
+        int news = parse(chat[5]);
+        boolean mine = (flags & 1) != 0;
+        String preview = (flags & 4) != 0 ? "\uD83D\uDD14 " + t("simple.chat.ping") : unescape(chat[6]).replace('\n', ' ');
+        if (mine) preview = ((flags & 2) != 0 ? "\u2713 " : "\u2026 ") + preview;
+        long ms = 0;
+        try { ms = Long.parseLong(chat[3]); } catch (NumberFormatException ignored) { }
+        java.util.Date when = new java.util.Date(ms);
+        boolean today = android.text.format.DateUtils.isToday(ms);
+        String stamp = today ? java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT).format(when)
+                : java.text.DateFormat.getDateInstance(java.text.DateFormat.SHORT).format(when);
+        LinearLayout row = new LinearLayout(this);
+        row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setPadding(dp(12), dp(10), dp(12), dp(10));
+        row.setBackground(rounded(card(), line(), 14));
+        row.setOnClickListener(v -> {
+            contactName = name;
+            contactAddress = address;
+            chatRoom = false;
+            homeTab = 0;
+            show(Screen.CHAT);
+        });
+        row.addView(avatar(name, 18), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(12), 0, dp(8), 0);
+        TextView first = new TextView(this);
+        first.setText(name);
+        first.setTextSize(16);
+        first.setSingleLine(true);
+        first.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        first.setTextColor(ink());
+        first.setTypeface(null, news > 0 ? android.graphics.Typeface.BOLD : android.graphics.Typeface.NORMAL);
+        TextView second = new TextView(this);
+        second.setText(preview);
+        second.setTextSize(14);
+        second.setSingleLine(true);
+        second.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        second.setTextColor(news > 0 ? ink() : muted());
+        words.addView(first);
+        words.addView(second);
+        row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        LinearLayout side = new LinearLayout(this);
+        side.setOrientation(LinearLayout.VERTICAL);
+        side.setGravity(Gravity.END);
+        TextView time = new TextView(this);
+        time.setText(stamp);
+        time.setTextSize(12);
+        time.setTextColor(news > 0 ? ink() : muted());
+        side.addView(time);
+        if (news > 0) {
+            TextView badge = new TextView(this);
+            badge.setText(String.valueOf(news));
+            badge.setTextSize(12);
+            badge.setTypeface(null, android.graphics.Typeface.BOLD);
+            badge.setTextColor(onAccent());
+            badge.setGravity(Gravity.CENTER);
+            badge.setMinWidth(dp(22));
+            badge.setPadding(dp(7), dp(2), dp(7), dp(2));
+            badge.setBackground(rounded(accent(), accent(), 11));
+            LinearLayout.LayoutParams badgeParams = new LinearLayout.LayoutParams(-2, -2);
+            badgeParams.topMargin = dp(4);
+            side.addView(badge, badgeParams);
+        }
+        row.addView(side, new LinearLayout.LayoutParams(-2, -2));
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        list.addView(row, params);
     }
 
     /** A round avatar with the initial; the colour follows the name. */
@@ -1045,7 +1145,7 @@ public final class SimpleActivity extends Activity {
         back.setTextSize(30);
         back.setTextColor(ink());
         back.setGravity(Gravity.CENTER);
-        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.CONTACT));
+        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.HOME));
         head.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
         head.addView(avatar(contactName, 16), new LinearLayout.LayoutParams(dp(36), dp(36)));
         TextView who = new TextView(this);
@@ -1054,6 +1154,7 @@ public final class SimpleActivity extends Activity {
         who.setTypeface(null, android.graphics.Typeface.BOLD);
         who.setTextColor(ink());
         who.setPadding(dp(12), 0, 0, 0);
+        if (!chatRoom) who.setOnClickListener(v -> show(Screen.CONTACT));
         head.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
         if (!chatRoom) {
             TextView ping = new TextView(this);

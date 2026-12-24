@@ -101,6 +101,19 @@ impl From<TrustError> for EasyError {
     }
 }
 
+/// The newest message of a conversation and what is unread in it.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ChatSummary {
+    pub address: Address,
+    pub counter: u64,
+    pub time_ms: u64,
+    pub outgoing: bool,
+    pub delivered: bool,
+    pub ping: bool,
+    pub text: String,
+    pub unread: usize,
+}
+
 /// A contact as the screen lists it.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Contact {
@@ -704,6 +717,24 @@ impl Easy {
             .chats()
             .into_iter()
             .map(|(peer, newest)| (Address::from_peer_id(&peer), newest))
+            .collect()
+    }
+
+    /// One line per conversation for the message list, newest first.
+    pub fn chat_summaries(&self) -> Vec<ChatSummary> {
+        self.chat
+            .summaries()
+            .into_iter()
+            .map(|(peer, e, unread)| ChatSummary {
+                address: Address::from_peer_id(&peer),
+                counter: e.counter,
+                time_ms: e.time_ms,
+                outgoing: e.outgoing,
+                delivered: e.delivered,
+                ping: e.ping,
+                text: e.text.clone(),
+                unread,
+            })
             .collect()
     }
 

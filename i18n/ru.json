@@ -107,6 +107,7 @@
   "simple.chat.send": "Отправить",
   "simple.chat.hint": "Напишите сообщение",
   "simple.chat.empty": "Сообщений пока нет.",
+  "simple.chats.empty": "Пока нет бесед. Откройте контакт и поздоровайтесь.",
   "simple.chat.clear": "Удалить чат",
   "simple.done": "Готово.",
   "simple.chat.new": "новых: {count}",

@@ -478,3 +478,18 @@ fn a_muted_contact_is_remembered_and_forgotten_with_the_contact() {
     a.add_contact(&address_of(2), "B").unwrap();
     assert!(!a.contacts()[0].muted);
 }
+
+#[test]
+fn the_message_list_has_the_newest_message_and_the_unread_count() {
+    let mut a = easy(1);
+    a.add_contact(&address_of(2), "B").unwrap();
+    assert!(a.chat_summaries().is_empty());
+    a.chat_send(&address_of(2), "first").unwrap();
+    a.chat_send(&address_of(2), "second").unwrap();
+    let list = a.chat_summaries();
+    assert_eq!(list.len(), 1);
+    assert_eq!(
+        (list[0].text.as_str(), list[0].outgoing, list[0].unread),
+        ("second", true, 0)
+    );
+}

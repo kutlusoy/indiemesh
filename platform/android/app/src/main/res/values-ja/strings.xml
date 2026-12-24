@@ -111,6 +111,7 @@
     <string name="simple_chat_send" formatted="false">送信</string>
     <string name="simple_chat_hint" formatted="false">メッセージを入力</string>
     <string name="simple_chat_empty" formatted="false">メッセージはまだありません。</string>
+    <string name="simple_chats_empty" formatted="false">まだ会話がありません。連絡先を開いて挨拶しましょう。</string>
     <string name="simple_chat_clear" formatted="false">チャットを削除</string>
     <string name="simple_done" formatted="false">完了しました。</string>
     <string name="simple_chat_new" formatted="false">新着 {count}</string>

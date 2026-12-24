@@ -111,6 +111,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_chat_send" formatted="false">Envoyer</string>
     <string name="simple_chat_hint" formatted="false">Écrire un message</string>
     <string name="simple_chat_empty" formatted="false">Pas encore de messages.</string>
+    <string name="simple_chats_empty" formatted="false">Pas encore de conversation. Ouvrez un contact et dites bonjour.</string>
     <string name="simple_chat_clear" formatted="false">Supprimer le chat</string>
     <string name="simple_done" formatted="false">Fait.</string>
     <string name="simple_chat_new" formatted="false">{count} nouveaux</string>

@@ -111,6 +111,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_chat_send" formatted="false">Wyślij</string>
     <string name="simple_chat_hint" formatted="false">Napisz wiadomość</string>
     <string name="simple_chat_empty" formatted="false">Brak wiadomości.</string>
+    <string name="simple_chats_empty" formatted="false">Brak rozmów. Otwórz kontakt i się przywitaj.</string>
     <string name="simple_chat_clear" formatted="false">Usuń czat</string>
     <string name="simple_done" formatted="false">Gotowe.</string>
     <string name="simple_chat_new" formatted="false">{count} nowych</string>

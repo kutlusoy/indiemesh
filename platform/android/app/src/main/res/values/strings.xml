@@ -111,6 +111,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_chat_send" formatted="false">Send</string>
     <string name="simple_chat_hint" formatted="false">Write a message</string>
     <string name="simple_chat_empty" formatted="false">No messages yet.</string>
+    <string name="simple_chats_empty" formatted="false">No conversations yet. Open a contact and say hello.</string>
     <string name="simple_chat_clear" formatted="false">Delete chat</string>
     <string name="simple_done" formatted="false">Done.</string>
     <string name="simple_chat_new" formatted="false">{count} new</string>

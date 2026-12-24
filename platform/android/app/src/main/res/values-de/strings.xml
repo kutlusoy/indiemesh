@@ -111,6 +111,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_chat_send" formatted="false">Senden</string>
     <string name="simple_chat_hint" formatted="false">Nachricht schreiben</string>
     <string name="simple_chat_empty" formatted="false">Noch keine Nachrichten.</string>
+    <string name="simple_chats_empty" formatted="false">Noch keine Unterhaltungen. Öffne einen Kontakt und sag Hallo.</string>
     <string name="simple_chat_clear" formatted="false">Chat löschen</string>
     <string name="simple_done" formatted="false">Erledigt.</string>
     <string name="simple_chat_new" formatted="false">{count} neu</string>

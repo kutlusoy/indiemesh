@@ -274,6 +274,20 @@ impl Chat {
         list
     }
 
+    /// The newest message and the number of unread ones for every conversation, newest first.
+    pub fn summaries(&self) -> Vec<(PeerId, &Entry, usize)> {
+        let mut list: Vec<(PeerId, &Entry, usize)> = self
+            .history
+            .iter()
+            .filter_map(|(p, l)| {
+                l.back()
+                    .map(|e| (*p, e, l.iter().filter(|x| !x.read).count()))
+            })
+            .collect();
+        list.sort_by_key(|(_, e, _)| std::cmp::Reverse(e.counter));
+        list
+    }
+
     /// Texts that wait for a contact.
     pub fn waiting(&self, peer: &PeerId) -> usize {
         self.outbox.iter().filter(|q| q.peer == *peer).count()
