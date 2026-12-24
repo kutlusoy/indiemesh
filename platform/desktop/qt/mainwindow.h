@@ -9,6 +9,7 @@
 
 class ChatWindow;
 class QCheckBox;
+class QComboBox;
 class QLabel;
 class QLineEdit;
 class QListWidget;
@@ -86,17 +87,25 @@ private:
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
     QLabel *contactName_, *contactAddress_, *contactState_;
     QLineEdit *nickEdit_;
-    QPushButton *contactChat_, *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
+    QPushButton *contactRename_, *contactChat_, *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
     QLabel *nickLabel_, *nickHint_;
     QLabel *backupTitle_, *backupBody_;
     QPlainTextEdit *backupCode_;
+    QLabel *backupFileHint_;
+    QLineEdit *backupPassword_, *restorePassword_;
+    QPushButton *backupFile_, *restoreFile_, *sharesButton_;
+    QLineEdit *sharesNeeded_, *sharesTotal_, *limitsEdit_, *unlinkEdit_;
+    QLabel *limitsInfo_;
+    QPushButton *limitsSave_, *unlinkButton_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
-    QLabel *relayHint_;
+    QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
     QCheckBox *relay_, *bridge_, *expert_, *background_;
     QLabel *nearbyTitle_;
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;
+    QLabel *languageLabel_;
+    QComboBox *language_;
     QLabel *roomsTitle_, *roomsNewTitle_, *roomsJoinTitle_, *roomInfo_;
     QListWidget *roomsList_;
     QLineEdit *roomName_, *roomHours_, *roomInvite_;

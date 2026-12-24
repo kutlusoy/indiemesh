@@ -141,6 +141,36 @@ def check_application(rows):
     check((b"\x00" + b"datagram").hex() == find(rows, "Routed application packet")[0], "routed app packet")
 
 
+def check_chat(rows):
+    import hmac
+
+    def pub(seed):
+        return raw_public(Ed25519PrivateKey.from_private_bytes(seed))
+
+    a = bytes.fromhex("002408011220") + pub(bytes([1]) * 32)
+    b = bytes.fromhex("002408011220") + pub(bytes([2]) * 32)
+    for name, text in (("Service identifier of `indiemesh/chat/1`", "indiemesh/chat/1"),
+                       ("Service identifier of `indiemesh/room/1`", "indiemesh/room/1")):
+        check(service_id(text).hex() == find(rows, name)[0], "service " + text)
+    rid, key = bytes([3]) * 16, bytes([4]) * 32
+    when = (1800000000000).to_bytes(8, "big")
+    check((bytes([1, 1]) + bytes([7]) * 8 + when + struct.pack(">H", 5) + b"hello").hex()
+          == find(rows, "Chat text")[0], "chat text")
+    check((bytes([1, 2]) + bytes([7]) * 8).hex() == find(rows, "Chat ack")[0], "chat ack")
+    data = bytes([1]) + rid + key + struct.pack(">I", 60) + bytes([4]) + b"Hike"
+    check(base64.b32encode(data).decode().lower().rstrip("=") == find(rows, "Room invite")[0], "room invite")
+
+    def tag(label, *parts):
+        return hmac.new(key, label + b"".join(parts), "sha256").digest()[:16]
+
+    prefix = b"IndieMesh/IM-0052/v1/"
+    check(tag(prefix + b"room-presence:", rid, a).hex() == find(rows, "Room presence tag")[0], "presence tag")
+    check((bytes([1, 1]) + rid + tag(prefix + b"room-join:", rid, a, b)).hex() == find(rows, "Room JOIN")[0], "room join")
+    check((bytes([1, 3]) + rid + tag(prefix + b"room-joined:", rid, a, b)).hex() == find(rows, "Room JOINED")[0], "room joined")
+    check((bytes([1, 2]) + rid + bytes([9]) * 8 + when + struct.pack(">H", 2) + b"hi").hex()
+          == find(rows, "Room MSG")[0], "room message")
+
+
 # --- address (IM-Identity: address) ----------------------------------------------------
 
 def address_text(pub):
@@ -306,6 +336,7 @@ def main():
     rows = load()
     check_routing(rows)
     check_application(rows)
+    check_chat(rows)
     check_address(rows)
     check_transport(rows)
     check_handshake(rows)

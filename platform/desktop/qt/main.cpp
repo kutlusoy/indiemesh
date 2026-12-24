@@ -1,5 +1,6 @@
 #include <QApplication>
 #include <QDir>
+#include <QSettings>
 #include <QPixmap>
 #include <QTextStream>
 #include <QThread>
@@ -59,6 +60,8 @@ int main(int argc, char **argv) {
         return 0;
     }
     QString lang = Strings::systemLanguage();
+    const QString chosen = QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).value(QStringLiteral("lang")).toString();
+    if (Strings::languages().contains(chosen)) lang = chosen;
     const int l = args.indexOf(QStringLiteral("--lang"));
     if (l >= 0 && l + 1 < args.size()) lang = args.at(l + 1);
 

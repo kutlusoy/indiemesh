@@ -293,6 +293,13 @@ impl Easy {
         self.limits
     }
 
+    /// Replaces the limits; they are saved and take effect at the next start.
+    pub fn set_limits(&mut self, limits: Limits) -> Result<(), Error> {
+        limits.validate()?;
+        self.limits = limits;
+        Ok(())
+    }
+
     pub fn settings(&self) -> Settings {
         self.settings
     }
@@ -353,6 +360,26 @@ impl Easy {
         self.labels.insert(peer, label.to_owned());
         self.node.apply_trust(&self.trust, seconds());
         Ok(address)
+    }
+
+    /// Gives a contact a new name.
+    pub fn rename_contact(&mut self, text: &str, label: &str) -> Result<(), EasyError> {
+        let label = label.trim();
+        if label.is_empty() || label.chars().count() > MAX_LABEL || label.len() > MAX_LABEL_BYTES {
+            return Err(EasyError::Label);
+        }
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        let known = self
+            .trust
+            .get(&peer)
+            .is_some_and(|e| matches!(e.level(), Level::Verified | Level::Blocked));
+        if !known {
+            return Err(EasyError::NotContact);
+        }
+        self.labels.insert(peer, label.to_owned());
+        Ok(())
     }
 
     /// The one person met since the start whose short key this is.
@@ -436,6 +463,27 @@ impl Easy {
                 (address, name)
             })
             .collect()
+    }
+
+    /// Direct neighbours for the expert view: a name (contact label, else the
+    /// suggested name) and where the link goes, and how many destinations
+    /// the routing table knows.
+    pub fn network(&self) -> (Vec<(String, Option<std::net::SocketAddr>)>, usize) {
+        let labels: Vec<Contact> = self.contacts();
+        let list = self
+            .node
+            .peers()
+            .map(|peer| {
+                let address = Address::from_peer_id(&peer);
+                let name = labels
+                    .iter()
+                    .find(|c| c.address == address)
+                    .map(|c| c.label.clone())
+                    .unwrap_or_else(|| names::short_name(self.names.name_of(&peer), &address));
+                (name, self.node.remote(peer))
+            })
+            .collect();
+        (list, self.node.known_destinations())
     }
 
     /// Sends a text to a contact (see `chat`); it waits if the contact is away.

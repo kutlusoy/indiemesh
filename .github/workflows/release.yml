@@ -139,7 +139,7 @@ jobs:
           cat > notes.md <<NOTES
           IndieMesh ${{ steps.meta.outputs.version }}
 
-          Files: the libraries and the C interface (Linux, macOS, Windows), the desktop apps with the window (Linux, Windows) and the Android app. Every file has a .sha256 next to it; check it before use.
+          Files: the Android app, the desktop apps with the window (Linux, Windows), the program alone for Raspberry Pi class boards and routers (Linux arm64 and armv7, static) and for macOS, the radio dongle firmware with a flash tool. SHA256SUMS lists every file; check it before use.
 
           Experimental and not independently reviewed (see IM-Releases: freeze).
           NOTES
@@ -149,8 +149,8 @@ jobs:
             --notes-file notes.md \
             --repo "${{ github.repository }}"
 
-  native:
-    name: "Release: ${{ matrix.name }}"
+  cli:
+    name: "Release: program ${{ matrix.name }}"
     needs: prepare
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -161,11 +161,12 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - { name: linux-x86_64, os: ubuntu-24.04 }
-          - { name: linux-arm64, os: ubuntu-24.04-arm }
-          - { name: macos-arm64, os: macos-15 }
-          - { name: macos-x86_64, os: macos-15-intel }
-          - { name: windows-x86_64, os: windows-2025 }
+          # Static programs for Raspberry Pi class boards and routers with OpenWrt
+          # or DD-WRT (musl), cross built on one runner; macOS has no desktop archive.
+          - { name: linux-arm64, os: ubuntu-24.04, target: aarch64-unknown-linux-musl }
+          - { name: linux-armv7, os: ubuntu-24.04, target: armv7-unknown-linux-musleabihf }
+          - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin }
+          - { name: macos-x86_64, os: macos-15-intel, target: x86_64-apple-darwin }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -173,7 +174,7 @@ jobs:
       - name: Install Rust
         shell: bash
         run: |
-          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target ${{ matrix.target }}
           rustup default ${{ env.RUST_VERSION }}
       - name: Set the version from the tag
         shell: bash
@@ -186,41 +187,74 @@ jobs:
       - name: Build
         shell: bash
         run: |
-          cargo build -p im-capi --release --locked
-          cargo build -p im-app --example chat --release --locked
+          case "${{ matrix.target }}" in
+            *-linux-musl*) export RUSTFLAGS="-C linker=rust-lld" ;;
+          esac
+          cargo build -p im-desktop --release --locked --target "${{ matrix.target }}"
       - name: Package
         shell: bash
         run: |
           name="indiemesh-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
           mkdir -p "dist/$name"
-          cp crates/im-capi/include/indiemesh.h VERSION "dist/$name/"
-          cp README.md LICENSE "dist/$name/"
-          for f in libim_capi.a libim_capi.so libim_capi.dylib im_capi.dll im_capi.dll.lib im_capi.lib; do
-            [ -f "target/release/$f" ] && cp "target/release/$f" "dist/$name/"
-          done
-          for f in examples/chat examples/chat.exe; do
-            [ -f "target/release/$f" ] && cp "target/release/$f" "dist/$name/indie-chat$(case "$f" in *.exe) echo .exe;; esac)"
-          done
-          ls -l "dist/$name"
-          cd dist
-          if [ "$RUNNER_OS" = Windows ]; then
-            powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"
-            asset="$name.zip"
-          else
-            tar -czf "$name.tar.gz" "$name"
-            asset="$name.tar.gz"
-          fi
-          if command -v sha256sum >/dev/null; then sha256sum "$asset" > "$asset.sha256"; else shasum -a 256 "$asset" > "$asset.sha256"; fi
-          echo "ASSET=dist/$asset" >> "$GITHUB_ENV"
+          cp "target/${{ matrix.target }}/release/indiemesh" "dist/$name/"
+          cp VERSION README.md LICENSE "dist/$name/"
+          (cd dist && tar -czf "$name.tar.gz" "$name")
+          echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
       - name: Attach to the draft release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" "$ASSET.sha256" --repo "${{ github.repository }}"
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" --repo "${{ github.repository }}"
+
+  dongle:
+    name: "Release: radio dongle ${{ matrix.name }}"
+    needs: [prepare, cli]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    strategy:
+      fail-fast: false
+      max-parallel: 1
+      matrix:
+        include:
+          - { name: linux, os: ubuntu-24.04, exe: espflash, flash: flash.py }
+          - { name: windows, os: windows-2025, exe: espflash.exe, flash: flash.cmd }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Install Rust and the flash tool
+        shell: bash
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf --target riscv32imac-unknown-none-elf
+          rustup default ${{ env.RUST_VERSION }}
+          cargo install espflash --version 4.7.0 --locked --root "$RUNNER_TEMP/espflash"
+      - name: Build and package
+        shell: bash
+        run: |
+          name="indiemesh-dongle-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "dist/$name"
+          tool="$RUNNER_TEMP/espflash/bin/${{ matrix.exe }}"
+          ESPFLASH="$tool" OUT="$PWD/dist/$name" firmware/dongle/build.sh
+          cp "$tool" "tools/${{ matrix.flash }}" LICENSE "dist/$name/"
+          cd dist
+          if [ "${{ matrix.name }}" = windows ]; then
+            powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"
+            echo "ASSET=dist/$name.zip" >> "$GITHUB_ENV"
+          else
+            tar -czf "$name.tar.gz" "$name"
+            echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
+          fi
+      - name: Attach to the draft release
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" --repo "${{ github.repository }}"
 
   desktop:
     name: "Release: desktop ${{ matrix.name }}"
-    needs: [prepare, native]
+    needs: [prepare, cli]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 60
     permissions:
@@ -283,7 +317,7 @@ jobs:
           name="indiemesh-desktop-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
           mkdir -p dist
           sh platform/desktop/package-linux.sh build-qt/indiemesh-gui target/release/indiemesh "dist/$name"
-          (cd dist && tar -czf "$name.tar.gz" "$name" && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
+          (cd dist && tar -czf "$name.tar.gz" "$name")
           echo "ASSET=dist/$name.tar.gz" >> "$GITHUB_ENV"
       - name: Package (Windows)
         if: runner.os == 'Windows'
@@ -300,14 +334,12 @@ jobs:
           & "$env:QT_DIR\bin\windeployqt.exe" --release --no-translations --compiler-runtime "$dir\indiemesh-gui.exe"
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
           Compress-Archive -Path $dir -DestinationPath "dist\$name.zip"
-          $hash = (Get-FileHash "dist\$name.zip" -Algorithm SHA256).Hash.ToLower()
-          "$hash  $name.zip" | Out-File -Encoding ascii "dist\$name.zip.sha256"
           "ASSET=dist\$name.zip" >> $env:GITHUB_ENV
       - name: Attach to the draft release
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" "$ASSET.sha256" --repo "${{ github.repository }}"
+        run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" --repo "${{ github.repository }}"
 
   android:
     name: "Release: android"
@@ -433,7 +465,6 @@ jobs:
           if [ "${{ steps.sign.outputs.key }}" = release ]; then
             cp platform/android/app/build/outputs/bundle/release/app-release.aab "dist/IndieMesh-${{ needs.prepare.outputs.version }}.aab"
           fi
-          (cd dist && for f in *; do sha256sum "$f" > "$f.sha256"; done)
       - name: Attach to the draft release
         shell: bash
         env:
@@ -442,10 +473,20 @@ jobs:
 
   publish:
     name: "Release: publish"
-    needs: [prepare, native, desktop, android]
+    needs: [prepare, cli, dongle, desktop, android]
     runs-on: ubuntu-24.04
     timeout-minutes: 10
     steps:
+      - name: One checksum file for every release file
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ needs.prepare.outputs.tag }}
+        run: |
+          mkdir files
+          gh release download "$TAG" --repo "${{ github.repository }}" --dir files
+          (cd files && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          gh release upload "$TAG" files/SHA256SUMS --repo "${{ github.repository }}"
       - name: Publish the release
         shell: bash
         env:

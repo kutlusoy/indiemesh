@@ -18,6 +18,7 @@ usage: indiemesh [--data-dir DIR] <command>
   address                  print your address
   qr                       show your address as a QR code in the terminal
   connect HOST:PORT        connect to a node (udp:HOST:PORT for UDP)
+  network                  list direct neighbours and the number of known routes
   nearby                   list direct neighbours that are not contacts
   expose NAME HOST:PORT    offer a local TCP service (loopback) under NAME
   dial ADDRESS NAME PORT   make NAME of that person appear on 127.0.0.1:PORT
@@ -27,13 +28,15 @@ usage: indiemesh [--data-dir DIR] <command>
   room new NAME HOURS      make a temporary room, prints its invite
   room join INVITE | leave ID | invite ID | send ID TEXT | log ID
   room                     list the rooms
-  chat ADDRESS [TEXT]      send a text to a contact, or show the conversation
   contacts add ADDRESS NAME
   contacts block|unblock|remove ADDRESS
   backup                   print the recovery code (keep it secret)
   backup done              mark the backup as made
   stop                     stop a running node
-  restore CODE             use the account of a recovery code (node must be stopped)
+  backup shares NEEDED TOTAL  split the account among friends (restore with NEEDED shares)
+  backup file PASSWORD     print a backup file (text) locked with the password
+  restore CODE [PASSWORD]  use the account of a recovery code or a backup file text
+                           (node must be stopped)
   service install|uninstall|start|stop|status [--system]
                            run the node in the background (Linux: systemd,
                            --system for the whole machine, needs sudo;
@@ -159,6 +162,15 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
         ["relay", state @ ("on" | "off")] => {
             note(&["relay", if *state == "on" { "1" } else { "0" }])
         }
+        ["network"] => match ask(dir, &["network"]) {
+            Ok(answer) => {
+                for line in answer.lines().skip(1) {
+                    println!("{}", line.replace('\t', "  "));
+                }
+                ExitCode::SUCCESS
+            }
+            Err(e) => fail(&e),
+        },
         ["nearby"] => match ask(dir, &["nearby"]) {
             Ok(answer) => {
                 for line in answer.lines().skip(1) {
@@ -264,7 +276,39 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             Err(e) => fail(&e),
         },
         ["backup", "done"] => note(&["backup-done"]),
-        ["restore", code] => {
+        ["backup", "shares", needed, total] => match ask(dir, &["backup-shares", needed, total]) {
+            Ok(answer) => {
+                let mut any = false;
+                for line in answer.lines() {
+                    let f: Vec<&str> = line.split('\t').collect();
+                    if let ["share", n, share] = f.as_slice() {
+                        println!("{n}\t{share}");
+                        any = true;
+                    }
+                }
+                if any {
+                    ExitCode::SUCCESS
+                } else {
+                    fail(text.get("simple.error.share"))
+                }
+            }
+            Err(e) => fail(&e),
+        },
+        ["backup", "file", password] => match ask(dir, &["backup-file", password]) {
+            Ok(answer) => match answer.trim_end().split_once("file=") {
+                Some((_, file)) => {
+                    println!("{file}");
+                    ExitCode::SUCCESS
+                }
+                None => fail("no backup file"),
+            },
+            Err(e) => fail(&e),
+        },
+        ["restore", code, rest @ ..] => {
+            let code = &std::iter::once(*code)
+                .chain(rest.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" ");
             if control::request(dir, &["version"]).is_ok() {
                 return fail("stop the running node first (`indiemesh stop`)");
             }

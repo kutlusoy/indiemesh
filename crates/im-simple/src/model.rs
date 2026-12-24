@@ -243,6 +243,11 @@ impl App {
         }
     }
 
+    pub fn rename_contact(&mut self, address: &str, name: &str) -> Note {
+        let result = self.easy.rename_contact(address, name);
+        self.room_note(result)
+    }
+
     pub fn chat_read(&mut self, address: &str) -> Note {
         match self.easy.chat_read(address) {
             Ok(()) => Note::ok("simple.done"),
@@ -335,7 +340,25 @@ impl App {
         self.persist();
     }
 
+    pub fn set_limits(&mut self, limits: im_app::easy::Limits) -> Note {
+        match self.easy.set_limits(limits) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.limits.saved")
+            }
+            Err(_) => Note::error("simple.limits.invalid"),
+        }
+    }
+
     /// The recovery code for the backup screen.
+    pub fn backup_file(&self, password: &str) -> io::Result<String> {
+        self.store.backup_file(password)
+    }
+
+    pub fn backup_shares(&self, needed: u8, total: u8) -> io::Result<Vec<String>> {
+        self.store.backup_shares(needed, total)
+    }
+
     pub fn recovery_code(&self) -> io::Result<String> {
         self.store.recovery_code()
     }
@@ -357,7 +380,7 @@ impl App {
     /// again afterwards (the node belongs to the old account).
     pub fn restore(store: &Store, code: &str) -> Note {
         match store.restore_identity(code) {
-            Ok(()) => Note::ok("simple.backup.done"),
+            Ok(()) => Note::ok("simple.restore.done"),
             Err(RestoreError::Code) => Note::error("simple.restore.wrong"),
             Err(RestoreError::Io(_)) => Note::error("simple.error.retry"),
         }

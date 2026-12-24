@@ -35,6 +35,9 @@ pub fn data_dir() -> io::Result<PathBuf> {
     path.ok_or_else(|| io::Error::other("no data folder: HOME or APPDATA is not set"))
 }
 
+/// Starts the text of a backup file.
+pub const BACKUP_PREFIX: &str = "indiemesh-backup:";
+
 pub struct Store {
     dir: PathBuf,
     vault: Option<Box<dyn Vault + Send>>,
@@ -205,10 +208,80 @@ impl Store {
         Ok(String::from_utf8_lossy(&im_backup::code::display(&seed)[..]).into_owned())
     }
 
-    /// Replaces the identity with the one of a recovery code (restore). The
+    /// The identity as the text of a backup file, locked with `password`
+    /// (Argon2id, ChaCha20-Poly1305): `indiemesh-backup:` and hex.
+    pub fn backup_file(&self, password: &str) -> io::Result<String> {
+        let text = self
+            .read_identity()?
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let seed = im_backup::code::decode(&text)
+            .map_err(|e| io::Error::other(format!("unreadable identity file: {e:?}")))?;
+        let entropy = |out: &mut [u8]| getrandom::fill(out).map_err(|_| im_backup::EntropyError);
+        let file = im_backup::file::export(
+            &seed,
+            password.as_bytes(),
+            im_backup::file::Params::DEFAULT,
+            entropy,
+        )
+        .map_err(|e| io::Error::other(format!("{e:?}")))?;
+        let hex: String = file.iter().map(|b| format!("{b:02x}")).collect();
+        Ok(format!("{BACKUP_PREFIX}{hex}"))
+    }
+
+    /// The identity split into `count` shares, any `threshold` of which
+    /// restore it (Shamir, `im-backup`), each as text to write down or send.
+    pub fn backup_shares(&self, threshold: u8, count: u8) -> io::Result<Vec<String>> {
+        let text = self
+            .read_identity()?
+            .ok_or_else(|| io::Error::from(io::ErrorKind::NotFound))?;
+        let seed = im_backup::code::decode(&text)
+            .map_err(|e| io::Error::other(format!("unreadable identity file: {e:?}")))?;
+        let entropy = |out: &mut [u8]| getrandom::fill(out).map_err(|_| im_backup::EntropyError);
+        let shares = im_backup::shares::split(&seed, threshold, count, entropy)
+            .map_err(|e| io::Error::other(format!("{e:?}")))?;
+        Ok(shares
+            .iter()
+            .map(|s| String::from_utf8_lossy(&s.display()[..]).into_owned())
+            .collect())
+    }
+
+    /// Replaces the identity with the one of a recovery code, or of a backup
+    /// file text and its password (`indiemesh-backup:HEX PASSWORD`). The
     /// saved state is removed: it belongs to the old identity.
     pub fn restore_identity(&self, code: &str) -> Result<(), RestoreError> {
-        let seed = im_backup::code::decode(code.as_bytes()).map_err(|_| RestoreError::Code)?;
+        let code = code.trim();
+        let seed = match code.strip_prefix(BACKUP_PREFIX) {
+            Some(rest) => {
+                let (hex, password) = rest.split_once(char::is_whitespace).unwrap_or((rest, ""));
+                let password = password.trim_start();
+                let bytes: Option<Vec<u8>> = (hex.len() % 2 == 0 && hex.is_ascii())
+                    .then(|| {
+                        (0..hex.len() / 2)
+                            .map(|i| u8::from_str_radix(&hex[2 * i..2 * i + 2], 16).ok())
+                            .collect()
+                    })
+                    .flatten();
+                let bytes = bytes.ok_or(RestoreError::Code)?;
+                im_backup::file::import(&bytes, password.as_bytes())
+                    .map_err(|_| RestoreError::Code)?
+            }
+            None => {
+                // Shares of 64 characters each, written one after the other.
+                let clean: Vec<u8> = code.bytes().filter(u8::is_ascii_alphanumeric).collect();
+                if clean.len() >= 2 * im_backup::shares::TEXT_LEN
+                    && clean.len().is_multiple_of(im_backup::shares::TEXT_LEN)
+                {
+                    let shares: Result<Vec<_>, _> = clean
+                        .chunks(im_backup::shares::TEXT_LEN)
+                        .map(im_backup::shares::Share::decode)
+                        .collect();
+                    let shares = shares.map_err(|_| RestoreError::Code)?;
+                    im_backup::shares::combine(&shares).map_err(|_| RestoreError::Code)?
+                } else {
+                    im_backup::code::decode(code.as_bytes()).map_err(|_| RestoreError::Code)?
+                }
+            }
+        };
         IdentityKey::from_seed(&seed).map_err(|_| RestoreError::Code)?;
         let display = im_backup::code::display(&seed);
         self.write_identity(&display[..], true)
@@ -292,6 +365,63 @@ mod tests {
             Err(RestoreError::Code)
         ));
         assert_eq!(two.identity().unwrap().key.peer_id().unwrap(), original);
+        let _ = (fs::remove_dir_all(a), fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn a_backup_file_restores_the_account_only_with_its_password() {
+        let (a, b) = (temp("file-a"), temp("file-b"));
+        let one = Store::open(&a).unwrap();
+        let original = one.identity().unwrap().key.peer_id().unwrap();
+        let file = one.backup_file("correct horse").unwrap();
+        assert!(file.starts_with(BACKUP_PREFIX));
+        let two = Store::open(&b).unwrap();
+        two.identity().unwrap();
+        two.save_state(b"old").unwrap();
+        assert!(matches!(
+            two.restore_identity(&format!("{file} wrong")),
+            Err(RestoreError::Code)
+        ));
+        assert!(matches!(
+            two.restore_identity(&file),
+            Err(RestoreError::Code)
+        ));
+        assert!(matches!(
+            two.restore_identity(&format!("{}zz correct horse", &file[..file.len() - 2])),
+            Err(RestoreError::Code)
+        ));
+        assert!(two.load_state().unwrap().is_some());
+        two.restore_identity(&format!("{file}\ncorrect horse"))
+            .unwrap();
+        assert_eq!(two.identity().unwrap().key.peer_id().unwrap(), original);
+        assert_eq!(two.load_state().unwrap(), None);
+        assert!(one.backup_file("").is_err());
+        let _ = (fs::remove_dir_all(a), fs::remove_dir_all(b));
+    }
+
+    #[test]
+    fn shares_given_to_friends_restore_the_account_when_enough_come_together() {
+        let (a, b) = (temp("share-a"), temp("share-b"));
+        let one = Store::open(&a).unwrap();
+        let original = one.identity().unwrap().key.peer_id().unwrap();
+        let shares = one.backup_shares(2, 3).unwrap();
+        assert_eq!(shares.len(), 3);
+        assert!(one.backup_shares(1, 3).is_err());
+        let two = Store::open(&b).unwrap();
+        two.identity().unwrap();
+        assert!(matches!(
+            two.restore_identity(&shares[0]),
+            Err(RestoreError::Code)
+        ));
+        two.restore_identity(&format!("{}\n{}", shares[2], shares[0]))
+            .unwrap();
+        assert_eq!(two.identity().unwrap().key.peer_id().unwrap(), original);
+        let mut broken = shares[1].clone();
+        broken.replace_range(0..1, if broken.starts_with('a') { "b" } else { "a" });
+        assert!(matches!(
+            two.restore_identity(&format!("{} {broken}", shares[0])),
+            Err(RestoreError::Code)
+        ));
         let _ = (fs::remove_dir_all(a), fs::remove_dir_all(b));
     }
 

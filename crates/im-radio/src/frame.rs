@@ -1,6 +1,7 @@
 //! Serial messages between host and dongle.
 
 use crate::{Info, MAX_FRAME};
+use alloc::{vec, vec::Vec};
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Region {

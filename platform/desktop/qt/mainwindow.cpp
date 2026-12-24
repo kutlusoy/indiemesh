@@ -7,19 +7,26 @@
 #include <QApplication>
 #include <QCloseEvent>
 #include <QCheckBox>
+#include <QComboBox>
+#include <QSettings>
 #include <QClipboard>
 #include <QCoreApplication>
+#include <QDialog>
 #include <QDir>
+#include <QFile>
+#include <QFileDialog>
 #include <QFileInfo>
 #include <QLabel>
 #include <QImage>
 #include <QLineEdit>
 #include <QListWidget>
+#include <QInputDialog>
 #include <QMessageBox>
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QMenu>
+#include <QShortcut>
 #include <QStackedWidget>
 #include <QSystemTrayIcon>
 #include <QThread>
@@ -119,6 +126,8 @@ QWidget *MainWindow::buildHome() {
     status_ = label(true);
     addressLabel_ = label();
     addressValue_ = label();
+    myName_ = label();
+    nobody_ = label();
     addressValue_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     qr_ = new QLabel;
     qr_->setAlignment(Qt::AlignCenter);
@@ -146,6 +155,11 @@ QWidget *MainWindow::buildHome() {
             item->setData(Qt::UserRole + 1, entry.section(QLatin1Char('\t'), 1).section(QLatin1Char('@'), 0, 0));
             nearbyList_->addItem(item);
         }
+        if (nearbyList_->count() == 0) {
+            auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.add.nobody")));
+            item->setFlags(Qt::NoItemFlags);
+            nearbyList_->addItem(item);
+        }
         showPage(AddPage);
     });
     connect(settings_, &QPushButton::clicked, this, [this] {
@@ -159,7 +173,12 @@ QWidget *MainWindow::buildHome() {
     connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
         if (row >= 0) openContact(row);
     });
-    return column({status_, addressLabel_, addressValue_, qr_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
+    new QShortcut(QKeySequence::New, this, [this] { if (stack_->currentIndex() == HomePage) add_->click(); });
+    new QShortcut(QKeySequence::Preferences, this, [this] { if (stack_->currentIndex() == HomePage) settings_->click(); });
+    new QShortcut(QKeySequence(Qt::Key_Escape), this, [this] {
+        if (stack_->currentIndex() != HomePage && stack_->currentIndex() != Welcome) showPage(HomePage);
+    });
+    return column({status_, addressLabel_, addressValue_, myName_, qr_, copy_, backupBanner_, backupNow_, contactsTitle_, list_,
                    add_, roomsButton_, settings_});
 }
 
@@ -178,7 +197,12 @@ QWidget *MainWindow::buildAdd() {
     addConfirm_ = new QPushButton;
     addBack_ = new QPushButton;
     connect(addConfirm_, &QPushButton::clicked, this, [this] {
-        const Note note = client_.add(addAddress_->text().trimmed(), addName_->text().trimmed());
+        const QString address = addAddress_->text().trimmed();
+        if (address.isEmpty()) return;
+        const QString given = addName_->text().trimmed();
+        const QString who = strings_.format(QStringLiteral("simple.add.confirm"), {{QStringLiteral("name"), given.isEmpty() ? address : given}, {QStringLiteral("address"), address}});
+        if (QMessageBox::question(this, QString(), who) != QMessageBox::Yes) return;
+        const Note note = client_.add(address, given);
         if (note.ok) {
             showPage(HomePage);
             refresh();
@@ -285,6 +309,7 @@ QWidget *MainWindow::buildContact() {
     contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     contactState_ = label();
     contactChat_ = new QPushButton;
+    contactRename_ = new QPushButton;
     contactBlock_ = new QPushButton;
     contactRemove_ = new QPushButton;
     contactBack_ = new QPushButton;
@@ -309,6 +334,16 @@ QWidget *MainWindow::buildContact() {
         showPage(HomePage);
         refresh();
     });
+    connect(contactRename_, &QPushButton::clicked, this, [this] {
+        if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
+        const Contact c = last_.contacts.at(selected_);
+        bool ok = false;
+        const QString name = QInputDialog::getText(this, strings_.get(QStringLiteral("simple.contact.rename")), strings_.get(QStringLiteral("simple.add.name")), QLineEdit::Normal, c.name, &ok).trimmed();
+        if (!ok || name.isEmpty()) return;
+        notify(client_.simple(QStringLiteral("rename"), c.address, name));
+        showPage(HomePage);
+        refresh();
+    });
     connect(contactChat_, &QPushButton::clicked, this, [this] {
         if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
         const Contact c = last_.contacts.at(selected_);
@@ -319,7 +354,7 @@ QWidget *MainWindow::buildContact() {
         window->activateWindow();
     });
     connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({contactName_, contactAddress_, contactState_, contactChat_, contactBlock_, contactRemove_, contactBack_});
+    return column({contactName_, contactAddress_, contactState_, contactChat_, contactRename_, contactBlock_, contactRemove_, contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -331,6 +366,69 @@ QWidget *MainWindow::buildBackup() {
     backupCopy_ = new QPushButton;
     backupDone_ = new QPushButton;
     backupLater_ = new QPushButton;
+    backupFileHint_ = label();
+    backupPassword_ = new QLineEdit;
+    backupPassword_->setEchoMode(QLineEdit::Password);
+    backupFile_ = new QPushButton;
+    sharesNeeded_ = new QLineEdit(QStringLiteral("2"));
+    sharesTotal_ = new QLineEdit(QStringLiteral("3"));
+    sharesButton_ = new QPushButton;
+    connect(sharesButton_, &QPushButton::clicked, this, [this] {
+        QString answer;
+        if (!client_.request({QStringLiteral("backup-shares"), sharesNeeded_->text().trimmed(), sharesTotal_->text().trimmed()}, &answer)) return;
+        QStringList lines;
+        for (const QString &line : answer.split(QLatin1Char('\n'))) {
+            const QStringList f = line.split(QLatin1Char('\t'));
+            if (f.size() == 3 && f.at(0) == QLatin1String("share"))
+                lines << strings_.format(QStringLiteral("simple.backup.share"), {{QStringLiteral("n"), f.at(1)}}) + QStringLiteral(": ") + f.at(2);
+        }
+        if (lines.isEmpty()) {
+            notify(ControlClient::parseNote(answer));
+            return;
+        }
+        QDialog dialog(this);
+        auto *box = new QVBoxLayout(&dialog);
+        auto *hint = new QLabel(strings_.format(QStringLiteral("simple.backup.friends.hint"),
+                                                {{QStringLiteral("needed"), sharesNeeded_->text().trimmed()}, {QStringLiteral("total"), sharesTotal_->text().trimmed()}}));
+        hint->setWordWrap(true);
+        auto *text = new QPlainTextEdit(lines.join(QStringLiteral("\n\n")));
+        text->setReadOnly(true);
+        auto *copy = new QPushButton(strings_.get(QStringLiteral("simple.home.copy")));
+        auto *close = new QPushButton(strings_.get(QStringLiteral("simple.dialog.back")));
+        box->addWidget(hint);
+        box->addWidget(text);
+        box->addWidget(copy);
+        box->addWidget(close);
+        connect(copy, &QPushButton::clicked, &dialog, [text] { QApplication::clipboard()->setText(text->toPlainText()); });
+        connect(close, &QPushButton::clicked, &dialog, &QDialog::accept);
+        dialog.resize(480, 360);
+        dialog.exec();
+        client_.backupDone();
+        refresh();
+    });
+    connect(backupFile_, &QPushButton::clicked, this, [this] {
+        const QString password = backupPassword_->text();
+        if (password.isEmpty()) return;
+        QString answer;
+        if (!client_.request({QStringLiteral("backup-file"), password}, &answer)) return;
+        const int at = answer.indexOf(QStringLiteral("file="));
+        if (at < 0) {
+            notify(ControlClient::parseNote(answer));
+            return;
+        }
+        const QString path = QFileDialog::getSaveFileName(this, strings_.get(QStringLiteral("simple.backup.file")), QStringLiteral("indiemesh-backup.txt"));
+        if (path.isEmpty()) return;
+        QFile out(path);
+        if (!out.open(QIODevice::WriteOnly | QIODevice::Truncate)) {
+            notify({false, QStringLiteral("simple.error.retry"), {}});
+            return;
+        }
+        out.write(answer.mid(at + 5).trimmed().toUtf8());
+        out.close();
+        backupPassword_->clear();
+        notify(client_.backupDone());
+        refresh();
+    });
     connect(backupCopy_, &QPushButton::clicked, this, [this] { QApplication::clipboard()->setText(backupCode_->toPlainText()); });
     connect(backupDone_, &QPushButton::clicked, this, [this] {
         notify(client_.backupDone());
@@ -344,7 +442,7 @@ QWidget *MainWindow::buildBackup() {
         showPage(HomePage);
         refresh();
     });
-    return column({backupTitle_, backupBody_, backupCode_, backupCopy_, backupDone_, backupLater_});
+    return column({backupTitle_, backupBody_, backupCode_, backupCopy_, backupFileHint_, backupPassword_, backupFile_, sharesNeeded_, sharesTotal_, sharesButton_, backupDone_, backupLater_});
 }
 
 QWidget *MainWindow::buildRestore() {
@@ -353,9 +451,18 @@ QWidget *MainWindow::buildRestore() {
     restoreError_ = label();
     restoreConfirm_ = new QPushButton;
     restoreBack_ = new QPushButton;
+    restoreFile_ = new QPushButton;
+    restorePassword_ = new QLineEdit;
+    restorePassword_->setEchoMode(QLineEdit::Password);
+    connect(restoreFile_, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, strings_.get(QStringLiteral("simple.restore.file")));
+        if (path.isEmpty()) return;
+        QFile in(path);
+        if (in.open(QIODevice::ReadOnly)) restoreCode_->setText(QString::fromUtf8(in.read(8192)).trimmed());
+    });
     connect(restoreConfirm_, &QPushButton::clicked, this, [this] { restoreAccount(); });
     connect(restoreBack_, &QPushButton::clicked, this, [this] { showPage(Welcome); });
-    return column({restoreTitle_, restoreCode_, restoreError_, restoreConfirm_, restoreBack_});
+    return column({restoreTitle_, restoreCode_, restoreFile_, restorePassword_, restoreError_, restoreConfirm_, restoreBack_});
 }
 
 QWidget *MainWindow::buildSettings() {
@@ -366,6 +473,23 @@ QWidget *MainWindow::buildSettings() {
     background_ = new QCheckBox;
     expert_ = new QCheckBox;
     expertInfo_ = label();
+    limitsInfo_ = label();
+    limitsEdit_ = new QLineEdit;
+    limitsSave_ = new QPushButton;
+    unlinkEdit_ = new QLineEdit;
+    unlinkButton_ = new QPushButton;
+    connect(limitsSave_, &QPushButton::clicked, this, [this] {
+        const QStringList n = limitsEdit_->text().simplified().split(QLatin1Char(' '));
+        if (n.size() != 4) return;
+        QString a;
+        if (client_.request({QStringLiteral("set-limits"), n[0], n[1], n[2], n[3]}, &a)) notify(ControlClient::parseNote(a));
+    });
+    connect(unlinkButton_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (client_.request({QStringLiteral("unlink"), unlinkEdit_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
+        unlinkEdit_->clear();
+        refresh();
+    });
     versionLabel_ = label();
     nickLabel_ = label();
     nickHint_ = label();
@@ -392,7 +516,17 @@ QWidget *MainWindow::buildSettings() {
         expertInfo_->setVisible(on);
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({settingsTitle_, relay_, relayHint_, bridge_, background_, expert_, expertInfo_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
+    languageLabel_ = label();
+    language_ = new QComboBox;
+    language_->setAccessibleName(QStringLiteral("language"));
+    connect(language_, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        const QString code = language_->itemData(index).toString();
+        QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).setValue(QStringLiteral("lang"), code);
+        setLanguage(code.isEmpty() ? Strings::systemLanguage() : code);
+    });
+    backgroundHint_ = label();
+    expertHint_ = label();
+    return column({settingsTitle_, languageLabel_, language_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -425,15 +559,24 @@ void MainWindow::applyTexts() {
     roomsBack_->setText(t("simple.dialog.back"));
     for (ChatWindow *w : roomWindows_) w->applyTexts();
     contactChat_->setText(t("simple.chat.open"));
+    contactRename_->setText(t("simple.contact.rename"));
     for (ChatWindow *w : chats_) w->applyTexts();
     contactBlock_->setText(t("simple.contact.block"));
     contactRemove_->setText(t("simple.contact.remove"));
     contactBack_->setText(t("simple.dialog.back"));
     backupTitle_->setText(t("simple.backup.title"));
-    backupBody_->setText(t("simple.backup.body"));
+    backupBody_->setText(t("simple.backup.body") + QStringLiteral("\n\n") + t("simple.backup.warn"));
     backupCopy_->setText(t("simple.home.copy"));
-    backupDone_->setText(t("simple.backup.done"));
+    backupDone_->setText(t("simple.backup.confirm"));
     backupLater_->setText(t("simple.backup.later"));
+    backupFileHint_->setText(t("simple.backup.file.hint"));
+    backupPassword_->setPlaceholderText(t("simple.backup.password"));
+    backupFile_->setText(t("simple.backup.file"));
+    sharesNeeded_->setPlaceholderText(t("simple.backup.needed"));
+    sharesTotal_->setPlaceholderText(t("simple.backup.total"));
+    sharesButton_->setText(t("simple.backup.friends"));
+    restorePassword_->setPlaceholderText(t("simple.restore.password"));
+    restoreFile_->setText(t("simple.restore.file"));
     restoreTitle_->setText(t("simple.restore.title"));
     restoreCode_->setPlaceholderText(t("simple.restore.code"));
     restoreConfirm_->setText(t("simple.restore.start"));
@@ -443,10 +586,34 @@ void MainWindow::applyTexts() {
     relayHint_->setText(t("simple.settings.relay.hint"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
+    background_->setToolTip(t("simple.settings.background.hint"));
+    backgroundHint_->setText(t("simple.settings.background.hint"));
+    expertHint_->setText(t("simple.settings.expert.hint"));
     if (trayOpen_) trayOpen_->setText(t("simple.tray.open"));
     if (trayQuit_) trayQuit_->setText(t("simple.tray.quit"));
     nearbyTitle_->setText(t("simple.add.nearby"));
+    languageLabel_->setText(t("simple.settings.language"));
+    {
+        static const QList<QPair<QString, QString>> names = {
+            {QStringLiteral("de"), QStringLiteral("Deutsch")}, {QStringLiteral("en"), QStringLiteral("English")},
+            {QStringLiteral("es"), QStringLiteral("Espa\u00f1ol")}, {QStringLiteral("fr"), QStringLiteral("Fran\u00e7ais")},
+            {QStringLiteral("it"), QStringLiteral("Italiano")}, {QStringLiteral("ja"), QStringLiteral("\u65e5\u672c\u8a9e")},
+            {QStringLiteral("nl"), QStringLiteral("Nederlands")}, {QStringLiteral("pl"), QStringLiteral("Polski")},
+            {QStringLiteral("pt"), QStringLiteral("Portugu\u00eas")}, {QStringLiteral("ru"), QStringLiteral("\u0420\u0443\u0441\u0441\u043a\u0438\u0439")},
+            {QStringLiteral("tr"), QStringLiteral("T\u00fcrk\u00e7e")}, {QStringLiteral("zh"), QStringLiteral("\u4e2d\u6587")}};
+        const QString chosen = QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).value(QStringLiteral("lang")).toString();
+        const QSignalBlocker block(language_);
+        language_->clear();
+        language_->addItem(t("simple.settings.language.system"), QString());
+        for (const auto &n : names) language_->addItem(n.second, n.first);
+        language_->setCurrentIndex(std::max(0, language_->findData(chosen)));
+    }
     expert_->setText(t("simple.settings.expert"));
+    expert_->setToolTip(t("simple.settings.expert.hint"));
+    limitsSave_->setText(t("expert.save"));
+    limitsEdit_->setPlaceholderText(QStringLiteral("16 32 16384 0"));
+    unlinkButton_->setText(t("expert.run"));
+    unlinkEdit_->setPlaceholderText(t("expert.unlink"));
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
     settingsBack_->setText(t("simple.dialog.back"));
@@ -510,6 +677,8 @@ void MainWindow::refresh() {
                                           : QStringLiteral("IndieMesh"));
     }
     last_ = home;
+    myName_->setText(home.shortName.isEmpty() ? QString() : strings_.get(QStringLiteral("simple.home.my_name")) + QStringLiteral(": ") + home.shortName);
+    myName_->setVisible(!home.shortName.isEmpty());
     status_->setText(strings_.get(home.statusKey));
     if (addressValue_->text() != home.address) {
         addressValue_->setText(home.address);
@@ -520,7 +689,44 @@ void MainWindow::refresh() {
     relay_->setChecked(home.relay);
     bridge_->setChecked(home.bridge);
     expert_->setChecked(home.expert);
+    for (QWidget *w : {static_cast<QWidget *>(limitsInfo_), static_cast<QWidget *>(limitsEdit_), static_cast<QWidget *>(limitsSave_),
+                       static_cast<QWidget *>(unlinkEdit_), static_cast<QWidget *>(unlinkButton_)})
+        w->setVisible(home.expert);
     expertInfo_->setVisible(home.expert);
+    if (home.expert && current() == SettingsPage) {
+        QString limitsAnswer;
+        if (client_.request({QStringLiteral("limits")}, &limitsAnswer) && !limitsEdit_->hasFocus()) {
+            QStringList now, def;
+            for (const QString &line : limitsAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() == 5 && f.at(0) == QLatin1String("limits")) now = f.mid(1);
+                if (f.size() == 5 && f.at(0) == QLatin1String("defaults")) def = f.mid(1);
+            }
+            if (now.size() == 4 && def.size() == 4) {
+                limitsEdit_->setText(now.join(QLatin1Char(' ')));
+                limitsInfo_->setText(strings_.format(QStringLiteral("expert.limits"), {{QStringLiteral("defaults"), def.join(QLatin1Char(' '))}}));
+            }
+        }
+        QString answer;
+        QString text = client_.dataDir();
+        if (client_.request({QStringLiteral("network")}, &answer)) {
+            text += QStringLiteral("\n\n") + strings_.get(QStringLiteral("expert.links"));
+            QString linkAnswer;
+            if (client_.request({QStringLiteral("links")}, &linkAnswer)) {
+                for (const QString &line : linkAnswer.split(QLatin1Char('\n'))) {
+                    const QStringList f = line.split(QLatin1Char('\t'));
+                    if (f.size() == 2 && f.at(0) == QLatin1String("link")) text += QStringLiteral("\n") + f.at(1);
+                }
+            }
+            text += QStringLiteral("\n\n") + strings_.get(QStringLiteral("expert.neighbours"));
+            for (const QString &line : answer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() >= 3 && f.at(0) == QLatin1String("neighbour")) text += QStringLiteral("\n") + f.at(1) + QStringLiteral("  ") + f.at(2);
+                if (f.size() == 2 && f.at(0) == QLatin1String("routes")) text += QStringLiteral("\n") + strings_.get(QStringLiteral("expert.routes")) + QStringLiteral(": ") + f.at(1);
+            }
+        }
+        expertInfo_->setText(text);
+    }
     if (current() == RoomsPage) refreshRooms();
     if (current() == HomePage) {
         const QSignalBlocker block(list_);
@@ -621,7 +827,8 @@ void MainWindow::toggleBackground(bool on) {
 }
 
 void MainWindow::restoreAccount() {
-    const QString code = restoreCode_->text().trimmed();
+    QString code = restoreCode_->text().trimmed();
+    if (code.startsWith(QStringLiteral("indiemesh-backup:"))) code += QLatin1Char(' ') + restorePassword_->text();
     // The node belongs to the old account: stop ours, restore, start again.
     if (ownNode_ && client_.running()) {
         client_.quit();
@@ -642,8 +849,10 @@ void MainWindow::restoreAccount() {
         return;
     }
     restoreCode_->clear();
+    restorePassword_->clear();
     showPage(HomePage);
     refresh();
+    notify({true, QStringLiteral("simple.restore.done"), {}});
 }
 
 QStringList MainWindow::missingTexts() {

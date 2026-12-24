@@ -70,6 +70,22 @@ The same test file runs the fragmented profile with the same seeds and the same 
 | Routed application packet `datagram` | `00646174616772616d` |
 | Routed session data packet (kind 6) around a record of the octets `00 .. 01 aa bb` | `060000000000000001aabb` |
 
+### Chat and rooms
+
+Pinned by the same file ([Chat](IM-Applications.md#36-chat), rooms). Identities A and B come from the seeds `01 x 32` and `02 x 32` (38 octets each as in the routing vectors). The room has id `03 x 16`, key `04 x 32`, end 60 minutes after 2026-01-01 and name `Hike`. A tag is the first 16 octets of HMAC-SHA256 under the room key over the label and the fields, in order. Records of a chat channel are version 1, kind 1 (text: id 8, time 8 in milliseconds, length 2, text) or kind 2 (ack: id 8); room records are version 1, kind 1 JOIN (room id 16, tag), 2 MSG (room id 16, message id 8, time 8, length 2, text) or 3 JOINED (room id 16, tag); the opener of a room channel is the smaller identity.
+
+| Name | Octets (hex) |
+| --- | --- |
+| Service identifier of `indiemesh/chat/1` | `859d5f7ffcfe87fda3c18347be18a98c` |
+| Service identifier of `indiemesh/room/1` | `52eeebc6f1aec44efc15d795efb7e469` |
+| Chat text: id `07 x 8`, time 1800000000000, `hello` | `01010707070707070707000001a3185c5000000568656c6c6f` |
+| Chat ack: id `07 x 8` | `01020707070707070707` |
+| Room invite, the text after `indiemesh-room:` (base32, lower case) | `aebqgaydambqgaydambqgaydambqibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaaaaadybcinfvwk` |
+| Room presence tag of A (label `IndieMesh/IM-0052/v1/room-presence:`, room id, A) | `de1c2c22b297c8a3a60fec234f5343ca` |
+| Room JOIN, opener A, acceptor B (label `IndieMesh/IM-0052/v1/room-join:`, room id, A, B) | `010103030303030303030303030303030303d89e2c05a2b3a2b0dc4ca8bab3315906` |
+| Room JOINED, opener A, acceptor B (label `IndieMesh/IM-0052/v1/room-joined:`, room id, A, B) | `010303030303030303030303030303030303216bb76c8fb89266e9244d83c0922bf1` |
+| Room MSG: message id `09 x 8`, time 1800000000000, `hi` | `0102030303030303030303030303030303030909090909090909000001a3185c500000026869` |
+
 ## Address format (Address Format)
 
 `crates/im-core/tests/vectors.rs`. The identities are those of the seeds `01 x 32` (A) and `02 x 32` (B).

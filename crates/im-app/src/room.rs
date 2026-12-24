@@ -146,7 +146,7 @@ impl Invite {
     }
 }
 
-fn hmac(key: &[u8; 32], parts: &[&[u8]]) -> [u8; 16] {
+pub(crate) fn hmac(key: &[u8; 32], parts: &[&[u8]]) -> [u8; 16] {
     let mut block = [0u8; 64];
     block[..32].copy_from_slice(key);
     let mut inner = Sha256::new();
@@ -162,9 +162,9 @@ fn hmac(key: &[u8; 32], parts: &[&[u8]]) -> [u8; 16] {
     tag
 }
 
-const PRESENCE: &[u8] = b"IndieMesh/IM-0052/v1/room-presence:";
-const JOIN_LABEL: &[u8] = b"IndieMesh/IM-0052/v1/room-join:";
-const JOINED_LABEL: &[u8] = b"IndieMesh/IM-0052/v1/room-joined:";
+pub(crate) const PRESENCE: &[u8] = b"IndieMesh/IM-0052/v1/room-presence:";
+pub(crate) const JOIN_LABEL: &[u8] = b"IndieMesh/IM-0052/v1/room-join:";
+pub(crate) const JOINED_LABEL: &[u8] = b"IndieMesh/IM-0052/v1/room-joined:";
 
 fn valid(text: &str) -> bool {
     !text.trim().is_empty()
@@ -437,6 +437,21 @@ impl Rooms {
         rooms.changed = false;
         Ok(rooms)
     }
+}
+
+pub(crate) fn message_record(
+    room: &[u8; 16],
+    message: [u8; 8],
+    time_ms: u64,
+    text: &str,
+) -> Vec<u8> {
+    let mut record = vec![VERSION, MSG];
+    record.extend_from_slice(room);
+    record.extend_from_slice(&message);
+    record.extend_from_slice(&time_ms.to_be_bytes());
+    record.extend_from_slice(&(text.len() as u16).to_be_bytes());
+    record.extend_from_slice(text.as_bytes());
+    record
 }
 
 fn smaller(a: &PeerId, b: &PeerId) -> bool {
@@ -752,12 +767,7 @@ impl Rooms {
 
     fn dispatch(&mut self, node: &mut Node) {
         for out in std::mem::take(&mut self.outgoing) {
-            let mut record = vec![VERSION, MSG];
-            record.extend_from_slice(&out.room);
-            record.extend_from_slice(&out.message);
-            record.extend_from_slice(&out.time_ms.to_be_bytes());
-            record.extend_from_slice(&(out.text.len() as u16).to_be_bytes());
-            record.extend_from_slice(out.text.as_bytes());
+            let record = message_record(&out.room, out.message, out.time_ms, &out.text);
             for chan in self.chans.values().filter(|c| c.joined.contains(&out.room)) {
                 let _ = node.send(chan.channel, &record);
             }

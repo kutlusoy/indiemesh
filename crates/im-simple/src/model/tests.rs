@@ -94,6 +94,9 @@ fn every_text_key_a_note_can_name_exists_in_every_language() {
             "simple.error.retry",
             "simple.restore.wrong",
             "simple.backup.done",
+            "simple.restore.done",
+            "simple.limits.saved",
+            "simple.limits.invalid",
             "simple.status.not_connected",
             "simple.status.nearby",
             "simple.status.network",
@@ -134,4 +137,21 @@ fn restoring_a_code_gives_the_same_address_on_a_new_device() {
     let two = App::open(Store::open(&b).unwrap(), Lang::En).unwrap();
     assert_eq!(two.home().my_address, address);
     let _ = (std::fs::remove_dir_all(a), std::fs::remove_dir_all(b));
+}
+
+#[test]
+fn limits_are_saved_and_a_bad_value_is_refused() {
+    let d = dir("limits");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut limits = app.easy().limits();
+    limits.max_peers = 5;
+    assert!(app.set_limits(limits).ok);
+    limits.max_peers = 0;
+    let bad = app.set_limits(limits);
+    assert!(!bad.ok);
+    assert_eq!(bad.key, "simple.limits.invalid");
+    drop(app);
+    let again = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    assert_eq!(again.easy().limits().max_peers, 5);
+    let _ = std::fs::remove_dir_all(d);
 }

@@ -26,6 +26,7 @@ struct Home {
     QString statusKey;
     QString address;
     QString nick;
+    QString shortName;
     bool backupDue = false;
     bool relay = true;
     bool bridge = false;
@@ -46,7 +47,7 @@ public:
     bool running() const;
     Home home() const;
     Note add(const QString &address, const QString &name) const;
-    Note simple(const QString &command, const QString &address) const;
+    Note simple(const QString &command, const QString &address, const QString &extra = QString()) const;
     Note backupDone() const;
     void backupLater() const;
     QString recoveryCode() const;

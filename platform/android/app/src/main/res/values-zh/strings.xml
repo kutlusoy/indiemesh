@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">复制</string>
     <string name="simple_home_share" formatted="false">分享</string>
     <string name="simple_home_add" formatted="false">添加联系人</string>
-    <string name="simple_home_empty" formatted="false">还没有联系人。点加号添加。</string>
+    <string name="simple_home_empty" formatted="false">还没有联系人。请使用下方的“添加联系人”。</string>
     <string name="simple_contact_online" formatted="false">在线</string>
     <string name="simple_contact_offline" formatted="false">不在范围内</string>
     <string name="simple_contact_blocked" formatted="false">已屏蔽</string>
@@ -25,7 +25,9 @@
     <string name="simple_add_scan" formatted="false">扫描二维码</string>
     <string name="simple_add_nearby" formatted="false">附近的人</string>
     <string name="simple_add_paste" formatted="false">粘贴地址</string>
-    <string name="simple_add_confirm" formatted="false">添加 {name}？</string>
+    <string name="simple_add_confirm" formatted="false">添加 {name}？
+{address}
+请确认这是朋友给你的地址。</string>
     <string name="simple_add_name" formatted="false">名称</string>
     <string name="simple_add_done" formatted="false">已添加 {name}。</string>
     <string name="simple_error_address" formatted="false">这不是有效地址。请检查后重试。</string>
@@ -105,4 +107,30 @@
     <string name="simple_room_empty" formatted="false">还没有房间。</string>
     <string name="simple_room_members" formatted="false">在线 {count} 人</string>
     <string name="simple_room_ends" formatted="false">至 {time}</string>
+    <string name="simple_backup_confirm" formatted="false">我已保存</string>
+    <string name="simple_backup_warn" formatted="false">请保密此代码：拥有它的人可以接管你的账户。</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows 和 Linux：驻留托盘并随你启动。Android：通知栏显示状态。</string>
+    <string name="simple_settings_expert_hint" formatted="false">显示技术细节和原始状态。</string>
+    <string name="simple_add_nobody" formatted="false">附近暂时没有人。</string>
+    <string name="simple_home_my_name" formatted="false">别人看到的你是</string>
+    <string name="simple_settings_language" formatted="false">语言</string>
+    <string name="simple_settings_language_system" formatted="false">跟随系统</string>
+    <string name="simple_backup_password" formatted="false">文件密码</string>
+    <string name="simple_restore_file" formatted="false">打开备份文件</string>
+    <string name="simple_restore_password" formatted="false">密码（仅用于备份文件）</string>
+    <string name="simple_backup_file_hint" formatted="false">请选择你能记住的密码。没有密码文件无用，同时拥有两者的人可以接管你的账户。</string>
+    <string name="simple_error_share" formatted="false">请选择需要几份（至少 2）和总共几份（最多 9）。</string>
+    <string name="simple_backup_friends_hint" formatted="false">给每位朋友一份。{total} 份中任意 {needed} 份可恢复账户，更少则无法得知任何信息。不要把它们都发给同一个人。</string>
+    <string name="simple_backup_needed" formatted="false">恢复所需份数</string>
+    <string name="simple_backup_total" formatted="false">总份数</string>
+    <string name="simple_backup_share" formatted="false">第 {n} 份</string>
+    <string name="simple_restore_done" formatted="false">账户已恢复。你的地址在主屏幕上。请不要同时在旧设备上继续使用。</string>
+    <string name="expert_neighbours" formatted="false">邻居</string>
+    <string name="expert_routes" formatted="false">已知路由</string>
+    <string name="simple_limits_saved" formatted="false">已保存。下次启动应用时生效。</string>
+    <string name="simple_limits_invalid" formatted="false">这些数字无效。请使用显示的默认值。</string>
+    <string name="expert_limits" formatted="false">限制：邻居数、每个邻居的通道数、窗口（字节）、工作位。默认值：{defaults}</string>
+    <string name="expert_links" formatted="false">已记住的连接</string>
+    <string name="expert_unlink" formatted="false">忘记连接 (host:port)</string>
+    <string name="expert_save" formatted="false">保存</string>
 </resources>

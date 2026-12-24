@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">コピー</string>
     <string name="simple_home_share" formatted="false">共有</string>
     <string name="simple_home_add" formatted="false">連絡先を追加</string>
-    <string name="simple_home_empty" formatted="false">連絡先はまだありません。プラスボタンで追加してください。</string>
+    <string name="simple_home_empty" formatted="false">連絡先はまだありません。下の「連絡先を追加」を使ってください。</string>
     <string name="simple_contact_online" formatted="false">オンライン</string>
     <string name="simple_contact_offline" formatted="false">圏外</string>
     <string name="simple_contact_blocked" formatted="false">ブロック中</string>
@@ -25,7 +25,9 @@
     <string name="simple_add_scan" formatted="false">コードをスキャン</string>
     <string name="simple_add_nearby" formatted="false">近くの人</string>
     <string name="simple_add_paste" formatted="false">アドレスを貼り付け</string>
-    <string name="simple_add_confirm" formatted="false">{name} を追加しますか？</string>
+    <string name="simple_add_confirm" formatted="false">{name} を追加しますか？
+{address}
+友人から聞いたアドレスか確認してください。</string>
     <string name="simple_add_name" formatted="false">名前</string>
     <string name="simple_add_done" formatted="false">{name} を追加しました。</string>
     <string name="simple_error_address" formatted="false">アドレスではありません。確認してもう一度お試しください。</string>
@@ -105,4 +107,30 @@
     <string name="simple_room_empty" formatted="false">ルームはまだありません。</string>
     <string name="simple_room_members" formatted="false">{count} 人</string>
     <string name="simple_room_ends" formatted="false">{time} まで</string>
+    <string name="simple_backup_confirm" formatted="false">保存しました</string>
+    <string name="simple_backup_warn" formatted="false">コードは秘密にしてください。持っている人はあなたのアカウントを使えます。</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows と Linux：トレイに常駐し、一緒に起動します。Android：通知で状態を表示します。</string>
+    <string name="simple_settings_expert_hint" formatted="false">技術的な詳細と生の状態を表示します。</string>
+    <string name="simple_add_nobody" formatted="false">今は近くに誰もいません。</string>
+    <string name="simple_home_my_name" formatted="false">他の人からはこう見えます</string>
+    <string name="simple_settings_language" formatted="false">言語</string>
+    <string name="simple_settings_language_system" formatted="false">システムの設定</string>
+    <string name="simple_backup_password" formatted="false">ファイルのパスワード</string>
+    <string name="simple_restore_file" formatted="false">バックアップファイルを開く</string>
+    <string name="simple_restore_password" formatted="false">パスワード（バックアップファイルのみ）</string>
+    <string name="simple_backup_file_hint" formatted="false">覚えられるパスワードを選んでください。パスワードがないとファイルは使えず、両方を持つ人はアカウントを使えます。</string>
+    <string name="simple_error_share" formatted="false">必要な数（2以上）と全体の数（9以下）を選んでください。</string>
+    <string name="simple_backup_friends_hint" formatted="false">友人に1つずつ渡してください。{total}個のうち{needed}個でアカウントを復元でき、それ未満では何も分かりません。全部を1人に送らないでください。</string>
+    <string name="simple_backup_needed" formatted="false">復元に必要な数</string>
+    <string name="simple_backup_total" formatted="false">全体の数</string>
+    <string name="simple_backup_share" formatted="false">{n} 番目</string>
+    <string name="simple_restore_done" formatted="false">アカウントが戻りました。アドレスはホーム画面にあります。古い端末で同時に使い続けないでください。</string>
+    <string name="expert_neighbours" formatted="false">隣接ノード</string>
+    <string name="expert_routes" formatted="false">既知の経路</string>
+    <string name="simple_limits_saved" formatted="false">保存しました。アプリの次回起動時に反映されます。</string>
+    <string name="simple_limits_invalid" formatted="false">この数値は使えません。表示された既定値を使ってください。</string>
+    <string name="expert_limits" formatted="false">制限：隣接数、隣接ごとのチャネル数、ウィンドウ（バイト）、作業ビット。既定値：{defaults}</string>
+    <string name="expert_links" formatted="false">記憶した接続</string>
+    <string name="expert_unlink" formatted="false">接続を忘れる (host:port)</string>
+    <string name="expert_save" formatted="false">保存</string>
 </resources>

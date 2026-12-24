@@ -33,8 +33,15 @@ import java.util.concurrent.Executors;
  */
 public final class SimpleActivity extends Activity {
     private static final int SCAN = 1;
+    private static final int SAVE_FILE = 2;
+    private static final int OPEN_FILE = 3;
+    /** The text of a backup file waiting to be written by the file picker. */
+    private String pendingFile;
+    private int sharesNeeded = 2;
+    private int sharesTotal = 3;
+    private EditText restoreCode;
 
-    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SETTINGS, EXPERT }
+    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, EXPERT }
 
     private static final long REFRESH_MS = 2_000;
 
@@ -63,6 +70,10 @@ public final class SimpleActivity extends Activity {
         }
     };
 
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(SimpleText.localized(base));
+    }
+
     @Override protected void onCreate(Bundle state) {
         super.onCreate(state);
         Uri link = getIntent().getData();
@@ -77,6 +88,25 @@ public final class SimpleActivity extends Activity {
 
     @Override protected void onActivityResult(int request, int result, Intent data) {
         super.onActivityResult(request, result, data);
+        if (request == SAVE_FILE && result == RESULT_OK && data != null && data.getData() != null && pendingFile != null) {
+            try (java.io.OutputStream out = getContentResolver().openOutputStream(data.getData())) {
+                out.write(pendingFile.getBytes(java.nio.charset.StandardCharsets.UTF_8));
+                ask(() -> SimpleHost.get().ask("backup-done"), done -> note(done));
+            } catch (java.io.IOException | RuntimeException e) {
+                note(null);
+            }
+            pendingFile = null;
+        } else if (request == OPEN_FILE && result == RESULT_OK && data != null && data.getData() != null) {
+            try (java.io.InputStream in = getContentResolver().openInputStream(data.getData())) {
+                java.io.ByteArrayOutputStream bytes = new java.io.ByteArrayOutputStream();
+                byte[] chunk = new byte[1024];
+                int n;
+                while (bytes.size() < 8192 && (n = in.read(chunk)) > 0) bytes.write(chunk, 0, n);
+                if (restoreCode != null) restoreCode.setText(bytes.toString("UTF-8").trim());
+            } catch (java.io.IOException | RuntimeException e) {
+                note(null);
+            }
+        }
         if (request == SCAN && result == RESULT_OK && data != null) {
             pendingLink = data.getStringExtra(ScanActivity.RESULT);
             if (SimpleHost.hasAccount(this)) show(Screen.ADD);
@@ -111,6 +141,9 @@ public final class SimpleActivity extends Activity {
 
     @Override public void onBackPressed() {
         switch (screen) {
+            case SHARES:
+                show(Screen.BACKUP);
+                break;
             case ADD:
             case CONTACT:
             case BACKUP:
@@ -260,6 +293,7 @@ public final class SimpleActivity extends Activity {
             case CHAT: chat(); break;
             case ROOMS: rooms(); break;
             case BACKUP: backup(); break;
+            case SHARES: shares(); break;
             case SETTINGS: settings(); break;
             case EXPERT: expert(); break;
         }
@@ -278,13 +312,25 @@ public final class SimpleActivity extends Activity {
         LinearLayout page = page();
         title(page, t("simple.restore.title"));
         EditText code = field(page, t("simple.restore.code"), true);
+        restoreCode = code;
+        button(page, t("simple.restore.file"), v -> {
+            Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            open.addCategory(Intent.CATEGORY_OPENABLE);
+            open.setType("*/*");
+            startActivityForResult(open, OPEN_FILE);
+        });
+        EditText password = field(page, t("simple.restore.password"), false);
+        password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         TextView message = text(page, "");
         button(page, t("simple.restore.start"), v -> {
             String typed = code.getText().toString();
-            ask(() -> SimpleHost.get().restore(this, typed), answer -> {
+            if (typed.trim().startsWith("indiemesh-backup:")) typed = typed.trim() + " " + password.getText();
+            final String secret = typed;
+            ask(() -> SimpleHost.get().restore(this, secret), answer -> {
                 if (answer.ok) {
                     code.setText("");
                     openAndShowHome();
+                    note(answer);
                 } else {
                     message.setText(SimpleText.get(this, answer));
                 }
@@ -299,6 +345,7 @@ public final class SimpleActivity extends Activity {
         TextView status = title(page, "");
         TextView address = text(page, "");
         address.setTextIsSelectable(true);
+        TextView myName = text(page, "");
         ImageView code = new ImageView(this);
         code.setAdjustViewBounds(true);
         code.setMaxHeight(dp(240));
@@ -347,6 +394,10 @@ public final class SimpleActivity extends Activity {
             });
             copy.setOnClickListener(v -> copy(mine));
             share.setOnClickListener(v -> share(mine));
+            String shortForm = answer.field("short");
+            if (shortForm != null && !shortForm.isEmpty()) {
+                myName.setText(t("simple.home.my_name") + ": " + shortForm);
+            }
             if ("1".equals(answer.field("backup"))) {
                 TextView hint = text(banner, t("simple.backup.body"));
                 hint.setOnClickListener(v -> show(Screen.BACKUP));
@@ -427,20 +478,27 @@ public final class SimpleActivity extends Activity {
         button(page, t("simple.home.add"), v -> {
             String a = address.getText().toString().trim();
             String n = name.getText().toString().trim();
-            if (a.contains("\t") || n.contains("\t")) return;
-            ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
-                if (answer != null && answer.ok) {
-                    note(answer);
-                    show(Screen.HOME);
-                } else {
-                    note(answer);
-                }
-            });
+            if (a.contains("\t") || n.contains("\t") || a.isEmpty()) return;
+            java.util.Map<String, String> who = new java.util.HashMap<>();
+            who.put("name", n.isEmpty() ? a : n);
+            who.put("address", a);
+            new AlertDialog.Builder(this).setMessage(SimpleText.get(this, "simple.add.confirm", who))
+                .setPositiveButton(t("simple.home.add"), (d, w) ->
+                    ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
+                        note(answer);
+                        if (answer != null && answer.ok) show(Screen.HOME);
+                    }))
+                .setNegativeButton(t("simple.dialog.back"), null).show();
         });
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setContentView(scroll(page));
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
             if (answer == null || screen != Screen.ADD) return;
+            boolean any = false;
+            for (String[] line : answer.lines) {
+                if (line.length >= 3 && line[0].equals("nearby")) any = true;
+            }
+            if (!any) text(nearby, t("simple.add.nobody"));
             for (String[] line : answer.lines) {
                 if (line.length < 3 || !line[0].equals("nearby")) continue;
                 String who = line[1];
@@ -462,6 +520,24 @@ public final class SimpleActivity extends Activity {
         button(page, t("simple.chat.open"), v -> {
             chatRoom = false;
             show(Screen.CHAT);
+        });
+        button(page, t("simple.contact.rename"), v -> {
+            EditText rename = new EditText(this);
+            rename.setSingleLine(true);
+            rename.setText(contactName);
+            new AlertDialog.Builder(this).setTitle(t("simple.contact.rename")).setView(rename)
+                    .setPositiveButton(t("simple.dialog.save"), (d, w) -> {
+                        String fresh = rename.getText().toString().trim();
+                        ask(() -> SimpleHost.get().ask("rename", contactAddress, fresh), a -> {
+                            if (a != null && a.ok) {
+                                contactName = fresh;
+                                show(Screen.CONTACT);
+                            } else {
+                                note(a);
+                            }
+                        });
+                    })
+                    .setNegativeButton(t("simple.expert.cancel"), null).show();
         });
         Button toggle = button(page, "", v -> { });
         button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
@@ -682,12 +758,44 @@ public final class SimpleActivity extends Activity {
         LinearLayout page = page();
         title(page, t("simple.backup.title"));
         text(page, t("simple.backup.body"));
+        text(page, t("simple.backup.warn"));
         text(page, t("simple.backup.code"));
         TextView code = text(page, "");
         code.setTextIsSelectable(true);
         code.setTextSize(14);
         Button copy = button(page, t("simple.home.copy"), v -> { });
         Button save = button(page, t("simple.dialog.save"), v -> { });
+        text(page, t("simple.backup.file.hint"));
+        EditText filePassword = field(page, t("simple.backup.password"), false);
+        filePassword.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        text(page, t("simple.backup.friends"));
+        EditText needed = field(page, t("simple.backup.needed"), false);
+        needed.setInputType(InputType.TYPE_CLASS_NUMBER);
+        needed.setText(String.valueOf(sharesNeeded));
+        EditText total = field(page, t("simple.backup.total"), false);
+        total.setInputType(InputType.TYPE_CLASS_NUMBER);
+        total.setText(String.valueOf(sharesTotal));
+        button(page, t("simple.backup.friends"), v -> {
+            sharesNeeded = parse(needed.getText().toString());
+            sharesTotal = parse(total.getText().toString());
+            show(Screen.SHARES);
+        });
+        button(page, t("simple.backup.file"), v -> {
+            String word = filePassword.getText().toString();
+            if (word.isEmpty()) return;
+            ask(() -> SimpleHost.get().ask("backup-file", word), answer -> {
+                if (answer == null || !answer.ok || !answer.values.containsKey("file")) {
+                    note(answer);
+                    return;
+                }
+                pendingFile = answer.values.get("file");
+                Intent create = new Intent(Intent.ACTION_CREATE_DOCUMENT);
+                create.addCategory(Intent.CATEGORY_OPENABLE);
+                create.setType("text/plain");
+                create.putExtra(Intent.EXTRA_TITLE, "indiemesh-backup.txt");
+                startActivityForResult(create, SAVE_FILE);
+            });
+        });
         button(page, t("simple.backup.later"), v ->
                 ask(() -> SimpleHost.get().ask("backup-later"), a -> show(Screen.HOME)));
         setContentView(scroll(page));
@@ -709,13 +817,56 @@ public final class SimpleActivity extends Activity {
         });
     }
 
+    private void shares() {
+        LinearLayout page = page();
+        title(page, t("simple.backup.friends"));
+        java.util.Map<String, String> counts = new java.util.HashMap<>();
+        counts.put("needed", String.valueOf(sharesNeeded));
+        counts.put("total", String.valueOf(sharesTotal));
+        text(page, SimpleText.get(this, "simple.backup.friends.hint", counts));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        page.addView(list);
+        button(page, t("simple.dialog.back"), v -> ask(() -> SimpleHost.get().ask("backup-done"), a -> show(Screen.HOME)));
+        setContentView(scroll(page));
+        ask(() -> SimpleHost.get().ask("backup-shares", String.valueOf(sharesNeeded), String.valueOf(sharesTotal)), answer -> {
+            if (answer == null || !answer.ok || screen != Screen.SHARES) {
+                note(answer);
+                show(Screen.BACKUP);
+                return;
+            }
+            for (String[] line : answer.lines) {
+                if (line.length < 3 || !line[0].equals("share")) continue;
+                String number = line[1];
+                String value = line[2];
+                String label = SimpleText.get(this, "simple.backup.share", Collections.singletonMap("n", number));
+                text(list, label + ": " + value).setTextIsSelectable(true);
+                button(list, label + " \u2192 " + t("simple.home.share"), v -> share(value));
+            }
+        });
+    }
+
     private void settings() {
         LinearLayout page = page();
         title(page, t("simple.settings.title"));
+        String chosen = prefs().getString("lang", "");
+        String shown = t("simple.settings.language.system");
+        for (String[] language : SimpleText.LANGUAGES) if (language[0].equals(chosen)) shown = language[1];
+        button(page, t("simple.settings.language") + ": " + shown, v -> {
+            String[] names = new String[SimpleText.LANGUAGES.length + 1];
+            names[0] = t("simple.settings.language.system");
+            for (int i = 0; i < SimpleText.LANGUAGES.length; i++) names[i + 1] = SimpleText.LANGUAGES[i][1];
+            new AlertDialog.Builder(this).setTitle(t("simple.settings.language"))
+                    .setItems(names, (d, which) -> {
+                        prefs().edit().putString("lang", which == 0 ? "" : SimpleText.LANGUAGES[which - 1][0]).apply();
+                        recreate();
+                    }).show();
+        });
         CheckBox relay = check(page, t("simple.settings.relay"));
         text(page, t("simple.settings.relay.hint")).setTextSize(13);
         CheckBox bridge = check(page, t("simple.settings.bridge"));
         CheckBox background = check(page, t("simple.settings.background"));
+        text(page, t("simple.settings.background.hint"));
         CheckBox guard = check(page, t("simple.settings.guard"));
         text(page, t("simple.settings.guard.hint")).setTextSize(13);
         guard.setChecked(prefs().getBoolean("guard", true));
@@ -724,6 +875,7 @@ public final class SimpleActivity extends Activity {
             if (!on) SimpleHost.get().setBatteryPaused(false);
         });
         CheckBox expert = check(page, t("simple.settings.expert"));
+        text(page, t("simple.settings.expert.hint"));
         text(page, t("simple.settings.nick"));
         EditText nick = field(page, t("simple.settings.nick"), false);
         text(page, t("simple.settings.nick.hint")).setTextSize(13);
@@ -808,6 +960,50 @@ public final class SimpleActivity extends Activity {
                 out.append(key).append(": ").append(answer.field(key)).append('\n');
             }
             state.setText(out.toString());
+        });
+        TextView limitsInfo = text(page, "");
+        EditText limits = field(page, "16 32 16384 0", false);
+        button(page, t("expert.save"), v -> {
+            String[] n = limits.getText().toString().trim().split("\\s+");
+            if (n.length != 4) return;
+            ask(() -> SimpleHost.get().ask("set-limits", n[0], n[1], n[2], n[3]), this::note);
+        });
+        ask(() -> SimpleHost.get().ask("limits"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            String[] now = answer.line("limits");
+            String[] def = answer.line("defaults");
+            if (now == null || def == null || now.length < 5 || def.length < 5) return;
+            limits.setText(now[1] + " " + now[2] + " " + now[3] + " " + now[4]);
+            limitsInfo.setText(SimpleText.get(this, "expert.limits", Collections.singletonMap("defaults", def[1] + " " + def[2] + " " + def[3] + " " + def[4])));
+        });
+        TextView links = text(page, "");
+        links.setTypeface(android.graphics.Typeface.MONOSPACE);
+        links.setTextSize(12);
+        EditText unlink = field(page, t("expert.unlink"), false);
+        button(page, t("expert.run"), v -> {
+            String target = unlink.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("unlink", target), a -> {
+                note(a);
+                show(Screen.EXPERT);
+            });
+        });
+        ask(() -> SimpleHost.get().ask("links"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            StringBuilder out = new StringBuilder(t("expert.links")).append('\n');
+            for (String[] line : answer.lines) if (line.length >= 2 && line[0].equals("link")) out.append(line[1]).append('\n');
+            links.setText(out.toString());
+        });
+        TextView network = text(page, "");
+        network.setTypeface(android.graphics.Typeface.MONOSPACE);
+        network.setTextSize(12);
+        ask(() -> SimpleHost.get().ask("network"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            StringBuilder out = new StringBuilder(t("expert.neighbours")).append('\n');
+            for (String[] line : answer.lines) {
+                if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line[2]).append('\n');
+            }
+            out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
+            network.setText(out.toString());
         });
     }
 

@@ -16,3 +16,4 @@
 /platform/android/*-smoke.txt
 /platform/android/*-badging.txt
 /platform/android/tests/__pycache__/
+/firmware/*/target/

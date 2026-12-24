@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">Copiar</string>
     <string name="simple_home_share" formatted="false">Compartilhar</string>
     <string name="simple_home_add" formatted="false">Adicionar contato</string>
-    <string name="simple_home_empty" formatted="false">Nenhum contato ainda. Adicione alguém com o botão de mais.</string>
+    <string name="simple_home_empty" formatted="false">Ainda sem contactos. Use «Adicionar contacto» abaixo.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Fora de alcance</string>
     <string name="simple_contact_blocked" formatted="false">Bloqueado</string>
@@ -25,7 +25,9 @@
     <string name="simple_add_scan" formatted="false">Escanear um código</string>
     <string name="simple_add_nearby" formatted="false">Pessoas próximas</string>
     <string name="simple_add_paste" formatted="false">Colar um endereço</string>
-    <string name="simple_add_confirm" formatted="false">Adicionar {name}?</string>
+    <string name="simple_add_confirm" formatted="false">Adicionar {name}?
+{address}
+Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_add_name" formatted="false">Nome</string>
     <string name="simple_add_done" formatted="false">{name} foi adicionado.</string>
     <string name="simple_error_address" formatted="false">Isto não é um endereço. Verifique e tente novamente.</string>
@@ -105,4 +107,30 @@
     <string name="simple_room_empty" formatted="false">Ainda sem salas.</string>
     <string name="simple_room_members" formatted="false">{count} presentes</string>
     <string name="simple_room_ends" formatted="false">até {time}</string>
+    <string name="simple_backup_confirm" formatted="false">Já guardei</string>
+    <string name="simple_backup_warn" formatted="false">Mantenha o código privado: quem o tiver pode assumir a sua conta.</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows e Linux: fica na bandeja e arranca consigo. Android: uma notificação mostra o estado.</string>
+    <string name="simple_settings_expert_hint" formatted="false">Mostra detalhes técnicos e o estado bruto.</string>
+    <string name="simple_add_nobody" formatted="false">Ninguém por perto neste momento.</string>
+    <string name="simple_home_my_name" formatted="false">Os outros veem-no como</string>
+    <string name="simple_settings_language" formatted="false">Idioma</string>
+    <string name="simple_settings_language_system" formatted="false">Como o sistema</string>
+    <string name="simple_backup_password" formatted="false">Palavra-passe do ficheiro</string>
+    <string name="simple_restore_file" formatted="false">Abrir ficheiro de cópia</string>
+    <string name="simple_restore_password" formatted="false">Palavra-passe (só para um ficheiro de cópia)</string>
+    <string name="simple_backup_file_hint" formatted="false">Escolha uma palavra-passe de que se lembre. Sem ela o ficheiro é inútil, e quem tiver ambos pode assumir a sua conta.</string>
+    <string name="simple_error_share" formatted="false">Escolha quantas são precisas (pelo menos 2) e quantas no total (no máximo 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Dê uma parte a cada amigo. Quaisquer {needed} de {total} recuperam a sua conta; menos não revelam nada. Não as envie todas a uma pessoa.</string>
+    <string name="simple_backup_needed" formatted="false">Necessárias para restaurar</string>
+    <string name="simple_backup_total" formatted="false">Partes no total</string>
+    <string name="simple_backup_share" formatted="false">Parte {n}</string>
+    <string name="simple_restore_done" formatted="false">A sua conta voltou. O seu endereço está no ecrã inicial. Não a continue a usar ao mesmo tempo no aparelho antigo.</string>
+    <string name="expert_neighbours" formatted="false">Vizinhos</string>
+    <string name="expert_routes" formatted="false">Rotas conhecidas</string>
+    <string name="simple_limits_saved" formatted="false">Guardado. Aplica-se no próximo arranque da app.</string>
+    <string name="simple_limits_invalid" formatted="false">Estes números não servem. Use os valores por defeito mostrados.</string>
+    <string name="expert_limits" formatted="false">Limites: vizinhos, canais por vizinho, janela (bytes), bits de trabalho. Por defeito: {defaults}</string>
+    <string name="expert_links" formatted="false">Ligações memorizadas</string>
+    <string name="expert_unlink" formatted="false">Esquecer uma ligação (host:port)</string>
+    <string name="expert_save" formatted="false">Guardar</string>
 </resources>

@@ -17,6 +17,14 @@ pub trait Dialer {
     fn dial(&mut self, _app: &mut App, _address: &str, _name: &str, _port: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
+    /// The addresses remembered for reconnecting (expert: links).
+    fn links(&self) -> Vec<String> {
+        Vec::new()
+    }
+    /// Forgets one remembered address.
+    fn unlink(&mut self, _target: &str) -> bool {
+        false
+    }
     /// People in reach who are not contacts: address text and the name they suggested.
     fn nearby(&self, _app: &App) -> Vec<(String, String)> {
         Vec::new()
@@ -44,6 +52,7 @@ pub fn run(
         ("version", []) => format!("ok\t{}\n", crate::VERSION),
         ("home", []) => home(app),
         ("add", [address, name]) => note(&app.add_contact(address, name)),
+        ("rename", [address, name]) => note(&app.rename_contact(address, name)),
         ("nick", [name]) => note(&app.set_nick(name)),
         ("block", [address]) => note(&app.block(address)),
         ("unblock", [address]) => note(&app.unblock(address)),
@@ -56,6 +65,63 @@ pub fn run(
             for (address, name) in net.nearby(app) {
                 let name = name.replace(['\t', '\n', '\r'], " ");
                 out.push_str(&format!("nearby\t{address}\t{name}\n"));
+            }
+            out
+        }
+        ("links", []) => {
+            let mut out = String::from("ok\n");
+            for link in net.links() {
+                out.push_str(&format!("link\t{link}\n"));
+            }
+            out
+        }
+        ("unlink", [target]) => {
+            if net.unlink(target) {
+                "ok\tsimple.done\n".to_owned()
+            } else {
+                err("simple.error.retry")
+            }
+        }
+        ("limits", []) => {
+            let (now, default) = (app.easy().limits(), im_app::easy::Limits::default());
+            format!(
+                "ok\nlimits\t{}\t{}\t{}\t{}\ndefaults\t{}\t{}\t{}\t{}\n",
+                now.max_peers,
+                now.max_channels_per_peer,
+                now.window,
+                now.work_bits,
+                default.max_peers,
+                default.max_channels_per_peer,
+                default.window,
+                default.work_bits
+            )
+        }
+        ("set-limits", [peers, channels, window, work]) => {
+            let parsed = (
+                peers.parse(),
+                channels.parse(),
+                window.parse(),
+                work.parse(),
+            );
+            match parsed {
+                (Ok(max_peers), Ok(max_channels_per_peer), Ok(window), Ok(work_bits)) => {
+                    note(&app.set_limits(im_app::easy::Limits {
+                        max_peers,
+                        max_channels_per_peer,
+                        window,
+                        work_bits,
+                    }))
+                }
+                _ => err("simple.limits.invalid"),
+            }
+        }
+        ("network", []) => {
+            let (list, routes) = app.easy().network();
+            let mut out = format!("ok\nroutes\t{routes}\n");
+            for (name, remote) in list {
+                let name = name.replace(['\t', '\n', '\r'], " ");
+                let remote = remote.map(|r| r.to_string()).unwrap_or_default();
+                out.push_str(&format!("neighbour\t{name}\t{remote}\n"));
             }
             out
         }
@@ -95,6 +161,28 @@ pub fn run(
             out
         }
         ("qr", []) => qr(app),
+        ("backup-file", [password]) if !password.is_empty() => match app.backup_file(password) {
+            Ok(file) => format!("ok\tsimple.done\tfile={file}\n"),
+            Err(_) => err("simple.error.retry"),
+        },
+        ("backup-shares", [needed, total]) => {
+            let (Ok(needed), Ok(total)) = (needed.parse::<u8>(), total.parse::<u8>()) else {
+                return err("simple.error.share");
+            };
+            if needed < 2 || total < needed || total > 9 {
+                return err("simple.error.share");
+            }
+            match app.backup_shares(needed, total) {
+                Ok(shares) => {
+                    let mut out = String::from("ok\n");
+                    for (n, share) in shares.iter().enumerate() {
+                        out.push_str(&format!("share\t{}\t{share}\n", n + 1));
+                    }
+                    out
+                }
+                Err(_) => err("simple.error.retry"),
+            }
+        }
         ("recovery-code", []) => match app.recovery_code() {
             Ok(code) => format!("ok\t{code}\n"),
             Err(_) => err("simple.error.retry"),
@@ -358,6 +446,10 @@ mod tests {
         assert_eq!(
             ask("room-leave", &[&id], &mut quit),
             "err\tsimple.error.room\n"
+        );
+        assert_eq!(
+            ask("rename", &[mine, "X"], &mut quit),
+            "err\tsimple.error.not_contact\n"
         );
         assert_eq!(ask("nonsense", &[], &mut quit), "err\tsimple.error.retry\n");
         assert!(!quit);

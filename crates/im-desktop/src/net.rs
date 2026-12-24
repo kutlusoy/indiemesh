@@ -3,7 +3,10 @@
 //! connect again later. Nobody is refused here: the network is open
 //! (IM-Architecture: principles), contacts only decide what the user sees.
 
-use crate::model::{App, Note};
+use crate::{
+    model::{App, Note},
+    radio::{self, Radio},
+};
 use im_app::{
     book::{self, Book, Endpoint, Payload},
     bridge::{Config as BridgeConfig, Dial, Expose},
@@ -70,6 +73,7 @@ pub struct Net {
     next_known: usize,
     last_redial: Instant,
     beacons: Option<Beacons>,
+    radio: Radio,
     /// Endpoint, last attempt, first heard, and whether this node dials first.
     heard: Vec<(SocketAddr, Instant, Instant, bool)>,
     last_beacon_dial: Instant,
@@ -91,13 +95,16 @@ pub struct Net {
     advertised: Vec<(PeerId, [SocketAddr; 2])>,
 }
 
-fn read_conf(dir: &Path) -> (Option<u16>, Option<u16>) {
+fn read_text(dir: &Path, name: &str) -> Option<String> {
     let text = fs::read_to_string(dir.join(CONF)).unwrap_or_default();
-    let get = |name: &str| {
-        text.lines()
-            .find_map(|l| l.strip_prefix(name)?.strip_prefix('='))
-            .and_then(|v| v.trim().parse().ok())
-    };
+    text.lines()
+        .find_map(|l| l.strip_prefix(name)?.strip_prefix('='))
+        .map(|v| v.trim().to_owned())
+        .filter(|v| !v.is_empty())
+}
+
+fn read_conf(dir: &Path) -> (Option<u16>, Option<u16>) {
+    let get = |name: &str| read_text(dir, name).and_then(|v| v.parse().ok());
     (get("tcp"), get("udp"))
 }
 
@@ -151,6 +158,7 @@ impl Net {
             .take(MAX_KNOWN)
             .map(str::to_owned)
             .collect();
+        let want_radio = read_text(dir, "radio");
         let mut nonce = [0u8; 4];
         getrandom::fill(&mut nonce).map_err(io::Error::other)?;
         // A taken beacon port (a second node on this host) only means no beacons here.
@@ -164,6 +172,7 @@ impl Net {
             next_known: 0,
             last_redial: Instant::now(),
             beacons,
+            radio: Radio::new(Box::new(move || radio::find(want_radio.as_deref()))),
             heard: Vec::new(),
             last_beacon_dial: Instant::now() - BEACON_DIAL_EVERY,
             exposed: Vec::new(),
@@ -207,6 +216,7 @@ impl Net {
                 .accept_tcp(stream, |_| true, HANDSHAKE_TIMEOUT);
         }
         self.beacon_step(app);
+        self.radio_step(app);
         self.book_step(app);
         let alone = app.easy().node().peers().next().is_none();
         if alone && !self.known.is_empty() && self.last_redial.elapsed() >= REDIAL_EVERY {
@@ -214,6 +224,30 @@ impl Net {
             let target = self.known[self.next_known % self.known.len()].clone();
             self.next_known += 1;
             let _ = dial(app, &target, None, HANDSHAKE_TIMEOUT);
+        }
+    }
+
+    /// Replaces the way a dongle is found (tests).
+    pub fn set_radio_finder(&mut self, find: Box<dyn FnMut() -> Option<radio::Port> + Send>) {
+        self.radio = Radio::new(find);
+    }
+
+    /// Announces this node on the radio and opens a link to a node heard there.
+    fn radio_step(&mut self, app: &mut App) {
+        let node = app.easy_mut().node_mut();
+        let me = node.peer_id();
+        let peers: Vec<PeerId> = node.peers().collect();
+        let (result, peer) = match self.radio.step(me, |p| peers.contains(&p)) {
+            None => return,
+            Some(radio::Action::Connect(port, peer)) => {
+                (node.connect_radio(port, peer, radio::HANDSHAKE), peer)
+            }
+            Some(radio::Action::Accept(port, peer)) => {
+                (node.accept_radio(port, peer, radio::HANDSHAKE), peer)
+            }
+        };
+        if result.is_err() {
+            self.radio.failed(peer);
         }
     }
 
@@ -468,6 +502,17 @@ impl Net {
 }
 
 impl Dialer for Net {
+    fn links(&self) -> Vec<String> {
+        self.known.clone()
+    }
+
+    fn unlink(&mut self, target: &str) -> bool {
+        let before = self.known.len();
+        self.known.retain(|k| k != target);
+        let _ = fs::write(self.dir.join(KNOWN), self.known.join("\n") + "\n");
+        self.known.len() < before
+    }
+
     fn nearby(&self, app: &App) -> Vec<(String, String)> {
         app.easy()
             .nearby()

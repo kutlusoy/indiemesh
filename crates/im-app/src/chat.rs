@@ -96,7 +96,7 @@ fn valid(text: &str) -> bool {
             .any(|c| c.is_control() && c != '\n' && c != '\t')
 }
 
-fn encode(id: [u8; 8], time_ms: u64, text: &str) -> Vec<u8> {
+pub(crate) fn encode(id: [u8; 8], time_ms: u64, text: &str) -> Vec<u8> {
     let mut out = vec![VERSION, TEXT];
     out.extend_from_slice(&id);
     out.extend_from_slice(&time_ms.to_be_bytes());
@@ -124,7 +124,7 @@ fn decode(bytes: &[u8]) -> Option<([u8; 8], u64, String)> {
     })
 }
 
-fn ack(id: [u8; 8]) -> Vec<u8> {
+pub(crate) fn ack(id: [u8; 8]) -> Vec<u8> {
     let mut out = vec![VERSION, ACK];
     out.extend_from_slice(&id);
     out

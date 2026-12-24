@@ -52,6 +52,10 @@ public final class SimpleService extends Service {
         context.stopService(new Intent(context, SimpleService.class));
     }
 
+    @Override protected void attachBaseContext(android.content.Context base) {
+        super.attachBaseContext(SimpleText.localized(base));
+    }
+
     @Override public int onStartCommand(Intent intent, int flags, int startId) {
         String action = intent == null ? null : intent.getAction();
         if (STOP.equals(action)) {

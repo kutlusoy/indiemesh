@@ -13,7 +13,7 @@
     <string name="simple_home_copy" formatted="false">Копировать</string>
     <string name="simple_home_share" formatted="false">Поделиться</string>
     <string name="simple_home_add" formatted="false">Добавить контакт</string>
-    <string name="simple_home_empty" formatted="false">Контактов пока нет. Добавьте кого-нибудь кнопкой плюс.</string>
+    <string name="simple_home_empty" formatted="false">Контактов пока нет. Нажмите «Добавить контакт» ниже.</string>
     <string name="simple_contact_online" formatted="false">В сети</string>
     <string name="simple_contact_offline" formatted="false">Вне зоны досягаемости</string>
     <string name="simple_contact_blocked" formatted="false">Заблокирован</string>
@@ -25,7 +25,9 @@
     <string name="simple_add_scan" formatted="false">Сканировать код</string>
     <string name="simple_add_nearby" formatted="false">Люди рядом</string>
     <string name="simple_add_paste" formatted="false">Вставить адрес</string>
-    <string name="simple_add_confirm" formatted="false">Добавить {name}?</string>
+    <string name="simple_add_confirm" formatted="false">Добавить {name}?
+{address}
+Проверьте, что это адрес, который назвал друг.</string>
     <string name="simple_add_name" formatted="false">Имя</string>
     <string name="simple_add_done" formatted="false">{name} добавлен.</string>
     <string name="simple_error_address" formatted="false">Это не адрес. Проверьте его и попробуйте снова.</string>
@@ -105,4 +107,30 @@
     <string name="simple_room_empty" formatted="false">Комнат пока нет.</string>
     <string name="simple_room_members" formatted="false">{count} на связи</string>
     <string name="simple_room_ends" formatted="false">до {time}</string>
+    <string name="simple_backup_confirm" formatted="false">Я сохранил(а)</string>
+    <string name="simple_backup_warn" formatted="false">Держите код в секрете: у кого он есть, тот может занять ваш аккаунт.</string>
+    <string name="simple_settings_background_hint" formatted="false">Windows и Linux: остаётся в трее и запускается вместе с вами. Android: уведомление показывает состояние.</string>
+    <string name="simple_settings_expert_hint" formatted="false">Показывает технические подробности и сырой статус.</string>
+    <string name="simple_add_nobody" formatted="false">Сейчас рядом никого нет.</string>
+    <string name="simple_home_my_name" formatted="false">Другие видят вас как</string>
+    <string name="simple_settings_language" formatted="false">Язык</string>
+    <string name="simple_settings_language_system" formatted="false">Как в системе</string>
+    <string name="simple_backup_password" formatted="false">Пароль для файла</string>
+    <string name="simple_restore_file" formatted="false">Открыть файл резервной копии</string>
+    <string name="simple_restore_password" formatted="false">Пароль (только для файла резервной копии)</string>
+    <string name="simple_backup_file_hint" formatted="false">Выберите пароль, который вы запомните. Без него файл бесполезен, а у кого есть и то и другое, тот может занять ваш аккаунт.</string>
+    <string name="simple_error_share" formatted="false">Выберите, сколько нужно (не меньше 2) и сколько всего (не больше 9).</string>
+    <string name="simple_backup_friends_hint" formatted="false">Дайте каждому другу по одной части. Любые {needed} из {total} вернут аккаунт, меньшее число ничего не раскрывает. Не отправляйте все одному человеку.</string>
+    <string name="simple_backup_needed" formatted="false">Нужно для восстановления</string>
+    <string name="simple_backup_total" formatted="false">Всего частей</string>
+    <string name="simple_backup_share" formatted="false">Часть {n}</string>
+    <string name="simple_restore_done" formatted="false">Аккаунт восстановлен. Ваш адрес на главном экране. Не используйте его одновременно на старом устройстве.</string>
+    <string name="expert_neighbours" formatted="false">Соседи</string>
+    <string name="expert_routes" formatted="false">Известные маршруты</string>
+    <string name="simple_limits_saved" formatted="false">Сохранено. Вступит в силу при следующем запуске приложения.</string>
+    <string name="simple_limits_invalid" formatted="false">Эти числа не подходят. Используйте значения по умолчанию.</string>
+    <string name="expert_limits" formatted="false">Лимиты: соседи, каналы на соседа, окно (байты), биты работы. По умолчанию: {defaults}</string>
+    <string name="expert_links" formatted="false">Запомненные связи</string>
+    <string name="expert_unlink" formatted="false">Забыть связь (host:port)</string>
+    <string name="expert_save" formatted="false">Сохранить</string>
 </resources>
