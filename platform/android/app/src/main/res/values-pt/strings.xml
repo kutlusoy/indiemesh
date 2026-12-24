@@ -24,6 +24,9 @@
     <string name="simple_contact_unblock" formatted="false">Desbloquear</string>
     <string name="simple_contact_remove" formatted="false">Remover</string>
     <string name="simple_add_scan" formatted="false">Escanear um código</string>
+    <string name="simple_add_picture" formatted="false">Código QR de uma imagem</string>
+    <string name="simple_scan_none" formatted="false">Nenhum código QR encontrado na imagem.</string>
+    <string name="simple_room_qr" formatted="false">Mostrar como código QR</string>
     <string name="simple_add_nearby" formatted="false">Pessoas próximas</string>
     <string name="simple_add_paste" formatted="false">Colar um endereço</string>
     <string name="simple_add_confirm" formatted="false">Adicionar {name}?

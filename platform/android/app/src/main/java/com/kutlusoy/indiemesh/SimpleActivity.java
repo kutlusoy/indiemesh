@@ -35,6 +35,10 @@ import java.util.concurrent.Executors;
  */
 public final class SimpleActivity extends Activity {
     private static final int SCAN = 1;
+    private static final int PICTURE = 4;
+    private static final String ROOM_SCHEME = "indiemesh-room:";
+    /** An invitation that was scanned or read from a picture: the Rooms page starts with it. */
+    private String pendingInvite;
     private static final int SAVE_FILE = 2;
     private static final int OPEN_FILE = 3;
     /** The text of a backup file waiting to be written by the file picker. */
@@ -112,9 +116,89 @@ public final class SimpleActivity extends Activity {
             }
         }
         if (request == SCAN && result == RESULT_OK && data != null) {
-            pendingLink = data.getStringExtra(ScanActivity.RESULT);
-            if (SimpleHost.hasAccount(this)) show(Screen.ADD);
+            scanned(data.getStringExtra(ScanActivity.RESULT));
         }
+        if (request == PICTURE && result == RESULT_OK && data != null && data.getData() != null) {
+            String found = decodePicture(data.getData());
+            if (found == null) {
+                android.widget.Toast.makeText(this, t("simple.scan.none"), android.widget.Toast.LENGTH_LONG).show();
+            } else {
+                scanned(found);
+            }
+        }
+    }
+
+    /** A scanned text goes to the page that can use it: a room invitation to Rooms, anything else to Add. */
+    private void scanned(String text) {
+        if (text == null || !SimpleHost.hasAccount(this)) return;
+        if (text.startsWith(ROOM_SCHEME)) {
+            pendingInvite = text;
+            show(Screen.ROOMS);
+        } else {
+            pendingLink = text;
+            show(Screen.ADD);
+        }
+    }
+
+    private void pickPicture() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        startActivityForResult(pick, PICTURE);
+    }
+
+    /** The text of the first QR code in a picture, or null. The picture is read here and not kept. */
+    private String decodePicture(Uri uri) {
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                android.graphics.BitmapFactory.decodeStream(in, null, bounds);
+            }
+            int sample = 1;
+            while ((bounds.outWidth / sample) * (bounds.outHeight / sample) > 3_000_000) sample *= 2;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            android.graphics.Bitmap bitmap;
+            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
+                bitmap = android.graphics.BitmapFactory.decodeStream(in, null, options);
+            }
+            if (bitmap == null) return null;
+            int w = bitmap.getWidth();
+            int h = bitmap.getHeight();
+            int[] pixels = new int[w * h];
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
+            bitmap.recycle();
+            byte[] luma = new byte[w * h];
+            for (int i = 0; i < luma.length; i++) {
+                int p = pixels[i];
+                luma[i] = (byte) ((((p >> 16) & 255) * 299 + ((p >> 8) & 255) * 587 + (p & 255) * 114) / 1000);
+            }
+            byte[] text = new byte[1024];
+            int n = NativeBridge.qrDecode(luma, w, h, text);
+            return n > 0 ? new String(text, 0, n, java.nio.charset.StandardCharsets.UTF_8) : null;
+        } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
+    /** The QR code of `command` in a dialog, or the plain text when it does not fit. */
+    private void showQr(String title, String text, String... command) {
+        ask(() -> SimpleHost.get().ask(command), qr -> {
+            if (qr == null || !qr.ok) {
+                share(text);
+                return;
+            }
+            ImageView big = new ImageView(this);
+            big.setAdjustViewBounds(true);
+            big.setImageBitmap(qrBitmap(qr));
+            LinearLayout box = new LinearLayout(this);
+            box.setPadding(dp(16), dp(16), dp(16), 0);
+            box.addView(big, new LinearLayout.LayoutParams(-1, dp(280)));
+            new AlertDialog.Builder(this).setTitle(title).setView(box)
+                    .setPositiveButton(t("simple.dialog.back"), null)
+                    .setNeutralButton(t("simple.home.share"), (d, w) -> share(text)).show();
+        });
     }
 
     @Override protected void onResume() {
@@ -627,6 +711,7 @@ public final class SimpleActivity extends Activity {
         title(page, t("simple.home.add"));
         button(page, t("simple.add.scan"), v -> startActivityForResult(
                 new Intent(this, ScanActivity.class), SCAN));
+        button(page, t("simple.add.picture"), v -> pickPicture());
         EditText address = field(page, t("simple.add.paste"), false);
         if (pendingLink != null) {
             address.setText(pendingLink);
@@ -849,12 +934,23 @@ public final class SimpleActivity extends Activity {
     private void chatMenu() {
         String drop = t(chatRoom ? "simple.room.leave" : "simple.chat.clear");
         java.util.List<String> names = new java.util.ArrayList<>();
-        if (chatRoom) names.add(t("simple.room.share"));
+        if (chatRoom) {
+            names.add(t("simple.room.share"));
+            names.add(t("simple.room.qr"));
+        }
         names.add(drop);
         new AlertDialog.Builder(this).setItems(names.toArray(new String[0]), (d, which) -> {
             if (chatRoom && which == 0) {
                 ask(() -> SimpleHost.get().ask("room-invite", contactAddress), a -> {
                     if (a != null && a.ok && a.values.containsKey("invite")) share(a.values.get("invite"));
+                });
+                return;
+            }
+            if (chatRoom && which == 1) {
+                ask(() -> SimpleHost.get().ask("room-invite", contactAddress), a -> {
+                    if (a != null && a.ok && a.values.containsKey("invite")) {
+                        showQr(t("simple.room.qr"), a.values.get("invite"), "qr", "room", contactAddress);
+                    }
                 });
                 return;
             }
@@ -951,10 +1047,17 @@ public final class SimpleActivity extends Activity {
                 }));
         text(page, t("simple.room.join"));
         EditText invite = field(page, t("simple.room.invite"), false);
-        button(page, t("simple.room.join"), v -> ask(
+        if (pendingInvite != null) {
+            invite.setText(pendingInvite);
+            pendingInvite = null;
+        }
+        button(page, t("simple.add.scan"), v -> startActivityForResult(
+                new Intent(this, ScanActivity.class), SCAN));
+        button(page, t("simple.add.picture"), v -> pickPicture());
+        style(button(page, t("simple.room.join"), v -> ask(
                 () -> SimpleHost.get().ask("room-join", invite.getText().toString().trim()), answer -> {
                     if (answer != null && answer.ok) show(Screen.ROOMS); else note(answer);
-                }));
+                })), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("rooms"), answer -> {

@@ -162,6 +162,10 @@ pub fn run(
         }
         ("qr", []) => qr(app, false),
         ("qr", ["pair"]) => qr(app, true),
+        ("qr", ["room", id]) => match app.easy().room_invite(id) {
+            Ok(link) => qr_of(link.as_bytes()),
+            Err(_) => err("simple.error.room"),
+        },
         ("backup-file", [password]) if !password.is_empty() => match app.backup_file(password) {
             Ok(file) => format!("ok\tsimple.done\tfile={file}\n"),
             Err(_) => err("simple.error.retry"),
@@ -318,7 +322,12 @@ fn qr(app: &mut App, pair: bool) -> String {
         let address = app.home().my_address;
         format!("indiemesh:{}", address.trim_end_matches(".indie"))
     };
-    let Some(code) = crate::qr::encode(link.as_bytes()) else {
+    qr_of(link.as_bytes())
+}
+
+/// `ok` and the rows of the QR code of `bytes`; `err` when they do not fit.
+fn qr_of(bytes: &[u8]) -> String {
+    let Some(code) = crate::qr::encode(bytes) else {
         return err("simple.error.retry");
     };
     let mut out = String::from("ok\n");
@@ -441,6 +450,11 @@ mod tests {
             .to_owned();
         assert!(rooms.contains("\tPicnic\t"));
         assert!(ask("room-invite", &[&id], &mut quit).contains(&link));
+        let room_code = ask("qr", &["room", &id], &mut quit);
+        assert!(
+            room_code.starts_with("ok\n")
+                && room_code.lines().skip(1).all(|r| r.starts_with("qr\t"))
+        );
         assert_eq!(
             ask("room-send", &[&id, "hi\\nthere"], &mut quit),
             "ok\tsimple.done\n"

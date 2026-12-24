@@ -24,6 +24,9 @@
     <string name="simple_contact_unblock" formatted="false">Engeli kaldır</string>
     <string name="simple_contact_remove" formatted="false">Kaldır</string>
     <string name="simple_add_scan" formatted="false">Kod tara</string>
+    <string name="simple_add_picture" formatted="false">Resimden QR kodu</string>
+    <string name="simple_scan_none" formatted="false">Resimde QR kodu bulunamadı.</string>
+    <string name="simple_room_qr" formatted="false">QR kodu olarak göster</string>
     <string name="simple_add_nearby" formatted="false">Yakındaki insanlar</string>
     <string name="simple_add_paste" formatted="false">Adres yapıştır</string>
     <string name="simple_add_confirm" formatted="false">{name} eklensin mi?
