@@ -1,6 +1,6 @@
 # Post-quantum draft
 
-A draft, not a decision: how IndieMesh could survive a quantum computer using hashes and symmetric keys first, and where that is not enough. It answers the directive "resolve the post-quantum strategy before the wire format is frozen". Nothing here is implemented.
+A draft, not a decision: how IndieMesh could survive a quantum computer using hashes and symmetric keys first, and where that is not enough. It answers the directive "resolve the post-quantum strategy before the wire format is frozen". Implemented so far: the shared secret in the handshake (section 4.1) on TCP and radio links, with renewal; not yet: UDP and routed links, storing the secrets, getting them from invitations, the KEM, address version 2 and the certificate slot.
 
 Contents: [1 Goals](#1-goals); [2 What is exposed today](#2-what-is-exposed-today); [3 What hashes can and cannot do](#3-what-hashes-can-and-cannot-do); [4 Proposal](#4-proposal); [5 Measurements](#5-measurements); [6 Decisions for the owner](#6-decisions-for-the-owner); [7 Effect on the freeze](#7-effect-on-the-freeze).
 

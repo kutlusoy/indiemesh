@@ -214,3 +214,64 @@ fn wait_readable_reports_the_end_of_the_stream_as_readable() {
     assert!(!server.is_open());
     assert!(matches!(server.wait_readable(WAIT), Err(LinkError::Closed)));
 }
+
+#[test]
+fn a_shared_secret_is_used_renewed_and_required() {
+    let (a, b) = keys();
+    let psk = [4u8; 32];
+    let (left, right, _) = sockets();
+    let (client, server) = thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            TcpLink::accept_open_psk(
+                &Admission::default(),
+                right,
+                &b,
+                &[[1; 32], psk],
+                |_, used| used,
+                WAIT,
+            )
+            .unwrap()
+        });
+        let client =
+            TcpLink::initiate_open_psk(left, &a, Some(b.peer_id().unwrap()), psk, WAIT).unwrap();
+        (client, server.join().unwrap())
+    });
+    assert!(client.next_psk().is_some());
+    assert_eq!(client.next_psk(), server.next_psk());
+    assert_ne!(client.next_psk(), Some(psk));
+
+    // A plain initiator is told to the policy as not using a secret.
+    let (left, right, _) = sockets();
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            TcpLink::accept_open_psk(
+                &Admission::default(),
+                right,
+                &b,
+                &[psk],
+                |_, used| used,
+                WAIT,
+            )
+        });
+        let plain = TcpLink::initiate_open(left, &a, Some(b.peer_id().unwrap()), WAIT);
+        assert!(plain.is_err());
+        assert!(server.join().unwrap().is_err());
+    });
+
+    // An unknown secret is refused.
+    let (left, right, _) = sockets();
+    thread::scope(|scope| {
+        let server = scope.spawn(|| {
+            TcpLink::accept_open_psk(
+                &Admission::default(),
+                right,
+                &b,
+                &[[7; 32]],
+                |_, _| true,
+                WAIT,
+            )
+        });
+        assert!(TcpLink::initiate_open_psk(left, &a, None, psk, WAIT).is_err());
+        assert!(server.join().unwrap().is_err());
+    });
+}

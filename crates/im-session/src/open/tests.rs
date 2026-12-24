@@ -185,3 +185,39 @@ fn tampered_or_truncated_input_fails() {
     proof[PROOF_RECORD_LEN - 1] ^= 1;
     assert!(f.responder.receive(&b, &f.third, &proof).is_err());
 }
+
+#[test]
+fn a_shared_secret_opens_the_session_and_is_renewed() {
+    let (a, b) = (id(1), id(2));
+    let (mine, other) = ([5u8; 32], [6u8; 32]);
+    let (initiator, first) = Initiator::start_psk(&a, None, mine, entropy).unwrap();
+    assert_eq!(first.len(), FIRST_PSK_LEN);
+    let (responder, second) = Responder::accept_psk(&b, entropy, &first, &[other, mine]).unwrap();
+    let (waiting, third, proof) = initiator.receive(&a, &second).unwrap();
+    let pending = responder.receive(&b, &third, &proof).unwrap();
+    assert!(pending.uses_psk());
+    let (next_b, next_a) = (pending.next_psk(), waiting.next_psk());
+    assert_eq!(next_a, next_b);
+    assert_ne!(next_a, Some(mine));
+    let (mut right, reply) = pending.admit(&b).unwrap();
+    let mut left = waiting.finish(&reply).unwrap();
+    let mut ciphertext = [0; 64];
+    let mut out = [0; 64];
+    let n = left.seal(b"hello", &mut ciphertext).unwrap();
+    assert_eq!(right.open(&ciphertext[..n], &mut out), Ok(5));
+}
+
+#[test]
+fn an_unknown_secret_is_refused_and_a_plain_session_has_none() {
+    let (a, b) = (id(1), id(2));
+    let (_, first) = Initiator::start_psk(&a, None, [5; 32], entropy).unwrap();
+    assert!(Responder::accept_psk(&b, entropy, &first, &[[6; 32]]).is_err());
+    assert!(Responder::accept_psk(&b, entropy, &first, &[]).is_err());
+    let f = flight(&a, &b, None);
+    let pending = f
+        .responder
+        .receive(&b, &f.third, &f.initiator_proof)
+        .unwrap();
+    assert!(!pending.uses_psk());
+    assert_eq!(f.waiting.next_psk(), None);
+}

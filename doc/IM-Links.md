@@ -90,7 +90,13 @@ Every sealed record of a session uses a fresh sequence, also a retransmission. S
 
 ## 4. TCP links
 
-`im_link::tcp::TcpLink` carries ordered records over a connected TCP stream the caller owns (`initiate_open`, `accept_open`). The handshake messages have fixed lengths and no extra header. Reads and writes obey one total deadline per operation; `TCP_NODELAY` is set. `wait_readable` peeks without consuming, so a later receive reads a whole record. A partial write is never repeated. A responder applies the admission gate first, then the handshake, then the caller's policy on the learned identity; a refusal closes the connection without a reply.
+`im_link::tcp::TcpLink` carries ordered records over a connected TCP stream the caller owns (`initiate_open`, `accept_open`). A TCP stream starts with one suite octet: `0` is the open handshake of section 2 (the 32 octet first message follows), `1` is the same handshake under a shared secret (a 56 octet first message, see section 4.1) and anything else ends the connection. The handshake messages have fixed lengths. Reads and writes obey one total deadline per operation; `TCP_NODELAY` is set. `wait_readable` peeks without consuming, so a later receive reads a whole record. A partial write is never repeated. A responder applies the admission gate first, then the handshake, then the caller's policy on the learned identity; a refusal closes the connection without a reply.
+
+### 4.1 Shared secret
+
+Part of the [post-quantum draft](IM-PostQuantum.md). Two contacts that share a 32 octet secret run `Noise_XXpsk2_25519_ChaChaPoly_SHA256` instead of `XX` (prologue and label unchanged, so the suite name separates the two). The secret enters the key schedule at message 2, next to the Diffie-Hellman results: an attacker must know the secret or break X25519, and a recorded session stays closed to a quantum computer. The first message carries `e` and an 8 octet payload: 4 random octets and 4 octets of `SHA-256("IndieMesh/IM-0053/v1/psk-hint:" || secret || random)`, so the responder finds which contact's secret to use without the secret or the contact being visible (sealed with the tag of the payload, 56 octets in all). The responder reads the first message once to learn the hint, picks the secret, and reads it again under that secret. Messages 2 and 3 and the proofs are unchanged.
+
+After the proofs both sides store the next secret `SHA-256("IndieMesh/IM-0053/v1/psk-next:" || secret || handshake hash)` and keep the previous one for one more session, in case the last message reached only one side. A node that holds a secret for a contact refuses plain sessions with it (no silent downgrade); an initiator that holds one never falls back to the plain suite. A contact restored from a backup has no secret and pairs again. UDP and the routed handshake do not carry the suite yet.
 
 ## 5. UDP links
 

@@ -7,9 +7,9 @@ use im_core::identity::{IdentityKey, PeerId};
 use im_link::udp::UdpError;
 use im_radio::{Error as PortError, RadioPort};
 use im_session::{
-    compact::{self, Initiator, FIRST_LEN, SECOND_LEN},
+    compact::{self, Initiator, FIRST_LEN, FIRST_PSK_LEN, SECOND_LEN},
     datagram::{Session, OVERHEAD},
-    EntropySource,
+    EntropySource, Psk,
 };
 use std::time::{Duration, Instant};
 
@@ -32,7 +32,8 @@ pub struct RadioLink {
     cost: u16,
     /// Until the other side sent a record, a repeated first message is
     /// answered again: the reply may have been lost.
-    repeat: Option<([u8; FIRST_LEN], [u8; SECOND_LEN])>,
+    repeat: Option<(Vec<u8>, [u8; SECOND_LEN])>,
+    next_psk: Option<Psk>,
     stash: Option<Vec<u8>>,
 }
 
@@ -40,7 +41,8 @@ impl RadioLink {
     fn new(
         port: Box<dyn RadioPort + Send>,
         session: Session,
-        repeat: Option<([u8; FIRST_LEN], [u8; SECOND_LEN])>,
+        repeat: Option<(Vec<u8>, [u8; SECOND_LEN])>,
+        next_psk: Option<Psk>,
     ) -> Result<Self, UdpError> {
         let info = port.info();
         let mtu = usize::from(info.mtu);
@@ -53,22 +55,47 @@ impl RadioLink {
             port,
             session,
             repeat,
+            next_psk,
             stash: None,
         })
     }
 
     /// Opens a session with a neighbour whose identity is cached.
     pub fn connect(
-        mut port: Box<dyn RadioPort + Send>,
+        port: Box<dyn RadioPort + Send>,
         local: &IdentityKey,
         peer: PeerId,
         entropy: EntropySource,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
-        if usize::from(port.info().mtu) < MIN_MTU {
+        Self::connect_with(port, local, peer, None, entropy, timeout)
+    }
+
+    /// Like `connect`, under a secret shared with the neighbour when given.
+    pub fn connect_with(
+        mut port: Box<dyn RadioPort + Send>,
+        local: &IdentityKey,
+        peer: PeerId,
+        psk: Option<Psk>,
+        entropy: EntropySource,
+        timeout: Duration,
+    ) -> Result<Self, UdpError> {
+        let start = |local: &IdentityKey| -> Result<(Initiator, Vec<u8>), UdpError> {
+            Ok(match psk {
+                None => {
+                    let (init, first) = Initiator::start(local, peer, entropy)?;
+                    (init, first.to_vec())
+                }
+                Some(psk) => {
+                    let (init, first) = Initiator::start_psk(local, peer, psk, entropy)?;
+                    (init, first.to_vec())
+                }
+            })
+        };
+        let (mut init, mut first) = start(local)?;
+        if usize::from(port.info().mtu) < first.len() {
             return Err(UdpError::InvalidMtu);
         }
-        let (mut init, mut first) = Initiator::start(local, peer, entropy)?;
         let until = Instant::now() + timeout;
         while Instant::now() < until {
             port.send(&first).map_err(failure)?;
@@ -83,13 +110,13 @@ impl RadioLink {
                     continue;
                 }
                 // A forged reply spends the handshake state; start again.
-                let Ok((fresh, message)) = Initiator::start(local, peer, entropy) else {
+                let Ok((fresh, message)) = start(local) else {
                     continue;
                 };
                 let state = std::mem::replace(&mut init, fresh);
                 first = message;
-                if let Ok(session) = state.finish(&frame.data) {
-                    return Self::new(port, session, None);
+                if let Ok((session, next)) = state.finish_next(&frame.data) {
+                    return Self::new(port, session, None, next);
                 }
             }
         }
@@ -98,10 +125,23 @@ impl RadioLink {
 
     /// Waits for a neighbour that `known` recognises.
     pub fn accept(
+        port: Box<dyn RadioPort + Send>,
+        local: &IdentityKey,
+        entropy: EntropySource,
+        known: impl Fn(&[u8; 32]) -> Option<PeerId>,
+        timeout: Duration,
+    ) -> Result<Self, UdpError> {
+        Self::accept_with(port, local, entropy, known, |_| None, timeout)
+    }
+
+    /// Like `accept`; a neighbour for which `psk_of` gives a secret is served
+    /// only under that secret.
+    pub fn accept_with(
         mut port: Box<dyn RadioPort + Send>,
         local: &IdentityKey,
         entropy: EntropySource,
         known: impl Fn(&[u8; 32]) -> Option<PeerId>,
+        psk_of: impl Fn(PeerId) -> Option<Psk>,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
         let until = Instant::now() + timeout;
@@ -110,15 +150,27 @@ impl RadioLink {
             let Some(frame) = port.receive(left).map_err(failure)? else {
                 continue;
             };
-            let Ok(first) = <[u8; FIRST_LEN]>::try_from(frame.data.as_slice()) else {
-                continue;
+            let opened = match frame.data.len() {
+                FIRST_LEN => {
+                    let plain = |key: &[u8; 32]| known(key).filter(|p| psk_of(*p).is_none());
+                    compact::accept(local, entropy, &frame.data, plain)
+                        .map(|(session, reply)| (session, reply, None))
+                }
+                FIRST_PSK_LEN => compact::accept_psk(local, entropy, &frame.data, &known, &psk_of)
+                    .map(|(session, reply, next)| (session, reply, Some(next))),
+                _ => continue,
             };
-            if let Ok((session, reply)) = compact::accept(local, entropy, &first, &known) {
+            if let Ok((session, reply, next)) = opened {
                 port.send(&reply).map_err(failure)?;
-                return Self::new(port, session, Some((first, reply)));
+                return Self::new(port, session, Some((frame.data, reply)), next);
             }
         }
         Err(UdpError::Timeout)
+    }
+
+    /// The secret for the next session with this neighbour, when one was used.
+    pub fn next_psk(&self) -> Option<Psk> {
+        self.next_psk
     }
 
     pub fn peer(&self) -> PeerId {
@@ -162,7 +214,7 @@ impl RadioLink {
             return Err(UdpError::Timeout);
         };
         if let Some((first, reply)) = &self.repeat {
-            if frame.as_slice() == first {
+            if frame.as_slice() == first.as_slice() {
                 let reply = *reply;
                 self.port.send(&reply).map_err(failure)?;
                 return Err(UdpError::Timeout);

@@ -1866,3 +1866,47 @@ mod radio {
         assert!((0..3u8).any(|i| heard(&events[9], &[b't', i])));
     }
 }
+
+#[test]
+fn a_shared_secret_is_used_renewed_and_required_between_nodes() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let secret = [3u8; 32];
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    a.set_psk(idb, secret);
+    b.set_psk(ida, secret);
+    let run = |a: &mut Node, b: &mut Node| {
+        let (left, right) = sockets();
+        thread::scope(|scope| {
+            let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+            let connected = a.connect_tcp(left, Some(idb), WAIT);
+            (connected, accepted.join().unwrap())
+        })
+    };
+    let (c, d) = run(&mut a, &mut b);
+    c.unwrap();
+    d.unwrap();
+    let (sa, sb) = (a.psk_state(), b.psk_state());
+    assert_eq!(sa[0].1, sb[0].1);
+    assert_ne!(sa[0].1, secret);
+    assert_eq!(sa[0].2, Some(secret));
+    // A node that holds no secret for the caller does not serve it.
+    let mut c = Node::new(key(3), Config::default()).unwrap();
+    c.set_psk(idb, [9; 32]);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        assert!(c.connect_tcp(left, Some(idb), WAIT).is_err());
+        assert!(accepted.join().unwrap().is_err());
+    });
+    // A plain caller is refused by a node that holds a secret for it.
+    let mut plain = Node::new(key(1), Config::default()).unwrap();
+    a.remove_psk(idb);
+    assert!(!a.has_psk(idb) && b.has_psk(ida));
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        let _ = plain.connect_tcp(left, None, WAIT);
+        assert!(accepted.join().unwrap().is_err());
+    });
+}

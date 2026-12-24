@@ -20,7 +20,7 @@ use im_route::{
     table::NeighbourId,
     wire::DestId,
 };
-use im_session::{open::cookie::CookieGate, EntropyError};
+use im_session::{open::cookie::CookieGate, EntropyError, Psk};
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     net::{SocketAddr, TcpStream, UdpSocket},
@@ -106,6 +106,14 @@ impl From<LinkFailure> for Error {
             LinkFailure::Udp(error) => Self::Udp(error),
         }
     }
+}
+
+/// The secret shared with one contact. The previous one stays valid for a
+/// session in case the last renewal reached only one side.
+#[derive(Clone, Copy)]
+struct PskPair {
+    current: Psk,
+    previous: Option<Psk>,
 }
 
 fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
@@ -286,6 +294,7 @@ pub struct Node {
     udp_server: Option<UdpServer>,
     /// Where each direct peer was reached from or to (IM-Routing: address book).
     remotes: HashMap<PeerId, SocketAddr>,
+    psks: HashMap<PeerId, PskPair>,
 }
 
 struct UdpServer {
@@ -340,6 +349,7 @@ impl Node {
             dial_backoff: HashMap::new(),
             udp_server: None,
             remotes: HashMap::new(),
+            psks: HashMap::new(),
         })
     }
 
@@ -396,7 +406,16 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let remote = stream.peer_addr().ok();
-        let link = TcpLink::initiate_open(stream, &self.identity, expected, timeout)?;
+        let psk = expected
+            .and_then(|peer| self.psks.get(&peer))
+            .map(|p| p.current);
+        let link = match psk {
+            Some(psk) => {
+                TcpLink::initiate_open_psk(stream, &self.identity, expected, psk, timeout)?
+            }
+            None => TcpLink::initiate_open(stream, &self.identity, expected, timeout)?,
+        };
+        self.renew_psk(link.peer(), link.next_psk());
         let id = self.add(Link::Tcp(Box::new(link)), Some(true))?;
         self.note_remote(id, remote);
         Ok(id)
@@ -414,10 +433,72 @@ impl Node {
     {
         self.check_capacity()?;
         let remote = stream.peer_addr().ok();
-        let link = TcpLink::accept_open(&self.admission, stream, &self.identity, policy, timeout)?;
+        let secrets: Vec<Psk> = self
+            .psks
+            .values()
+            .flat_map(|p| [Some(p.current), p.previous])
+            .flatten()
+            .collect();
+        let with_secret: HashSet<PeerId> = self.psks.keys().copied().collect();
+        // A contact that has a shared secret is not served without it.
+        let policy =
+            |peer: PeerId, used: bool| (used || !with_secret.contains(&peer)) && policy(peer);
+        let link = TcpLink::accept_open_psk(
+            &self.admission,
+            stream,
+            &self.identity,
+            &secrets,
+            policy,
+            timeout,
+        )?;
+        self.renew_psk(link.peer(), link.next_psk());
         let id = self.add(Link::Tcp(Box::new(link)), Some(false))?;
         self.note_remote(id, remote);
         Ok(id)
+    }
+
+    /// Sets the secret shared with a contact (from an invitation); sessions
+    /// with that contact then run under it and renew it, and plain sessions
+    /// with it are refused.
+    pub fn set_psk(&mut self, peer: PeerId, psk: Psk) {
+        self.psks.insert(
+            peer,
+            PskPair {
+                current: psk,
+                previous: None,
+            },
+        );
+    }
+
+    pub fn has_psk(&self, peer: PeerId) -> bool {
+        self.psks.contains_key(&peer)
+    }
+
+    /// Forgets the secret: the contact must pair again.
+    pub fn remove_psk(&mut self, peer: PeerId) {
+        self.psks.remove(&peer);
+    }
+
+    /// The secrets to keep across restarts: contact, current, previous.
+    pub fn psk_state(&self) -> Vec<(PeerId, Psk, Option<Psk>)> {
+        self.psks
+            .iter()
+            .map(|(peer, p)| (*peer, p.current, p.previous))
+            .collect()
+    }
+
+    pub fn restore_psk(&mut self, peer: PeerId, current: Psk, previous: Option<Psk>) {
+        self.psks.insert(peer, PskPair { current, previous });
+    }
+
+    fn renew_psk(&mut self, peer: PeerId, next: Option<Psk>) {
+        let Some(next) = next else {
+            return;
+        };
+        if let Some(pair) = self.psks.get_mut(&peer) {
+            pair.previous = Some(pair.current);
+            pair.current = next;
+        }
     }
 
     fn note_remote(&mut self, peer: PeerId, remote: Option<SocketAddr>) {
@@ -456,7 +537,9 @@ impl Node {
         timeout: Duration,
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
-        let link = RadioLink::connect(port, &self.identity, peer, entropy, timeout)?;
+        let psk = self.psks.get(&peer).map(|p| p.current);
+        let link = RadioLink::connect_with(port, &self.identity, peer, psk, entropy, timeout)?;
+        self.renew_psk(peer, link.next_psk());
         self.attach_radio(link)
     }
 
@@ -469,7 +552,16 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let known = move |key: &[u8; 32]| (peer.x25519_public() == *key).then_some(peer);
-        let link = RadioLink::accept(port, &self.identity, entropy, known, timeout)?;
+        let current = self.psks.get(&peer).map(|p| p.current);
+        let link = RadioLink::accept_with(
+            port,
+            &self.identity,
+            entropy,
+            known,
+            move |_| current,
+            timeout,
+        )?;
+        self.renew_psk(peer, link.next_psk());
         self.attach_radio(link)
     }
 

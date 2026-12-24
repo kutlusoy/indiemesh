@@ -30,6 +30,23 @@ enum Profile {
 }
 
 pub const FIRST_LEN: usize = 32;
+
+/// A secret two contacts share. It enters the handshake next to the key
+/// exchange, so recorded sessions stay closed to a quantum computer.
+pub type Psk = [u8; 32];
+
+const PSK_NEXT: &[u8] = b"IndieMesh/IM-0053/v1/psk-next:";
+
+/// The secret for the next session: one way, so a leaked secret does not
+/// open earlier sessions.
+pub fn next_psk(psk: &Psk, handshake_hash: &[u8]) -> Psk {
+    use sha2::{Digest, Sha256};
+    let mut hash = Sha256::new();
+    hash.update(PSK_NEXT);
+    hash.update(psk);
+    hash.update(handshake_hash);
+    hash.finalize().into()
+}
 pub const TAG_LEN: usize = 16;
 pub const MAX_PLAINTEXT: usize = im_core::MAX_PAYLOAD_LEN - TAG_LEN;
 pub const MAX_ORDERED_RECORDS: u64 = 1 << 20;
