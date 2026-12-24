@@ -144,8 +144,16 @@ fn an_interrupted_transfer_resumes() {
     assert!(mid > 0 && mid < 300_000);
     let ca = a.files.items[0].channel.unwrap();
     a.node.reset(ca).unwrap();
-    assert!(run(&mut a, &mut b, 5_000, 60_000, |a, _| state(a, &id)
-        == State::Done));
+    // The clock runs fast so that the wait before the next try costs few rounds.
+    let mut done = false;
+    for i in 0..20_000u64 {
+        step(&mut a, &mut b, 5_000 + i * 100);
+        if state(&a, &id) == State::Done {
+            done = true;
+            break;
+        }
+    }
+    assert!(done);
     assert_eq!(fs::read(b.files.stored_path(&id).unwrap()).unwrap(), data);
 }
 
