@@ -2,7 +2,7 @@
 //! IM-Releases: freeze). Another implementation must produce and accept them.
 
 use crate::{
-    chat,
+    chat, file,
     frame::Frame,
     gateway::{Status, Target},
     routed, Mode, Reason, ServiceId,
@@ -52,6 +52,13 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
             chat::encode([7; 8], 1_800_000_000_000, "hello"),
         ),
         ("chat_ack", chat::ack([7; 8])),
+        ("service_id_file", file::service().as_bytes().to_vec()),
+        (
+            "file_offer",
+            file::encode_offer(&[5; 8], 1000, &[6; 32], "a.jpg"),
+        ),
+        ("file_accept", file::reply(file::ACCEPT, &[5; 8], 300)),
+        ("file_done", file::reply(file::DONE, &[5; 8], 0)),
         ("room_invite", invite.link().into_bytes()),
         ("room_presence_tag", tag(room::PRESENCE, &a, None)),
         ("room_join", join),
@@ -140,6 +147,10 @@ const PINNED: &[(&str, &str)] = &[
     ("service_id_room", "52eeebc6f1aec44efc15d795efb7e469"),
     ("chat_text", "01010707070707070707000001a3185c5000000568656c6c6f"),
     ("chat_ack", "01020707070707070707"),
+    ("service_id_file", "0f1384cabaa6bedcb11db0f16e661973"),
+    ("file_offer", "01010505050505050505000003e8060606060606060606060606060606060606060606060606060606060606060605612e6a7067"),
+    ("file_accept", "010205050505050505050000012c"),
+    ("file_done", "0104050505050505050500000000"),
     ("room_invite", "696e6469656d6573682d726f6f6d3a6165627167617964616d627167617964616d627167617964616d62716962616561716361696261656171636169626165617163616962616561716361696261656171636169626165617163616962616161616164796263696e6676776b"),
     ("room_presence_tag", "de1c2c22b297c8a3a60fec234f5343ca"),
     ("room_join", "010103030303030303030303030303030303d89e2c05a2b3a2b0dc4ca8bab3315906"),

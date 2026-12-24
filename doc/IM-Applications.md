@@ -134,6 +134,8 @@ Core built (F1), the rest planned. Text chat (3.6) stays text; a file or a pictu
 
 **Built (F5).** Qt: "+", drag and drop, list with accept, decline and save.
 
+**Built (F6).** Pinned octets for the service identifier, OFFER, ACCEPT and DONE ([IM-Vectors](IM-Vectors.md#chat-and-rooms)), checked by an independent Python implementation in `tools/conformance/check.py`; the decoders for OFFER, replies and ids are in the fuzz target `app_records`.
+
 **Steps.** F1 `im_app::file` (done, see above; a lossy link test is still open). F2 chat integration (done): the file list per contact, the saved state, resume after restart, clearing, the storage cap. F3 control channel commands and the command line. F4 Android: picker, shrinking, progress, thumbnails, open and save. F5 Qt: window, drop, save. F6 vectors for the records and a fuzz target for the decoder. F7 rooms (not for 1.0).
 
 ## 4. Gateway

@@ -31,10 +31,10 @@ pub const MAX_ACTIVE: usize = 8;
 pub const MAX_STORE: u64 = 256 << 20;
 pub const MAX_NAME: usize = 64;
 const VERSION: u8 = 1;
-const OFFER: u8 = 1;
-const ACCEPT: u8 = 2;
-const REFUSE: u8 = 3;
-const DONE: u8 = 4;
+pub const OFFER: u8 = 1;
+pub const ACCEPT: u8 = 2;
+pub const REFUSE: u8 = 3;
+pub const DONE: u8 = 4;
 const OFFER_HEAD: usize = 47;
 const REPLY: usize = 14;
 const CHUNK: usize = 4096;
@@ -172,7 +172,7 @@ fn hex(id: &FileId) -> String {
     id.iter().map(|b| format!("{b:02x}")).collect()
 }
 
-fn encode_offer(id: &FileId, size: u32, hash: &[u8; 32], name: &str) -> Vec<u8> {
+pub fn encode_offer(id: &FileId, size: u32, hash: &[u8; 32], name: &str) -> Vec<u8> {
     let mut out = vec![VERSION, OFFER];
     out.extend_from_slice(id);
     out.extend_from_slice(&size.to_be_bytes());
@@ -187,7 +187,7 @@ fn offer_len(head: &[u8]) -> Option<usize> {
     (head.len() >= OFFER_HEAD).then(|| OFFER_HEAD + usize::from(head[OFFER_HEAD - 1]))
 }
 
-fn decode_offer(bytes: &[u8]) -> Option<(FileId, u32, [u8; 32], String)> {
+pub fn decode_offer(bytes: &[u8]) -> Option<(FileId, u32, [u8; 32], String)> {
     if offer_len(bytes)? != bytes.len() || bytes[0] != VERSION || bytes[1] != OFFER {
         return None;
     }
@@ -202,14 +202,14 @@ fn decode_offer(bytes: &[u8]) -> Option<(FileId, u32, [u8; 32], String)> {
     })
 }
 
-fn reply(kind: u8, id: &FileId, offset: u32) -> Vec<u8> {
+pub fn reply(kind: u8, id: &FileId, offset: u32) -> Vec<u8> {
     let mut out = vec![VERSION, kind];
     out.extend_from_slice(id);
     out.extend_from_slice(&offset.to_be_bytes());
     out
 }
 
-fn decode_reply(bytes: &[u8]) -> Option<(u8, FileId, u32)> {
+pub fn decode_reply(bytes: &[u8]) -> Option<(u8, FileId, u32)> {
     if bytes.len() != REPLY || bytes[0] != VERSION || !(ACCEPT..=DONE).contains(&bytes[1]) {
         return None;
     }
