@@ -79,6 +79,7 @@
     <string name="simple_service_stop" formatted="false">停止</string>
     <string name="simple_service_paused" formatted="false">已暂停</string>
     <string name="simple_service_paused_battery" formatted="false">为节省电量已暂停</string>
+    <string name="simple_service_counts" formatted="false">直接连接：{direct} · 可达：{reachable}</string>
     <string name="simple_settings_guard" formatted="false">电量低时暂停</string>
     <string name="simple_settings_guard_hint" formatted="false">未充电且低于15%时，以及省电模式下。充电时会继续。</string>
     <string name="simple_tray_open" formatted="false">打开 IndieMesh</string>

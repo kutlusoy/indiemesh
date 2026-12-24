@@ -79,6 +79,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_service_stop" formatted="false">Zatrzymaj</string>
     <string name="simple_service_paused" formatted="false">Wstrzymano</string>
     <string name="simple_service_paused_battery" formatted="false">Wstrzymano, aby oszczędzać baterię</string>
+    <string name="simple_service_counts" formatted="false">Połączeni bezpośrednio: {direct} · Osiągalni: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Wstrzymaj przy niskiej baterii</string>
     <string name="simple_settings_guard_hint" formatted="false">Poniżej 15 procent bez ładowania i w trybie oszczędzania. Wznawia się podczas ładowania.</string>
     <string name="simple_tray_open" formatted="false">Otwórz IndieMesh</string>

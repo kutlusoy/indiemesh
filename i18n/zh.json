@@ -75,6 +75,7 @@
   "simple.service.stop": "停止",
   "simple.service.paused": "已暂停",
   "simple.service.paused_battery": "为节省电量已暂停",
+  "simple.service.counts": "直接连接：{direct} · 可达：{reachable}",
   "simple.settings.guard": "电量低时暂停",
   "simple.settings.guard.hint": "未充电且低于15%时，以及省电模式下。充电时会继续。",
   "simple.tray.open": "打开 IndieMesh",

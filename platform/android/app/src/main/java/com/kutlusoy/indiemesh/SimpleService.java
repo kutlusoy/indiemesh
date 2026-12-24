@@ -69,7 +69,7 @@ public final class SimpleService extends Service {
         manager.createNotificationChannel(new NotificationChannel(
                 CHANNEL, SimpleText.get(this, "simple.settings.background"),
                 NotificationManager.IMPORTANCE_LOW));
-        Notification notification = notification(SimpleText.get(this, "simple.settings.background"));
+        Notification notification = notification(SimpleText.get(this, "simple.settings.background"), "");
         if (Build.VERSION.SDK_INT >= 34) {
             startForeground(ID, notification, ServiceInfo.FOREGROUND_SERVICE_TYPE_SPECIAL_USE);
         } else {
@@ -151,10 +151,22 @@ public final class SimpleService extends Service {
                         java.util.Collections.singletonMap("count", String.valueOf(news))) + " \u2022 " + line;
             }
         }
-        getSystemService(NotificationManager.class).notify(ID, notification(line));
+        String counts = "";
+        if (!host.userPaused() && !host.batteryPaused()) {
+            SimpleHost.Answer network = host.ask("network");
+            if (network != null && network.ok) {
+                int direct = 0;
+                for (String[] row : network.lines) if (row.length >= 2 && row[0].equals("neighbour")) direct++;
+                java.util.Map<String, String> numbers = new java.util.HashMap<>();
+                numbers.put("direct", String.valueOf(direct));
+                numbers.put("reachable", network.field("routes").isEmpty() ? "0" : network.field("routes"));
+                counts = SimpleText.get(this, "simple.service.counts", numbers);
+            }
+        }
+        getSystemService(NotificationManager.class).notify(ID, notification(line, counts));
     }
 
-    private Notification notification(String line) {
+    private Notification notification(String line, String counts) {
         SimpleHost host = SimpleHost.get();
         PendingIntent open = PendingIntent.getActivity(this, 0,
                 new Intent(this, SimpleActivity.class), PendingIntent.FLAG_IMMUTABLE);
@@ -163,6 +175,8 @@ public final class SimpleService extends Service {
                 .setSmallIcon(R.drawable.ic_stat)
                 .setContentTitle(getString(R.string.app_name))
                 .setContentText(line)
+                .setSubText(counts.isEmpty() ? null : counts)
+                .setStyle(new Notification.BigTextStyle().bigText(counts.isEmpty() ? line : line + "\n" + counts))
                 .setContentIntent(open)
                 .setOnlyAlertOnce(true)
                 .setOngoing(true);

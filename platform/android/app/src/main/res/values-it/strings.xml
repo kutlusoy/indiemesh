@@ -79,6 +79,7 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_service_stop" formatted="false">Ferma</string>
     <string name="simple_service_paused" formatted="false">In pausa</string>
     <string name="simple_service_paused_battery" formatted="false">In pausa per risparmiare batteria</string>
+    <string name="simple_service_counts" formatted="false">Collegati direttamente: {direct} · Raggiungibili: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pausa con batteria scarica</string>
     <string name="simple_settings_guard_hint" formatted="false">Sotto il 15 % senza ricarica e in risparmio energetico. Riprende in carica.</string>
     <string name="simple_tray_open" formatted="false">Apri IndieMesh</string>

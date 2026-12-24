@@ -75,6 +75,7 @@
   "simple.service.stop": "Beenden",
   "simple.service.paused": "Pausiert",
   "simple.service.paused_battery": "Pausiert, um Akku zu sparen",
+  "simple.service.counts": "Direkt verbunden: {direct} · Erreichbar: {reachable}",
   "simple.settings.guard": "Pausieren, wenn der Akku schwach ist",
   "simple.settings.guard.hint": "Unter 15 Prozent ohne Ladekabel und im Energiesparmodus. Beim Laden geht es weiter.",
   "simple.tray.open": "IndieMesh öffnen",

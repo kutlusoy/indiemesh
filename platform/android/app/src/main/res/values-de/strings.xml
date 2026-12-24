@@ -79,6 +79,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_service_stop" formatted="false">Beenden</string>
     <string name="simple_service_paused" formatted="false">Pausiert</string>
     <string name="simple_service_paused_battery" formatted="false">Pausiert, um Akku zu sparen</string>
+    <string name="simple_service_counts" formatted="false">Direkt verbunden: {direct} · Erreichbar: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pausieren, wenn der Akku schwach ist</string>
     <string name="simple_settings_guard_hint" formatted="false">Unter 15 Prozent ohne Ladekabel und im Energiesparmodus. Beim Laden geht es weiter.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh öffnen</string>

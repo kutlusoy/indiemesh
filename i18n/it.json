@@ -75,6 +75,7 @@
   "simple.service.stop": "Ferma",
   "simple.service.paused": "In pausa",
   "simple.service.paused_battery": "In pausa per risparmiare batteria",
+  "simple.service.counts": "Collegati direttamente: {direct} · Raggiungibili: {reachable}",
   "simple.settings.guard": "Pausa con batteria scarica",
   "simple.settings.guard.hint": "Sotto il 15 % senza ricarica e in risparmio energetico. Riprende in carica.",
   "simple.tray.open": "Apri IndieMesh",

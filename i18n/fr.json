@@ -75,6 +75,7 @@
   "simple.service.stop": "Arrêter",
   "simple.service.paused": "En pause",
   "simple.service.paused_battery": "En pause pour économiser la batterie",
+  "simple.service.counts": "Connexion directe : {direct} · Joignables : {reachable}",
   "simple.settings.guard": "Mettre en pause si la batterie est faible",
   "simple.settings.guard.hint": "Sous 15 % hors charge et en mode économie d’énergie. Reprend en charge.",
   "simple.tray.open": "Ouvrir IndieMesh",

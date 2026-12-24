@@ -75,6 +75,7 @@
   "simple.service.stop": "Zatrzymaj",
   "simple.service.paused": "Wstrzymano",
   "simple.service.paused_battery": "Wstrzymano, aby oszczędzać baterię",
+  "simple.service.counts": "Połączeni bezpośrednio: {direct} · Osiągalni: {reachable}",
   "simple.settings.guard": "Wstrzymaj przy niskiej baterii",
   "simple.settings.guard.hint": "Poniżej 15 procent bez ładowania i w trybie oszczędzania. Wznawia się podczas ładowania.",
   "simple.tray.open": "Otwórz IndieMesh",

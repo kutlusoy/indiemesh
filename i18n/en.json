@@ -75,6 +75,7 @@
   "simple.service.stop": "Stop",
   "simple.service.paused": "Paused",
   "simple.service.paused_battery": "Paused to save battery",
+  "simple.service.counts": "Directly connected: {direct} · Reachable: {reachable}",
   "simple.settings.guard": "Pause when the battery is low",
   "simple.settings.guard.hint": "Below 15 percent while not charging, and in power saving mode. It continues when charging.",
   "simple.tray.open": "Open IndieMesh",

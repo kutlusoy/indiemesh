@@ -79,6 +79,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_service_stop" formatted="false">Durdur</string>
     <string name="simple_service_paused" formatted="false">Duraklatıldı</string>
     <string name="simple_service_paused_battery" formatted="false">Pil tasarrufu için duraklatıldı</string>
+    <string name="simple_service_counts" formatted="false">Doğrudan bağlı: {direct} · Erişilebilir: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pil azken duraklat</string>
     <string name="simple_settings_guard_hint" formatted="false">Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh’i aç</string>
