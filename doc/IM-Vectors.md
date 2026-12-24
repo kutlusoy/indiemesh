@@ -37,6 +37,20 @@ Every decoder of untrusted input is also run by tests against random and corrupt
 | responder_proof | `99f03977f57af6676233fca3e84e676e04b92ce4aead8989b34122abb54ddb20451234707d29d40fbf5140d9176dff1b0971fb104c247972684f53f5b2e9c99f55ea4a7f19ada14037c58b4a9b0d3e8419d3c8592022f9cb20559c825f2185fd2cdbed29c938383942004fa9d9e6763f010c4196addd` |
 | record | `c74aa801119a0a33e0a983b630c33de126fd61c52c90` |
 
+## Open handshake under a shared secret (Open Link Handshake Profile, post-quantum draft)
+
+The same test file, same seeds, secret `07 x 32`, `Noise_XXpsk2_25519_ChaChaPoly_SHA256` with the same prologue (see [IM-Links](IM-Links.md#41-shared-secret)). The entropy blocks are taken in the order they are asked for: 0 initiator static key, 1 the nonce of the hint (its first 4 octets), 2 initiator ephemeral key, 3 responder static key of the first read (which only finds the secret and is discarded), 4 responder static key, 5 responder ephemeral key. The first message is `e` and the sealed hint (4 octets nonce, 4 octets `SHA-256("IndieMesh/IM-0053/v1/psk-hint:" || secret || nonce)`), 56 octets in all; the others have the sizes of the plain handshake. `psk_next` is `SHA-256("IndieMesh/IM-0053/v1/psk-next:" || secret || handshake hash)`.
+
+| Message | Hex |
+| --- | --- |
+| psk_first | `e8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce2501ca04099baf3a2810c65a02c391c74af` |
+| psk_second | `006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60bea62487a5edbe22af6284286e0adc72e95f825e589e9f61315c905165f319a5c` |
+| psk_third | `319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa88c528ab3638fda78333f0a1ef0e25498d687746f9a7a993e4bfe85a4ab6f2591` |
+| psk_initiator_proof | `0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e24efd388f146f62975a3481e2fa91eab34e5412363f0d84c643300c429b6477a51935613e13f41e82f58a99ab64d4a58be4a60e85ea4ea9cd9c6c567c10a0dc8f8771e2a9d93abb94eabb47bc6345bf28` |
+| psk_responder_proof | `8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcafe502c6ec004d69a64de11e02a4c9e2767fec4e1c709f93ccba14dc279e943f79a6689f01559cdb45e60abf0d3ad95de7856d1c9b182cb14ea0c6e3312eda284cdf447abdf018b9109f71250571c898aa` |
+| psk_record | `f7f645eb6a3c4b019f0ba44190522a2cb226c8561b60` |
+| psk_next | `7a0c8c30280bf1ffbc0a749471b8c527322e66fbd00a624cff44dde22769a7d7` |
+
 ## Fragmented datagram profile (Authenticated Datagram Sessions, Bounded Authenticated Fragmentation)
 
 The same test file runs the fragmented profile with the same seeds and the same entropy stream (counter restarted), fragmented mode of the open handshake: the sealed fragments of the message `0123456789` sent with an MTU of 44, which leaves four octets of payload per fragment and gives three records. The plaintext layout of a fragment is pinned separately by the golden vector in `fragment/tests.rs`.

@@ -86,6 +86,67 @@ fn vectors_are_stable() {
     }
 }
 
+/// The open handshake under a shared secret (`Noise_XXpsk2`): the secret is
+/// `07 x 32`. The entropy blocks are used in the order they are asked for:
+/// 0 initiator static, 1 hint nonce (first 4 octets), 2 initiator ephemeral,
+/// 3 responder static of the probe read, 4 responder static, 5 responder ephemeral.
+fn psk_vectors() -> Vec<(&'static str, Vec<u8>)> {
+    COUNTER.with(|c| c.set(0));
+    let (a, b) = (key(1), key(2));
+    let psk = [7u8; 32];
+    let (initiator, first) = open::Initiator::start_psk(&a, None, psk, entropy).unwrap();
+    let (responder, second) = open::Responder::accept_psk(&b, entropy, &first, &[psk]).unwrap();
+    let (await_proof, third, initiator_proof) = initiator.receive(&a, &second).unwrap();
+    let next_initiator = await_proof.next_psk();
+    let pending = responder.receive(&b, &third, &initiator_proof).unwrap();
+    let next_responder = pending.next_psk();
+    assert_eq!(next_initiator, next_responder);
+    let (mut responder_session, responder_proof) = pending.admit(&b).unwrap();
+    let mut initiator_session = await_proof.finish(&responder_proof).unwrap();
+    let mut record = [0u8; 64];
+    let n = initiator_session.seal(b"vector", &mut record).unwrap();
+    let mut plain = [0u8; 64];
+    let m = responder_session.open(&record[..n], &mut plain).unwrap();
+    assert_eq!(&plain[..m], b"vector");
+    vec![
+        ("psk_first", first.to_vec()),
+        ("psk_second", second.to_vec()),
+        ("psk_third", third.to_vec()),
+        ("psk_initiator_proof", initiator_proof.to_vec()),
+        ("psk_responder_proof", responder_proof.to_vec()),
+        ("psk_record", record[..n].to_vec()),
+        ("psk_next", next_initiator.unwrap().to_vec()),
+    ]
+}
+
+const PINNED_PSK: &[(&str, &str)] = &[
+    ("psk_first", "e8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce2501ca04099baf3a2810c65a02c391c74af"),
+    ("psk_second", "006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60bea62487a5edbe22af6284286e0adc72e95f825e589e9f61315c905165f319a5c"),
+    ("psk_third", "319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa88c528ab3638fda78333f0a1ef0e25498d687746f9a7a993e4bfe85a4ab6f2591"),
+    ("psk_initiator_proof", "0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e24efd388f146f62975a3481e2fa91eab34e5412363f0d84c643300c429b6477a51935613e13f41e82f58a99ab64d4a58be4a60e85ea4ea9cd9c6c567c10a0dc8f8771e2a9d93abb94eabb47bc6345bf28"),
+    ("psk_responder_proof", "8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcafe502c6ec004d69a64de11e02a4c9e2767fec4e1c709f93ccba14dc279e943f79a6689f01559cdb45e60abf0d3ad95de7856d1c9b182cb14ea0c6e3312eda284cdf447abdf018b9109f71250571c898aa"),
+    ("psk_record", "f7f645eb6a3c4b019f0ba44190522a2cb226c8561b60"),
+    ("psk_next", "7a0c8c30280bf1ffbc0a749471b8c527322e66fbd00a624cff44dde22769a7d7"),
+];
+
+#[test]
+#[ignore]
+fn print_psk_vectors() {
+    for (name, bytes) in psk_vectors() {
+        println!("(\"{name}\", \"{}\"),", hex(&bytes));
+    }
+}
+
+#[test]
+fn psk_vectors_are_stable() {
+    let produced = psk_vectors();
+    assert_eq!(produced.len(), PINNED_PSK.len());
+    for ((name, bytes), (pinned_name, pinned)) in produced.iter().zip(PINNED_PSK) {
+        assert_eq!(name, pinned_name);
+        assert_eq!(&hex(bytes), pinned, "{name}");
+    }
+}
+
 /// Two sessions of `mode` from the open datagram handshake (IM-Links: open handshake), with the fixed entropy.
 fn open_pair(
     mode: open::datagram::Mode,

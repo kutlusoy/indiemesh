@@ -236,10 +236,19 @@ def dh(priv, pub):
     return priv.exchange(X25519PublicKey.from_public_bytes(pub))
 
 
+def hkdf3(ck, ikm):
+    temp = hmac_sha256(ck, ikm)
+    o1 = hmac_sha256(temp, b"\x01")
+    o2 = hmac_sha256(temp, o1 + b"\x02")
+    o3 = hmac_sha256(temp, o2 + b"\x03")
+    return o1, o2, o3
+
+
 class Symmetric:
     NAME = b"Noise_XX_25519_ChaChaPoly_SHA256"
 
-    def __init__(self, prologue):
+    def __init__(self, prologue, name=None):
+        self.NAME = name or self.NAME
         self.h = sha(self.NAME) if len(self.NAME) > 32 else self.NAME.ljust(32, b"\0")
         self.ck = self.h
         self.k = None
@@ -248,6 +257,12 @@ class Symmetric:
 
     def mix_hash(self, data):
         self.h = sha(self.h, data)
+
+    def mix_key_and_hash(self, ikm):
+        self.ck, temp_h, temp_k = hkdf3(self.ck, ikm)
+        self.mix_hash(temp_h)
+        self.k = temp_k
+        self.n = 0
 
     def mix_key(self, ikm):
         self.ck, self.k = hkdf2(self.ck, ikm)
@@ -332,6 +347,47 @@ def check_handshake(rows):
     check(sender.seal(b"vector").hex() == rows["record"], "first application record")
 
 
+def check_psk_handshake(rows):
+    """Noise_XXpsk2 with the hint payload (IM-Links: shared secret)."""
+    psk = bytes([7]) * 32
+    seed_a, seed_b = bytes([1]) * 32, bytes([2]) * 32
+    ident = {}
+    for name, seed in (("a", seed_a), ("b", seed_b)):
+        ident[name] = bytes.fromhex("002408011220") + raw_public(Ed25519PrivateKey.from_private_bytes(seed))
+    key = lambda i: X25519PrivateKey.from_private_bytes(entropy_block(i))
+    s_i, e_i, s_r, e_r = key(0), key(2), key(4), key(5)
+    nonce = entropy_block(1)[:4]
+    hint = nonce + sha(b"IndieMesh/IM-0053/v1/psk-hint:", psk, nonce)[:4]
+    sym = Symmetric(b"IndieMesh/IM-0036/v1", b"Noise_XXpsk2_25519_ChaChaPoly_SHA256")
+    e_i_pub, e_r_pub, s_i_pub, s_r_pub = (raw_public(k) for k in (e_i, e_r, s_i, s_r))
+    sym.mix_hash(e_i_pub)
+    sym.mix_key(e_i_pub)
+    m1 = e_i_pub + sym.encrypt_and_hash(hint)
+    sym.mix_hash(e_r_pub)
+    sym.mix_key(e_r_pub)
+    sym.mix_key(dh(e_r, e_i_pub))
+    enc_s_r = sym.encrypt_and_hash(s_r_pub)
+    sym.mix_key(dh(s_r, e_i_pub))
+    sym.mix_key_and_hash(psk)
+    m2 = e_r_pub + enc_s_r + sym.encrypt_and_hash(b"")
+    enc_s_i = sym.encrypt_and_hash(s_i_pub)
+    sym.mix_key(dh(s_i, e_r_pub))
+    m3 = enc_s_i + sym.encrypt_and_hash(b"")
+    check(m1.hex() == rows["psk_first"], "psk handshake message 1")
+    check(m2.hex() == rows["psk_second"], "psk handshake message 2")
+    check(m3.hex() == rows["psk_third"], "psk handshake message 3")
+    h = sym.h
+    c1, c2 = sym.split()
+    check(proof_record(Cipher(c1), seed_a, ident["a"], 1, h).hex() == rows["psk_initiator_proof"],
+          "psk initiator proof record")
+    check(proof_record(Cipher(c2), seed_b, ident["b"], 2, h).hex() == rows["psk_responder_proof"],
+          "psk responder proof record")
+    sender = Cipher(c1)
+    sender.n = 1
+    check(sender.seal(b"vector").hex() == rows["psk_record"], "psk first application record")
+    check(sha(b"IndieMesh/IM-0053/v1/psk-next:", psk, h).hex() == rows["psk_next"], "psk next secret")
+
+
 def main():
     rows = load()
     check_routing(rows)
@@ -340,6 +396,7 @@ def main():
     check_address(rows)
     check_transport(rows)
     check_handshake(rows)
+    check_psk_handshake(rows)
     if failures:
         print(f"{len(failures)} check(s) failed")
         return 1
