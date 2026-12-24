@@ -2000,3 +2000,30 @@ fn a_shared_secret_works_over_udp_direct_and_served() {
     assert_eq!(server.psk_state()[0].1, client.psk_state()[0].1);
     assert_ne!(server.psk_state()[0].1, secret);
 }
+
+#[test]
+fn a_plain_session_with_a_contact_that_has_a_secret_asks_to_pair_again() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    // A lost its secret (a restored backup); B still holds it.
+    b.set_psk(ida, [4; 32]);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        a.connect_tcp(left, Some(idb), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert!(b.needs_repair(ida));
+    assert!(!a.needs_repair(idb));
+    // Pairing again in person renews the secret and clears the hint.
+    let secret = a.offer_pairing().unwrap();
+    b.set_psk(ida, secret);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| a.accept_tcp(right, |_| true, WAIT));
+        b.connect_tcp(left, Some(ida), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert!(!b.needs_repair(ida));
+}

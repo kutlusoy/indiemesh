@@ -14,6 +14,7 @@
   "simple.home.empty": "連絡先はまだありません。下の「連絡先を追加」を使ってください。",
   "simple.contact.online": "オンライン",
   "simple.contact.offline": "圏外",
+  "simple.contact.repair": "保護されていません。もう一度直接ペアリングしてください。",
   "simple.contact.blocked": "ブロック中",
   "simple.contact.rename": "名前を変更",
   "simple.contact.block": "ブロック",

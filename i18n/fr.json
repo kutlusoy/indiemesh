@@ -14,6 +14,7 @@
   "simple.home.empty": "Pas encore de contacts. Utilisez « Ajouter un contact » ci-dessous.",
   "simple.contact.online": "En ligne",
   "simple.contact.offline": "Hors de portée",
+  "simple.contact.repair": "Non protégé. Appairez-vous de nouveau en personne.",
   "simple.contact.blocked": "Bloqué",
   "simple.contact.rename": "Renommer",
   "simple.contact.block": "Bloquer",

@@ -18,6 +18,7 @@ struct Contact {
     QString address;
     bool blocked = false;
     bool online = false;
+    bool repair = false;
     int unread = 0;
 };
 

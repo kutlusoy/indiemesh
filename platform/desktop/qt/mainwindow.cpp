@@ -879,6 +879,7 @@ void MainWindow::refresh() {
         list_->clear();
         for (const Contact &c : home.contacts) {
             const QString state = strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
+                                                        : c.repair ? QStringLiteral("simple.contact.repair")
                                                         : c.online ? QStringLiteral("simple.contact.online")
                                                                    : QStringLiteral("simple.contact.offline"));
             const QString news = c.unread > 0
@@ -902,6 +903,7 @@ void MainWindow::openContact(int row) {
     contactName_->setText(c.name);
     contactAddress_->setText(c.address);
     contactState_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
+                                                  : c.repair ? QStringLiteral("simple.contact.repair")
                                                   : c.online ? QStringLiteral("simple.contact.online")
                                                              : QStringLiteral("simple.contact.offline")));
     contactBlock_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.unblock") : QStringLiteral("simple.contact.block")));

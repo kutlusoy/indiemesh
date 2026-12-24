@@ -86,6 +86,7 @@ pub struct Row {
     pub address: String,
     pub blocked: bool,
     pub online: bool,
+    pub repair: bool,
 }
 
 /// Everything the home screen shows.
@@ -408,6 +409,7 @@ fn row(contact: Contact) -> Row {
         address: im_app::easy::host_text(&contact.address),
         blocked: contact.blocked,
         online: contact.online,
+        repair: contact.repair,
     }
 }
 

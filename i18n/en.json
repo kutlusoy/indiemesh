@@ -14,6 +14,7 @@
   "simple.home.empty": "No contacts yet. Use \"Add contact\" below.",
   "simple.contact.online": "Online",
   "simple.contact.offline": "Not in reach",
+  "simple.contact.repair": "Not protected. Pair again in person.",
   "simple.contact.blocked": "Blocked",
   "simple.contact.rename": "Rename",
   "simple.contact.block": "Block",

@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">Henüz kişi yok. Aşağıdaki \"Kişi ekle\"yi kullanın.</string>
     <string name="simple_contact_online" formatted="false">Çevrimiçi</string>
     <string name="simple_contact_offline" formatted="false">Menzil dışında</string>
+    <string name="simple_contact_repair" formatted="false">Korumasız. Yüz yüze yeniden eşleştirin.</string>
     <string name="simple_contact_blocked" formatted="false">Engellendi</string>
     <string name="simple_contact_rename" formatted="false">Yeniden adlandır</string>
     <string name="simple_contact_block" formatted="false">Engelle</string>

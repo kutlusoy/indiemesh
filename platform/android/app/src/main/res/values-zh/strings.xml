@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">还没有联系人。请使用下方的“添加联系人”。</string>
     <string name="simple_contact_online" formatted="false">在线</string>
     <string name="simple_contact_offline" formatted="false">不在范围内</string>
+    <string name="simple_contact_repair" formatted="false">未受保护。请当面重新配对。</string>
     <string name="simple_contact_blocked" formatted="false">已屏蔽</string>
     <string name="simple_contact_rename" formatted="false">重命名</string>
     <string name="simple_contact_block" formatted="false">屏蔽</string>

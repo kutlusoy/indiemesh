@@ -319,6 +319,8 @@ pub struct Node {
     pairing: Option<Psk>,
     strict_psk: bool,
     psk_changed: bool,
+    /// Contacts with a secret that last met this node in a plain session.
+    unpaired: HashSet<PeerId>,
 }
 
 struct UdpServer {
@@ -377,6 +379,7 @@ impl Node {
             pairing: None,
             strict_psk: false,
             psk_changed: false,
+            unpaired: HashSet::new(),
         })
     }
 
@@ -509,6 +512,12 @@ impl Node {
     }
 
     /// True once after the secrets changed: the state is to be saved.
+    /// True when the last session with `peer` was plain although a secret is
+    /// shared with it: one side lost the secret, so pair again in person.
+    pub fn needs_repair(&self, peer: PeerId) -> bool {
+        self.unpaired.contains(&peer)
+    }
+
     pub fn take_psk_changed(&mut self) -> bool {
         std::mem::take(&mut self.psk_changed)
     }
@@ -546,6 +555,7 @@ impl Node {
 
     fn renew_or_bind_psk(&mut self, peer: PeerId, used: Option<Psk>, next: Option<Psk>) {
         let Some(next) = next else {
+            self.renew_psk(peer, None);
             return;
         };
         if used.is_some() && used == self.pairing && !self.psks.contains_key(&peer) {
@@ -564,10 +574,14 @@ impl Node {
     }
 
     fn renew_psk(&mut self, peer: PeerId, next: Option<Psk>) {
-        self.psk_changed = true;
         let Some(next) = next else {
+            if self.psks.contains_key(&peer) {
+                self.unpaired.insert(peer);
+            }
             return;
         };
+        self.psk_changed = true;
+        self.unpaired.remove(&peer);
         if let Some(pair) = self.psks.get_mut(&peer) {
             pair.previous = Some(pair.current);
             pair.current = next;

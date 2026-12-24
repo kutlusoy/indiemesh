@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">Noch keine Kontakte. Nutze unten \"Kontakt hinzufügen\".</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Nicht in Reichweite</string>
+    <string name="simple_contact_repair" formatted="false">Nicht geschützt. Kopple euch erneut persönlich.</string>
     <string name="simple_contact_blocked" formatted="false">Gesperrt</string>
     <string name="simple_contact_rename" formatted="false">Umbenennen</string>
     <string name="simple_contact_block" formatted="false">Sperren</string>

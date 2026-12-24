@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">Nog geen contacten. Gebruik hieronder \"Contact toevoegen\".</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Buiten bereik</string>
+    <string name="simple_contact_repair" formatted="false">Niet beschermd. Koppel opnieuw in persoon.</string>
     <string name="simple_contact_blocked" formatted="false">Geblokkeerd</string>
     <string name="simple_contact_rename" formatted="false">Hernoemen</string>
     <string name="simple_contact_block" formatted="false">Blokkeren</string>

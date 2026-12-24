@@ -376,7 +376,8 @@ fn home(app: &App) -> String {
         out.push_str(&format!("unread\t{}\t{count}\n", address_text(&address)));
     }
     for row in home.contacts {
-        let flags = u8::from(row.blocked) | (u8::from(row.online) << 1);
+        let flags =
+            u8::from(row.blocked) | (u8::from(row.online) << 1) | (u8::from(row.repair) << 2);
         let name = row.name.replace(['\t', '\n', '\r'], " ");
         out.push_str(&format!("contact\t{name}\t{}\t{flags}\n", row.address));
     }

@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">Pas encore de contacts. Utilisez « Ajouter un contact » ci-dessous.</string>
     <string name="simple_contact_online" formatted="false">En ligne</string>
     <string name="simple_contact_offline" formatted="false">Hors de portée</string>
+    <string name="simple_contact_repair" formatted="false">Non protégé. Appairez-vous de nouveau en personne.</string>
     <string name="simple_contact_blocked" formatted="false">Bloqué</string>
     <string name="simple_contact_rename" formatted="false">Renommer</string>
     <string name="simple_contact_block" formatted="false">Bloquer</string>

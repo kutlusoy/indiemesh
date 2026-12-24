@@ -510,6 +510,7 @@ public final class SimpleActivity extends Activity {
                 count++;
                 int flags = parse(line[3]);
                 String state = (flags & 1) != 0 ? t("simple.contact.blocked")
+                        : (flags & 4) != 0 ? t("simple.contact.repair")
                         : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
                 String name = line[1];
                 String who = line[2];
@@ -684,14 +685,17 @@ public final class SimpleActivity extends Activity {
             if (answer == null || screen != Screen.CONTACT) return;
             boolean blocked = false;
             boolean online = false;
+            boolean repair = false;
             for (String[] line : answer.lines) {
                 if (line.length >= 4 && line[0].equals("contact") && line[2].equals(contactAddress)) {
                     int flags = parse(line[3]);
                     blocked = (flags & 1) != 0;
                     online = (flags & 2) != 0;
+                    repair = (flags & 4) != 0;
                 }
             }
             state.setText(blocked ? t("simple.contact.blocked")
+                    : repair ? t("simple.contact.repair")
                     : online ? t("simple.contact.online") : t("simple.contact.offline"));
             if (blocked) {
                 toggle.setText(t("simple.contact.unblock"));

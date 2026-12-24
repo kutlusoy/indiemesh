@@ -107,6 +107,8 @@ pub struct Contact {
     pub blocked: bool,
     /// Connected right now.
     pub online: bool,
+    /// The last session ran without the shared secret: pair again in person.
+    pub repair: bool,
 }
 
 /// When to offer the backup (IM-Clients: simple mode): after first use, then every
@@ -666,6 +668,7 @@ impl Easy {
                     label: self.labels.get(&peer).cloned().unwrap_or_default(),
                     blocked: entry.level() == Level::Blocked,
                     online: online.contains(&peer),
+                    repair: self.node.needs_repair(peer),
                 }
             })
             .collect();

@@ -18,7 +18,7 @@ pub struct Summary {
     pub address: String,
     pub backup_due: bool,
     /// name, address, blocked, online
-    pub contacts: Vec<(String, String, bool, bool)>,
+    pub contacts: Vec<(String, String, bool, bool, bool)>,
     /// address, unread messages
     pub unread: Vec<(String, usize)>,
 }
@@ -54,6 +54,7 @@ pub fn parse_home(text: &Text, answer: &str) -> Option<Summary> {
                     (*address).to_owned(),
                     flags & 1 != 0,
                     flags & 2 != 0,
+                    flags & 4 != 0,
                 ));
             }
             _ => return None,
@@ -83,9 +84,11 @@ pub fn render_contacts(text: &Text, summary: &Summary) -> String {
         return format!("{}\n", text.get("simple.home.empty"));
     }
     let mut out = String::new();
-    for (name, address, blocked, online) in &summary.contacts {
+    for (name, address, blocked, online, repair) in &summary.contacts {
         let state = if *blocked {
             text.get("simple.contact.blocked")
+        } else if *repair {
+            text.get("simple.contact.repair")
         } else if *online {
             text.get("simple.contact.online")
         } else {

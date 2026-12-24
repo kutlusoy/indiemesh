@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">連絡先はまだありません。下の「連絡先を追加」を使ってください。</string>
     <string name="simple_contact_online" formatted="false">オンライン</string>
     <string name="simple_contact_offline" formatted="false">圏外</string>
+    <string name="simple_contact_repair" formatted="false">保護されていません。もう一度直接ペアリングしてください。</string>
     <string name="simple_contact_blocked" formatted="false">ブロック中</string>
     <string name="simple_contact_rename" formatted="false">名前を変更</string>
     <string name="simple_contact_block" formatted="false">ブロック</string>

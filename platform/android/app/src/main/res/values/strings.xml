@@ -16,6 +16,7 @@
     <string name="simple_home_empty" formatted="false">No contacts yet. Use \"Add contact\" below.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Not in reach</string>
+    <string name="simple_contact_repair" formatted="false">Not protected. Pair again in person.</string>
     <string name="simple_contact_blocked" formatted="false">Blocked</string>
     <string name="simple_contact_rename" formatted="false">Rename</string>
     <string name="simple_contact_block" formatted="false">Block</string>
