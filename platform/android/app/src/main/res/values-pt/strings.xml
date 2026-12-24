@@ -91,6 +91,8 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_scan_denied" formatted="false">Digitalizar precisa da câmara. Podes sempre colar o endereço.</string>
     <string name="simple_error_not_contact" formatted="false">O chat só funciona com contactos. Adicione primeiro esta pessoa.</string>
     <string name="simple_error_chat" formatted="false">Não é possível enviar esta mensagem (vazia, demasiado longa ou demasiadas em espera).</string>
+    <string name="simple_chat_ping" formatted="false">Ping</string>
+    <string name="simple_error_ping" formatted="false">Acabou de enviar um ping. Aguarde um momento.</string>
     <string name="simple_error_file" formatted="false">Não é possível enviar este ficheiro (vazio, mais de 16 MB, demasiados em simultâneo ou sem espaço).</string>
     <string name="simple_file_attach" formatted="false">Enviar ficheiro ou imagem</string>
     <string name="simple_file_accept" formatted="false">Aceitar</string>

@@ -1048,6 +1048,17 @@ public final class SimpleActivity extends Activity {
         who.setTextColor(ink());
         who.setPadding(dp(12), 0, 0, 0);
         head.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
+        if (!chatRoom) {
+            TextView ping = new TextView(this);
+            ping.setText("\uD83D\uDD14");
+            ping.setTextSize(20);
+            ping.setGravity(Gravity.CENTER);
+            ping.setContentDescription(t("simple.chat.ping"));
+            ping.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("chat-ping", contactAddress), a -> {
+                if (a != null && !a.ok) note(a); else loadChat();
+            }));
+            head.addView(ping, new LinearLayout.LayoutParams(dp(40), dp(40)));
+        }
         TextView more = new TextView(this);
         more.setText("\u22EE");
         more.setTextSize(22);
@@ -1280,7 +1291,7 @@ public final class SimpleActivity extends Activity {
                 int flags = parse(line[2]);
                 boolean mine = (flags & 1) != 0;
                 String mark = !mine || chatRoom ? "" : (flags & 2) != 0 ? " \u2713" : " \u2026";
-                String body = unescape(line[chatRoom ? 5 : 4]);
+                String body = (flags & 4) != 0 ? "\uD83D\uDD14 " + t("simple.chat.ping") : unescape(line[chatRoom ? 5 : 4]);
                 if (chatRoom && !mine) body = line[4] + ": " + body;
                 long ms = 0;
                 try { ms = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }

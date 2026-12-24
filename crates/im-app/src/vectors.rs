@@ -52,6 +52,7 @@ fn vectors() -> Vec<(&'static str, Vec<u8>)> {
             chat::encode([7; 8], 1_800_000_000_000, "hello"),
         ),
         ("chat_ack", chat::ack([7; 8])),
+        ("chat_ping", chat::encode_ping([7; 8], 1_800_000_000_000)),
         ("service_id_file", file::service().as_bytes().to_vec()),
         (
             "file_offer",
@@ -147,6 +148,7 @@ const PINNED: &[(&str, &str)] = &[
     ("service_id_room", "52eeebc6f1aec44efc15d795efb7e469"),
     ("chat_text", "01010707070707070707000001a3185c5000000568656c6c6f"),
     ("chat_ack", "01020707070707070707"),
+    ("chat_ping", "01030707070707070707000001a3185c5000"),
     ("service_id_file", "0f1384cabaa6bedcb11db0f16e661973"),
     ("file_offer", "01010505050505050505000003e8060606060606060606060606060606060606060606060606060606060606060605612e6a7067"),
     ("file_accept", "010205050505050505050000012c"),

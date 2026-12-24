@@ -27,6 +27,7 @@ usage: indiemesh [--data-dir DIR] <command>
   relay on|off             help others reach each other (on by default)
   contacts                 list contacts
   chat ADDRESS [TEXT]      send a text to a contact, or show the conversation
+  ping ADDRESS             ping a contact (a signal, no text)
   send ADDRESS PATH        send a file or picture to a contact
   files ADDRESS            list the files with a contact (id, direction, size, state)
   accept ID | refuse ID    take or decline an offered file
@@ -200,6 +201,11 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
                     if let ["msg", _, flags, _, text] = f.as_slice() {
                         let mine = flags.parse::<u8>().unwrap_or(0) & 1 != 0;
                         let text = im_simple::command::unescape(text).replace('\n', " / ");
+                        let text = if flags.parse::<u8>().unwrap_or(0) & 4 != 0 {
+                            "(ping)".to_owned()
+                        } else {
+                            text
+                        };
                         println!("{} {text}", if mine { ">" } else { "<" });
                     }
                 }
@@ -208,6 +214,7 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
             }
             Err(e) => fail(&e),
         },
+        ["ping", address] => note(&["chat-ping", address]),
         ["send", address, path] => note(&["file-send", address, path]),
         ["files", address] => match ask(dir, &["files", address]) {
             Ok(answer) => {

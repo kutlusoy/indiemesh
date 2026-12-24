@@ -32,6 +32,8 @@ public final class SimpleService extends Service {
     static final String STOP = "com.kutlusoy.indiemesh.STOP";
     private static final String CHANNEL = "simple";
     private static final int ID = 7;
+    private static final String ALERTS = "alerts";
+    private static final int ALERT_ID = 8;
     private static final int LOW = 15;
     private static final int OK = 25;
     private static final long WATCH_SECONDS = 15;
@@ -127,6 +129,25 @@ public final class SimpleService extends Service {
         show();
     }
 
+    /** Unread messages at the last look; -1 before the first. A rise makes a sound. */
+    private int lastNews = -1;
+
+    private void alert(int news) {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(
+                ALERTS, SimpleText.get(this, "simple.nav.chats"), NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(this, 1,
+                new Intent(this, SimpleActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        manager.notify(ALERT_ID, new Notification.Builder(this, ALERTS)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(SimpleText.get(this, "simple.chat.new",
+                        java.util.Collections.singletonMap("count", String.valueOf(news))))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build());
+    }
+
     private void show() {
         SimpleHost host = SimpleHost.get();
         String line;
@@ -145,6 +166,10 @@ public final class SimpleService extends Service {
                         try { news += Integer.parseInt(row[2]); } catch (NumberFormatException ignored) { }
                     }
                 }
+            }
+            if (home != null) {
+                if (lastNews >= 0 && news > lastNews) alert(news);
+                lastNews = news;
             }
             if (news > 0) {
                 line = SimpleText.get(this, "simple.chat.new",

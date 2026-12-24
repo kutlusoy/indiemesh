@@ -87,6 +87,8 @@
   "simple.scan.denied": "Taramak için kamera gerekir. Adresi yine de yapıştırabilirsin.",
   "simple.error.not_contact": "Sohbet yalnızca kişilerle çalışır. Önce bu kişiyi ekleyin.",
   "simple.error.chat": "Bu ileti gönderilemez (boş, çok uzun veya çok fazla bekleyen var).",
+  "simple.chat.ping": "Ping",
+  "simple.error.ping": "Az önce ping gönderdin. Biraz bekle.",
   "simple.error.file": "Bu dosya gönderilemiyor (boş, 16 MB üstü, aynı anda çok fazla ya da yer yok).",
   "simple.file.attach": "Dosya veya resim gönder",
   "simple.file.accept": "Kabul et",

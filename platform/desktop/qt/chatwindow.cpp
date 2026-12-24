@@ -60,6 +60,9 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     attach_ = new QPushButton(QStringLiteral("+"));
     attach_->setProperty("ghost", true);
     attach_->setVisible(!room_);
+    ping_ = new QPushButton(QString::fromUtf8("\xF0\x9F\x94\x94"));
+    ping_->setProperty("ghost", true);
+    ping_->setVisible(!room_);
     files_ = new QListWidget;
     files_->setMaximumHeight(110);
     files_->setVisible(false);
@@ -70,6 +73,7 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     setAcceptDrops(!room_);
     auto *row = new QHBoxLayout;
     row->addWidget(attach_);
+    row->addWidget(ping_);
     row->addWidget(input_, 1);
     row->addWidget(send_);
     auto *column = new QVBoxLayout(this);
@@ -101,6 +105,13 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
         const QString path = QFileDialog::getOpenFileName(this, strings_.get(QStringLiteral("simple.file.attach")));
         if (!path.isEmpty()) sendFile(path);
     });
+    connect(ping_, &QPushButton::clicked, this, [this] {
+        QString answer;
+        if (!client_.request({QStringLiteral("chat-ping"), address_}, &answer)) return;
+        const Note note = ControlClient::parseNote(answer);
+        if (!note.ok) QMessageBox::warning(this, QStringLiteral("IndieMesh"), strings_.format(note.key, note.args));
+        reload();
+    });
     connect(accept_, &QPushButton::clicked, this, [this] { fileAction(QStringLiteral("file-accept")); });
     connect(decline_, &QPushButton::clicked, this, [this] { fileAction(QStringLiteral("file-refuse")); });
     connect(save_, &QPushButton::clicked, this, [this] { fileAction(QStringLiteral("file-save")); });
@@ -117,6 +128,7 @@ void ChatWindow::applyTexts() {
     send_->setText(strings_.get(QStringLiteral("simple.chat.send")));
     clear_->setText(strings_.get(room_ ? QStringLiteral("simple.room.leave") : QStringLiteral("simple.chat.clear")));
     share_->setText(strings_.get(QStringLiteral("simple.room.share")));
+    ping_->setToolTip(strings_.get(QStringLiteral("simple.chat.ping")));
     attach_->setToolTip(strings_.get(QStringLiteral("simple.file.attach")));
     accept_->setText(strings_.get(QStringLiteral("simple.file.accept")));
     decline_->setText(strings_.get(QStringLiteral("simple.file.decline")));
@@ -243,7 +255,7 @@ void ChatWindow::reload() {
         if (f.size() < (room_ ? 6 : 5) || f.at(0) != QLatin1String("msg")) continue;
         const int flags = f.at(2).toInt();
         const bool mine = (flags & 1) != 0;
-        const QString body = room_ && !mine ? f.at(4) + QStringLiteral(": ") + unescape(f.at(5)) : unescape(f.at(room_ ? 5 : 4));
+        const QString body = (flags & 4) ? QString::fromUtf8("\xF0\x9F\x94\x94 ") + strings_.get(QStringLiteral("simple.chat.ping")) : room_ && !mine ? f.at(4) + QStringLiteral(": ") + unescape(f.at(5)) : unescape(f.at(room_ ? 5 : 4));
         const QString mark = !mine || room_ ? QString() : (flags & 2) ? QStringLiteral(" \u2713") : QStringLiteral(" \u2026");
         const QString time = QDateTime::fromMSecsSinceEpoch(f.at(3).toLongLong()).toString(QStringLiteral("HH:mm"));
         out << QStringLiteral("%1 %2  %3%4").arg(mine ? QStringLiteral(">") : QStringLiteral("<"), body, time, mark);

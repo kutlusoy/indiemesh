@@ -91,6 +91,8 @@
     <string name="simple_scan_denied" formatted="false">扫描需要相机。你仍然可以粘贴地址。</string>
     <string name="simple_error_not_contact" formatted="false">聊天仅限联系人。请先添加此人。</string>
     <string name="simple_error_chat" formatted="false">无法发送此消息（为空、过长或等待中的太多）。</string>
+    <string name="simple_chat_ping" formatted="false">提醒</string>
+    <string name="simple_error_ping" formatted="false">你刚刚发送过提醒，请稍等。</string>
     <string name="simple_error_file" formatted="false">无法发送此文件（为空、超过 16 MB、同时太多或空间不足）。</string>
     <string name="simple_file_attach" formatted="false">发送文件或图片</string>
     <string name="simple_file_accept" formatted="false">接受</string>

@@ -91,6 +91,8 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_scan_denied" formatted="false">Scanning needs the camera. You can still paste the address.</string>
     <string name="simple_error_not_contact" formatted="false">Chat works with contacts only. Add this person first.</string>
     <string name="simple_error_chat" formatted="false">This message cannot be sent (empty, too long, or too many waiting).</string>
+    <string name="simple_chat_ping" formatted="false">Ping</string>
+    <string name="simple_error_ping" formatted="false">You just pinged. Wait a moment.</string>
     <string name="simple_error_file" formatted="false">This file cannot be sent (empty, over 16 MB, too many at once, or no space).</string>
     <string name="simple_file_attach" formatted="false">Send a file or picture</string>
     <string name="simple_file_accept" formatted="false">Accept</string>

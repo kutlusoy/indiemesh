@@ -87,6 +87,8 @@
   "simple.scan.denied": "Per la scansione serve la fotocamera. Puoi comunque incollare l’indirizzo.",
   "simple.error.not_contact": "La chat funziona solo con i contatti. Aggiungi prima questa persona.",
   "simple.error.chat": "Questo messaggio non può essere inviato (vuoto, troppo lungo o troppi in attesa).",
+  "simple.chat.ping": "Ping",
+  "simple.error.ping": "Hai appena inviato un ping. Attendi un momento.",
   "simple.error.file": "Questo file non può essere inviato (vuoto, oltre 16 MB, troppi insieme o spazio esaurito).",
   "simple.file.attach": "Invia un file o un'immagine",
   "simple.file.accept": "Accetta",

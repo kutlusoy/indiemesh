@@ -140,6 +140,7 @@ Pinned by the same file ([Chat](IM-Applications.md#36-chat), rooms). Identities 
 | Service identifier of `indiemesh/room/1` | `52eeebc6f1aec44efc15d795efb7e469` |
 | Chat text: id `07 x 8`, time 1800000000000, `hello` | `01010707070707070707000001a3185c5000000568656c6c6f` |
 | Chat ack: id `07 x 8` | `01020707070707070707` |
+| Chat ping: id `07 x 8`, time 1800000000000 (kind 3, no text) | `01030707070707070707000001a3185c5000` |
 | Service identifier of `indiemesh/file/1` | `0f1384cabaa6bedcb11db0f16e661973` |
 | File OFFER: id `05 x 8`, size 1000, SHA-256 field `06 x 32`, name `a.jpg` | `01010505050505050505000003e8060606060606060606060606060606060606060606060606060606060606060605612e6a7067` |
 | File ACCEPT: id `05 x 8`, offset 300 | `010205050505050505050000012c` |

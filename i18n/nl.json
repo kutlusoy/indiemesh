@@ -87,6 +87,8 @@
   "simple.scan.denied": "Scannen heeft de camera nodig. Je kunt het adres ook plakken.",
   "simple.error.not_contact": "Chat werkt alleen met contacten. Voeg deze persoon eerst toe.",
   "simple.error.chat": "Dit bericht kan niet worden verstuurd (leeg, te lang of te veel wachtend).",
+  "simple.chat.ping": "Ping",
+  "simple.error.ping": "Je hebt zojuist gepingd. Wacht even.",
   "simple.error.file": "Dit bestand kan niet worden verzonden (leeg, boven 16 MB, te veel tegelijk of geen ruimte).",
   "simple.file.attach": "Bestand of afbeelding sturen",
   "simple.file.accept": "Accepteren",

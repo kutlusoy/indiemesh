@@ -269,6 +269,19 @@ impl App {
         }
     }
 
+    pub fn chat_ping(&mut self, address: &str) -> Note {
+        match self.easy.chat_ping(address) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(EasyError::Chat(im_app::chat::ChatError::TooSoon)) => {
+                Note::error("simple.error.ping")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
     pub fn room_new(&mut self, name: &str, hours: &str) -> Note {
         let Ok(hours) = hours.parse::<u32>() else {
             return Note::error("simple.error.room");

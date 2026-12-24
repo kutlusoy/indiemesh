@@ -555,6 +555,25 @@ impl Easy {
             .map_err(EasyError::Chat)
     }
 
+    /// Pings a contact: a signal that asks for attention (see `chat`).
+    pub fn chat_ping(&mut self, text: &str) -> Result<(), EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        let known = self
+            .trust
+            .get(&peer)
+            .is_some_and(|e| e.level() == Level::Verified);
+        if !known {
+            return Err(EasyError::NotContact);
+        }
+        let now_ms = seconds().saturating_mul(1000);
+        self.chat
+            .ping(peer, now_ms)
+            .map(|_| ())
+            .map_err(EasyError::Chat)
+    }
+
     /// A new room for `hours`; the invite link to hand out.
     pub fn room_new(&mut self, name: &str, hours: u32) -> Result<String, EasyError> {
         let now_ms = seconds().saturating_mul(1000);

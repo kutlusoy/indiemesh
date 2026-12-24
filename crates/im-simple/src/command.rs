@@ -126,6 +126,7 @@ pub fn run(
             out
         }
         ("chat-send", [address, text]) => note(&app.chat_send(address, &unescape(text))),
+        ("chat-ping", [address]) => note(&app.chat_ping(address)),
         ("chat-read", [address]) => note(&app.chat_read(address)),
         ("chat-clear", [address]) => note(&app.chat_clear(address)),
         ("chat-log", [address, since]) => chat_log(app, address, since),
@@ -300,7 +301,8 @@ fn chat_log(app: &App, address: &str, since: &str) -> String {
             let mut lines = Vec::new();
             let mut size = 0;
             for e in list.iter().rev() {
-                let flags = u8::from(e.outgoing) | (u8::from(e.delivered) << 1);
+                let flags =
+                    u8::from(e.outgoing) | (u8::from(e.delivered) << 1) | (u8::from(e.ping) << 2);
                 let line = format!(
                     "msg\t{}\t{flags}\t{}\t{}\n",
                     e.counter,
