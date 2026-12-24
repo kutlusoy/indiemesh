@@ -195,7 +195,14 @@ jobs:
         run: sh platform/android/build-native.sh
       - name: Assemble debug, release and instrumentation APKs
         working-directory: platform/android
-        run: gradle --no-daemon :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest
+        shell: bash
+        # Maven Central answers 429 now and then; a failed download is retried, a real build error fails all three tries.
+        run: |
+          for try in 1 2 3; do
+            gradle --no-daemon :app:assembleDebug :app:assembleRelease :app:assembleDebugAndroidTest && exit 0
+            echo "attempt $try failed"; sleep $((try * 60))
+          done
+          exit 1
       - name: Verify APK identities, signatures and native alignment
         working-directory: platform/android
         shell: bash

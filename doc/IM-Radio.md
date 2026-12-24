@@ -96,4 +96,21 @@ Every ESP32 board should work as a router and relay by itself, with nothing to c
 
 **Way.** The node of `im-app` needs `std` (sockets, clocks, hash maps); the layers below it are `no_std`. Plan: (1) feasibility: build the existing node on ESP-IDF with `std` for the C6 and measure memory with a few neighbours and routes against the 400 KB of RAM; (2) if it fits, ship that as the first standalone relay; (3) only if it does not fit, cut a `no_std` node, which touches the core after the wire freeze and needs its own review. Every step needs boards.
 
+**Not possible yet.** Today no board runs on its own. The firmware in `firmware/dongle` is only a radio adapter: it needs a PC or phone (running the node) on its USB port, and it has not run on a board yet. The node on the chip (steps 1 to 3 above), flash storage for the identity, the status LED and, for LoRa, the SX126x driver are all missing.
+
+**Feasibility so far (host measurements, step 1 only in part).** `crates/im-route/tests/footprint.rs` and `crates/im-app/tests/footprint.rs` count heap bytes on the PC (64 bit, so a 32 bit chip needs somewhat less). A router with the `lite` limits (4 neighbours, 256 destinations, 32 service records) holds 320 offered destinations in about 90 KiB of heap; an idle node with 4 peers, small windows and routing is a 3.7 KB struct and no heap of note. Sessions, queued frames and channels come on top, so a relay with a few neighbours should fit into the 400 KB of RAM of a C6 with room to spare; this is an estimate until it runs on a chip. Not measured: program size in flash, stack use, the time of one signature check on a RISC-V chip at 160 MHz (it bounds how many announcements per second a relay can verify, `verify_per_second`), and the radio stack running beside the node. The ESP-IDF build of `im-app` needs the Espressif toolchain and a board, and has not been tried.
+
+**Parts for one standalone relay** (what to buy once the firmware exists; sizes and ranges are estimates, nothing is measured):
+
+| Part | What and why |
+| --- | --- |
+| Board | First choice ESP32-C6 or C3 (RISC-V, ESP-NOW and Wi-Fi, 4 MB flash, USB serial). For kilometres a board with an ESP32-S3 and an SX1262 LoRa chip (for example Heltec or LilyGO T-Beam class), but only after the Xtensa toolchain and the LoRa driver exist |
+| Antenna | The board's own antenna is enough at first (ESP-NOW: roughly 100 to 300 m in the open, much less in houses). LoRa needs an antenna tuned to the band of the region (868 MHz in Europe, 915 MHz in the US); never power a LoRa radio without an antenna |
+| Power, indoors | A USB charger (5 V, about 1 W; a relay never sleeps, so plan for about 0.1 to 0.3 W with ESP-NOW, more with Wi-Fi) |
+| Power, outdoors | A single cell Li-ion (18650 or LiPo, 2000 mAh or more) with a charger and protection board (TP4056 class or better with a battery protection circuit), plus a 5 V, 1 to 2 W solar panel for a sunny place, 5 W or more where winters are dark. A board with a charger and a battery connector saves the extra parts |
+| Case | A weatherproof box with a clear window or a vent for the panel, for outdoor use |
+| Not needed | A screen, a SIM card, an account, a phone or a PC after the first flash. A GPS is not used |
+
+**What one board cannot do.** A single relay is a node with nobody to talk to: the mesh only exists when at least two devices are in radio range (two boards, or a board and a phone or PC with a dongle or its own radio). It carries no internet: for that a gateway on a PC, a Raspberry Pi or a router with a connection is needed, and a board can only relay traffic to it. Flashing the board needs a PC (or phone) once.
+
 **USB side.** A relay board also serves what is plugged into its USB port. As network: the relay offers the mesh to a PC or phone, which then needs no radio of its own. The ESP32-C3 and C6 have a fixed USB serial port, so there it is the framed serial protocol of the dongle turned around (the host talks to the node on the board as one neighbour); the S2, S3 and P4 have a full USB controller and could appear as a network adapter (CDC-ECM or NCM). As power: most boards only take power through USB and cannot give any, so powering other devices depends on the board (a few pass the battery through a boost converter) and is not a goal of the firmware.
