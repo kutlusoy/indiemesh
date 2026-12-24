@@ -261,6 +261,8 @@ struct Peer {
     id: PeerId,
     link: Link,
     channels: HashMap<u32, Chan>,
+    /// Channels this side reset lately; frames already on the way for them are dropped.
+    reset: VecDeque<u32>,
     next_id: u32,
     neighbour: Option<NeighbourId>,
     /// This node dialed the link. Of two links between the same pair, the one
@@ -816,11 +818,18 @@ impl Node {
             id,
             link,
             channels: HashMap::new(),
+            reset: VecDeque::new(),
             next_id: parity,
             neighbour,
             outbound,
         });
         Ok(id)
+    }
+
+    /// A frame for a channel this side reset a moment ago is no violation.
+    fn late(&self, index: usize, channel: u32) -> bool {
+        let peer = &self.peers[index];
+        !peer.channels.contains_key(&channel) && peer.reset.contains(&channel)
     }
 
     fn index(&self, peer: PeerId) -> Result<usize, Error> {
@@ -1097,6 +1106,11 @@ impl Node {
     pub fn reset(&mut self, channel: ChannelId) -> Result<(), Error> {
         let (index, id) = self.chan(channel)?;
         self.peers[index].channels.remove(&id);
+        let recent = &mut self.peers[index].reset;
+        recent.push_back(id);
+        if recent.len() > 16 {
+            recent.pop_front();
+        }
         self.transmit(index, &Frame::Reset { channel: id })
     }
 
@@ -2014,6 +2028,9 @@ impl Node {
                 self.push_event(Event::Rejected(id(channel), reason));
             }
             Frame::Data { channel, data } => {
+                if self.late(index, channel) {
+                    return Ok(());
+                }
                 let chan = self.peers[index]
                     .channels
                     .get_mut(&channel)
@@ -2034,6 +2051,9 @@ impl Node {
                 self.push_event(Event::Readable(id(channel)));
             }
             Frame::Credit { channel, amount } => {
+                if self.late(index, channel) {
+                    return Ok(());
+                }
                 let chan = self.peers[index]
                     .channels
                     .get_mut(&channel)
@@ -2049,6 +2069,9 @@ impl Node {
                 self.push_event(Event::Writable(id(channel)));
             }
             Frame::Fin { channel } => {
+                if self.late(index, channel) {
+                    return Ok(());
+                }
                 let chan = self.peers[index]
                     .channels
                     .get_mut(&channel)

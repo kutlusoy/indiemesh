@@ -7,6 +7,7 @@ pub mod book;
 pub mod bridge;
 pub mod chat;
 pub mod easy;
+pub mod file;
 mod frame;
 pub mod gateway;
 mod link;

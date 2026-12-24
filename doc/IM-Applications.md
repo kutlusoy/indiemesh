@@ -114,7 +114,7 @@ How it works without a server: the room topic (a topic id from the room id) carr
 
 ### 3.7 Files and pictures in chat
 
-Planned, not built. Text chat (3.6) stays text; a file or a picture is a separate transfer between two contacts, shown as one entry in the conversation (a thumbnail for a picture, name and size for another file). Rooms do not carry files in 1.0.
+Core built (F1), the rest planned. Text chat (3.6) stays text; a file or a picture is a separate transfer between two contacts, shown as one entry in the conversation (a thumbnail for a picture, name and size for another file). Rooms do not carry files in 1.0.
 
 **Transfer.** The service `indiemesh/file/1`, one Stream channel per file over the session to the contact (direct or routed, never a mailbox). Contacts only, like chat (`Caps::MESSAGE`); strangers are refused. The sender opens the channel and writes an OFFER: version 1, kind 1, file id (8 random octets), size (4 octets), SHA-256 of the content (32), name length (1) and name (UTF-8, at most 64 octets, no path separator, no control character). The receiver answers ACCEPT (kind 2: id, offset it already has, so an interrupted transfer resumes) or REFUSE (kind 3: id). After ACCEPT the sender streams the rest of the bytes; the receiver checks size and SHA-256 and answers DONE (kind 4: id) or REFUSE, which is what "delivered" means. A wrong hash or a wrong size discards the file. Nothing is trusted from the offer: the name is only shown, never used as a path.
 
@@ -124,7 +124,9 @@ Planned, not built. Text chat (3.6) stays text; a file or a picture is a separat
 
 **Clients.** Commands `file-send ADDRESS PATH [shrink]` (the client puts the file where the node can read it: on Android it copies it into the app's cache first), `file-accept ID`, `file-refuse ID`, `file-save ID PATH` (copies a received file out). `chat-log` lines gain a kind: a `file` line with counter, flags, time, file id, size, state (waiting, sending or receiving with percent, done, refused, failed) and name. Android: an attach button next to the input (system file picker, and the camera later), a progress bar in the entry, tap to open or save. Qt: drag and drop onto the chat window and a button.
 
-**Steps.** F1 `im_app::file`: records, strict decoding, the transfer state machine over a Stream channel, hash check, resume, limits, tests over two nodes and a lossy link. F2 chat integration: a file entry in the history, the saved state, the outbox, clearing, the storage cap. F3 control channel commands and the command line. F4 Android: picker, shrinking, progress, thumbnails, open and save. F5 Qt: window, drop, save. F6 vectors for the records and a fuzz target for the decoder. F7 rooms (not for 1.0).
+**Built (F1).** `im_app::file`: `Files::{send, accept, refuse, remove, list, info, stored_path, poll}`, strict OFFER and reply records, the limits above, hash check before a file counts as received, resume from the offset after a lost channel or session (up to five new tries, 15 seconds apart), files kept under their id in the given directory. Tested over two nodes: a picture without a tap, a file after a tap, refusal, a stranger, resume after a reset, name and offer checks, limits. Also fixed in the node: frames that were already on their way for a channel this side had just reset (credit, data, finish) closed the whole session; the last 16 reset channels per peer are now tolerated.
+
+**Steps.** F1 `im_app::file` (done, see above; a lossy link test is still open). F2 chat integration: a file entry in the history, the saved state, the outbox, clearing, the storage cap. F3 control channel commands and the command line. F4 Android: picker, shrinking, progress, thumbnails, open and save. F5 Qt: window, drop, save. F6 vectors for the records and a fuzz target for the decoder. F7 rooms (not for 1.0).
 
 ## 4. Gateway
 
