@@ -82,7 +82,7 @@ Home ControlClient::parseHome(const QString &answer) {
         else if (f.size() == 2 && f[0] == QLatin1String("relay")) home.relay = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("bridge")) home.bridge = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("expert")) home.expert = f[1] == QLatin1String("1");
-        else if (f.size() == 3 && f[0] == QLatin1String("unread")) news.insert(f[1], f[2].toInt());
+        else if (f.size() >= 3 && f[0] == QLatin1String("unread")) news.insert(f[1], f[2].toInt());
         else if (f.size() == 4 && f[0] == QLatin1String("contact")) {
             const int flags = f[3].toInt();
             home.contacts.append({f[1], f[2], (flags & 1) != 0, (flags & 2) != 0, (flags & 4) != 0});
@@ -94,6 +94,28 @@ Home ControlClient::parseHome(const QString &answer) {
     }
     home.valid = !home.statusKey.isEmpty();
     return home;
+}
+
+QList<Conversation> ControlClient::chats() const {
+    QList<Conversation> list;
+    QString answer;
+    if (!request({QStringLiteral("chats")}, &answer)) return list;
+    for (const QString &line : answer.split(QLatin1Char('\n'))) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() < 7 || f.at(0) != QLatin1String("chat")) continue;
+        QString preview;
+        const QString &raw = f.at(6);
+        for (int i = 0; i < raw.size(); ++i) {
+            if (raw.at(i) == QLatin1Char('\\') && i + 1 < raw.size()) {
+                const QChar n = raw.at(++i);
+                preview += n == QLatin1Char('n') ? QLatin1Char(' ') : n == QLatin1Char('t') ? QLatin1Char(' ') : n;
+            } else {
+                preview += raw.at(i);
+            }
+        }
+        list.append({f.at(1), f.at(3).toLongLong(), f.at(4).toInt(), f.at(5).toInt(), preview});
+    }
+    return list;
 }
 
 Home ControlClient::home() const {
