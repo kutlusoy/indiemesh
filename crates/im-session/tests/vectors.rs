@@ -276,6 +276,101 @@ fn datagram_psk_vectors_are_stable() {
     }
 }
 
+/// The handshake of the fragmented and the in-session reliable profiles under
+/// the secret `07 x 32`: the datagram handshake with their own prologue and
+/// proof label. The first message is shown without a cookie.
+fn mode_psk_vectors() -> Vec<(&'static str, Vec<u8>)> {
+    use im_session::datagram::Flight;
+    use im_session::open::datagram::{Initiator, Mode, Responder};
+    let mut out = Vec::new();
+    for (mode, names) in [
+        (
+            Mode::Fragmented,
+            [
+                "fragmented_psk_first",
+                "fragmented_psk_second",
+                "fragmented_psk_third",
+                "fragmented_psk_initiator_proof",
+                "fragmented_psk_responder_proof",
+                "fragmented_psk_next",
+            ],
+        ),
+        (
+            Mode::Reliable,
+            [
+                "reliable_psk_first",
+                "reliable_psk_second",
+                "reliable_psk_third",
+                "reliable_psk_initiator_proof",
+                "reliable_psk_responder_proof",
+                "reliable_psk_next",
+            ],
+        ),
+    ] {
+        COUNTER.with(|c| c.set(0));
+        let (a, b) = (key(1), key(2));
+        let psk = [7u8; 32];
+        let (initiator, first) = Initiator::start_psk(&a, None, mode, psk, entropy).unwrap();
+        let (responder, second) = Responder::accept_psk(&b, mode, entropy, &first, &[psk]).unwrap();
+        let Flight::Accepted((waiting, third, initiator_proof)) =
+            initiator.receive_flight(&a, &second)
+        else {
+            panic!("second flight")
+        };
+        let next = waiting.next_psk().unwrap();
+        let Flight::Accepted(await_proof) = responder.receive_flight(&third) else {
+            panic!("third flight")
+        };
+        let Flight::Accepted(pending) = await_proof.receive_flight(&initiator_proof) else {
+            panic!("initiator proof")
+        };
+        let (_, responder_proof) = pending.admit(&b).unwrap();
+        let values = [
+            first.to_vec(),
+            second.to_vec(),
+            third.to_vec(),
+            initiator_proof.to_vec(),
+            responder_proof.to_vec(),
+            next.to_vec(),
+        ];
+        out.extend(names.into_iter().zip(values));
+    }
+    out
+}
+
+const PINNED_MODE_PSK: &[(&str, &str)] = &[
+    ("fragmented_psk_first", "e8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce25032e5b9dce5f9d189ae4537b78041f17a"),
+    ("fragmented_psk_second", "006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60bbda3163663d1faeabdb130c1ff3d4f2b47c26de626c7698b41ac7fe8a66a8ed5"),
+    ("fragmented_psk_third", "319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa8bb875baeb1ab2daef57fcc55d67e16a3a6e7f6d8d3dad436ed79009e5e2cb41d"),
+    ("fragmented_psk_initiator_proof", "0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e295855c527aebb9d7eb2d4bc57ae5d3e77e358d8bd53775f75bc634609dc403c9cc63dd86616f77f9a5f53a323730142b794cec914237727e4fccafe76c36118f231b6b8a37912de571ccddd88aa3112c"),
+    ("fragmented_psk_responder_proof", "8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcaffc95ef4d58b6fc3995bccfbc93e3230dabc22fa32cff4535b31cb98503e62de4d766fcd5b4f824900ffab8c8b65d37a9b7f9624e48c7f29c974ac575e7a98b4264a6ce9fbc4b1d3abe1f1396d7fa67d0"),
+    ("fragmented_psk_next", "0a0f9ff5ad4adabd65947789ff3bc70c18d4f5666ecd0d2d661797ee6747e216"),
+    ("reliable_psk_first", "e8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce250345a523318278a121f926162af1f6ff0"),
+    ("reliable_psk_second", "006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60b57f2ac52d8a2db8cfac24a483bb71c878474023dd87718cdd555afff64d06ea1"),
+    ("reliable_psk_third", "319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa86655adf2db7e24d097000b46aadee0adeddcdf0532e089878130dd39c4c7f9b5"),
+    ("reliable_psk_initiator_proof", "0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e257fb6ddc58aade4edac9b953682d9bf9e4b1a715b9a21873d0ed9b078630868e2e48ec1e66c65ee99738c466d82a457b3ec45794a791eb6fa613048131794b8a543af10febc9cfd2227500a0c0767422"),
+    ("reliable_psk_responder_proof", "8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcaf6910f85caee1dd0e767ab607cec5c2f51d40ad7e06c6b993282604c458b5e43a406d6f96e5c69c27331806c27b8ddb34be7cccbe8e6b567f4cbd02035002bc4280861b9f339cbc4ae780df160e2ee83a"),
+    ("reliable_psk_next", "7601373fc3a78a176e2b7be5eeefb1ec2267f5af5b4e2e2de97448b47006dcf6"),
+];
+
+#[test]
+#[ignore]
+fn print_mode_psk_vectors() {
+    for (name, bytes) in mode_psk_vectors() {
+        println!("(\"{name}\", \"{}\"),", hex(&bytes));
+    }
+}
+
+#[test]
+fn mode_psk_vectors_are_stable() {
+    let produced = mode_psk_vectors();
+    assert_eq!(produced.len(), PINNED_MODE_PSK.len());
+    for ((name, bytes), (pinned_name, pinned)) in produced.iter().zip(PINNED_MODE_PSK) {
+        assert_eq!(name, pinned_name);
+        assert_eq!(&hex(bytes), pinned, "{name}");
+    }
+}
+
 /// Two sessions of `mode` from the open datagram handshake (IM-Links: open handshake), with the fixed entropy.
 fn open_pair(
     mode: open::datagram::Mode,

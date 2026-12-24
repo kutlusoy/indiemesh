@@ -74,6 +74,25 @@ As the stream handshake under a secret, with the prologue `IndieMesh/IM-0036/v1/
 | datagram_psk_responder_proof | `8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcaf952dc07901e1d8c2b29e14dfbf2f4cda21a4b9e6aa9f778ce46317b02411cdd6aa21d3e121fb8f4589090ccd55c2a25aad4736ceced8007ccfc1a322d207c34d63029049763e9b1b55779eaa0485fa9b` |
 | datagram_psk_next | `cb94173f701b720f156ac7d2243d303f545d04217706d6294aa75b5c738f04f5` |
 
+## Fragmented and in-session reliable handshakes under a shared secret (Open Link Handshake Profile, post-quantum draft)
+
+The datagram handshake under the secret `07 x 32` with the prologue `IndieMesh/IM-0036/v1/fragmented` or `.../reliable`, the proof label `IndieMesh/IM-0036/v1/fragmented/channel-binding:` or `.../reliable/channel-binding:`, and the entropy order of the stream handshake. The first message is shown without a cookie.
+
+| Message | Hex |
+| --- | --- |
+| fragmented_psk_first | `e8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce25032e5b9dce5f9d189ae4537b78041f17a` |
+| fragmented_psk_second | `006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60bbda3163663d1faeabdb130c1ff3d4f2b47c26de626c7698b41ac7fe8a66a8ed5` |
+| fragmented_psk_third | `319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa8bb875baeb1ab2daef57fcc55d67e16a3a6e7f6d8d3dad436ed79009e5e2cb41d` |
+| fragmented_psk_initiator_proof | `0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e295855c527aebb9d7eb2d4bc57ae5d3e77e358d8bd53775f75bc634609dc403c9cc63dd86616f77f9a5f53a323730142b794cec914237727e4fccafe76c36118f231b6b8a37912de571ccddd88aa3112c` |
+| fragmented_psk_responder_proof | `8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcaffc95ef4d58b6fc3995bccfbc93e3230dabc22fa32cff4535b31cb98503e62de4d766fcd5b4f824900ffab8c8b65d37a9b7f9624e48c7f29c974ac575e7a98b4264a6ce9fbc4b1d3abe1f1396d7fa67d0` |
+| fragmented_psk_next | `0a0f9ff5ad4adabd65947789ff3bc70c18d4f5666ecd0d2d661797ee6747e216` |
+| reliable_psk_first | `e8f21f0e5e8255931aee2b5e688587f50c889c65684a92fe36ff00d40cb9232cc55283534c8ce250345a523318278a121f926162af1f6ff0` |
+| reliable_psk_second | `006d881887c877d532209b638548bcebd37a3e855c6fdfbff2eca4de64b3b5073384f18fcd80712e60a276e8231f5b75f5f5f0f6886332b4a4c7e1138a09a60b57f2ac52d8a2db8cfac24a483bb71c878474023dd87718cdd555afff64d06ea1` |
+| reliable_psk_third | `319ef4bb630f2fe0eedda82cdaee205a0a0935c149b1092f9ef914583f8c6aa86655adf2db7e24d097000b46aadee0adeddcdf0532e089878130dd39c4c7f9b5` |
+| reliable_psk_initiator_proof | `0aecc2a0043868fa2b22170fd1cc55496ef3eb6cf64ee472689f8f4e56dd5ceb9bb80712e3e257fb6ddc58aade4edac9b953682d9bf9e4b1a715b9a21873d0ed9b078630868e2e48ec1e66c65ee99738c466d82a457b3ec45794a791eb6fa613048131794b8a543af10febc9cfd2227500a0c0767422` |
+| reliable_psk_responder_proof | `8f04e34888ffda5fcd8672df70035616f7f571bf7af0a57d8ca4316d8b118c942fadb82bfcaf6910f85caee1dd0e767ab607cec5c2f51d40ad7e06c6b993282604c458b5e43a406d6f96e5c69c27331806c27b8ddb34be7cccbe8e6b567f4cbd02035002bc4280861b9f339cbc4ae780df160e2ee83a` |
+| reliable_psk_next | `7601373fc3a78a176e2b7be5eeefb1ec2267f5af5b4e2e2de97448b47006dcf6` |
+
 ## Fragmented datagram profile (Authenticated Datagram Sessions, Bounded Authenticated Fragmentation)
 
 The same test file runs the fragmented profile with the same seeds and the same entropy stream (counter restarted), fragmented mode of the open handshake: the sealed fragments of the message `0123456789` sent with an MTU of 44, which leaves four octets of payload per fragment and gives three records. The plaintext layout of a fragment is pinned separately by the golden vector in `fragment/tests.rs`.

@@ -108,6 +108,26 @@ impl From<LinkFailure> for Error {
     }
 }
 
+/// The secrets an initiator may name, and the contacts served only under one.
+fn accept_secrets_of(
+    psks: &HashMap<PeerId, PskPair>,
+    pairing: Option<Psk>,
+    strict: bool,
+) -> (Vec<Psk>, HashSet<PeerId>) {
+    let secrets = psks
+        .values()
+        .flat_map(|p| [Some(p.current), p.previous])
+        .chain([pairing])
+        .flatten()
+        .collect();
+    let require = if strict {
+        psks.keys().copied().collect()
+    } else {
+        HashSet::new()
+    };
+    (secrets, require)
+}
+
 /// The secret shared with one contact. The previous one stays valid for a
 /// session in case the last renewal reached only one side.
 #[derive(Clone, Copy)]
@@ -456,19 +476,7 @@ impl Node {
 
     /// The secrets an initiator may name, and the contacts served only under one.
     fn accept_secrets(&self) -> (Vec<Psk>, HashSet<PeerId>) {
-        let secrets = self
-            .psks
-            .values()
-            .flat_map(|p| [Some(p.current), p.previous])
-            .chain([self.pairing])
-            .flatten()
-            .collect();
-        let require = if self.strict_psk {
-            self.psks.keys().copied().collect()
-        } else {
-            HashSet::new()
-        };
-        (secrets, require)
+        accept_secrets_of(&self.psks, self.pairing, self.strict_psk)
     }
 
     fn secret_of(&self, peer: Option<PeerId>) -> Option<Psk> {
@@ -1615,13 +1623,18 @@ impl Node {
         let mut out = Vec::new();
         let step = if let Some(handshake) = self.handshakes.get_mut(&source) {
             let policy = self.accept_policy.as_deref();
-            let accept = |peer| policy.is_some_and(|accept| accept(peer));
+            let (secrets, require) = accept_secrets_of(&self.psks, self.pairing, self.strict_psk);
+            let accept = |peer: PeerId, used: bool| {
+                (used || !require.contains(&peer)) && policy.is_some_and(|accept| accept(peer))
+            };
             let initiated = handshake.initiated();
-            let accept: &dyn Fn(PeerId) -> bool = if initiated { &|_| true } else { &accept };
+            let accept: &dyn Fn(PeerId, bool) -> bool =
+                if initiated { &|_, _| true } else { &accept };
             handshake.receive(
                 (kind, body),
                 (&self.identity, &source),
                 accept,
+                &secrets,
                 now,
                 &mut out,
             )
@@ -1636,7 +1649,10 @@ impl Node {
                 .count()
                 < routed::MAX_HANDSHAKES_PER_NEIGHBOUR
         {
-            if let Some((mut handshake, first)) = Handshake::respond(&self.identity, body, now) {
+            let (secrets, _) = self.accept_secrets();
+            if let Some((mut handshake, first)) =
+                Handshake::respond(&self.identity, body, &secrets, now)
+            {
                 handshake.via = Some(via);
                 self.handshakes.insert(source, handshake);
                 out = first;
@@ -1656,8 +1672,12 @@ impl Node {
                     }
                 }
             }
-            Step::Done(session, proof) => {
+            Step::Done(session, proof, renewal) => {
                 self.handshakes.remove(&source);
+                let peer_id = session.peer();
+                if let Some((used, next)) = renewal {
+                    self.renew_or_bind_psk(peer_id, Some(used), Some(next));
+                }
                 let room = self
                     .routing
                     .as_ref()
@@ -1828,7 +1848,8 @@ impl Node {
             Some(room) if room < routed::PATH_NEED => return Err(Error::TooLarge),
             Some(_) => {}
         }
-        let (handshake, first) = Handshake::initiate(&self.identity, expected, now)?;
+        let psk = self.secret_of(expected);
+        let (handshake, first) = Handshake::initiate(&self.identity, expected, psk, now)?;
         self.handshakes.insert(dest, handshake);
         self.send_mesh(&dest, first, 0);
         self.route_step();

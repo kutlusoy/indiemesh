@@ -821,6 +821,24 @@ mod routing {
     }
 
     #[test]
+    fn a_routed_session_runs_under_a_shared_secret_and_renews_it() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].peer_id(), nodes[2].peer_id());
+        let secret = [9u8; 32];
+        nodes[0].set_psk(c, secret);
+        nodes[2].set_psk(a, secret);
+        nodes[2].accept_routed(|_| true);
+        let dest = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&dest)));
+        nodes[0].connect_routed(dest, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(events[0].contains(&Event::Connected(c)));
+        assert_eq!(nodes[0].psk_state()[0].1, nodes[2].psk_state()[0].1);
+        assert_ne!(nodes[0].psk_state()[0].1, secret);
+    }
+
+    #[test]
     fn a_topic_message_is_signed_delivered_and_checked() {
         let mut nodes = line(fast());
         let mut events: [Vec<Event>; 3] = Default::default();
@@ -1192,7 +1210,7 @@ mod routing {
         node.enable_routing(fast()).unwrap();
         node.accept_routed(|_| true);
         let start = |node: &mut Node, from: u32, i: u8| {
-            let (_, first) = crate::routed::Handshake::initiate(&key(i), None, 0).unwrap();
+            let (_, first) = crate::routed::Handshake::initiate(&key(i), None, None, 0).unwrap();
             let mut source = [0; 16];
             source[0] = i;
             node.on_routed(DestId::from_bytes(source), NeighbourId(from), &first[0]);

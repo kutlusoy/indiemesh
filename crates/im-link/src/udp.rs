@@ -724,6 +724,7 @@ pub struct UdpMessageLink<'a> {
     mtu: usize,
     clock: Instant,
     unconfirmed: Unconfirmed,
+    secrets: Option<(Psk, Psk)>,
 }
 
 impl<'a> UdpMessageLink<'a> {
@@ -753,6 +754,7 @@ impl<'a> UdpMessageLink<'a> {
             mtu,
             clock: Instant::now(),
             unconfirmed: None,
+            secrets: None,
         })
     }
 
@@ -789,7 +791,90 @@ impl<'a> UdpMessageLink<'a> {
             mtu,
             clock: Instant::now(),
             unconfirmed: Some((proof, 0)),
+            secrets: None,
         })
+    }
+
+    /// Like `initiate_open`, under a secret shared with the responder.
+    #[allow(clippy::too_many_arguments)]
+    pub fn initiate_open_psk(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        psk: Psk,
+        mtu: usize,
+        timeout: Duration,
+        buffer: &'a mut [u8],
+        reassembly_timeout_ms: u64,
+    ) -> Result<Self, UdpError> {
+        MessageSession::validate(buffer.len(), reassembly_timeout_ms)?;
+        let (session, next) = initiate_open_session_psk(
+            &socket,
+            local,
+            expected,
+            Some(psk),
+            mtu,
+            timeout,
+            open_datagram::Mode::Fragmented,
+        )?;
+        Ok(Self {
+            socket,
+            session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
+            mtu,
+            clock: Instant::now(),
+            unconfirmed: None,
+            secrets: next.map(|next| (psk, next)),
+        })
+    }
+
+    /// Like `accept_open`, and also serves initiators that name one of
+    /// `secrets`; `policy` learns whether the session runs under a secret.
+    #[allow(clippy::too_many_arguments)]
+    pub fn accept_open_psk<F>(
+        admission: &Admission,
+        gate: &CookieGate,
+        socket: UdpSocket,
+        local: &IdentityKey,
+        secrets: &[Psk],
+        policy: F,
+        mtu: usize,
+        timeout: Duration,
+        buffer: &'a mut [u8],
+        reassembly_timeout_ms: u64,
+    ) -> Result<Self, UdpError>
+    where
+        F: FnOnce(PeerId, bool) -> bool,
+    {
+        MessageSession::validate(buffer.len(), reassembly_timeout_ms)?;
+        let (session, proof, used) = accept_open_session_psk(
+            admission,
+            gate,
+            &socket,
+            local,
+            secrets,
+            policy,
+            mtu,
+            timeout,
+            open_datagram::Mode::Fragmented,
+        )?;
+        Ok(Self {
+            socket,
+            session: MessageSession::new(session, buffer, reassembly_timeout_ms)?,
+            mtu,
+            clock: Instant::now(),
+            unconfirmed: Some((proof, 0)),
+            secrets: used,
+        })
+    }
+
+    /// The secret this link runs under, when there is one.
+    pub fn used_psk(&self) -> Option<Psk> {
+        self.secrets.map(|(used, _)| used)
+    }
+
+    /// The secret for the next session, when this one runs under a secret.
+    pub fn next_psk(&self) -> Option<Psk> {
+        self.secrets.map(|(_, next)| next)
     }
 
     pub fn peer(&self) -> PeerId {
@@ -851,6 +936,7 @@ pub struct UdpReliableLink<'a> {
     mtu: usize,
     clock: Instant,
     unconfirmed: Unconfirmed,
+    secrets: Option<(Psk, Psk)>,
 }
 
 impl<'a> UdpReliableLink<'a> {
@@ -880,6 +966,7 @@ impl<'a> UdpReliableLink<'a> {
             mtu: config.mtu,
             clock: Instant::now(),
             unconfirmed: None,
+            secrets: None,
         })
     }
 
@@ -916,7 +1003,90 @@ impl<'a> UdpReliableLink<'a> {
             mtu: config.mtu,
             clock: Instant::now(),
             unconfirmed: Some((proof, 0)),
+            secrets: None,
         })
+    }
+
+    /// Like `initiate_open`, under a secret shared with the responder.
+    #[allow(clippy::too_many_arguments)]
+    pub fn initiate_open_psk(
+        socket: UdpSocket,
+        local: &IdentityKey,
+        expected: Option<PeerId>,
+        psk: Psk,
+        config: ReliableConfig,
+        timeout: Duration,
+        send_buffer: &'a mut [u8],
+        receive_buffer: &'a mut [u8],
+    ) -> Result<Self, UdpError> {
+        ReliableSession::validate(config, send_buffer.len(), receive_buffer.len())?;
+        let (session, next) = initiate_open_session_psk(
+            &socket,
+            local,
+            expected,
+            Some(psk),
+            config.mtu,
+            timeout,
+            open_datagram::Mode::Reliable,
+        )?;
+        Ok(Self {
+            socket,
+            session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
+            mtu: config.mtu,
+            clock: Instant::now(),
+            unconfirmed: None,
+            secrets: next.map(|next| (psk, next)),
+        })
+    }
+
+    /// Like `accept_open`, and also serves initiators that name one of
+    /// `secrets`; `policy` learns whether the session runs under a secret.
+    #[allow(clippy::too_many_arguments)]
+    pub fn accept_open_psk<F>(
+        admission: &Admission,
+        gate: &CookieGate,
+        socket: UdpSocket,
+        local: &IdentityKey,
+        secrets: &[Psk],
+        policy: F,
+        config: ReliableConfig,
+        timeout: Duration,
+        send_buffer: &'a mut [u8],
+        receive_buffer: &'a mut [u8],
+    ) -> Result<Self, UdpError>
+    where
+        F: FnOnce(PeerId, bool) -> bool,
+    {
+        ReliableSession::validate(config, send_buffer.len(), receive_buffer.len())?;
+        let (session, proof, used) = accept_open_session_psk(
+            admission,
+            gate,
+            &socket,
+            local,
+            secrets,
+            policy,
+            config.mtu,
+            timeout,
+            open_datagram::Mode::Reliable,
+        )?;
+        Ok(Self {
+            socket,
+            session: ReliableSession::new(session, send_buffer, receive_buffer, config)?,
+            mtu: config.mtu,
+            clock: Instant::now(),
+            unconfirmed: Some((proof, 0)),
+            secrets: used,
+        })
+    }
+
+    /// The secret this link runs under, when there is one.
+    pub fn used_psk(&self) -> Option<Psk> {
+        self.secrets.map(|(used, _)| used)
+    }
+
+    /// The secret for the next session, when this one runs under a secret.
+    pub fn next_psk(&self) -> Option<Psk> {
+        self.secrets.map(|(_, next)| next)
     }
 
     fn now(&self) -> u64 {

@@ -395,6 +395,9 @@ def check_psk_handshake(rows):
     xx_psk(rows, "datagram_psk_", b"IndieMesh/IM-0036/v1/datagram",
            b"IndieMesh/IM-0036/v1/datagram/channel-binding:",
            lambda x: x[40:])
+    for mode in ("fragmented", "reliable"):
+        xx_psk(rows, mode + "_psk_", b"IndieMesh/IM-0036/v1/" + mode.encode(),
+               b"IndieMesh/IM-0036/v1/" + mode.encode() + b"/channel-binding:", lambda x: x)
     check(rows["datagram_psk_first_with_cookie"][:40] == rows["datagram_first_with_cookie"][:40], "cookie prefix")
     check_compact_psk(rows)
 
