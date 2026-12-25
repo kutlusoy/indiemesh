@@ -964,3 +964,44 @@ fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
     assert_eq!(l.state(), State::Available(m));
     let _ = fs::remove_dir_all(d);
 }
+
+/// A program that was restarted serves the image it kept, as long as it still verifies.
+#[test]
+fn a_restarted_program_holds_its_image_again() {
+    use crate::update::{State, Updates};
+    use im_core::identity::IdentityKey;
+    use im_update::{encode, Manifest, LINUX_X86_64};
+    let signers: Vec<IdentityKey> = (31..33)
+        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+        .collect();
+    let keys: Vec<[u8; 32]> = signers
+        .iter()
+        .map(|k| k.peer_id().unwrap().public_key())
+        .collect();
+    let image = vec![9u8; 5_000];
+    let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let d = dir("upd-reload");
+    fs::create_dir_all(&d).unwrap();
+    let mut first = Updates::with(&d, keys.clone(), 2, 100, LINUX_X86_64);
+    first.hold(m, encode(&m, &sigs), image.clone());
+    drop(first);
+    let again = Updates::with(&d, keys.clone(), 2, 100, LINUX_X86_64);
+    assert_eq!(again.state(), State::Ready(m));
+    assert!(again.serving());
+    let running = Updates::with(&d, keys.clone(), 2, 20_000, LINUX_X86_64);
+    assert_eq!(
+        running.state(),
+        State::Idle,
+        "the running version is not newer"
+    );
+    assert!(running.serving());
+    let wrong_keys = Updates::with(&d, vec![[5; 32]; 2], 2, 100, LINUX_X86_64);
+    assert!(
+        !wrong_keys.serving(),
+        "a manifest the pinned keys do not sign is not served"
+    );
+    let _ = fs::remove_dir_all(d);
+}

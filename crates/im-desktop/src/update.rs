@@ -11,7 +11,7 @@ use im_core::identity::PeerId;
 use im_update::{
     announce::{topic, Announcement},
     fetch::{Client, Get, Held, Progress, Reply},
-    Manifest, Policy,
+    Manifest, Policy, Verdict,
 };
 use std::{
     fs,
@@ -182,7 +182,7 @@ impl Updates {
     ) -> Self {
         let off = keys.is_empty() || target == 0;
         let auto = fs::read_to_string(dir.join(SETTING)).is_ok_and(|t| t.trim() == "auto");
-        Self {
+        let mut updates = Self {
             dir: dir.to_path_buf(),
             full: autonomous(target),
             auto,
@@ -204,7 +204,63 @@ impl Updates {
             exe: None,
             announce_at: None,
             repeats: 0,
+        };
+        if !off {
+            updates.reload();
         }
+        updates
+    }
+
+    /// After a start: the newest image kept in the folder is held and served again (an image
+    /// that was installed is the one this program runs), as long as it still verifies.
+    fn reload(&mut self) {
+        let prefix = format!("update-{}-", self.target);
+        let mut versions: Vec<u32> = fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                let text = name.strip_prefix(&prefix)?.strip_suffix(".manifest")?;
+                Some(version_number(text))
+            })
+            .filter(|v| *v >= self.version && *v > 0)
+            .collect();
+        versions.sort_unstable_by(|a, b| b.cmp(a));
+        for version in versions {
+            let (Ok(bytes), Ok(image)) = (
+                fs::read(self.path(version).with_extension("manifest")),
+                fs::read(self.path(version)),
+            ) else {
+                continue;
+            };
+            let policy = Policy {
+                version: version - 1,
+                ..self.policy()
+            };
+            let Ok(Verdict::Install(m) | Verdict::Notify(m)) = im_update::evaluate(&bytes, &policy)
+            else {
+                continue;
+            };
+            let Some((again, list)) = Manifest::for_image(&image, m.version, m.target, m.board)
+            else {
+                continue;
+            };
+            if again != m {
+                continue;
+            }
+            self.held = Held::new(bytes, list, image);
+            self.announce_at = Some(Instant::now());
+            if version > self.version && self.held.is_some() {
+                self.state = State::Ready(m);
+            }
+            return;
+        }
+    }
+
+    /// Whether an image is held for the neighbours.
+    pub fn serving(&self) -> bool {
+        self.held.is_some()
     }
 
     /// Whether this system takes images over the air (false: reminder only).
@@ -502,7 +558,13 @@ impl Updates {
             .unwrap_or_default();
         self.client = None;
         let image = std::mem::take(&mut self.image);
-        if fs::write(self.path(manifest.version), &image).is_err() {
+        if fs::write(self.path(manifest.version), &image).is_err()
+            || fs::write(
+                self.path(manifest.version).with_extension("manifest"),
+                &manifest_bytes,
+            )
+            .is_err()
+        {
             self.state = State::Failed;
             self.pause_until = Some(Instant::now() + PAUSE);
             return;
@@ -525,6 +587,12 @@ impl Updates {
         let list = Manifest::for_image(&image, manifest.version, manifest.target, manifest.board)
             .map(|(_, list)| list)
             .unwrap();
+        fs::write(self.path(manifest.version), &image).unwrap();
+        fs::write(
+            self.path(manifest.version).with_extension("manifest"),
+            &manifest_bytes,
+        )
+        .unwrap();
         self.held = Held::new(manifest_bytes, list, image);
         self.state = State::Ready(manifest);
         self.announce_at = Some(Instant::now());
