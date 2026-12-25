@@ -205,6 +205,29 @@ pub fn run(
         ("chat-clear", [address]) => note(&app.chat_clear(address)),
         ("chat-log", [address, since]) => chat_log(app, address, since),
         ("file-send", [address, path]) => note(&app.file_send(address, path)),
+        ("room-file-send", [room, path]) => note(&app.room_file_send(room, path)),
+        ("room-files", [room]) => match app.easy().room_files(room) {
+            Ok(list) => {
+                let mut out = String::from("ok\n");
+                for (f, author) in list {
+                    out.push_str(&format!(
+                        "file\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                        im_app::file::id_text(&f.id),
+                        u8::from(f.outgoing),
+                        f.size,
+                        f.done,
+                        state_word(f.state),
+                        escape(&f.name),
+                        f.time_ms,
+                        escape(&author),
+                        f.recipients,
+                        f.delivered
+                    ));
+                }
+                out
+            }
+            Err(_) => err("simple.error.room"),
+        },
         ("file-accept", [id]) => note(&app.file_accept(id)),
         ("file-refuse", [id]) => note(&app.file_refuse(id)),
         ("file-remove", [id]) => note(&app.file_remove(id)),
@@ -611,6 +634,11 @@ mod tests {
         assert_eq!(
             ask("room-new", &["", "2"], &mut quit),
             "err\tsimple.error.room\n"
+        );
+        assert_eq!(ask("room-files", &[&id], &mut quit), "ok\n");
+        assert_eq!(
+            ask("room-file-send", &[&id, "/nonexistent"], &mut quit),
+            "err\tsimple.error.file\n"
         );
         assert_eq!(ask("room-leave", &[&id], &mut quit), "ok\tsimple.done\n");
         assert_eq!(
