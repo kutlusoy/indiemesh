@@ -172,4 +172,23 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_links" formatted="false">Liens mémorisés</string>
     <string name="expert_unlink" formatted="false">Oublier un lien (host:port)</string>
     <string name="expert_save" formatted="false">Enregistrer</string>
+    <string name="simple_service_saved" formatted="false">Enregistré.</string>
+    <string name="simple_service_down" formatted="false">Enregistré. Le programme ne répond pas à cette adresse pour le moment.</string>
+    <string name="simple_service_invalid" formatted="false">Vérifiez le nom, l\'adresse et le port.</string>
+    <string name="simple_service_exists" formatted="false">Un service portant ce nom existe déjà sur le réseau.</string>
+    <string name="simple_service_full" formatted="false">La liste est pleine (16 services).</string>
+    <string name="simple_service_public_local" formatted="false">Un service pour tous doit pointer vers cet appareil (127.0.0.1).</string>
+    <string name="expert_svc_title" formatted="false">Services que vous proposez</string>
+    <string name="expert_svc_hint" formatted="false">Un programme de cet appareil (base de données, serveur web) devient joignable par les autres sous son nom sur le réseau. Toucher une entrée la modifie.</string>
+    <string name="expert_svc_empty" formatted="false">Aucun service pour l\'instant.</string>
+    <string name="expert_svc_add" formatted="false">Ajouter un service</string>
+    <string name="expert_svc_name" formatted="false">Nom (par exemple MySQL)</string>
+    <string name="expert_svc_host" formatted="false">Adresse du programme (127.0.0.1 est cet appareil)</string>
+    <string name="expert_svc_port" formatted="false">Port (par exemple 3306)</string>
+    <string name="expert_svc_mesh" formatted="false">Nom sur le réseau (par exemple mysql)</string>
+    <string name="expert_svc_contacts" formatted="false">Seulement mes contacts</string>
+    <string name="expert_svc_everyone" formatted="false">Tout le monde</string>
+    <string name="expert_svc_on" formatted="false">Activer</string>
+    <string name="expert_svc_off" formatted="false">Désactiver</string>
+    <string name="expert_svc_remove" formatted="false">Retirer</string>
 </resources>

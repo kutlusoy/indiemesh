@@ -172,4 +172,23 @@
     <string name="expert_links" formatted="false">已记住的连接</string>
     <string name="expert_unlink" formatted="false">忘记连接 (host:port)</string>
     <string name="expert_save" formatted="false">保存</string>
+    <string name="simple_service_saved" formatted="false">已保存。</string>
+    <string name="simple_service_down" formatted="false">已保存。该地址上的程序目前没有响应。</string>
+    <string name="simple_service_invalid" formatted="false">请检查名称、地址和端口。</string>
+    <string name="simple_service_exists" formatted="false">网络中已有同名服务。</string>
+    <string name="simple_service_full" formatted="false">列表已满（16 个服务）。</string>
+    <string name="simple_service_public_local" formatted="false">面向所有人的服务必须指向本设备（127.0.0.1）。</string>
+    <string name="expert_svc_title" formatted="false">你提供的服务</string>
+    <string name="expert_svc_hint" formatted="false">本设备上的程序（数据库、网页服务器）将以其在网络中的名称供他人访问。点击条目即可编辑。</string>
+    <string name="expert_svc_empty" formatted="false">还没有服务。</string>
+    <string name="expert_svc_add" formatted="false">添加服务</string>
+    <string name="expert_svc_name" formatted="false">名称（例如 MySQL）</string>
+    <string name="expert_svc_host" formatted="false">程序的地址（127.0.0.1 即本设备）</string>
+    <string name="expert_svc_port" formatted="false">端口（例如 3306）</string>
+    <string name="expert_svc_mesh" formatted="false">网络中的名称（例如 mysql）</string>
+    <string name="expert_svc_contacts" formatted="false">仅限我的联系人</string>
+    <string name="expert_svc_everyone" formatted="false">所有人</string>
+    <string name="expert_svc_on" formatted="false">开启</string>
+    <string name="expert_svc_off" formatted="false">关闭</string>
+    <string name="expert_svc_remove" formatted="false">移除</string>
 </resources>

@@ -1709,6 +1709,7 @@ public final class SimpleActivity extends Activity {
             String target = connect.getText().toString().trim();
             ask(() -> SimpleHost.get().ask("connect", target), this::note);
         });
+        servicesSection(page);
         EditText expose = field(page, t("expert.expose"), false);
         button(page, t("expert.run"), v -> {
             String[] parts = expose.getText().toString().trim().split("\\s+");
@@ -1780,6 +1781,101 @@ public final class SimpleActivity extends Activity {
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());
         });
+    }
+
+    /** The saved list of local programs offered on the mesh (expert): rows, a form, on and off. */
+    private void servicesSection(LinearLayout page) {
+        title(page, t("expert.svc.title"));
+        hint(page, t("expert.svc.hint"));
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        page.addView(rows, new LinearLayout.LayoutParams(-1, -2));
+        EditText name = field(page, t("expert.svc.name"), false);
+        EditText host = field(page, t("expert.svc.host"), false);
+        host.setText("127.0.0.1");
+        EditText port = field(page, t("expert.svc.port"), false);
+        port.setInputType(InputType.TYPE_CLASS_NUMBER);
+        EditText mesh = field(page, t("expert.svc.mesh"), false);
+        final boolean[] everyone = {false};
+        final String[] editing = {""};
+        Button access = button(page, t("expert.svc.contacts"), v -> { });
+        access.setOnClickListener(v -> {
+            everyone[0] = !everyone[0];
+            access.setText(t(everyone[0] ? "expert.svc.everyone" : "expert.svc.contacts"));
+        });
+        Runnable[] load = new Runnable[1];
+        style(button(page, t("simple.dialog.save"), v -> {
+            String shown = escape(name.getText().toString().trim());
+            String address = host.getText().toString().trim();
+            String number = port.getText().toString().trim();
+            String key = mesh.getText().toString().trim();
+            String old = editing[0];
+            boolean all = everyone[0];
+            ask(() -> SimpleHost.get().ask("service-save", old, shown, address, number, key, all ? "everyone" : "contacts"), a -> {
+                note(a);
+                if (a != null && a.ok) {
+                    editing[0] = key;
+                    load[0].run();
+                }
+            });
+        }), true);
+        button(page, t("expert.svc.add"), v -> {
+            editing[0] = "";
+            name.setText("");
+            host.setText("127.0.0.1");
+            port.setText("");
+            mesh.setText("");
+            everyone[0] = false;
+            access.setText(t("expert.svc.contacts"));
+        });
+        load[0] = () -> ask(() -> SimpleHost.get().ask("services"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            rows.removeAllViews();
+            int count = 0;
+            for (String[] s : answer.lines) {
+                if (s.length < 7 || !s[0].equals("service")) continue;
+                count++;
+                final String key = s[1];
+                final boolean on = s[6].equals("1");
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(dp(16), dp(12), dp(16), dp(12));
+                cell.setBackground(rounded(card(), line(), 20));
+                TextView head = new TextView(this);
+                head.setTextSize(16);
+                head.setTypeface(null, android.graphics.Typeface.BOLD);
+                head.setTextColor(ink());
+                head.setText(unescape(s[2]) + (on ? "" : "  (off)"));
+                cell.addView(head);
+                TextView detail = new TextView(this);
+                detail.setTextSize(13);
+                detail.setTextColor(muted());
+                detail.setText(s[3] + ":" + s[4] + "  " + key + "  " + t(s[5].equals("1") ? "expert.svc.everyone" : "expert.svc.contacts"));
+                cell.addView(detail);
+                LinearLayout buttons = new LinearLayout(this);
+                Button toggle = button(buttons, t(on ? "expert.svc.off" : "expert.svc.on"), v -> ask(
+                        () -> SimpleHost.get().ask("service-enable", key, on ? "0" : "1"), a -> load[0].run()));
+                toggle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+                Button drop = button(buttons, t("expert.svc.remove"), v -> ask(
+                        () -> SimpleHost.get().ask("service-remove", key), a -> load[0].run()));
+                drop.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+                cell.addView(buttons);
+                cell.setOnClickListener(v -> {
+                    editing[0] = key;
+                    name.setText(unescape(s[2]));
+                    host.setText(s[3]);
+                    port.setText(s[4]);
+                    mesh.setText(key);
+                    everyone[0] = s[5].equals("1");
+                    access.setText(t(everyone[0] ? "expert.svc.everyone" : "expert.svc.contacts"));
+                });
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+                params.setMargins(0, 0, 0, dp(8));
+                rows.addView(cell, params);
+            }
+            if (count == 0) text(rows, t("expert.svc.empty"));
+        });
+        load[0].run();
     }
 
     /** A muted small line under a control. */

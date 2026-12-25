@@ -107,6 +107,31 @@ QIcon avatar(const QString &name) {
 }
 }  // namespace
 
+namespace {
+QString svcEscape(const QString &text) {
+    QString out;
+    for (const QChar c : text) {
+        if (c == QLatin1Char('\\')) out += QStringLiteral("\\\\");
+        else if (c == QLatin1Char('\t')) out += QStringLiteral("\\t");
+        else if (c != QLatin1Char('\n') && c != QLatin1Char('\r')) out += c;
+    }
+    return out;
+}
+
+QString svcUnescape(const QString &text) {
+    QString out;
+    for (int i = 0; i < text.size(); ++i) {
+        if (text.at(i) == QLatin1Char('\\') && i + 1 < text.size()) {
+            const QChar n = text.at(++i);
+            out += n == QLatin1Char('n') ? QLatin1Char('\n') : n == QLatin1Char('t') ? QLatin1Char('\t') : n;
+        } else {
+            out += text.at(i);
+        }
+    }
+    return out;
+}
+}  // namespace
+
 MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     : client_(dataDir), strings_(lang) {
     setWindowTitle(QStringLiteral("IndieMesh"));
@@ -636,6 +661,77 @@ QWidget *MainWindow::buildSettings() {
     limitsSave_ = new QPushButton;
     unlinkEdit_ = new QLineEdit;
     unlinkButton_ = new QPushButton;
+    svcPanel_ = new QWidget;
+    auto *svcLayout = new QVBoxLayout(svcPanel_);
+    svcLayout->setContentsMargins(0, 0, 0, 0);
+    svcTitle_ = label(true);
+    svcHint_ = label();
+    svcList_ = new QListWidget;
+    svcList_->setMaximumHeight(140);
+    svcName_ = new QLineEdit;
+    svcHost_ = new QLineEdit;
+    svcPort_ = new QLineEdit;
+    svcMesh_ = new QLineEdit;
+    svcAccess_ = new QComboBox;
+    svcAccess_->addItems({QString(), QString()});
+    svcSave_ = new QPushButton;
+    svcToggle_ = new QPushButton;
+    svcRemove_ = new QPushButton;
+    svcNew_ = new QPushButton;
+    for (QWidget *w : {static_cast<QWidget *>(svcTitle_), static_cast<QWidget *>(svcHint_), static_cast<QWidget *>(svcList_), static_cast<QWidget *>(svcToggle_), static_cast<QWidget *>(svcRemove_),
+                       static_cast<QWidget *>(svcNew_), static_cast<QWidget *>(svcName_), static_cast<QWidget *>(svcHost_), static_cast<QWidget *>(svcPort_), static_cast<QWidget *>(svcMesh_),
+                       static_cast<QWidget *>(svcAccess_), static_cast<QWidget *>(svcSave_)})
+        svcLayout->addWidget(w);
+    svcHost_->setText(QStringLiteral("127.0.0.1"));
+    svcSave_->setProperty("primary", true);
+    connect(svcList_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        const QStringList f = item->data(Qt::UserRole).toStringList();
+        if (f.size() < 7) return;
+        svcEditing_ = f.at(1);
+        svcMesh_->setText(f.at(1));
+        svcName_->setText(svcUnescape(f.at(2)));
+        svcHost_->setText(f.at(3));
+        svcPort_->setText(f.at(4));
+        svcAccess_->setCurrentIndex(f.at(5) == QLatin1String("1") ? 1 : 0);
+        svcToggle_->setText(strings_.get(f.at(6) == QLatin1String("1") ? QStringLiteral("expert.svc.off") : QStringLiteral("expert.svc.on")));
+    });
+    connect(svcNew_, &QPushButton::clicked, this, [this] {
+        svcEditing_.clear();
+        svcList_->clearSelection();
+        svcName_->clear();
+        svcMesh_->clear();
+        svcPort_->clear();
+        svcHost_->setText(QStringLiteral("127.0.0.1"));
+        svcAccess_->setCurrentIndex(0);
+    });
+    connect(svcSave_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (!client_.request({QStringLiteral("service-save"), svcEditing_, svcEscape(svcName_->text().trimmed()), svcHost_->text().trimmed(), svcPort_->text().trimmed(), svcMesh_->text().trimmed(),
+                              svcAccess_->currentIndex() == 1 ? QStringLiteral("everyone") : QStringLiteral("contacts")}, &a)) return;
+        const Note note = ControlClient::parseNote(a);
+        notify(note);
+        if (note.ok) {
+            svcEditing_ = svcMesh_->text().trimmed();
+            refreshServices();
+        }
+    });
+    connect(svcToggle_, &QPushButton::clicked, this, [this] {
+        QListWidgetItem *item = svcList_->currentItem();
+        if (!item) return;
+        const QStringList f = item->data(Qt::UserRole).toStringList();
+        QString a;
+        if (f.size() >= 7 && client_.request({QStringLiteral("service-enable"), f.at(1), f.at(6) == QLatin1String("1") ? QStringLiteral("0") : QStringLiteral("1")}, &a)) notify(ControlClient::parseNote(a));
+        refreshServices();
+    });
+    connect(svcRemove_, &QPushButton::clicked, this, [this] {
+        QListWidgetItem *item = svcList_->currentItem();
+        if (!item) return;
+        const QStringList f = item->data(Qt::UserRole).toStringList();
+        QString a;
+        if (f.size() >= 2 && client_.request({QStringLiteral("service-remove"), f.at(1)}, &a)) notify(ControlClient::parseNote(a));
+        svcNew_->click();
+        refreshServices();
+    });
     connect(limitsSave_, &QPushButton::clicked, this, [this] {
         const QStringList n = limitsEdit_->text().simplified().split(QLatin1Char(' '));
         if (n.size() != 4) return;
@@ -682,7 +778,7 @@ QWidget *MainWindow::buildSettings() {
     });
     backgroundHint_ = label();
     expertHint_ = label();
-    return column({settingsTitle_, languageLabel_, language_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, languageLabel_, language_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -772,6 +868,18 @@ void MainWindow::applyTexts() {
     }
     expert_->setText(t(expertOn_ ? "simple.expert.off" : "simple.settings.expert"));
     expert_->setToolTip(t("simple.settings.expert.hint"));
+    svcTitle_->setText(t("expert.svc.title"));
+    svcHint_->setText(t("expert.svc.hint"));
+    svcName_->setPlaceholderText(t("expert.svc.name"));
+    svcHost_->setPlaceholderText(t("expert.svc.host"));
+    svcPort_->setPlaceholderText(t("expert.svc.port"));
+    svcMesh_->setPlaceholderText(t("expert.svc.mesh"));
+    svcAccess_->setItemText(0, t("expert.svc.contacts"));
+    svcAccess_->setItemText(1, t("expert.svc.everyone"));
+    svcSave_->setText(t("simple.dialog.save"));
+    svcNew_->setText(t("expert.svc.add"));
+    svcToggle_->setText(t("expert.svc.on"));
+    svcRemove_->setText(t("expert.svc.remove"));
     limitsSave_->setText(t("expert.save"));
     limitsEdit_->setPlaceholderText(QStringLiteral("16 32 16384 0"));
     unlinkButton_->setText(t("expert.run"));
@@ -860,7 +968,9 @@ void MainWindow::refresh() {
                        static_cast<QWidget *>(unlinkEdit_), static_cast<QWidget *>(unlinkButton_)})
         w->setVisible(home.expert);
     expertInfo_->setVisible(home.expert);
+    svcPanel_->setVisible(home.expert);
     if (home.expert && current() == SettingsPage) {
+        refreshServices();
         QString limitsAnswer;
         if (client_.request({QStringLiteral("limits")}, &limitsAnswer) && !limitsEdit_->hasFocus()) {
             QStringList now, def;
@@ -1068,4 +1178,21 @@ QStringList MainWindow::missingTexts() {
                 missing << QStringLiteral("line edit without placeholder on page %1").arg(i);
     }
     return missing;
+}
+
+// The service list is rebuilt only when it changed, so a selection and a half typed form survive the refresh.
+void MainWindow::refreshServices() {
+    QString answer;
+    if (!client_.request({QStringLiteral("services")}, &answer) || answer == svcSnapshot_) return;
+    svcSnapshot_ = answer;
+    const QString keep = svcEditing_;
+    svcList_->clear();
+    for (const QString &line : answer.split(QLatin1Char('\n'))) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() < 7 || f.at(0) != QLatin1String("service")) continue;
+        const bool on = f.at(6) == QLatin1String("1");
+        auto *item = new QListWidgetItem(QStringLiteral("%1  %2:%3  %4  [%5]  %6").arg(svcUnescape(f.at(2)), f.at(3), f.at(4), f.at(1), strings_.get(f.at(5) == QLatin1String("1") ? QStringLiteral("expert.svc.everyone") : QStringLiteral("expert.svc.contacts")), on ? QStringLiteral("on") : QStringLiteral("off")), svcList_);
+        item->setData(Qt::UserRole, f);
+        if (f.at(1) == keep) svcList_->setCurrentItem(item);
+    }
 }

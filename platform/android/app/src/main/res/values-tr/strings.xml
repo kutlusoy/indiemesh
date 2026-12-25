@@ -172,4 +172,23 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_links" formatted="false">Hatırlanan bağlantılar</string>
     <string name="expert_unlink" formatted="false">Bağlantıyı unut (host:port)</string>
     <string name="expert_save" formatted="false">Kaydet</string>
+    <string name="simple_service_saved" formatted="false">Kaydedildi.</string>
+    <string name="simple_service_down" formatted="false">Kaydedildi. Program şu anda bu adreste yanıt vermiyor.</string>
+    <string name="simple_service_invalid" formatted="false">Ad, adres ve bağlantı noktasını kontrol edin.</string>
+    <string name="simple_service_exists" formatted="false">Ağda bu adla bir hizmet zaten var.</string>
+    <string name="simple_service_full" formatted="false">Liste dolu (16 hizmet).</string>
+    <string name="simple_service_public_local" formatted="false">Herkes için hizmet bu cihazı göstermeli (127.0.0.1).</string>
+    <string name="expert_svc_title" formatted="false">Sunduğun hizmetler</string>
+    <string name="expert_svc_hint" formatted="false">Bu cihazdaki bir program (veritabanı, web sunucusu) ağda adıyla başkalarına açılır. Bir girdiye dokunmak onu düzenler.</string>
+    <string name="expert_svc_empty" formatted="false">Henüz hizmet yok.</string>
+    <string name="expert_svc_add" formatted="false">Hizmet ekle</string>
+    <string name="expert_svc_name" formatted="false">Ad (örneğin MySQL)</string>
+    <string name="expert_svc_host" formatted="false">Programın adresi (127.0.0.1 bu cihazdır)</string>
+    <string name="expert_svc_port" formatted="false">Bağlantı noktası (örneğin 3306)</string>
+    <string name="expert_svc_mesh" formatted="false">Ağdaki ad (örneğin mysql)</string>
+    <string name="expert_svc_contacts" formatted="false">Yalnızca kişilerim</string>
+    <string name="expert_svc_everyone" formatted="false">Herkes</string>
+    <string name="expert_svc_on" formatted="false">Aç</string>
+    <string name="expert_svc_off" formatted="false">Kapat</string>
+    <string name="expert_svc_remove" formatted="false">Kaldır</string>
 </resources>

@@ -172,4 +172,23 @@
     <string name="expert_links" formatted="false">記憶した接続</string>
     <string name="expert_unlink" formatted="false">接続を忘れる (host:port)</string>
     <string name="expert_save" formatted="false">保存</string>
+    <string name="simple_service_saved" formatted="false">保存しました。</string>
+    <string name="simple_service_down" formatted="false">保存しました。今はそのアドレスでプログラムが応答しません。</string>
+    <string name="simple_service_invalid" formatted="false">名前、アドレス、ポートを確認してください。</string>
+    <string name="simple_service_exists" formatted="false">その名前のサービスはすでにあります。</string>
+    <string name="simple_service_full" formatted="false">リストがいっぱいです（16件）。</string>
+    <string name="simple_service_public_local" formatted="false">全員向けのサービスはこの端末（127.0.0.1）を指す必要があります。</string>
+    <string name="expert_svc_title" formatted="false">公開しているサービス</string>
+    <string name="expert_svc_hint" formatted="false">この端末のプログラム（データベースやWebサーバー）を、ネットワーク上の名前で他の人が使えるようにします。項目をタップすると編集できます。</string>
+    <string name="expert_svc_empty" formatted="false">まだサービスがありません。</string>
+    <string name="expert_svc_add" formatted="false">サービスを追加</string>
+    <string name="expert_svc_name" formatted="false">名前（例: MySQL）</string>
+    <string name="expert_svc_host" formatted="false">プログラムのアドレス（127.0.0.1 はこの端末）</string>
+    <string name="expert_svc_port" formatted="false">ポート（例: 3306）</string>
+    <string name="expert_svc_mesh" formatted="false">ネットワーク上の名前（例: mysql）</string>
+    <string name="expert_svc_contacts" formatted="false">連絡先のみ</string>
+    <string name="expert_svc_everyone" formatted="false">全員</string>
+    <string name="expert_svc_on" formatted="false">オンにする</string>
+    <string name="expert_svc_off" formatted="false">オフにする</string>
+    <string name="expert_svc_remove" formatted="false">削除</string>
 </resources>

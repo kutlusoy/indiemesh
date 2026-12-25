@@ -172,4 +172,23 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_links" formatted="false">Onthouden verbindingen</string>
     <string name="expert_unlink" formatted="false">Verbinding vergeten (host:port)</string>
     <string name="expert_save" formatted="false">Opslaan</string>
+    <string name="simple_service_saved" formatted="false">Opgeslagen.</string>
+    <string name="simple_service_down" formatted="false">Opgeslagen. Het programma antwoordt nu niet op dat adres.</string>
+    <string name="simple_service_invalid" formatted="false">Controleer naam, adres en poort.</string>
+    <string name="simple_service_exists" formatted="false">Er bestaat al een dienst met die naam in het netwerk.</string>
+    <string name="simple_service_full" formatted="false">De lijst is vol (16 diensten).</string>
+    <string name="simple_service_public_local" formatted="false">Een dienst voor iedereen moet naar dit apparaat wijzen (127.0.0.1).</string>
+    <string name="expert_svc_title" formatted="false">Diensten die je aanbiedt</string>
+    <string name="expert_svc_hint" formatted="false">Een programma op dit apparaat (database, webserver) wordt voor anderen bereikbaar onder zijn naam in het netwerk. Tikken bewerkt het item.</string>
+    <string name="expert_svc_empty" formatted="false">Nog geen diensten.</string>
+    <string name="expert_svc_add" formatted="false">Dienst toevoegen</string>
+    <string name="expert_svc_name" formatted="false">Naam (bijvoorbeeld MySQL)</string>
+    <string name="expert_svc_host" formatted="false">Adres van het programma (127.0.0.1 is dit apparaat)</string>
+    <string name="expert_svc_port" formatted="false">Poort (bijvoorbeeld 3306)</string>
+    <string name="expert_svc_mesh" formatted="false">Naam in het netwerk (bijvoorbeeld mysql)</string>
+    <string name="expert_svc_contacts" formatted="false">Alleen mijn contacten</string>
+    <string name="expert_svc_everyone" formatted="false">Iedereen</string>
+    <string name="expert_svc_on" formatted="false">Inschakelen</string>
+    <string name="expert_svc_off" formatted="false">Uitschakelen</string>
+    <string name="expert_svc_remove" formatted="false">Verwijderen</string>
 </resources>

@@ -172,4 +172,23 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="expert_links" formatted="false">Collegamenti ricordati</string>
     <string name="expert_unlink" formatted="false">Dimentica un collegamento (host:port)</string>
     <string name="expert_save" formatted="false">Salva</string>
+    <string name="simple_service_saved" formatted="false">Salvato.</string>
+    <string name="simple_service_down" formatted="false">Salvato. Il programma non risponde a questo indirizzo al momento.</string>
+    <string name="simple_service_invalid" formatted="false">Controlla nome, indirizzo e porta.</string>
+    <string name="simple_service_exists" formatted="false">Esiste già un servizio con quel nome nella rete.</string>
+    <string name="simple_service_full" formatted="false">L\'elenco è pieno (16 servizi).</string>
+    <string name="simple_service_public_local" formatted="false">Un servizio per tutti deve puntare a questo dispositivo (127.0.0.1).</string>
+    <string name="expert_svc_title" formatted="false">Servizi che offri</string>
+    <string name="expert_svc_hint" formatted="false">Un programma di questo dispositivo (database, server web) diventa raggiungibile dagli altri con il suo nome nella rete. Toccare una voce la modifica.</string>
+    <string name="expert_svc_empty" formatted="false">Ancora nessun servizio.</string>
+    <string name="expert_svc_add" formatted="false">Aggiungi servizio</string>
+    <string name="expert_svc_name" formatted="false">Nome (ad esempio MySQL)</string>
+    <string name="expert_svc_host" formatted="false">Indirizzo del programma (127.0.0.1 è questo dispositivo)</string>
+    <string name="expert_svc_port" formatted="false">Porta (ad esempio 3306)</string>
+    <string name="expert_svc_mesh" formatted="false">Nome nella rete (ad esempio mysql)</string>
+    <string name="expert_svc_contacts" formatted="false">Solo i miei contatti</string>
+    <string name="expert_svc_everyone" formatted="false">Tutti</string>
+    <string name="expert_svc_on" formatted="false">Attiva</string>
+    <string name="expert_svc_off" formatted="false">Disattiva</string>
+    <string name="expert_svc_remove" formatted="false">Rimuovi</string>
 </resources>

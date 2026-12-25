@@ -6,17 +6,19 @@
 use crate::{
     model::{App, Note},
     radio::{self, Radio},
+    services::{Entry, Services},
 };
 use im_app::{
     book::{self, Book, Endpoint, Payload},
-    bridge::{Config as BridgeConfig, Dial, Expose},
-    Event, Node, ServiceId,
+    bridge::{Config as BridgeConfig, Dial},
+    Event, Node,
 };
 use im_core::{
     address::{parse_host, Address},
     identity::PeerId,
 };
 use im_discovery::beacon::{self, Beacons};
+use im_simple::command::Service;
 use std::{
     fs, io,
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket},
@@ -79,7 +81,7 @@ pub struct Net {
     /// Endpoint, last attempt, first heard, and whether this node dials first.
     heard: Vec<(SocketAddr, Instant, Instant, bool)>,
     last_beacon_dial: Instant,
-    exposed: Vec<Expose>,
+    services: Services,
     dialed: Vec<(Dial, Instant)>,
     book: Book,
     /// When each neighbour was last sent the book, and last sent one.
@@ -178,7 +180,7 @@ impl Net {
             radio: Radio::new(Box::new(move || radio::find(want_radio.as_deref()))),
             heard: Vec::new(),
             last_beacon_dial: Instant::now() - BEACON_DIAL_EVERY,
-            exposed: Vec::new(),
+            services: Services::load(dir),
             dialed: Vec::new(),
             book: Book::default(),
             sent_book: Vec::new(),
@@ -285,7 +287,7 @@ impl Net {
         } else {
             0
         };
-        if !self.exposed.is_empty() {
+        if self.services.any_live() {
             caps |= beacon::SERVICES;
         }
         beacons.set_caps(caps);
@@ -522,10 +524,8 @@ impl Net {
                 _ => {}
             }
         }
+        self.services.poll(app, events);
         let node = app.easy_mut().node_mut();
-        for expose in &mut self.exposed {
-            expose.poll(node, events);
-        }
         for (dial, tried) in &mut self.dialed {
             // A person who is not a direct peer is reached over the mesh.
             let peer = dial.peer();
@@ -568,32 +568,90 @@ impl Dialer for Net {
     }
 
     fn expose(&mut self, app: &mut App, name: &str, target: &str) -> Note {
-        let bad = name.is_empty()
-            || name.len() > MAX_SERVICE_NAME
-            || name.contains(char::is_whitespace)
-            || target.contains(char::is_whitespace);
-        let Some(addr) = (!bad)
-            .then(|| target.to_socket_addrs().ok()?.next())
-            .flatten()
-        else {
+        let Some(addr) = target.to_socket_addrs().ok().and_then(|mut a| a.next()) else {
             return Note::failure("simple.bridge.failed");
         };
-        // Only the own machine: this node is no proxy into the local network.
-        let id = ServiceId::from_name(name);
-        let known = self.exposed.iter().position(|e| e.service() == id);
-        if !addr.ip().is_loopback() || (known.is_none() && self.exposed.len() >= MAX_EXPOSED) {
-            return Note::failure("simple.bridge.failed");
+        let old = if self.services.list().iter().any(|e| e.mesh == name) {
+            name
+        } else {
+            ""
+        };
+        let entry = Entry {
+            name: name.to_owned(),
+            host: addr.ip().to_string(),
+            port: addr.port(),
+            mesh: name.to_owned(),
+            everyone: true,
+            enabled: true,
+        };
+        match self.services.save(old, entry) {
+            Ok(()) => {
+                self.services.poll(app, &[]);
+                Note::success("simple.bridge.done")
+            }
+            Err(problem) => Note::failure(problem.key()),
         }
-        let expose = Expose::new(name, addr, BridgeConfig::default(), |_| true);
-        match known {
-            Some(i) => self.exposed[i] = expose,
-            None => self.exposed.push(expose),
+    }
+
+    fn services(&self) -> Vec<Service> {
+        self.services
+            .list()
+            .iter()
+            .map(|e| Service {
+                name: e.name.clone(),
+                host: e.host.clone(),
+                port: e.port,
+                mesh: e.mesh.clone(),
+                everyone: e.everyone,
+                enabled: e.enabled,
+            })
+            .collect()
+    }
+
+    fn service_save(&mut self, app: &mut App, old: &str, service: Service) -> Note {
+        let entry = Entry {
+            name: service.name,
+            host: service.host,
+            port: service.port,
+            mesh: service.mesh,
+            everyone: service.everyone,
+            enabled: self
+                .services
+                .list()
+                .iter()
+                .find(|e| e.mesh == old)
+                .is_none_or(|e| e.enabled),
+        };
+        let up = entry
+            .target()
+            .is_some_and(|t| TcpStream::connect_timeout(&t, Duration::from_millis(300)).is_ok());
+        match self.services.save(old, entry) {
+            Ok(()) => {
+                self.services.poll(app, &[]);
+                Note::success(if up {
+                    "simple.service.saved"
+                } else {
+                    "simple.service.down"
+                })
+            }
+            Err(problem) => Note::failure(problem.key()),
         }
-        let offered: Vec<ServiceId> = self.exposed.iter().map(Expose::service).collect();
-        let node = app.easy_mut().node_mut();
-        node.accept_routed(|_| true);
-        let _ = node.offer_services(&offered);
-        Note::success("simple.bridge.done")
+    }
+
+    fn service_enable(&mut self, app: &mut App, mesh: &str, on: bool) -> Note {
+        if !self.services.set_enabled(mesh, on) {
+            return Note::failure("simple.service.invalid");
+        }
+        self.services.poll(app, &[]);
+        Note::success("simple.service.saved")
+    }
+
+    fn service_remove(&mut self, app: &mut App, mesh: &str) -> Note {
+        if !self.services.remove(mesh) {
+            return Note::failure("simple.service.invalid");
+        }
+        self.services.poll(app, &[]);
+        Note::success("simple.service.saved")
     }
 
     fn dial(&mut self, app: &mut App, address: &str, name: &str, port: &str) -> Note {

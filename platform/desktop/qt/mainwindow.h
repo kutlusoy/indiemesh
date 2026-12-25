@@ -112,6 +112,14 @@ private:
     QCheckBox *relay_, *bridge_, *background_;
     QPushButton *expert_;
     bool expertOn_ = false;
+    QWidget *svcPanel_;
+    QLabel *svcTitle_, *svcHint_;
+    QListWidget *svcList_;
+    QLineEdit *svcName_, *svcHost_, *svcPort_, *svcMesh_;
+    QComboBox *svcAccess_;
+    QPushButton *svcSave_, *svcToggle_, *svcRemove_, *svcNew_;
+    QString svcEditing_, svcSnapshot_;
+    void refreshServices();
     QLabel *nearbyTitle_, *addTitle_;
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;
