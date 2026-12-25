@@ -237,5 +237,9 @@
   "simple.settings.theme.light": "ライト",
   "simple.settings.theme.dark": "ダーク",
   "simple.chats.room.new": "新しいルーム、まだ誰も書いていません",
+  "simple.settings.chatstyle": "チャットの表示",
+  "simple.settings.chatstyle.bubbles": "吹き出し",
+  "simple.settings.chatstyle.lines": "行",
+  "simple.chat.you": "あなた",
   "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。"
 }

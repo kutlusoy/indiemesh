@@ -241,5 +241,9 @@
     <string name="simple_settings_theme_light" formatted="false">Светлая</string>
     <string name="simple_settings_theme_dark" formatted="false">Тёмная</string>
     <string name="simple_chats_room_new" formatted="false">Новая комната, пока никто не писал</string>
+    <string name="simple_settings_chatstyle" formatted="false">Вид чата</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">Пузыри</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">Строки</string>
+    <string name="simple_chat_you" formatted="false">Вы</string>
     <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
 </resources>

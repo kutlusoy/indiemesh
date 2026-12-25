@@ -241,5 +241,9 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_settings_theme_light" formatted="false">Hell</string>
     <string name="simple_settings_theme_dark" formatted="false">Dunkel</string>
     <string name="simple_chats_room_new" formatted="false">Neuer Raum, noch niemand hat geschrieben</string>
+    <string name="simple_settings_chatstyle" formatted="false">Chat-Stil</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">Blasen</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">Zeilen</string>
+    <string name="simple_chat_you" formatted="false">Du</string>
     <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
 </resources>

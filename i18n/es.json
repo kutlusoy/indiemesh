@@ -237,5 +237,9 @@
   "simple.settings.theme.light": "Claro",
   "simple.settings.theme.dark": "Oscuro",
   "simple.chats.room.new": "Sala nueva, nadie ha escrito aún",
+  "simple.settings.chatstyle": "Estilo del chat",
+  "simple.settings.chatstyle.bubbles": "Burbujas",
+  "simple.settings.chatstyle.lines": "Líneas",
+  "simple.chat.you": "Tú",
   "simple.dyndns.invalid": "La dirección de actualización debe empezar por https://"
 }

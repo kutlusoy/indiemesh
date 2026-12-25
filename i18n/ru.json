@@ -237,5 +237,9 @@
   "simple.settings.theme.light": "Светлая",
   "simple.settings.theme.dark": "Тёмная",
   "simple.chats.room.new": "Новая комната, пока никто не писал",
+  "simple.settings.chatstyle": "Вид чата",
+  "simple.settings.chatstyle.bubbles": "Пузыри",
+  "simple.settings.chatstyle.lines": "Строки",
+  "simple.chat.you": "Вы",
   "simple.dyndns.invalid": "Адрес обновления должен начинаться с https://"
 }

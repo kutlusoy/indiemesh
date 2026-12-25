@@ -165,7 +165,7 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildRestore());
     stack_->addWidget(buildSettings());
     stack_->addWidget(buildRooms());
-    for (QLabel *l : {relayHint_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, nickLabel_, languageLabel_, themeLabel_})
+    for (QLabel *l : {relayHint_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, nickLabel_, languageLabel_, themeLabel_, styleLabel_})
         l->setProperty("muted", true);
     // One main action per page, back and later are quiet.
     for (QPushButton *b : {start_, addConfirm_, restoreConfirm_, backupDone_, nickSave_, roomCreate_, roomJoin_, contactChat_, limitsSave_})
@@ -960,6 +960,14 @@ QWidget *MainWindow::buildSettings() {
         applyTheme();
         refresh();
     });
+    styleLabel_ = label();
+    style_ = new QComboBox;
+    style_->setAccessibleName(QStringLiteral("chatstyle"));
+    connect(style_, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).setValue(QStringLiteral("chatstyle"), style_->itemData(index).toString());
+        for (ChatWindow *w : chats_) if (w) w->reload();
+        for (ChatWindow *w : roomWindows_) if (w) w->reload();
+    });
     languageLabel_ = label();
     language_ = new QComboBox;
     language_->setAccessibleName(QStringLiteral("language"));
@@ -974,7 +982,7 @@ QWidget *MainWindow::buildSettings() {
         backupCode_->setPlainText(client_.recoveryCode());
         showPage(BackupPage);
     });
-    return column({settingsTitle_, languageLabel_, language_, themeLabel_, theme_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -1050,6 +1058,14 @@ void MainWindow::applyTexts() {
     addTitle_->setText(t("simple.home.add"));
     languageLabel_->setText(t("simple.settings.language"));
     themeLabel_->setText(t("simple.settings.theme"));
+    styleLabel_->setText(t("simple.settings.chatstyle"));
+    {
+        const QSignalBlocker block(style_);
+        style_->clear();
+        style_->addItem(t("simple.settings.chatstyle.bubbles"), QString());
+        style_->addItem(t("simple.settings.chatstyle.lines"), QStringLiteral("lines"));
+        style_->setCurrentIndex(std::max(0, style_->findData(QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).value(QStringLiteral("chatstyle")).toString())));
+    }
     {
         const QSignalBlocker block(theme_);
         theme_->clear();

@@ -237,5 +237,9 @@
   "simple.settings.theme.light": "浅色",
   "simple.settings.theme.dark": "深色",
   "simple.chats.room.new": "新房间，还没有人发言",
+  "simple.settings.chatstyle": "聊天样式",
+  "simple.settings.chatstyle.bubbles": "气泡",
+  "simple.settings.chatstyle.lines": "行",
+  "simple.chat.you": "你",
   "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
 }

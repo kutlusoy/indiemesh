@@ -150,6 +150,8 @@ private:
     QPushButton *settingsBack_;
     QLabel *languageLabel_;
     QLabel *themeLabel_;
+    QLabel *styleLabel_;
+    QComboBox *style_;
     QComboBox *theme_;
     QComboBox *language_;
     QLabel *roomsTitle_, *roomsNewTitle_, *roomsJoinTitle_, *roomInfo_;

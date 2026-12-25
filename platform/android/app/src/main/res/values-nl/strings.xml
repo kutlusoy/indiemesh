@@ -241,5 +241,9 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_settings_theme_light" formatted="false">Licht</string>
     <string name="simple_settings_theme_dark" formatted="false">Donker</string>
     <string name="simple_chats_room_new" formatted="false">Nieuwe ruimte, nog niemand heeft geschreven</string>
+    <string name="simple_settings_chatstyle" formatted="false">Chatstijl</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">Ballonnen</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">Regels</string>
+    <string name="simple_chat_you" formatted="false">Jij</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
 </resources>

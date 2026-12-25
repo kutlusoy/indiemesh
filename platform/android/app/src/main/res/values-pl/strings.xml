@@ -241,5 +241,9 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_settings_theme_light" formatted="false">Jasny</string>
     <string name="simple_settings_theme_dark" formatted="false">Ciemny</string>
     <string name="simple_chats_room_new" formatted="false">Nowy pokój, nikt jeszcze nie napisał</string>
+    <string name="simple_settings_chatstyle" formatted="false">Styl czatu</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">Dymki</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">Wiersze</string>
+    <string name="simple_chat_you" formatted="false">Ty</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
 </resources>

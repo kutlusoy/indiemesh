@@ -241,5 +241,9 @@
     <string name="simple_settings_theme_light" formatted="false">浅色</string>
     <string name="simple_settings_theme_dark" formatted="false">深色</string>
     <string name="simple_chats_room_new" formatted="false">新房间，还没有人发言</string>
+    <string name="simple_settings_chatstyle" formatted="false">聊天样式</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">气泡</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">行</string>
+    <string name="simple_chat_you" formatted="false">你</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
 </resources>

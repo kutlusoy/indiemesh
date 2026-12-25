@@ -1441,6 +1441,10 @@ public final class SimpleActivity extends Activity {
     }
 
     private void bubble(String body, String stamp, boolean mine, String author) {
+        if (prefs().getString("chatstyle", "").equals("lines")) {
+            lineEntry(body, stamp, mine, author);
+            return;
+        }
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setPadding(dp(12), dp(8), dp(12), dp(6));
@@ -1472,6 +1476,34 @@ public final class SimpleActivity extends Activity {
         params.topMargin = dp(4);
         params.leftMargin = mine ? dp(48) : 0;
         params.rightMargin = mine ? 0 : dp(48);
+        chatLog.addView(cell, params);
+    }
+
+    /** The flat style: the name in its colour, under it the text with the time small behind it. */
+    private void lineEntry(String body, String stamp, boolean mine, String author) {
+        LinearLayout cell = new LinearLayout(this);
+        cell.setOrientation(LinearLayout.VERTICAL);
+        cell.setPadding(dp(4), dp(6), dp(4), dp(6));
+        String name = mine ? t("simple.chat.you") : author != null && !author.isEmpty() ? author : contactName;
+        TextView who = new TextView(this);
+        who.setText(name);
+        who.setTextSize(14);
+        who.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.BOLD);
+        who.setTextColor(mine ? muted() : Color.HSVToColor(new float[] {Math.abs(name.hashCode()) % 360, 0.6f, night() ? 0.95f : 0.65f}));
+        cell.addView(who);
+        android.text.SpannableStringBuilder line = new android.text.SpannableStringBuilder(body);
+        int from = line.length();
+        line.append("  ").append(stamp);
+        line.setSpan(new android.text.style.RelativeSizeSpan(0.75f), from, line.length(), 0);
+        line.setSpan(new android.text.style.ForegroundColorSpan(muted()), from, line.length(), 0);
+        TextView words = new TextView(this);
+        words.setText(line);
+        words.setTextSize(16);
+        words.setTextColor(ink());
+        words.setTextIsSelectable(true);
+        cell.addView(words);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(2);
         chatLog.addView(cell, params);
     }
 
@@ -1834,6 +1866,15 @@ public final class SimpleActivity extends Activity {
                     .setItems(names, (d, which) -> {
                         prefs().edit().putString("lang", which == 0 ? "" : SimpleText.LANGUAGES[which - 1][0]).apply();
                         recreate();
+                    }).show();
+        });
+        boolean linesStyle = prefs().getString("chatstyle", "").equals("lines");
+        button(general, t("simple.settings.chatstyle") + ": " + t(linesStyle ? "simple.settings.chatstyle.lines" : "simple.settings.chatstyle.bubbles"), v -> {
+            String[] names = {t("simple.settings.chatstyle.bubbles"), t("simple.settings.chatstyle.lines")};
+            new AlertDialog.Builder(this).setTitle(t("simple.settings.chatstyle"))
+                    .setItems(names, (d, which) -> {
+                        prefs().edit().putString("chatstyle", which == 1 ? "lines" : "").apply();
+                        show(Screen.SETTINGS);
                     }).show();
         });
         String look = prefs().getString("theme", "");

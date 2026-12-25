@@ -241,5 +241,9 @@
     <string name="simple_settings_theme_light" formatted="false">ライト</string>
     <string name="simple_settings_theme_dark" formatted="false">ダーク</string>
     <string name="simple_chats_room_new" formatted="false">新しいルーム、まだ誰も書いていません</string>
+    <string name="simple_settings_chatstyle" formatted="false">チャットの表示</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">吹き出し</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">行</string>
+    <string name="simple_chat_you" formatted="false">あなた</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

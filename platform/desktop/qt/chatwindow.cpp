@@ -17,6 +17,7 @@
 #include <QtMath>
 #include <algorithm>
 #include <QPlainTextEdit>
+#include <QSettings>
 #include <QTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
@@ -276,15 +277,23 @@ void ChatWindow::reload() {
         const QString mark = !mine || room_ ? QString() : (flags & 2) ? QStringLiteral(" \u2713") : QStringLiteral(" \u2026");
         const QString time = QDateTime::fromMSecsSinceEpoch(f.at(3).toLongLong()).toString(QStringLiteral("HH:mm"));
         // Every author of a room has a colour of their own, like a chat on a channel.
+        const bool lines = QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).value(QStringLiteral("chatstyle")).toString() == QLatin1String("lines");
+        const bool night = qApp->property("night").toBool();
+        const QString muted = night ? QStringLiteral("#9b9fa7") : QStringLiteral("#646870");
         QString who;
-        if (room_ && !mine) {
+        if ((room_ && !mine) || lines) {
+            const QString name = mine ? strings_.get(QStringLiteral("simple.chat.you")) : room_ ? f.at(4) : name_;
             uint h = 0;
-            for (QChar ch : f.at(4)) h = h * 31 + ch.unicode();
-            const bool night = qApp->property("night").toBool();
-            const QColor c = QColor::fromHsv(static_cast<int>(h % 360), 160, night ? 240 : 150);
-            who = QStringLiteral("<b style=\"color:%1\">%2</b><br>").arg(c.name(), f.at(4).toHtmlEscaped());
+            for (QChar ch : name) h = h * 31 + ch.unicode();
+            const QColor c = mine ? QColor(muted) : QColor::fromHsv(static_cast<int>(h % 360), 160, night ? 240 : 150);
+            who = QStringLiteral("<b style=\"color:%1\">%2</b><br>").arg(c.name(), name.toHtmlEscaped());
         }
-        const QString muted = qApp->property("night").toBool() ? QStringLiteral("#9b9fa7") : QStringLiteral("#646870");
+        if (lines) {
+            out << QStringLiteral("<p style=\"margin:6px 0\">%1%2 <small style=\"color:%3\">%4%5</small></p>")
+                       .arg(who, body.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")), muted, time, mark);
+            ++count;
+            continue;
+        }
         out << QStringLiteral("<p align=\"%1\" style=\"margin:6px %2px 6px %3px\">%4%5 <small style=\"color:%6\">%7%8</small></p>")
                    .arg(mine ? QStringLiteral("right") : QStringLiteral("left"), mine ? QStringLiteral("0") : QStringLiteral("40"),
                         mine ? QStringLiteral("40") : QStringLiteral("0"), who, body.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")), muted, time, mark);
