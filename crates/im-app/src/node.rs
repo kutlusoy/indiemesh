@@ -499,7 +499,7 @@ impl Node {
             None => TcpLink::initiate_open(stream, &self.identity, expected, timeout)?,
         };
         self.renew_psk(link.peer(), link.next_psk());
-        let id = self.add(Link::Tcp(Box::new(link)), Some(true))?;
+        let id = self.add_from(Link::Tcp(Box::new(link)), Some(true), remote)?;
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -528,7 +528,7 @@ impl Node {
             timeout,
         )?;
         self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
-        let id = self.add(Link::Tcp(Box::new(link)), Some(false))?;
+        let id = self.add_from(Link::Tcp(Box::new(link)), Some(false), remote)?;
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -740,7 +740,7 @@ impl Node {
             None => UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?,
         };
         self.renew_psk(link.peer(), link.next_psk());
-        let id = self.add(Link::UdpStream(Box::new(link)), Some(true))?;
+        let id = self.add_from(Link::UdpStream(Box::new(link)), Some(true), remote)?;
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -758,6 +758,7 @@ impl Node {
         F: FnOnce(PeerId) -> bool,
     {
         self.check_capacity()?;
+        let remote = socket.peer_addr().ok();
         let (secrets, require) = self.accept_secrets();
         let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
         let link = UdpStreamLink::accept_open_psk(
@@ -771,7 +772,9 @@ impl Node {
             timeout,
         )?;
         self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
-        self.add(Link::UdpStream(Box::new(link)), Some(false))
+        let id = self.add_from(Link::UdpStream(Box::new(link)), Some(false), remote)?;
+        self.note_remote(id, remote);
+        Ok(id)
     }
 
     /// Like `connect_udp`, but datagrams only: no ordering, no retransmission
@@ -823,6 +826,18 @@ impl Node {
     }
 
     fn add(&mut self, link: Link, outbound: Option<bool>) -> Result<PeerId, Error> {
+        self.add_from(link, outbound, None)
+    }
+
+    /// `remote` is where the link comes from, when known. A link from the local network
+    /// replaces a session with the same identity that runs over a public address (mobile data
+    /// or the internet): back on the same Wi-Fi, the fast local link takes over.
+    fn add_from(
+        &mut self,
+        link: Link,
+        outbound: Option<bool>,
+        remote: Option<SocketAddr>,
+    ) -> Result<PeerId, Error> {
         let id = link.peer();
         if id == self.local {
             return Err(Error::SelfConnection);
@@ -840,8 +855,16 @@ impl Node {
                 }
             };
             let old = &self.peers[index];
-            let replace = matches!((outbound, old.outbound), (Some(new), Some(old))
-                    if dialer(new) == lower && dialer(old) != lower)
+            let crossed = matches!((outbound, old.outbound), (Some(new), Some(old))
+                    if dialer(new) == lower && dialer(old) != lower);
+            let nearer = remote.is_some_and(|new| {
+                !crate::book::is_public(new.ip())
+                    && self
+                        .remotes
+                        .get(&id)
+                        .is_some_and(|old| crate::book::is_public(old.ip()))
+            });
+            let replace = (crossed || nearer)
                 && !matches!(link, Link::Routed(_))
                 && !matches!(old.link, Link::Routed(_));
             if !replace {
@@ -1308,7 +1331,11 @@ impl Node {
                     {
                         self.drop_peer(index);
                     }
-                    match self.add(Link::Served(Box::new(ServedLink::new(peer))), Some(false)) {
+                    match self.add_from(
+                        Link::Served(Box::new(ServedLink::new(peer))),
+                        Some(false),
+                        Some(address),
+                    ) {
                         Ok(_) => {
                             self.remotes.insert(peer, address);
                             self.push_event(Event::Connected(peer));

@@ -88,6 +88,15 @@ public final class SimpleActivity extends Activity {
     private TextView chatCount;
     private ScrollView chatScroll;
     private int chatShown = -1;
+    /** The reader is at the end of the conversation, so the newest message stays in view. */
+    private boolean chatStick = true;
+    private String convSnapshot;
+    private String linksSnapshot;
+
+    private void chatToEnd() {
+        if (chatScroll == null || chatLog == null) return;
+        chatScroll.scrollTo(0, Math.max(0, chatLog.getHeight() - chatScroll.getHeight()));
+    }
     private int homeLoud = -1;
     private int pingsSeen = -1;
     private String chatSnapshot;
@@ -382,6 +391,7 @@ public final class SimpleActivity extends Activity {
                 show(chatRoom && !fromList ? Screen.ROOMS : Screen.HOME);
                 break;
             case ROOMS:
+            case LINKS:
                 show(Screen.HOME);
                 break;
             case EXPERT:
@@ -681,6 +691,7 @@ public final class SimpleActivity extends Activity {
 
     /** The nodes this phone is connected to and what carries each link. */
     private void links() {
+        linksSnapshot = null;
         LinearLayout page = page();
         title(page, t("simple.links.title"));
         LinearLayout list = new LinearLayout(this);
@@ -689,6 +700,13 @@ public final class SimpleActivity extends Activity {
         setScreen(scroll(page));
         linksFill = () -> ask(() -> SimpleHost.get().ask("network"), network -> {
             if (network == null || screen != Screen.LINKS) return;
+            StringBuilder sig = new StringBuilder();
+            for (String[] row : network.lines) sig.append(java.util.Arrays.toString(row));
+            if (sig.toString().equals(linksSnapshot)) {
+                ui.postDelayed(linksRefresh, REFRESH_MS);
+                return;
+            }
+            linksSnapshot = sig.toString();
             list.removeAllViews();
             int count = 0;
             for (String[] row : network.lines) {
@@ -720,6 +738,7 @@ public final class SimpleActivity extends Activity {
     }
 
     private void home() {
+        convSnapshot = null;
         LinearLayout chats = page();
         LinearLayout people = page();
         LinearLayout me = page();
@@ -983,6 +1002,10 @@ public final class SimpleActivity extends Activity {
                 return items;
             }, listed -> {
                 if (listed == null || screen != Screen.HOME) return;
+                StringBuilder sig = new StringBuilder();
+                for (Object[] item : listed) sig.append(java.util.Arrays.toString((String[]) item[1])).append(item[2]).append(item.length > 3 ? item[3] : "");
+                if (sig.toString().equals(convSnapshot)) return;
+                convSnapshot = sig.toString();
                 conversations.removeAllViews();
                 int shown = 0;
                 for (Object[] item : listed) {
@@ -1377,6 +1400,16 @@ public final class SimpleActivity extends Activity {
         chatLog.setOrientation(LinearLayout.VERTICAL);
         chatLog.setPadding(dp(12), dp(8), dp(12), dp(8));
         chatScroll.addView(chatLog);
+        chatStick = true;
+        // The newest message stays in view while the end is where the reader is: when the
+        // keyboard opens, a message arrives or a picture finishes loading.
+        chatScroll.setOnScrollChangeListener((v, x, y, ox, oy) ->
+                chatStick = chatLog.getHeight() - (y + chatScroll.getHeight()) < dp(48));
+        View.OnLayoutChangeListener keepEnd = (v, a1, a2, a3, a4, a5, a6, a7, a8) -> {
+            if (chatStick) chatScroll.post(this::chatToEnd);
+        };
+        chatScroll.addOnLayoutChangeListener(keepEnd);
+        chatLog.addOnLayoutChangeListener(keepEnd);
         root.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
         chatTrayScroll = new android.widget.HorizontalScrollView(this);
         chatTrayScroll.setPadding(dp(12), dp(8), dp(12), 0);
@@ -1685,6 +1718,7 @@ public final class SimpleActivity extends Activity {
             if (pingsSeen >= 0 && pings > pingsSeen) beep();
             pingsSeen = pings;
             int keepY = chatScroll.getScrollY();
+            final boolean stuck = chatStick;
             java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
             chatLog.removeAllViews();
             int count = 0;
@@ -1720,12 +1754,17 @@ public final class SimpleActivity extends Activity {
                 empty.setTextColor(muted());
                 empty.setGravity(Gravity.CENTER_HORIZONTAL);
             }
-            if (count != chatShown) {
-                chatShown = count;
-                chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
-            } else {
-                chatScroll.post(() -> chatScroll.scrollTo(0, keepY));
-            }
+            final boolean toEnd = stuck || count != chatShown;
+            chatShown = count;
+            chatStick = toEnd;
+            // Set before the next frame is drawn, so the list never shows at the top for a moment.
+            chatLog.getViewTreeObserver().addOnPreDrawListener(new android.view.ViewTreeObserver.OnPreDrawListener() {
+                @Override public boolean onPreDraw() {
+                    chatLog.getViewTreeObserver().removeOnPreDrawListener(this);
+                    if (toEnd) chatToEnd(); else chatScroll.scrollTo(0, keepY);
+                    return true;
+                }
+            });
             ui.postDelayed(chatRefresh, REFRESH_MS);
         });
     }
