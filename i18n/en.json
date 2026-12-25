@@ -225,5 +225,6 @@
   "expert.update.install": "Install and restart",
   "expert.update.installed": "Installed. The program restarts.",
   "expert.update.notice": "A newer version is available. Get it from the project page:",
+  "expert.update.carrying": "Carried to devices nearby:",
   "simple.dyndns.invalid": "The update address must start with https://"
 }

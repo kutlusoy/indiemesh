@@ -142,6 +142,7 @@ impl Reply {
 /// An image a node holds and offers to its neighbours.
 pub struct Held {
     manifest: Vec<u8>,
+    target: u8,
     image_hash: [u8; 32],
     list: Vec<u8>,
     image: Vec<u8>,
@@ -153,6 +154,7 @@ impl Held {
     pub fn new(manifest: Vec<u8>, list: Vec<u8>, image: Vec<u8>) -> Option<Self> {
         let (m, _) = decode(&manifest).ok()?;
         Some(Self {
+            target: m.target,
             image_hash: m.image_hash,
             manifest,
             list,
@@ -160,9 +162,17 @@ impl Held {
         })
     }
 
+    /// What the signed manifest of the held image says.
+    pub fn manifest(&self) -> Option<crate::Manifest> {
+        decode(&self.manifest).ok().map(|(m, _)| m)
+    }
+
     pub fn serve(&self, get: &Get) -> Reply {
         let object: Option<&[u8]> = match get.kind {
-            Kind::Manifest => Some(&self.manifest),
+            // The first octet of the image field names the kind of device that asks (0: any).
+            Kind::Manifest if get.image[0] == 0 || get.image[0] == self.target => {
+                Some(&self.manifest)
+            }
             Kind::List if get.image == self.image_hash => Some(&self.list),
             Kind::Chunk if get.image == self.image_hash => {
                 let start = usize::from(get.index) * CHUNK;
@@ -186,6 +196,50 @@ impl Held {
             total: object.len() as u32,
             bytes: object[start..object.len().min(start + PART)].to_vec(),
         }
+    }
+}
+
+/// Everything a device holds for the neighbours: its own image and the images of other kinds of
+/// device that it only carries (a PC that brings an ESP32 image to boards nearby).
+#[derive(Default)]
+pub struct Carrier {
+    held: alloc::vec::Vec<Held>,
+}
+
+impl Carrier {
+    /// A newer image of the same kind of device replaces the older one.
+    pub fn add(&mut self, held: Held) {
+        let Some(new) = held.manifest() else { return };
+        self.held.retain(|h| {
+            h.manifest()
+                .is_some_and(|m| m.target != new.target || m.version > new.version)
+        });
+        if !self
+            .held
+            .iter()
+            .any(|h| h.manifest().is_some_and(|m| m.target == new.target))
+        {
+            self.held.push(held);
+        }
+    }
+
+    pub fn is_empty(&self) -> bool {
+        self.held.is_empty()
+    }
+
+    pub fn manifests(&self) -> alloc::vec::Vec<crate::Manifest> {
+        self.held.iter().filter_map(Held::manifest).collect()
+    }
+
+    /// The first holder that has what is asked.
+    pub fn serve(&self, get: &Get) -> Reply {
+        for held in &self.held {
+            let reply = held.serve(get);
+            if !matches!(reply, Reply::Missing(_)) {
+                return reply;
+            }
+        }
+        Reply::Missing(*get)
     }
 }
 
@@ -238,7 +292,11 @@ impl<'a> Client<'a> {
     /// The next question for a neighbour, `None` while waiting for the owner or when done.
     pub fn request(&self) -> Option<Get> {
         let (kind, image, index, part) = match &self.phase {
-            Phase::Manifest { buf } => (Kind::Manifest, [0; 32], 0, buf.len() / PART),
+            Phase::Manifest { buf } => {
+                let mut asked = [0; 32];
+                asked[0] = self.policy.target;
+                (Kind::Manifest, asked, 0, buf.len() / PART)
+            }
             Phase::List { buf, .. } => (Kind::List, self.image, 0, buf.len() / PART),
             Phase::Chunks { download, buf } => {
                 if self.ready.is_some() {

@@ -225,5 +225,6 @@
   "expert.update.install": "Installer et redémarrer",
   "expert.update.installed": "Installé. Le programme redémarre.",
   "expert.update.notice": "Une version plus récente est disponible. Obtenez-la sur la page du projet :",
+  "expert.update.carrying": "Transmis aux appareils proches :",
   "simple.dyndns.invalid": "L'adresse de mise à jour doit commencer par https://"
 }

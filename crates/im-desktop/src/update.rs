@@ -10,7 +10,8 @@ use im_app::{Event, Node, TopicId};
 use im_core::identity::PeerId;
 use im_update::{
     announce::{topic, Announcement},
-    fetch::{Client, Get, Held, Progress, Reply},
+    decode,
+    fetch::{Carrier, Client, Get, Held, Progress, Reply},
     Manifest, Policy, Verdict,
 };
 use std::{
@@ -66,7 +67,7 @@ pub struct Updates {
     misses: u32,
     image: Vec<u8>,
     state: State,
-    held: Option<Held>,
+    held: Carrier,
     pause_until: Option<Instant>,
     subscribed: bool,
     started: Instant,
@@ -109,6 +110,23 @@ pub fn autonomous(target: u8) -> bool {
         im_update::ESP32C2
             ..=im_update::ESP32C61 | im_update::LINUX_X86_64 | im_update::LINUX_AARCH64
     )
+}
+
+/// The name of a kind of device, for the owner.
+pub fn target_name(target: u8) -> &'static str {
+    match target {
+        im_update::ESP32C2 => "esp32-c2",
+        im_update::ESP32C3 => "esp32-c3",
+        im_update::ESP32C5 => "esp32-c5",
+        im_update::ESP32C6 => "esp32-c6",
+        im_update::ESP32C61 => "esp32-c61",
+        im_update::LINUX_X86_64 => "linux-x86_64",
+        im_update::LINUX_AARCH64 => "linux-aarch64",
+        im_update::WINDOWS_X86_64 => "windows-x86_64",
+        im_update::MACOS_AARCH64 => "macos-aarch64",
+        im_update::ANDROID => "android",
+        _ => "other",
+    }
 }
 
 fn own_target() -> u8 {
@@ -196,7 +214,7 @@ impl Updates {
             misses: 0,
             image: Vec::new(),
             state: if off { State::Off } else { State::Idle },
-            held: None,
+            held: Carrier::default(),
             pause_until: None,
             subscribed: false,
             started: Instant::now(),
@@ -234,33 +252,109 @@ impl Updates {
             ) else {
                 continue;
             };
-            let policy = Policy {
-                version: version - 1,
-                ..self.policy()
-            };
-            let Ok(Verdict::Install(m) | Verdict::Notify(m)) = im_update::evaluate(&bytes, &policy)
-            else {
+            let Some((m, held)) = self.check(bytes, image, self.target, version) else {
                 continue;
             };
-            let Some((again, list)) = Manifest::for_image(&image, m.version, m.target, m.board)
-            else {
-                continue;
-            };
-            if again != m {
-                continue;
-            }
-            self.held = Held::new(bytes, list, image);
+            self.held.add(held);
             self.announce_at = Some(Instant::now());
-            if version > self.version && self.held.is_some() {
+            if version > self.version {
                 self.state = State::Ready(m);
             }
-            return;
+            break;
         }
+        self.reload_carried();
+    }
+
+    /// A signed manifest and its image that pass the pinned keys for `target` (the version is
+    /// not compared: the image is only kept and passed on).
+    fn check(
+        &self,
+        bytes: Vec<u8>,
+        image: Vec<u8>,
+        target: u8,
+        version: u32,
+    ) -> Option<(Manifest, Held)> {
+        let mut policy = Policy {
+            version: version.checked_sub(1)?,
+            target,
+            ..self.policy()
+        };
+        if target != self.target {
+            policy.min_version = 0;
+        }
+        let (Verdict::Install(m) | Verdict::Notify(m)) =
+            im_update::evaluate(&bytes, &policy).ok()?;
+        let (again, list) = Manifest::for_image(&image, m.version, m.target, m.board)?;
+        (again == m).then_some(())?;
+        Some((m, Held::new(bytes, list, image)?))
+    }
+
+    fn carry_dir(&self) -> PathBuf {
+        self.dir.join("carry")
+    }
+
+    fn reload_carried(&mut self) {
+        for entry in fs::read_dir(self.carry_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "manifest") {
+                continue;
+            }
+            let (Ok(bytes), Ok(image)) = (fs::read(&path), fs::read(path.with_extension("bin")))
+            else {
+                continue;
+            };
+            let Some((m, _)) = decode(&bytes).ok() else {
+                continue;
+            };
+            if let Some((_, held)) = self.check(bytes, image, m.target, m.version) {
+                self.held.add(held);
+                self.announce_at = Some(Instant::now());
+            }
+        }
+    }
+
+    /// Takes the signed image of another kind of device (an ESP32 board, say) from a release, to
+    /// bring it to such devices nearby: checked against the pinned keys, kept and announced.
+    pub fn carry(&mut self, manifest: &Path, image: &Path) -> bool {
+        self.try_carry(manifest, image).is_some()
+    }
+
+    fn try_carry(&mut self, manifest: &Path, image: &Path) -> Option<()> {
+        if self.state == State::Off {
+            return None;
+        }
+        let (bytes, data) = (fs::read(manifest).ok()?, fs::read(image).ok()?);
+        let (m, _) = decode(&bytes).ok()?;
+        let (m, held) = self.check(bytes.clone(), data.clone(), m.target, m.version)?;
+        let dir = self.carry_dir();
+        let stem = format!("{}-{}", m.target, version_text(m.version));
+        fs::create_dir_all(&dir)
+            .and_then(|()| fs::write(dir.join(format!("{stem}.manifest")), &bytes))
+            .and_then(|()| fs::write(dir.join(format!("{stem}.bin")), &data))
+            .ok()?;
+        self.held.add(held);
+        self.announce_at = Some(Instant::now());
+        self.repeats = 3;
+        Some(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn serve(&self, get: &Get) -> Reply {
+        self.held.serve(get)
+    }
+
+    /// The kinds of device and versions that are carried or held, for the owner to see.
+    pub fn carried(&self) -> Vec<Manifest> {
+        self.held.manifests()
     }
 
     /// Whether an image is held for the neighbours.
     pub fn serving(&self) -> bool {
-        self.held.is_some()
+        !self.held.is_empty()
     }
 
     /// Whether this system takes images over the air (false: reminder only).
@@ -427,7 +521,7 @@ impl Updates {
                     self.hear(&m.payload)
                 }
                 Event::Update { peer, data } => self.on_update(node, *peer, data),
-                Event::Connected(_) if self.held.is_some() => {
+                Event::Connected(_) if !self.held.is_empty() => {
                     self.announce_at = Some(Instant::now() + AFTER_CONNECT);
                     self.repeats = 3;
                 }
@@ -447,14 +541,14 @@ impl Updates {
             self.announce_at =
                 Some(Instant::now() + if self.repeats > 0 { REPEAT } else { REANNOUNCE });
             self.repeats = self.repeats.saturating_sub(1);
-            if let (State::Ready(m), true) = (self.state, self.held.is_some()) {
+            for m in self.held.manifests() {
                 let a = Announcement {
                     version: m.version,
                     target: m.target,
                     board: m.board,
                     image: m.image_hash,
                 };
-                let _ = node.publish(TopicId::from_bytes(topic(self.target)), &a.encode());
+                let _ = node.publish(TopicId::from_bytes(topic(m.target)), &a.encode());
             }
         }
     }
@@ -474,8 +568,8 @@ impl Updates {
 
     fn on_update(&mut self, node: &mut Node, peer: PeerId, data: &[u8]) {
         if let Some(get) = Get::decode(data) {
-            if let Some(held) = &self.held {
-                let _ = node.send_update(peer, &held.serve(&get).encode());
+            if !self.held.is_empty() {
+                let _ = node.send_update(peer, &self.held.serve(&get).encode());
             }
             return;
         }
@@ -571,7 +665,9 @@ impl Updates {
         }
         let list = Manifest::for_image(&image, manifest.version, manifest.target, manifest.board)
             .map(|(_, list)| list);
-        self.held = list.and_then(|list| Held::new(manifest_bytes, list, image));
+        if let Some(held) = list.and_then(|list| Held::new(manifest_bytes, list, image)) {
+            self.held.add(held);
+        }
         self.announce_at = Some(Instant::now());
         self.state = State::Ready(manifest);
         if self.auto && self.exe.is_some() {
@@ -593,7 +689,9 @@ impl Updates {
             &manifest_bytes,
         )
         .unwrap();
-        self.held = Held::new(manifest_bytes, list, image);
+        if let Some(held) = Held::new(manifest_bytes, list, image) {
+            self.held.add(held);
+        }
         self.state = State::Ready(manifest);
         self.announce_at = Some(Instant::now());
     }

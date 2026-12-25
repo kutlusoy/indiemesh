@@ -1005,3 +1005,76 @@ fn a_restarted_program_holds_its_image_again() {
     );
     let _ = fs::remove_dir_all(d);
 }
+
+/// A PC that got a release by hand carries the image of a board kind and keeps it.
+#[test]
+fn a_program_carries_the_image_of_another_kind_of_device() {
+    use crate::update::Updates;
+    use im_core::identity::IdentityKey;
+    use im_update::fetch::{Client, Reply};
+    use im_update::{encode, Manifest, Policy, ESP32C3, WINDOWS_X86_64};
+    let signers: Vec<IdentityKey> = (41..43)
+        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+        .collect();
+    let keys: Vec<[u8; 32]> = signers
+        .iter()
+        .map(|k| k.peer_id().unwrap().public_key())
+        .collect();
+    let image: Vec<u8> = (0..3_000u32).map(|i| (i * 5) as u8).collect();
+    let (m, _) = Manifest::for_image(&image, 20_000, ESP32C3, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let d = dir("upd-carry");
+    fs::create_dir_all(&d).unwrap();
+    fs::write(d.join("relay.manifest"), encode(&m, &sigs)).unwrap();
+    fs::write(d.join("relay.bin"), &image).unwrap();
+    let mut pc = Updates::with(&d, keys.clone(), 2, 100, WINDOWS_X86_64);
+    assert!(pc.carry(&d.join("relay.manifest"), &d.join("relay.bin")));
+    fs::write(d.join("bad.bin"), b"other").unwrap();
+    assert!(!pc.carry(&d.join("relay.manifest"), &d.join("bad.bin")));
+    assert_eq!(pc.carried(), vec![m]);
+    // A board of that kind asks the PC and gets a verified image; a board of another kind does not.
+    let policy = Policy {
+        auto_update: true,
+        version: 100,
+        min_version: 0,
+        target: ESP32C3,
+        board: 0,
+        slot_size: im_update::MAX_IMAGE,
+        keys: Box::leak(keys.clone().into_boxed_slice()),
+        threshold: 2,
+    };
+    let mut board = Client::new(policy);
+    let mut got = Vec::new();
+    for _ in 0..200 {
+        let Some(get) = board.request() else { break };
+        let reply = pc.serve(&get);
+        assert!(!matches!(reply, Reply::Missing(_)));
+        match board.on_reply(&get, &reply).unwrap() {
+            im_update::fetch::Progress::Complete(_) => {
+                got.extend(board.take_chunk().unwrap());
+                break;
+            }
+            _ => {
+                if let Some(c) = board.take_chunk() {
+                    got.extend(c);
+                }
+            }
+        }
+    }
+    assert_eq!(got, image);
+    let other = Client::new(Policy {
+        target: 3,
+        ..policy
+    });
+    assert!(matches!(
+        pc.serve(&other.request().unwrap()),
+        Reply::Missing(_)
+    ));
+    // After a restart it is carried again.
+    drop(pc);
+    let again = Updates::with(&d, keys, 2, 100, WINDOWS_X86_64);
+    assert_eq!(again.carried(), vec![m]);
+    let _ = fs::remove_dir_all(d);
+}

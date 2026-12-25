@@ -1127,7 +1127,7 @@ void MainWindow::refresh() {
         }
         QString updAnswer;
         if (client_.request({QStringLiteral("update")}, &updAnswer)) {
-            QString kind, newer, running, file;
+            QString kind, newer, running, file, carried;
             bool autoOn = false, selfUpdating = true;
             for (const QString &line : updAnswer.split(QLatin1Char('\n'))) {
                 const QStringList f = line.split(QLatin1Char('\t'));
@@ -1138,6 +1138,7 @@ void MainWindow::refresh() {
                 if (f.at(0) == QLatin1String("newer")) newer = f.at(1);
                 if (f.at(0) == QLatin1String("running")) running = f.at(1);
                 if (f.at(0) == QLatin1String("file")) file = f.at(1);
+                if (f.at(0) == QLatin1String("carry")) carried += QLatin1Char(' ') + f.at(1) + QLatin1Char(';');
             }
             if (!kind.isEmpty()) {
                 updBusy_ = true;
@@ -1149,6 +1150,7 @@ void MainWindow::refresh() {
                 else if (kind == QLatin1String("ready")) text += QLatin1Char(' ') + file;
                 else if (kind == QLatin1String("installed")) text += QLatin1Char(' ') + newer;
                 else if (kind == QLatin1String("idle")) text += QLatin1Char(' ') + running;
+                if (!carried.isEmpty()) text += QLatin1Char('\n') + strings_.get(QStringLiteral("expert.update.carrying")) + carried;
                 updState_->setText(text);
                 updFetch_->setVisible(kind == QLatin1String("available"));
                 updInstall_->setVisible(kind == QLatin1String("ready"));

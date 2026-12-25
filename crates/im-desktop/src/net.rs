@@ -959,6 +959,18 @@ impl Dialer for Net {
                 .file()
                 .map(|p| p.display().to_string())
                 .unwrap_or_default(),
+            carried: self
+                .updates
+                .carried()
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{} {}",
+                        crate::update::target_name(m.target),
+                        version_text(m.version)
+                    )
+                })
+                .collect(),
         }
     }
 
@@ -969,6 +981,17 @@ impl Dialer for Net {
 
     fn install_update(&mut self, _app: &mut App) -> Note {
         if self.updates.install() {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("simple.bridge.failed")
+        }
+    }
+
+    fn carry_update(&mut self, _app: &mut App, manifest: &str, image: &str) -> Note {
+        if self
+            .updates
+            .carry(std::path::Path::new(manifest), std::path::Path::new(image))
+        {
             Note::success("simple.service.saved")
         } else {
             Note::failure("simple.bridge.failed")

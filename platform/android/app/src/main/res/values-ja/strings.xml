@@ -229,5 +229,6 @@
     <string name="expert_update_install" formatted="false">インストールして再起動</string>
     <string name="expert_update_installed" formatted="false">インストールしました。プログラムを再起動します。</string>
     <string name="expert_update_notice" formatted="false">新しいバージョンがあります。プロジェクトのページから入手してください:</string>
+    <string name="expert_update_carrying" formatted="false">近くの機器へ渡しています:</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

@@ -2046,6 +2046,11 @@ public final class SimpleActivity extends Activity {
             if ("available".equals(updateKind) || "notice".equals(updateKind)) line += " " + answer.field("newer");
             else if ("ready".equals(updateKind)) line += " " + answer.field("file");
             else if ("idle".equals(updateKind)) line += " " + answer.field("running");
+            StringBuilder carried = new StringBuilder();
+            for (String[] l : answer.lines) {
+                if (l.length == 2 && "carry".equals(l[0])) carried.append(' ').append(l[1]).append(';');
+            }
+            if (carried.length() > 0) line += "\n" + t("expert.update.carrying") + carried;
             updateState.setText(line);
             fetchNow.setVisibility("available".equals(updateKind) ? View.VISIBLE : View.GONE);
             installNow.setTag(answer.field("file"));

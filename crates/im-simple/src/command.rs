@@ -53,6 +53,8 @@ pub struct UpdateInfo {
     pub running: String,
     pub newer: String,
     pub file: String,
+    /// Images of other kinds of device that are carried to neighbours: `kind version`.
+    pub carried: Vec<String>,
 }
 
 pub trait Dialer {
@@ -105,6 +107,11 @@ pub trait Dialer {
     }
     /// Replaces the program with the verified update and restarts it.
     fn install_update(&mut self, _app: &mut App) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// Takes the signed image of another kind of device from a release and carries it to such
+    /// devices nearby (`update-carry MANIFEST IMAGE`).
+    fn carry_update(&mut self, _app: &mut App, _manifest: &str, _image: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
     /// The owner confirms the image that was reported.
@@ -182,16 +189,21 @@ pub fn run(
         ("update", []) => {
             let u = net.update_info();
             format!(
-                "ok\nauto\t{}\nfull\t{}\nstate\t{}\nrunning\t{}\nnewer\t{}\nfile\t{}\n",
+                "ok\nauto\t{}\nfull\t{}\nstate\t{}\nrunning\t{}\nnewer\t{}\nfile\t{}\n{}",
                 u8::from(u.auto),
                 u8::from(u.full),
                 u.state,
                 u.running,
                 u.newer,
-                escape(&u.file)
+                escape(&u.file),
+                u.carried
+                    .iter()
+                    .map(|c| format!("carry\t{c}\n"))
+                    .collect::<String>()
             )
         }
         ("update-set", [value]) => note(&net.set_auto_update(app, *value == "on")),
+        ("update-carry", [manifest, image]) => note(&net.carry_update(app, manifest, image)),
         ("update-approve", []) => note(&net.approve_update(app)),
         ("update-install", []) => note(&net.install_update(app)),
         ("public-set", [text]) => note(&net.set_public_endpoint(app, text.trim())),

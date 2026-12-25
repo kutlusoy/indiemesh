@@ -229,5 +229,6 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_update_install" formatted="false">Instalar e reiniciar</string>
     <string name="expert_update_installed" formatted="false">Instalado. O programa reinicia.</string>
     <string name="expert_update_notice" formatted="false">Há uma versão mais nova. Obtenha-a na página do projeto:</string>
+    <string name="expert_update_carrying" formatted="false">Levado para dispositivos próximos:</string>
     <string name="simple_dyndns_invalid" formatted="false">O endereço de atualização tem de começar por https://</string>
 </resources>

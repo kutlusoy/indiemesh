@@ -225,5 +225,6 @@
   "expert.update.install": "Установить и перезапустить",
   "expert.update.installed": "Установлено. Программа перезапустится.",
   "expert.update.notice": "Доступна более новая версия. Скачайте её на странице проекта:",
+  "expert.update.carrying": "Передаётся устройствам рядом:",
   "simple.dyndns.invalid": "Адрес обновления должен начинаться с https://"
 }

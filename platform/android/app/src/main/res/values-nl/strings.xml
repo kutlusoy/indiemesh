@@ -229,5 +229,6 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_update_install" formatted="false">Installeren en herstarten</string>
     <string name="expert_update_installed" formatted="false">Geïnstalleerd. Het programma start opnieuw.</string>
     <string name="expert_update_notice" formatted="false">Er is een nieuwere versie. Haal ze op de projectpagina:</string>
+    <string name="expert_update_carrying" formatted="false">Wordt doorgegeven aan apparaten in de buurt:</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
 </resources>

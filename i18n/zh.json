@@ -225,5 +225,6 @@
   "expert.update.install": "安装并重启",
   "expert.update.installed": "已安装。程序将重新启动。",
   "expert.update.notice": "有较新的版本。请从项目页面获取:",
+  "expert.update.carrying": "正在传给附近的设备:",
   "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
 }
