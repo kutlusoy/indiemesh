@@ -84,6 +84,8 @@ public final class SimpleActivity extends Activity {
     /** The conversation was opened from the message list, so Back returns there. */
     private boolean fromList;
     private LinearLayout chatLog;
+    /** How many people of the room were heard lately, in the head of a room. */
+    private TextView chatCount;
     private ScrollView chatScroll;
     private int chatShown = -1;
     private int homeLoud = -1;
@@ -1318,6 +1320,14 @@ public final class SimpleActivity extends Activity {
         who.setPadding(dp(12), 0, 0, 0);
         if (!chatRoom) who.setOnClickListener(v -> show(Screen.CONTACT));
         head.addView(who, new LinearLayout.LayoutParams(0, -2, 1));
+        chatCount = null;
+        if (chatRoom) {
+            chatCount = new TextView(this);
+            chatCount.setTextSize(13);
+            chatCount.setTextColor(muted());
+            chatCount.setPadding(0, 0, dp(8), 0);
+            head.addView(chatCount, new LinearLayout.LayoutParams(-2, -2));
+        }
         if (!chatRoom) {
             TextView ping = new TextView(this);
             ping.setText("\uD83D\uDD14");
@@ -1616,12 +1626,27 @@ public final class SimpleActivity extends Activity {
             if (log != null) {
                 SimpleHost.Answer files = SimpleHost.get().ask(chatRoom ? "room-files" : "files", contactAddress);
                 if (files != null) log.lines.addAll(files.lines);
+                if (chatRoom) {
+                    SimpleHost.Answer rooms = SimpleHost.get().ask("rooms");
+                    if (rooms != null) {
+                        for (String[] room : rooms.lines) {
+                            if (room.length >= 6 && room[0].equals("room") && room[1].equals(contactAddress)) {
+                                log.lines.add(new String[] {"members", room[4]});
+                            }
+                        }
+                    }
+                }
             }
             return log;
         }, answer -> {
             if (answer == null || screen != Screen.CHAT) return;
             StringBuilder same = new StringBuilder();
-            for (String[] f : answer.lines) same.append(String.join("\t", f)).append('\n');
+            for (String[] f : answer.lines) {
+                same.append(String.join("\t", f)).append('\n');
+                if (chatCount != null && f.length >= 2 && f[0].equals("members")) {
+                    chatCount.setText("\uD83D\uDC65 " + SimpleText.get(this, "simple.room.members", java.util.Collections.singletonMap("count", f[1])));
+                }
+            }
             String snapshot = same.toString();
             if (snapshot.equals(chatSnapshot)) {
                 ui.postDelayed(chatRefresh, REFRESH_MS);

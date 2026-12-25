@@ -260,6 +260,18 @@ void ChatWindow::reload() {
     reloadFiles();
     QString answer;
     if (!client_.request({room_ ? QStringLiteral("room-log") : QStringLiteral("chat-log"), address_, QStringLiteral("0")}, &answer)) return;
+    if (room_) {
+        // The head of a room: how many people were heard lately.
+        QString rooms;
+        if (client_.request({QStringLiteral("rooms")}, &rooms)) {
+            for (const QString &line : rooms.split(QLatin1Char('\n'))) {
+                const QStringList r = line.split(QLatin1Char('\t'));
+                if (r.size() >= 6 && r.at(0) == QLatin1String("room") && r.at(1) == address_) {
+                    setWindowTitle(name_ + QStringLiteral("  \u00B7  ") + strings_.format(QStringLiteral("simple.room.members"), {{QStringLiteral("count"), r.at(4)}}));
+                }
+            }
+        }
+    }
     QStringList out;
     int count = 0;
     std::sort(fileLog_.begin(), fileLog_.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
