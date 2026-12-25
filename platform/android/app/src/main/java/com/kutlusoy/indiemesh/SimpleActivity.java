@@ -35,7 +35,6 @@ import java.util.concurrent.Executors;
  */
 public final class SimpleActivity extends Activity {
     private static final int SCAN = 1;
-    private static final int PICTURE = 4;
     private static final int ATTACH = 5;
     private static final int EXPORT = 6;
     /** A received file waiting for the place the user picks. */
@@ -53,7 +52,7 @@ public final class SimpleActivity extends Activity {
     private int sharesTotal = 3;
     private EditText restoreCode;
 
-    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, EXPERT }
+    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, EXPERT, LINKS }
 
     private static final long REFRESH_MS = 2_000;
 
@@ -66,6 +65,14 @@ public final class SimpleActivity extends Activity {
     /** An `indiemesh:` link that opened the app: the Add screen starts with it. */
     private String pendingLink;
     private boolean destroyed;
+    private Runnable linksFill;
+
+    private final Runnable linksRefresh = new Runnable() {
+        @Override public void run() {
+            if (screen == Screen.LINKS && linksFill != null) linksFill.run();
+        }
+    };
+
     private final Runnable chatRefresh = new Runnable() {
         @Override public void run() {
             if (screen == Screen.CHAT) loadChat();
@@ -129,14 +136,6 @@ public final class SimpleActivity extends Activity {
         }
         if (request == EXPORT && result == RESULT_OK && data != null && data.getData() != null && exportId != null) {
             exportFile(exportId, data.getData());
-        }
-        if (request == PICTURE && result == RESULT_OK && data != null && data.getData() != null) {
-            String found = decodePicture(data.getData());
-            if (found == null) {
-                android.widget.Toast.makeText(this, t("simple.scan.none"), android.widget.Toast.LENGTH_LONG).show();
-            } else {
-                scanned(found);
-            }
         }
     }
 
@@ -238,47 +237,7 @@ public final class SimpleActivity extends Activity {
         startActivityForResult(pick, ATTACH);
     }
 
-    private void pickPicture() {
-        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
-        pick.addCategory(Intent.CATEGORY_OPENABLE);
-        pick.setType("image/*");
-        startActivityForResult(pick, PICTURE);
-    }
 
-    /** The text of the first QR code in a picture, or null. The picture is read here and not kept. */
-    private String decodePicture(Uri uri) {
-        try {
-            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
-            bounds.inJustDecodeBounds = true;
-            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
-                android.graphics.BitmapFactory.decodeStream(in, null, bounds);
-            }
-            int sample = 1;
-            while ((bounds.outWidth / sample) * (bounds.outHeight / sample) > 3_000_000) sample *= 2;
-            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
-            options.inSampleSize = sample;
-            android.graphics.Bitmap bitmap;
-            try (java.io.InputStream in = getContentResolver().openInputStream(uri)) {
-                bitmap = android.graphics.BitmapFactory.decodeStream(in, null, options);
-            }
-            if (bitmap == null) return null;
-            int w = bitmap.getWidth();
-            int h = bitmap.getHeight();
-            int[] pixels = new int[w * h];
-            bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
-            bitmap.recycle();
-            byte[] luma = new byte[w * h];
-            for (int i = 0; i < luma.length; i++) {
-                int p = pixels[i];
-                luma[i] = (byte) ((((p >> 16) & 255) * 299 + ((p >> 8) & 255) * 587 + (p & 255) * 114) / 1000);
-            }
-            byte[] text = new byte[1024];
-            int n = NativeBridge.qrDecode(luma, w, h, text);
-            return n > 0 ? new String(text, 0, n, java.nio.charset.StandardCharsets.UTF_8) : null;
-        } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
-            return null;
-        }
-    }
 
     /** The QR code of `command` in a dialog, or the plain text when it does not fit. */
     private void showQr(String title, String text, String... command) {
@@ -527,6 +486,7 @@ public final class SimpleActivity extends Activity {
     private void show(Screen next) {
         ui.removeCallbacks(refresh);
         ui.removeCallbacks(chatRefresh);
+        ui.removeCallbacks(linksRefresh);
         screen = next;
         switch (next) {
             case WELCOME: welcome(); break;
@@ -540,6 +500,7 @@ public final class SimpleActivity extends Activity {
             case SHARES: shares(); break;
             case SETTINGS: settings(); break;
             case EXPERT: expert(); break;
+            case LINKS: links(); break;
         }
     }
 
@@ -588,6 +549,47 @@ public final class SimpleActivity extends Activity {
     /** The Chats tab of the bar; its label shows how many messages wait. */
     private Button navChats;
 
+    /** The nodes this phone is connected to and what carries each link. */
+    private void links() {
+        LinearLayout page = page();
+        title(page, t("simple.links.title"));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        page.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
+        setScreen(scroll(page));
+        linksFill = () -> ask(() -> SimpleHost.get().ask("network"), network -> {
+            if (network == null || screen != Screen.LINKS) return;
+            list.removeAllViews();
+            int count = 0;
+            for (String[] row : network.lines) {
+                if (row.length < 4 || !row[0].equals("neighbour")) continue;
+                count++;
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(dp(16), dp(12), dp(16), dp(12));
+                cell.setBackground(rounded(card(), line(), 20));
+                TextView name = new TextView(this);
+                name.setTextSize(17);
+                name.setTypeface(null, android.graphics.Typeface.BOLD);
+                name.setTextColor(ink());
+                name.setText(row[1]);
+                cell.addView(name);
+                TextView how = new TextView(this);
+                how.setTextSize(14);
+                how.setTextColor(muted());
+                how.setText(row[2].isEmpty() ? t("simple.links." + row[3]) : t("simple.links." + row[3]) + " \u00B7 " + row[2]);
+                cell.addView(how);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+                params.setMargins(0, 0, 0, dp(8));
+                list.addView(cell, params);
+            }
+            if (count == 0) text(list, t("simple.links.empty"));
+            ui.postDelayed(linksRefresh, REFRESH_MS);
+        });
+        linksFill.run();
+    }
+
     private void home() {
         LinearLayout chats = page();
         LinearLayout people = page();
@@ -616,6 +618,7 @@ public final class SimpleActivity extends Activity {
         counts.setTextColor(muted());
         counts.setPadding(0, dp(6), 0, 0);
         statusCard.addView(counts);
+        statusCard.setOnClickListener(v -> show(Screen.LINKS));
         chats.addView(statusCard, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout tiles = new LinearLayout(this);
         tiles.setOrientation(LinearLayout.VERTICAL);
@@ -748,7 +751,10 @@ public final class SimpleActivity extends Activity {
             ask(() -> SimpleHost.get().ask("network"), network -> {
                 if (network == null || !network.ok) return;
                 int direct = 0;
-                for (String[] neighbour : network.lines) if (neighbour.length >= 2 && neighbour[0].equals("neighbour")) direct++;
+                for (String[] neighbour : network.lines) {
+                    if (neighbour.length >= 2 && neighbour[0].equals("neighbour")
+                            && !(neighbour.length >= 4 && neighbour[3].equals("routed"))) direct++;
+                }
                 String reachable = network.field("routes").isEmpty() ? "0" : network.field("routes");
                 java.util.Map<String, String> numbers = new java.util.HashMap<>();
                 numbers.put("direct", String.valueOf(direct));
@@ -981,7 +987,6 @@ public final class SimpleActivity extends Activity {
         title(page, t("simple.home.add"));
         button(page, t("simple.add.scan"), v -> startActivityForResult(
                 new Intent(this, ScanActivity.class), SCAN));
-        button(page, t("simple.add.picture"), v -> pickPicture());
         EditText address = field(page, t("simple.add.paste"), false);
         if (pendingLink != null) {
             address.setText(pendingLink);
@@ -1292,6 +1297,10 @@ public final class SimpleActivity extends Activity {
         chatLog.addView(cell, params);
     }
 
+    private static long parseLong(String text) {
+        try { return Long.parseLong(text); } catch (NumberFormatException e) { return 0; }
+    }
+
     private static String sizeText(long octets) {
         if (octets >= 1 << 20) return String.format(java.util.Locale.ROOT, "%.1f MB", octets / 1048576.0);
         return String.format(java.util.Locale.ROOT, "%d KB", Math.max(1, (octets + 1023) / 1024));
@@ -1395,6 +1404,12 @@ public final class SimpleActivity extends Activity {
             java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
             chatLog.removeAllViews();
             int count = 0;
+            java.util.List<String[]> sent = new java.util.ArrayList<>();
+            for (String[] f : answer.lines) {
+                if (f.length >= 8 && f[0].equals("file")) sent.add(f);
+            }
+            java.util.Collections.sort(sent, (x, y) -> Long.compare(parseLong(x[7]), parseLong(y[7])));
+            int next = 0;
             for (String[] line : answer.lines) {
                 if (line.length < (chatRoom ? 6 : 5) || !line[0].equals("msg")) continue;
                 int flags = parse(line[2]);
@@ -1404,14 +1419,16 @@ public final class SimpleActivity extends Activity {
                 if (chatRoom && !mine) body = line[4] + ": " + body;
                 long ms = 0;
                 try { ms = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }
+                while (next < sent.size() && parseLong(sent.get(next)[7]) <= ms) {
+                    fileCard(sent.get(next++));
+                    count++;
+                }
                 bubble(body, clock.format(new java.util.Date(ms)) + mark, mine);
                 count++;
             }
-            for (String[] f : answer.lines) {
-                if (f.length >= 7 && f[0].equals("file")) {
-                    fileCard(f);
-                    count++;
-                }
+            while (next < sent.size()) {
+                fileCard(sent.get(next++));
+                count++;
             }
             if (count > 0) ask(() -> SimpleHost.get().ask(chatRoom ? "room-read" : "chat-read", contactAddress), a -> { });
             if (count == 0) {
@@ -1456,7 +1473,6 @@ public final class SimpleActivity extends Activity {
         }
         button(page, t("simple.add.scan"), v -> startActivityForResult(
                 new Intent(this, ScanActivity.class), SCAN));
-        button(page, t("simple.add.picture"), v -> pickPicture());
         style(button(page, t("simple.room.join"), v -> ask(
                 () -> SimpleHost.get().ask("room-join", invite.getText().toString().trim()), answer -> {
                     if (answer != null && answer.ok) show(Screen.ROOMS); else note(answer);
@@ -1755,7 +1771,7 @@ public final class SimpleActivity extends Activity {
             if (answer == null || screen != Screen.EXPERT) return;
             StringBuilder out = new StringBuilder(t("expert.neighbours")).append('\n');
             for (String[] line : answer.lines) {
-                if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line[2]).append('\n');
+                if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line.length >= 4 ? line[3] + " " : "").append(line[2]).append('\n');
             }
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());

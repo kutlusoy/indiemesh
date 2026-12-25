@@ -24,7 +24,7 @@ mod vectors;
 
 pub use frame::{FrameError, MAX_BODY};
 pub use im_route::{router::RouterConfig, wire::DestId};
-pub use node::{ChannelId, Config, Error, Event, Node, Provider, TopicMessage};
+pub use node::{ChannelId, Config, Error, Event, LinkKind, Node, Provider, TopicMessage};
 
 use sha2::{Digest, Sha256};
 

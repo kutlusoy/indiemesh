@@ -25,6 +25,7 @@ import android.view.Gravity;
 import android.view.Surface;
 import android.view.TextureView;
 import android.widget.FrameLayout;
+import android.widget.LinearLayout;
 import android.widget.TextView;
 
 import java.nio.ByteBuffer;
@@ -39,6 +40,7 @@ import java.util.Arrays;
 public final class ScanActivity extends Activity implements TextureView.SurfaceTextureListener {
     static final String RESULT = "text";
     private static final int CAMERA = 1;
+    private static final int PICTURE = 2;
     private static final int MAX_PIXELS = 1280 * 960;
     private static final long EVERY_MS = 150;
 
@@ -66,8 +68,71 @@ public final class ScanActivity extends Activity implements TextureView.SurfaceT
         int pad = (int) (16 * getResources().getDisplayMetrics().density);
         hint.setPadding(pad, pad, pad, pad);
         hint.setText(SimpleText.get(this, "simple.scan.hint"));
-        root.addView(hint, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
+        LinearLayout bottom = new LinearLayout(this);
+        bottom.setOrientation(LinearLayout.VERTICAL);
+        LinearLayout buttons = new LinearLayout(this);
+        buttons.setGravity(Gravity.CENTER);
+        buttons.setPadding(pad, pad, pad, pad);
+        buttons.addView(pill(SimpleText.get(this, "simple.add.picture"), v -> pickPicture()),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        buttons.addView(pill(SimpleText.get(this, "simple.scan.paste"), v -> pasteText()),
+                new LinearLayout.LayoutParams(0, -2, 1));
+        bottom.addView(buttons);
+        bottom.addView(hint, new LinearLayout.LayoutParams(-1, -2));
+        root.addView(bottom, new FrameLayout.LayoutParams(-1, -2, Gravity.BOTTOM));
         setContentView(Edge.wrap(this, root, Color.BLACK, false));
+    }
+
+    private android.widget.Button pill(String label, android.view.View.OnClickListener action) {
+        android.widget.Button button = new android.widget.Button(this);
+        button.setText(label);
+        button.setAllCaps(false);
+        button.setTextColor(Color.BLACK);
+        button.setTextSize(15);
+        android.graphics.drawable.GradientDrawable shape = new android.graphics.drawable.GradientDrawable();
+        shape.setColor(0xEEFFFFFF);
+        shape.setCornerRadius(48);
+        button.setBackground(shape);
+        button.setOnClickListener(action);
+        return button;
+    }
+
+    private void pickPicture() {
+        Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+        pick.addCategory(Intent.CATEGORY_OPENABLE);
+        pick.setType("image/*");
+        startActivityForResult(pick, PICTURE);
+    }
+
+    private void pasteText() {
+        android.content.ClipboardManager clipboard = getSystemService(android.content.ClipboardManager.class);
+        android.content.ClipData clip = clipboard == null ? null : clipboard.getPrimaryClip();
+        CharSequence text = clip == null || clip.getItemCount() == 0 ? null : clip.getItemAt(0).coerceToText(this);
+        if (text == null || text.toString().trim().isEmpty()) {
+            android.widget.Toast.makeText(this, SimpleText.get(this, "simple.scan.none"), android.widget.Toast.LENGTH_LONG).show();
+            return;
+        }
+        done = true;
+        setResult(RESULT_OK, new Intent().putExtra(RESULT, text.toString().trim()));
+        finish();
+    }
+
+    @Override protected void onActivityResult(int request, int result, Intent data) {
+        super.onActivityResult(request, result, data);
+        if (request != PICTURE || result != RESULT_OK || data == null || data.getData() == null) return;
+        android.net.Uri uri = data.getData();
+        new Thread(() -> {
+            String found = Attach.qrText(this, uri);
+            runOnUiThread(() -> {
+                if (found == null) {
+                    android.widget.Toast.makeText(this, SimpleText.get(this, "simple.scan.none"), android.widget.Toast.LENGTH_LONG).show();
+                } else {
+                    done = true;
+                    setResult(RESULT_OK, new Intent().putExtra(RESULT, found));
+                    finish();
+                }
+            });
+        }).start();
     }
 
     @Override protected void onResume() {

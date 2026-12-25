@@ -257,6 +257,27 @@ impl Chan {
     }
 }
 
+/// How a session reaches the other node.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LinkKind {
+    Tcp,
+    Udp,
+    Radio,
+    /// Through other nodes, not a link of its own.
+    Routed,
+}
+
+impl LinkKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Tcp => "tcp",
+            Self::Udp => "udp",
+            Self::Radio => "radio",
+            Self::Routed => "routed",
+        }
+    }
+}
+
 struct Peer {
     id: PeerId,
     link: Link,
@@ -403,6 +424,19 @@ impl Node {
 
     pub fn peers(&self) -> impl Iterator<Item = PeerId> + '_ {
         self.peers.iter().map(|peer| peer.id)
+    }
+
+    /// What carries the session with `peer`.
+    pub fn link_kind(&self, peer: PeerId) -> Option<LinkKind> {
+        self.peers
+            .iter()
+            .find(|p| p.id == peer)
+            .map(|p| match p.link {
+                Link::Tcp(_) => LinkKind::Tcp,
+                Link::Udp(_) | Link::UdpStream(_) | Link::Served(_) => LinkKind::Udp,
+                Link::Radio(_) => LinkKind::Radio,
+                Link::Routed(_) => LinkKind::Routed,
+            })
     }
 
     /// The network address a direct peer is connected to, if it has one.

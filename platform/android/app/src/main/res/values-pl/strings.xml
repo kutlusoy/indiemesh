@@ -6,7 +6,7 @@
     <string name="simple_welcome_start" formatted="false">Zacznij</string>
     <string name="simple_welcome_restore" formatted="false">Mam już konto</string>
     <string name="simple_status_not_connected" formatted="false">Nikogo jeszcze nie ma w zasięgu</string>
-    <string name="simple_status_nearby" formatted="false">Połączono z ludźmi w pobliżu</string>
+    <string name="simple_status_nearby" formatted="false">Połączono z pobliskimi node</string>
     <string name="simple_status_network" formatted="false">Połączono z szerszą siecią</string>
     <string name="simple_status_internet" formatted="false">Połączono, z mostem internetowym</string>
     <string name="simple_home_my_address" formatted="false">Twój adres</string>
@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">Skanuj kod</string>
     <string name="simple_add_picture" formatted="false">Kod QR z obrazu</string>
     <string name="simple_scan_none" formatted="false">Nie znaleziono kodu QR na obrazie.</string>
+    <string name="simple_scan_paste" formatted="false">Wklej ze schowka</string>
     <string name="simple_room_qr" formatted="false">Pokaż jako kod QR</string>
     <string name="simple_add_nearby" formatted="false">Ludzie w pobliżu</string>
     <string name="simple_add_paste" formatted="false">Wklej adres</string>
@@ -144,6 +145,12 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_tile_unread" formatted="false">Nieprzeczytane</string>
     <string name="simple_tile_direct" formatted="false">Bezpośrednio</string>
     <string name="simple_tile_reachable" formatted="false">Osiągalni</string>
+    <string name="simple_links_title" formatted="false">Połączenia</string>
+    <string name="simple_links_empty" formatted="false">Żaden node nie jest teraz połączony.</string>
+    <string name="simple_links_tcp" formatted="false">TCP</string>
+    <string name="simple_links_udp" formatted="false">UDP</string>
+    <string name="simple_links_radio" formatted="false">Radio</string>
+    <string name="simple_links_routed" formatted="false">Przez inne node</string>
     <string name="simple_settings_language" formatted="false">Język</string>
     <string name="simple_settings_language_system" formatted="false">Jak w systemie</string>
     <string name="simple_backup_password" formatted="false">Hasło do pliku</string>

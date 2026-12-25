@@ -6,7 +6,7 @@
     <string name="simple_welcome_start" formatted="false">はじめる</string>
     <string name="simple_welcome_restore" formatted="false">すでにアカウントを持っています</string>
     <string name="simple_status_not_connected" formatted="false">まだ近くに誰もいません</string>
-    <string name="simple_status_nearby" formatted="false">近くの人とつながっています</string>
+    <string name="simple_status_nearby" formatted="false">近くのノードに接続中</string>
     <string name="simple_status_network" formatted="false">より広いネットワークにつながっています</string>
     <string name="simple_status_internet" formatted="false">つながっています（インターネットブリッジあり）</string>
     <string name="simple_home_my_address" formatted="false">あなたのアドレス</string>
@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">コードをスキャン</string>
     <string name="simple_add_picture" formatted="false">画像からQRコードを読む</string>
     <string name="simple_scan_none" formatted="false">この画像にはQRコードがありませんでした。</string>
+    <string name="simple_scan_paste" formatted="false">クリップボードから貼り付け</string>
     <string name="simple_room_qr" formatted="false">QRコードで表示</string>
     <string name="simple_add_nearby" formatted="false">近くの人</string>
     <string name="simple_add_paste" formatted="false">アドレスを貼り付け</string>
@@ -144,6 +145,12 @@
     <string name="simple_tile_unread" formatted="false">未読</string>
     <string name="simple_tile_direct" formatted="false">直接接続</string>
     <string name="simple_tile_reachable" formatted="false">到達可能</string>
+    <string name="simple_links_title" formatted="false">接続</string>
+    <string name="simple_links_empty" formatted="false">今は接続中のノードがありません。</string>
+    <string name="simple_links_tcp" formatted="false">TCP</string>
+    <string name="simple_links_udp" formatted="false">UDP</string>
+    <string name="simple_links_radio" formatted="false">無線</string>
+    <string name="simple_links_routed" formatted="false">他のノード経由</string>
     <string name="simple_settings_language" formatted="false">言語</string>
     <string name="simple_settings_language_system" formatted="false">システムの設定</string>
     <string name="simple_backup_password" formatted="false">ファイルのパスワード</string>

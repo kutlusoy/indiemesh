@@ -6,7 +6,7 @@
     <string name="simple_welcome_start" formatted="false">Начать</string>
     <string name="simple_welcome_restore" formatted="false">У меня уже есть аккаунт</string>
     <string name="simple_status_not_connected" formatted="false">Рядом пока никого нет</string>
-    <string name="simple_status_nearby" formatted="false">Подключено к людям рядом</string>
+    <string name="simple_status_nearby" formatted="false">Подключено к ближайшим нодам</string>
     <string name="simple_status_network" formatted="false">Подключено к более широкой сети</string>
     <string name="simple_status_internet" formatted="false">Подключено, есть мост в интернет</string>
     <string name="simple_home_my_address" formatted="false">Ваш адрес</string>
@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">Сканировать код</string>
     <string name="simple_add_picture" formatted="false">QR-код из картинки</string>
     <string name="simple_scan_none" formatted="false">В картинке нет QR-кода.</string>
+    <string name="simple_scan_paste" formatted="false">Вставить из буфера</string>
     <string name="simple_room_qr" formatted="false">Показать QR-код</string>
     <string name="simple_add_nearby" formatted="false">Люди рядом</string>
     <string name="simple_add_paste" formatted="false">Вставить адрес</string>
@@ -144,6 +145,12 @@
     <string name="simple_tile_unread" formatted="false">Непрочитанные</string>
     <string name="simple_tile_direct" formatted="false">Напрямую</string>
     <string name="simple_tile_reachable" formatted="false">Доступно</string>
+    <string name="simple_links_title" formatted="false">Соединения</string>
+    <string name="simple_links_empty" formatted="false">Сейчас нет подключённых нод.</string>
+    <string name="simple_links_tcp" formatted="false">TCP</string>
+    <string name="simple_links_udp" formatted="false">UDP</string>
+    <string name="simple_links_radio" formatted="false">Радио</string>
+    <string name="simple_links_routed" formatted="false">Через другие ноды</string>
     <string name="simple_settings_language" formatted="false">Язык</string>
     <string name="simple_settings_language_system" formatted="false">Как в системе</string>
     <string name="simple_backup_password" formatted="false">Пароль для файла</string>

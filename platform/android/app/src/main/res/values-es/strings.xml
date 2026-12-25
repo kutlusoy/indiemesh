@@ -6,7 +6,7 @@
     <string name="simple_welcome_start" formatted="false">Empezar</string>
     <string name="simple_welcome_restore" formatted="false">Ya tengo una cuenta</string>
     <string name="simple_status_not_connected" formatted="false">Nadie al alcance todavía</string>
-    <string name="simple_status_nearby" formatted="false">Conectado con personas cercanas</string>
+    <string name="simple_status_nearby" formatted="false">Conectado a nodes cercanos</string>
     <string name="simple_status_network" formatted="false">Conectado a la red ampliada</string>
     <string name="simple_status_internet" formatted="false">Conectado, con puente a internet</string>
     <string name="simple_home_my_address" formatted="false">Tu dirección</string>
@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">Escanear un código</string>
     <string name="simple_add_picture" formatted="false">Código QR desde una imagen</string>
     <string name="simple_scan_none" formatted="false">No se encontró ningún código QR en la imagen.</string>
+    <string name="simple_scan_paste" formatted="false">Pegar del portapapeles</string>
     <string name="simple_room_qr" formatted="false">Mostrar como código QR</string>
     <string name="simple_add_nearby" formatted="false">Personas cercanas</string>
     <string name="simple_add_paste" formatted="false">Pegar una dirección</string>
@@ -144,6 +145,12 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_tile_unread" formatted="false">Sin leer</string>
     <string name="simple_tile_direct" formatted="false">Conexión directa</string>
     <string name="simple_tile_reachable" formatted="false">Alcanzables</string>
+    <string name="simple_links_title" formatted="false">Conexiones</string>
+    <string name="simple_links_empty" formatted="false">Ningún node conectado ahora.</string>
+    <string name="simple_links_tcp" formatted="false">TCP</string>
+    <string name="simple_links_udp" formatted="false">UDP</string>
+    <string name="simple_links_radio" formatted="false">Radio</string>
+    <string name="simple_links_routed" formatted="false">A través de otros nodes</string>
     <string name="simple_settings_language" formatted="false">Idioma</string>
     <string name="simple_settings_language_system" formatted="false">Igual que el sistema</string>
     <string name="simple_backup_password" formatted="false">Contraseña del archivo</string>

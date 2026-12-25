@@ -126,7 +126,7 @@ mod tests {
         let list = render_contacts(&de, &summary);
         assert!(list.contains("Berit\ty.indie\tOnline\t3 neu"));
         assert!(list.contains("Tom\tz.indie\tGesperrt"));
-        assert!(render_status(&de, &summary).contains("Mit Menschen in der Nähe verbunden"));
+        assert!(render_status(&de, &summary).contains("Mit Nodes in der Nähe verbunden"));
         assert!(parse_home(&de, "err\tx\n").is_none());
         assert!(parse_home(&de, "ok\nweird\n").is_none());
     }

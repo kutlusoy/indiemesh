@@ -186,7 +186,9 @@ public final class SimpleService extends Service {
             SimpleHost.Answer network = host.ask("network");
             if (network != null && network.ok) {
                 int direct = 0;
-                for (String[] row : network.lines) if (row.length >= 2 && row[0].equals("neighbour")) direct++;
+                for (String[] row : network.lines) {
+                if (row.length >= 2 && row[0].equals("neighbour") && !(row.length >= 4 && row[3].equals("routed"))) direct++;
+            }
                 java.util.Map<String, String> numbers = new java.util.HashMap<>();
                 numbers.put("direct", String.valueOf(direct));
                 numbers.put("reachable", network.field("routes").isEmpty() ? "0" : network.field("routes"));
