@@ -493,7 +493,7 @@ public final class SimpleActivity extends Activity {
 
     private TextView title(LinearLayout page, String text) {
         TextView view = text(page, text);
-        view.setTextSize(24);
+        view.setTextSize(compact ? 18 : 24);
         view.setTypeface(null, android.graphics.Typeface.BOLD);
         return view;
     }
@@ -583,7 +583,34 @@ public final class SimpleActivity extends Activity {
     // ---- screens ---------------------------------------------------------------------
 
     private void setScreen(View content) {
-        setContentView(Edge.wrap(this, content, bg(), !night()));
+        View view = content;
+        if (screen != Screen.HOME && screen != Screen.WELCOME && screen != Screen.CHAT
+                && screen != Screen.SHARES) {
+            // Every inner page has its way back at the top, always in the same place.
+            LinearLayout frame = new LinearLayout(this);
+            frame.setOrientation(LinearLayout.VERTICAL);
+            frame.setBackgroundColor(bg());
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.CENTER_VERTICAL);
+            bar.setBackgroundColor(card());
+            bar.setOnClickListener(v -> onBackPressed());
+            TextView arrow = new TextView(this);
+            arrow.setText("\u2039");
+            arrow.setTextSize(30);
+            arrow.setTextColor(ink());
+            arrow.setGravity(Gravity.CENTER);
+            bar.addView(arrow, new LinearLayout.LayoutParams(dp(44), dp(44)));
+            TextView label = new TextView(this);
+            label.setText(t("simple.dialog.back"));
+            label.setTextSize(16);
+            label.setTextColor(ink());
+            bar.addView(label);
+            frame.addView(bar, new LinearLayout.LayoutParams(-1, -2));
+            frame.addView(content, new LinearLayout.LayoutParams(-1, 0, 1f));
+            view = frame;
+        }
+        setContentView(Edge.wrap(this, view, bg(), !night()));
     }
 
     private void show(Screen next) {
@@ -645,7 +672,6 @@ public final class SimpleActivity extends Activity {
                 }
             });
         }), true);
-        button(page, t("simple.dialog.back"), v -> show(Screen.WELCOME));
         setScreen(scroll(page));
     }
 
@@ -660,7 +686,6 @@ public final class SimpleActivity extends Activity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         page.addView(list, new LinearLayout.LayoutParams(-1, -2));
-        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
         linksFill = () -> ask(() -> SimpleHost.get().ask("network"), network -> {
             if (network == null || screen != Screen.LINKS) return;
@@ -1171,7 +1196,6 @@ public final class SimpleActivity extends Activity {
                     .setNegativeButton(t("simple.dialog.back"), null).show();
             });
         }), true);
-        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("nearby"), answer -> {
             if (answer == null || screen != Screen.ADD) return;
@@ -1240,7 +1264,6 @@ public final class SimpleActivity extends Activity {
                         ask(() -> SimpleHost.get().ask("remove", contactAddress), a -> show(Screen.HOME)))
                 .setNegativeButton(t("simple.expert.cancel"), null).show());
         remove.setTextColor(Color.parseColor("#D64545"));
-        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.CONTACT) return;
@@ -1740,7 +1763,6 @@ public final class SimpleActivity extends Activity {
                 () -> SimpleHost.get().ask("room-join", invite.getText().toString().trim()), answer -> {
                     if (answer != null && answer.ok) show(Screen.ROOMS); else note(answer);
                 })), true);
-        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("rooms"), answer -> {
             if (answer == null || screen != Screen.ROOMS) return;
@@ -1960,7 +1982,6 @@ public final class SimpleActivity extends Activity {
         hint(advanced, t("simple.settings.expert.hint"));
         hint(page, SimpleText.get(this, "simple.version",
                 Collections.singletonMap("version", versionName())));
-        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
         background.setChecked(prefs().getBoolean("background", true));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
@@ -2004,40 +2025,77 @@ public final class SimpleActivity extends Activity {
     private void expert() {
         LinearLayout page = page();
         title(page, t("simple.settings.expert"));
-        TextView state = text(page, "");
+        hint(page, t("expert.intro"));
+        compact = true;
+
+        LinearLayout status = tile(page, "expert.state.title", "expert.state.hint");
+        TextView state = text(status, "");
         state.setTypeface(android.graphics.Typeface.MONOSPACE);
         state.setTextSize(12);
         state.setTextIsSelectable(true);
-        EditText connect = field(page, t("expert.connect"), false);
-        button(page, t("expert.run"), v -> {
+
+        LinearLayout near = tile(page, "expert.neighbours.title", "expert.neighbours.hint");
+        TextView network = text(near, "");
+        network.setTypeface(android.graphics.Typeface.MONOSPACE);
+        network.setTextSize(12);
+
+        LinearLayout by = tile(page, "expert.connect.title", "expert.connect.hint");
+        EditText connect = field(by, t("expert.connect"), false);
+        style(button(by, t("expert.run"), v -> {
             String target = connect.getText().toString().trim();
-            ask(() -> SimpleHost.get().ask("connect", target), this::note);
+            ask(() -> SimpleHost.get().ask("connect", target), a -> {
+                note(a);
+                show(Screen.EXPERT);
+            });
+        }), true);
+        TextView links = text(by, "");
+        links.setTypeface(android.graphics.Typeface.MONOSPACE);
+        links.setTextSize(12);
+        EditText unlink = field(by, t("expert.unlink"), false);
+        button(by, t("expert.run"), v -> {
+            String target = unlink.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("unlink", target), a -> {
+                note(a);
+                show(Screen.EXPERT);
+            });
         });
-        servicesSection(page);
-        socksSection(page);
-        dyndnsSection(page);
-        publicSection(page);
-        updateSection(page);
-        trustSection(page);
-        logSection(page);
-        EditText expose = field(page, t("expert.expose"), false);
-        button(page, t("expert.run"), v -> {
+
+        publicSection(tile(page));
+        dyndnsSection(tile(page));
+        servicesSection(tile(page));
+        LinearLayout apps = tile(page, "expert.apps.title", "expert.apps.hint");
+        EditText expose = field(apps, t("expert.expose"), false);
+        button(apps, t("expert.run"), v -> {
             String[] parts = expose.getText().toString().trim().split("\\s+");
             if (parts.length != 2) return;
             ask(() -> SimpleHost.get().ask("expose", parts[0], parts[1]), this::note);
         });
-        EditText dial = field(page, t("expert.dial"), false);
-        button(page, t("expert.run"), v -> {
+        EditText dial = field(apps, t("expert.dial"), false);
+        button(apps, t("expert.run"), v -> {
             String[] parts = dial.getText().toString().trim().split("\\s+");
             if (parts.length != 3) return;
             ask(() -> SimpleHost.get().ask("dial", parts[0], parts[1], parts[2]), this::note);
         });
+        socksSection(tile(page));
+        updateSection(tile(page));
+        trustSection(tile(page));
+
+        LinearLayout limitsTile = tile(page, "expert.limits.title", "expert.limits.hint");
+        TextView limitsInfo = text(limitsTile, "");
+        EditText limits = field(limitsTile, "16 32 16384 0", false);
+        button(limitsTile, t("expert.save"), v -> {
+            String[] n = limits.getText().toString().trim().split("\\s+");
+            if (n.length != 4) return;
+            ask(() -> SimpleHost.get().ask("set-limits", n[0], n[1], n[2], n[3]), this::note);
+        });
+
+        logSection(tile(page));
+        compact = false;
         button(page, t("simple.expert.off"), v -> ask(() -> {
             SimpleHost.Answer home = SimpleHost.get().ask("home");
             String bridge = home != null && "1".equals(home.field("bridge")) ? "1" : "0";
             return SimpleHost.get().ask("settings", bridge, "0");
         }, a -> show(Screen.SETTINGS)));
-        button(page, t("simple.dialog.back"), v -> show(Screen.SETTINGS));
         setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
@@ -2047,13 +2105,6 @@ public final class SimpleActivity extends Activity {
             }
             state.setText(out.toString());
         });
-        TextView limitsInfo = text(page, "");
-        EditText limits = field(page, "16 32 16384 0", false);
-        button(page, t("expert.save"), v -> {
-            String[] n = limits.getText().toString().trim().split("\\s+");
-            if (n.length != 4) return;
-            ask(() -> SimpleHost.get().ask("set-limits", n[0], n[1], n[2], n[3]), this::note);
-        });
         ask(() -> SimpleHost.get().ask("limits"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
             String[] now = answer.line("limits");
@@ -2062,35 +2113,36 @@ public final class SimpleActivity extends Activity {
             limits.setText(now[1] + " " + now[2] + " " + now[3] + " " + now[4]);
             limitsInfo.setText(SimpleText.get(this, "expert.limits", Collections.singletonMap("defaults", def[1] + " " + def[2] + " " + def[3] + " " + def[4])));
         });
-        TextView links = text(page, "");
-        links.setTypeface(android.graphics.Typeface.MONOSPACE);
-        links.setTextSize(12);
-        EditText unlink = field(page, t("expert.unlink"), false);
-        button(page, t("expert.run"), v -> {
-            String target = unlink.getText().toString().trim();
-            ask(() -> SimpleHost.get().ask("unlink", target), a -> {
-                note(a);
-                show(Screen.EXPERT);
-            });
-        });
         ask(() -> SimpleHost.get().ask("links"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
             StringBuilder out = new StringBuilder(t("expert.links")).append('\n');
             for (String[] line : answer.lines) if (line.length >= 2 && line[0].equals("link")) out.append(line[1]).append('\n');
             links.setText(out.toString());
         });
-        TextView network = text(page, "");
-        network.setTypeface(android.graphics.Typeface.MONOSPACE);
-        network.setTextSize(12);
         ask(() -> SimpleHost.get().ask("network"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
-            StringBuilder out = new StringBuilder(t("expert.neighbours")).append('\n');
+            StringBuilder out = new StringBuilder();
             for (String[] line : answer.lines) {
                 if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line.length >= 4 ? line[3] + " " : "").append(line[2]).append('\n');
             }
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());
         });
+    }
+
+    /** True while the tiles of the expert page are built: their headings are smaller. */
+    private boolean compact;
+
+    private LinearLayout tile(LinearLayout page) {
+        return section(page);
+    }
+
+    /** A tile with a heading and a plain description of what it does. */
+    private LinearLayout tile(LinearLayout page, String heading, String about) {
+        LinearLayout card = section(page);
+        title(card, t(heading));
+        hint(card, t(about));
+        return card;
     }
 
     /** The dynamic DNS update address (expert): a name that follows this device's public address. */
@@ -2132,6 +2184,7 @@ public final class SimpleActivity extends Activity {
     private void publicSection(LinearLayout page) {
         title(page, t("expert.public.title"));
         hint(page, t("expert.public.hint"));
+        hint(page, t("expert.public.several"));
         EditText where = field(page, t("expert.public.field"), false);
         where.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
         TextView reach = text(page, "");
@@ -2152,6 +2205,8 @@ public final class SimpleActivity extends Activity {
     /** The last events, newest first (expert). */
     private void logSection(LinearLayout page) {
         title(page, t("expert.log.title"));
+        button(page, t("expert.log.clear"), v -> ask(() -> SimpleHost.get().ask("log-clear"),
+                a -> show(Screen.EXPERT)));
         TextView lines = text(page, "");
         lines.setTextColor(muted());
         lines.setTypeface(android.graphics.Typeface.MONOSPACE);

@@ -211,6 +211,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_dyndns_none" formatted="false">Noch kein Update.</string>
     <string name="expert_public_title" formatted="false">Adresse im Funk</string>
     <string name="expert_public_hint" formatted="false">Damit weit entfernte Geräte dich über Funk finden, sobald jemand im Netz Internet hat. Trage die öffentliche Adresse dieses Geräts ein: eine IP-Adresse mit Port (zum Beispiel 93.184.216.34:47474) oder einen Namen eines Dynamischen-DNS-Dienstes (zum Beispiel home.duckdns.org). Der Router muss den Port 47474 an dieses Gerät weiterleiten. Jeder in Funkreichweite kann diese Adresse lesen und sieht damit ungefähr, wo du bist. Oder tippe auto: Es wird die Adresse genommen, die mindestens zwei Nachbarn im Internet melden. Leer heißt aus.</string>
+    <string name="expert_public_several" formatted="false">Bis zu drei Adressen sind möglich, durch Leerzeichen getrennt, etwa eine feste IP-Adresse und ein Name. Zwei davon werden in der Luft gelistet.</string>
     <string name="expert_public_field" formatted="false">IP-Adresse oder Name</string>
     <string name="expert_public_invalid" formatted="false">Das ist keine öffentliche Adresse. Nimm eine IP-Adresse, die das Internet erreicht, oder einen Namen, mit optionalem Port.</string>
     <string name="expert_public_open" formatted="false">Port-Prüfung: aus dem Internet erreichbar.</string>
@@ -236,6 +237,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_trust_gateway" formatted="false">Darf mein Zugang zum Internet sein</string>
     <string name="expert_trust_none" formatted="false">Noch keine Kontakte.</string>
     <string name="expert_log_title" formatted="false">Letzte Ereignisse</string>
+    <string name="expert_log_clear" formatted="false">Leeren</string>
     <string name="expert_log_empty" formatted="false">Noch nichts passiert.</string>
     <string name="simple_settings_theme" formatted="false">Darstellung</string>
     <string name="simple_settings_theme_light" formatted="false">Hell</string>
@@ -246,5 +248,16 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Zeilen</string>
     <string name="simple_chat_you" formatted="false">Du</string>
     <string name="simple_connect_waiting" formatted="false">Gespeichert. Die Adresse bleibt auf der Liste, bis jemand antwortet.</string>
+    <string name="expert_intro" formatted="false">Technische Werkzeuge für Leute, die wissen, was sie tun. Für den normalen Gebrauch wird hier nichts gebraucht.</string>
+    <string name="expert_state_title" formatted="false">Status</string>
+    <string name="expert_state_hint" formatted="false">Was dieses Gerät gerade über sich selbst weiß.</string>
+    <string name="expert_neighbours_title" formatted="false">Nachbarn und Wege</string>
+    <string name="expert_neighbours_hint" formatted="false">Die Geräte, die direkt mit diesem verbunden sind, und wie viele weitere Geräte über sie erreichbar sind.</string>
+    <string name="expert_connect_title" formatted="false">Per Adresse verbinden</string>
+    <string name="expert_connect_hint" formatted="false">Verbindet dieses Gerät über Internet oder Mobilfunk mit einer anderen Mesh-Gruppe. Eine oder mehrere IP-Adressen oder Namen eintragen. Eine Adresse, die nicht antwortet, bleibt in der Liste darunter und wird erneut versucht, bis jemand antwortet; danach wird sie gemerkt und die Nachbarn tauschen Adressen von selbst.</string>
+    <string name="expert_apps_title" formatted="false">Programme über das Netz</string>
+    <string name="expert_apps_hint" formatted="false">Ein Programm dieses Geräts anderen anbieten (Name und lokales Host:Port) oder das Programm einer anderen Person auf einem Port dieses Geräts erscheinen lassen (Adresse, Name, Port). Beides braucht kein Internet.</string>
+    <string name="expert_limits_title" formatted="false">Grenzen</string>
+    <string name="expert_limits_hint" formatted="false">Wie viel dieses Gerät für andere trägt. Nur ändern, wenn du weißt warum; die Standardwerte passen für die meisten Geräte.</string>
     <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
 </resources>

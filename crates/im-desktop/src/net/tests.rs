@@ -719,6 +719,18 @@ fn the_public_address_takes_an_ip_or_a_name_and_nothing_else() {
     ] {
         assert!(!net.set_public_endpoint(bad), "{bad}");
     }
+    // Several addresses: a fixed one and a name, at most three, every part must be valid.
+    assert!(net.set_public_endpoint("93.184.216.34:5000, home.duckdns.org"));
+    assert_eq!(net.public_text(), "93.184.216.34:5000 home.duckdns.org");
+    assert_eq!(
+        net.public_endpoints(),
+        ["93.184.216.34:5000"
+            .parse::<SocketAddr>()
+            .map(|addr| Endpoint { addr, udp: false })
+            .unwrap()]
+    );
+    assert!(!net.set_public_endpoint("93.184.216.34 nonsense"));
+    assert!(!net.set_public_endpoint("93.184.216.34 93.184.216.35 93.184.216.36 93.184.216.37"));
     // A failed change leaves the old one gone only when asked: the last good text stays.
     assert!(net.set_public_endpoint(""));
     assert_eq!(net.public_text(), "");

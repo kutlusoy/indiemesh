@@ -114,8 +114,9 @@ pub struct Net {
     last_redial: Instant,
     last_lrip: Instant,
     lrip_every: Duration,
-    resolved: Option<Endpoint>,
-    resolving: Option<mpsc::Receiver<Option<Endpoint>>>,
+    /// What each part of the public text resolved to last (names only), by position.
+    resolved: Vec<Option<Endpoint>>,
+    resolving: Option<mpsc::Receiver<Vec<Option<Endpoint>>>>,
     resolved_at: Option<Instant>,
     /// What neighbours on the internet said they see this node at, and when.
     seen: Vec<(PeerId, IpAddr, Instant)>,
@@ -243,7 +244,7 @@ impl Net {
             last_redial: Instant::now(),
             last_lrip: Instant::now() - LRIP_EVERY,
             lrip_every: LRIP_EVERY,
-            resolved: None,
+            resolved: Vec::new(),
             resolving: None,
             resolved_at: None,
             seen: Vec::new(),
@@ -462,11 +463,26 @@ impl Net {
     /// The address as it can be listed now: a fixed public IPv4 address as typed, a name as it
     /// resolved last (the name of a dynamic DNS service follows the changing address).
     pub fn public_endpoint(&self) -> Option<Endpoint> {
-        match parse_public(&self.public_text())? {
-            Public::Fixed(endpoint) => Some(endpoint),
-            Public::Name(..) => self.resolved,
-            Public::Auto => self.auto_endpoint(),
+        self.public_endpoints().first().copied()
+    }
+
+    /// All addresses that can be listed now, without repeats, one for each part of the text.
+    pub fn public_endpoints(&self) -> Vec<Endpoint> {
+        let mut out = Vec::new();
+        for (i, part) in public_parts(&self.public_text()).iter().enumerate() {
+            let found = match parse_public(part) {
+                Some(Public::Fixed(endpoint)) => Some(endpoint),
+                Some(Public::Name(..)) => self.resolved.get(i).copied().flatten(),
+                Some(Public::Auto) => self.auto_endpoint(),
+                None => None,
+            };
+            if let Some(endpoint) = found {
+                if !out.contains(&endpoint) {
+                    out.push(endpoint);
+                }
+            }
         }
+        out
     }
 
     /// Whether the listening port of this node can be reached from the internet, as the
@@ -550,11 +566,13 @@ impl Net {
     /// Sets the public address that others can dial, which is then listed in the service
     /// record and reaches far nodes over radio: `ip:port` (TCP unless `udp:` leads), or a name
     /// such as one of a dynamic DNS service, `name.example.org` or `name.example.org:47474`,
-    /// that is looked up every few minutes. `auto` takes the address that neighbours on the internet report. Empty withdraws it. False when
+    /// that is looked up every few minutes. `auto` takes the address that neighbours on the internet report. Empty withdraws it. Up to `MAX_PUBLIC` of them may be
+    /// given, separated by blanks or commas (the record lists two of them). False when
     /// the text is none of these.
     pub fn set_public_endpoint(&mut self, text: &str) -> bool {
-        let text = text.trim();
-        self.resolved = None;
+        let parts = public_parts(text);
+        let text = parts.join(" ");
+        self.resolved = Vec::new();
         self.resolving = None;
         self.resolved_at = None;
         self.last_lrip = Instant::now() - self.lrip_every;
@@ -562,7 +580,8 @@ impl Net {
             let _ = fs::remove_file(self.dir.join(PUBLIC_FILE));
             return true;
         }
-        parse_public(text).is_some()
+        parts.len() <= MAX_PUBLIC
+            && parts.iter().all(|p| parse_public(p).is_some())
             && fs::write(self.dir.join(PUBLIC_FILE), format!("{text}\n")).is_ok()
     }
 
@@ -598,7 +617,14 @@ impl Net {
             return;
         }
         self.last_lrip = Instant::now();
-        if let Some(Public::Name(host, port)) = parse_public(&self.public_text()) {
+        let names: Vec<Option<(String, u16)>> = public_parts(&self.public_text())
+            .iter()
+            .map(|p| match parse_public(p) {
+                Some(Public::Name(host, port)) => Some((host, port)),
+                _ => None,
+            })
+            .collect();
+        if names.iter().any(Option::is_some) {
             let due = self
                 .resolved_at
                 .is_none_or(|t| t.elapsed() >= RESOLVE_EVERY);
@@ -607,20 +633,28 @@ impl Net {
                 let (tx, rx) = mpsc::channel();
                 self.resolving = Some(rx);
                 thread::spawn(move || {
-                    let found = (host.as_str(), port)
-                        .to_socket_addrs()
-                        .ok()
-                        .and_then(|mut it| it.find(|a| a.is_ipv4() && book::is_public(a.ip())));
-                    let _ = tx.send(found.map(|addr| Endpoint { addr, udp: false }));
+                    let found = names
+                        .iter()
+                        .map(|name| {
+                            let (host, port) = name.as_ref()?;
+                            let addr = (host.as_str(), *port).to_socket_addrs().ok().and_then(
+                                |mut it| it.find(|a| a.is_ipv4() && book::is_public(a.ip())),
+                            )?;
+                            Some(Endpoint { addr, udp: false })
+                        })
+                        .collect();
+                    let _ = tx.send(found);
                 });
             }
         }
         // An address that neighbours found closed is not worth a place in the record.
-        let public = self
-            .public_endpoint()
-            .filter(|_| self.port_state() != PortState::Closed);
+        let public = if self.port_state() == PortState::Closed {
+            Vec::new()
+        } else {
+            self.public_endpoints()
+        };
         let node = app.easy_mut().node_mut();
-        let _ = node.offer_endpoint(public);
+        let _ = node.offer_endpoints(&public);
         let me = node.peer_id();
         let now = Instant::now();
         let mut learned = false;
@@ -1031,6 +1065,10 @@ impl Dialer for Net {
         }
     }
 
+    fn clear_log(&mut self) {
+        self.log.clear();
+    }
+
     fn recent(&self) -> Vec<String> {
         self.log.iter().cloned().collect()
     }
@@ -1311,6 +1349,17 @@ pub enum PortState {
 
 fn probe_open(addr: SocketAddr) -> bool {
     TcpStream::connect_timeout(&addr, PROBE_WAIT).is_ok()
+}
+
+/// Most public addresses that may be typed in.
+const MAX_PUBLIC: usize = 3;
+
+/// The addresses of a public text, separated by blanks or commas.
+fn public_parts(text: &str) -> Vec<String> {
+    text.split(|c: char| c.is_whitespace() || c == ',')
+        .filter(|p| !p.is_empty())
+        .map(str::to_owned)
+        .collect()
 }
 
 /// What the owner typed as public address.

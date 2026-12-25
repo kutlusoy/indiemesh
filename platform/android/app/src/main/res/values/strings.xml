@@ -211,6 +211,7 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_dyndns_none" formatted="false">No update yet.</string>
     <string name="expert_public_title" formatted="false">Address on the air</string>
     <string name="expert_public_hint" formatted="false">Lets far away devices find you over radio once somebody in the network has internet. Enter the public address of this device: an IP address with a port (for example 93.184.216.34:47474) or a name of a dynamic DNS service (for example home.duckdns.org). The router must forward port 47474 to this device. Everybody in radio range can read this address, so it shows roughly where you are. Or type auto: the address that at least two neighbours on the internet report is used. Empty means off.</string>
+    <string name="expert_public_several" formatted="false">Up to three addresses may be given, separated by blanks, for example a fixed IP address and a name. Two of them are listed on the air.</string>
     <string name="expert_public_field" formatted="false">IP address or name</string>
     <string name="expert_public_invalid" formatted="false">That is not a public address. Use an IP address that reaches the internet, or a name, with an optional port.</string>
     <string name="expert_public_open" formatted="false">Port check: reachable from the internet.</string>
@@ -236,6 +237,7 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_trust_gateway" formatted="false">May be my gateway to the internet</string>
     <string name="expert_trust_none" formatted="false">No contacts yet.</string>
     <string name="expert_log_title" formatted="false">Recent events</string>
+    <string name="expert_log_clear" formatted="false">Clear</string>
     <string name="expert_log_empty" formatted="false">Nothing happened yet.</string>
     <string name="simple_settings_theme" formatted="false">Appearance</string>
     <string name="simple_settings_theme_light" formatted="false">Light</string>
@@ -246,5 +248,16 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Lines</string>
     <string name="simple_chat_you" formatted="false">You</string>
     <string name="simple_connect_waiting" formatted="false">Saved. The address stays on the list until somebody answers.</string>
+    <string name="expert_intro" formatted="false">Technical tools for people who know what they do. Nothing here is needed for normal use.</string>
+    <string name="expert_state_title" formatted="false">Status</string>
+    <string name="expert_state_hint" formatted="false">What this device knows about itself right now.</string>
+    <string name="expert_neighbours_title" formatted="false">Neighbours and routes</string>
+    <string name="expert_neighbours_hint" formatted="false">The devices linked directly to this one, and how many other devices can be reached through them.</string>
+    <string name="expert_connect_title" formatted="false">Connect by address</string>
+    <string name="expert_connect_hint" formatted="false">Links this device to another mesh population over the internet or mobile data. Enter one or more IP addresses or names. An address that does not answer stays on the list below and is tried again until somebody does; then it is remembered and the neighbours exchange addresses by themselves.</string>
+    <string name="expert_apps_title" formatted="false">Programs over the mesh</string>
+    <string name="expert_apps_hint" formatted="false">Offer a program of this device to others (name and local host:port), or make the program of another person appear on a port of this device (address, name, port). No internet is needed for either.</string>
+    <string name="expert_limits_title" formatted="false">Limits</string>
+    <string name="expert_limits_hint" formatted="false">How much this device carries for others. Change them only if you know why; the defaults suit most devices.</string>
     <string name="simple_dyndns_invalid" formatted="false">The update address must start with https://</string>
 </resources>

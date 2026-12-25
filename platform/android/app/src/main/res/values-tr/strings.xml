@@ -211,6 +211,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_dyndns_none" formatted="false">Henüz güncelleme yok.</string>
     <string name="expert_public_title" formatted="false">Havadaki adres</string>
     <string name="expert_public_hint" formatted="false">Ağdaki biri internete bağlandığında uzaktaki cihazların seni telsizle bulmasını sağlar. Bu cihazın genel adresini gir: bağlantı noktalı bir IP adresi (örneğin 93.184.216.34:47474) ya da bir dinamik DNS hizmetinin adı (örneğin home.duckdns.org). Yönlendirici 47474 numaralı bağlantı noktasını bu cihaza yönlendirmelidir. Telsiz menzilindeki herkes bu adresi okuyabilir ve yaklaşık nerede olduğunu görür. Ya da auto yaz: internetteki en az iki komşunun bildirdiği adres kullanılır. Boş bırakmak kapalı demektir.</string>
+    <string name="expert_public_several" formatted="false">Boşlukla ayrılmış en fazla üç adres girilebilir, örneğin sabit bir IP adresi ve bir ad. Bunlardan ikisi havada duyurulur.</string>
     <string name="expert_public_field" formatted="false">IP adresi veya ad</string>
     <string name="expert_public_invalid" formatted="false">Bu bir genel adres değil. İnternete ulaşan bir IP adresi ya da bir ad kullan, bağlantı noktası isteğe bağlıdır.</string>
     <string name="expert_public_open" formatted="false">Bağlantı noktası denemesi: internetten erişilebilir.</string>
@@ -236,6 +237,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_trust_gateway" formatted="false">İnternete çıkış kapım olabilir</string>
     <string name="expert_trust_none" formatted="false">Henüz kişi yok.</string>
     <string name="expert_log_title" formatted="false">Son olaylar</string>
+    <string name="expert_log_clear" formatted="false">Temizle</string>
     <string name="expert_log_empty" formatted="false">Henüz bir şey olmadı.</string>
     <string name="simple_settings_theme" formatted="false">Görünüm</string>
     <string name="simple_settings_theme_light" formatted="false">Açık</string>
@@ -246,5 +248,16 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Satırlar</string>
     <string name="simple_chat_you" formatted="false">Sen</string>
     <string name="simple_connect_waiting" formatted="false">Kaydedildi. Adres, biri yanıt verene kadar listede kalır.</string>
+    <string name="expert_intro" formatted="false">Ne yaptığını bilenler için teknik araçlar. Normal kullanım için burada hiçbir şey gerekmez.</string>
+    <string name="expert_state_title" formatted="false">Durum</string>
+    <string name="expert_state_hint" formatted="false">Bu cihazın şu anda kendisi hakkında bildikleri.</string>
+    <string name="expert_neighbours_title" formatted="false">Komşular ve yollar</string>
+    <string name="expert_neighbours_hint" formatted="false">Bu cihaza doğrudan bağlı cihazlar ve onlar üzerinden ulaşılabilen diğer cihazların sayısı.</string>
+    <string name="expert_connect_title" formatted="false">Adresle bağlan</string>
+    <string name="expert_connect_hint" formatted="false">Bu cihazı internet veya mobil veri üzerinden başka bir ağ topluluğuna bağlar. Bir veya daha fazla IP adresi ya da ad girin. Yanıt vermeyen adres aşağıdaki listede kalır ve biri yanıt verene kadar yeniden denenir; sonra hatırlanır ve komşular adresleri kendiliğinden paylaşır.</string>
+    <string name="expert_apps_title" formatted="false">Ağ üzerinden programlar</string>
+    <string name="expert_apps_hint" formatted="false">Bu cihazdaki bir programı başkalarına sunun (ad ve yerel ana makine:port) veya başka birinin programını bu cihazın bir portunda görünür kılın (adres, ad, port). İkisi için de internet gerekmez.</string>
+    <string name="expert_limits_title" formatted="false">Sınırlar</string>
+    <string name="expert_limits_hint" formatted="false">Bu cihazın başkaları için ne kadar taşıdığı. Nedenini biliyorsanız değiştirin; varsayılanlar çoğu cihaza uyar.</string>
     <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
 </resources>

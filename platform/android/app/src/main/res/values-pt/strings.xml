@@ -211,6 +211,7 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_dyndns_none" formatted="false">Ainda sem atualização.</string>
     <string name="expert_public_title" formatted="false">Endereço no ar</string>
     <string name="expert_public_hint" formatted="false">Permite que dispositivos distantes encontrem você por rádio quando alguém na rede tem internet. Informe o endereço público deste dispositivo: um endereço IP com porta (por exemplo 93.184.216.34:47474) ou um nome de um serviço de DNS dinâmico (por exemplo home.duckdns.org). O roteador deve encaminhar a porta 47474 para este dispositivo. Qualquer pessoa ao alcance do rádio pode ler este endereço e ver mais ou menos onde você está. Ou digite auto: usa-se o endereço informado por pelo menos dois vizinhos na internet. Vazio significa desligado.</string>
+    <string name="expert_public_several" formatted="false">Podem indicar-se até três endereços separados por espaços, por exemplo um IP fixo e um nome. Dois deles são publicados no ar.</string>
     <string name="expert_public_field" formatted="false">Endereço IP ou nome</string>
     <string name="expert_public_invalid" formatted="false">Esse não é um endereço público. Use um endereço IP que alcance a internet, ou um nome, com porta opcional.</string>
     <string name="expert_public_open" formatted="false">Teste da porta: acessível pela internet.</string>
@@ -236,6 +237,7 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_trust_gateway" formatted="false">Pode ser a minha porta de acesso à internet</string>
     <string name="expert_trust_none" formatted="false">Ainda sem contactos.</string>
     <string name="expert_log_title" formatted="false">Eventos recentes</string>
+    <string name="expert_log_clear" formatted="false">Limpar</string>
     <string name="expert_log_empty" formatted="false">Ainda nada aconteceu.</string>
     <string name="simple_settings_theme" formatted="false">Aparência</string>
     <string name="simple_settings_theme_light" formatted="false">Claro</string>
@@ -246,5 +248,16 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Linhas</string>
     <string name="simple_chat_you" formatted="false">Você</string>
     <string name="simple_connect_waiting" formatted="false">Guardado. O endereço fica na lista até alguém responder.</string>
+    <string name="expert_intro" formatted="false">Ferramentas técnicas para quem sabe o que faz. Para o uso normal nada aqui é necessário.</string>
+    <string name="expert_state_title" formatted="false">Estado</string>
+    <string name="expert_state_hint" formatted="false">O que este dispositivo sabe de si neste momento.</string>
+    <string name="expert_neighbours_title" formatted="false">Vizinhos e rotas</string>
+    <string name="expert_neighbours_hint" formatted="false">Os dispositivos ligados diretamente a este e quantos outros se alcançam através deles.</string>
+    <string name="expert_connect_title" formatted="false">Conectar por endereço</string>
+    <string name="expert_connect_hint" formatted="false">Liga este dispositivo a outra população da malha pela internet ou dados móveis. Indique um ou mais endereços IP ou nomes. Um endereço que não responde fica na lista abaixo e é tentado de novo até alguém responder; depois é lembrado e os vizinhos trocam endereços sozinhos.</string>
+    <string name="expert_apps_title" formatted="false">Programas pela malha</string>
+    <string name="expert_apps_hint" formatted="false">Ofereça um programa deste dispositivo a outros (nome e host:porta local) ou faça o programa de outra pessoa aparecer numa porta deste dispositivo (endereço, nome, porta). Nenhum dos dois precisa de internet.</string>
+    <string name="expert_limits_title" formatted="false">Limites</string>
+    <string name="expert_limits_hint" formatted="false">Quanto este dispositivo carrega para os outros. Altere só se souber porquê; os valores padrão servem para a maioria.</string>
     <string name="simple_dyndns_invalid" formatted="false">O endereço de atualização tem de começar por https://</string>
 </resources>

@@ -96,6 +96,8 @@ pub trait Dialer {
     fn set_public_endpoint(&mut self, _app: &mut App, _text: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
+    /// Empties the list of recent events.
+    fn clear_log(&mut self) {}
     fn update_info(&self) -> UpdateInfo {
         UpdateInfo {
             state: "off",
@@ -323,6 +325,10 @@ pub fn run(
                 out.push_str(&format!("line\t{}\n", escape(&line)));
             }
             out
+        }
+        ("log-clear", []) => {
+            net.clear_log();
+            "ok\n".to_owned()
         }
         ("trust", []) => {
             let mut out = String::from("ok\n");

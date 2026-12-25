@@ -10,6 +10,8 @@ use std::net::{IpAddr, Ipv4Addr, SocketAddr};
 /// First octets of an endpoint entry. The identifiers of services are hashes, so a name does
 /// not collide with this prefix except by a chance of one in four billion.
 pub const MAGIC: [u8; 4] = *b"IMEP";
+/// Most addresses one record lists (each takes one of its entries).
+pub const MAX_ENDPOINTS: usize = 2;
 const TCP4: u8 = 1;
 const UDP4: u8 = 2;
 
