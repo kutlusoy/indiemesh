@@ -226,5 +226,12 @@
   "expert.update.installed": "Zainstalowano. Program uruchomi się ponownie.",
   "expert.update.notice": "Dostępna jest nowsza wersja. Pobierz ją ze strony projektu:",
   "expert.update.carrying": "Przekazywane urządzeniom w pobliżu:",
+  "expert.trust.title": "Co kontakty mogą dla ciebie robić",
+  "expert.trust.hint": "Decydujesz tylko ty, nikt nie jest informowany. Kontakt zawsze może pisać do ciebie.",
+  "expert.trust.relay": "Może przekazywać mój ruch",
+  "expert.trust.gateway": "Może być moją bramą do internetu",
+  "expert.trust.none": "Brak kontaktów.",
+  "expert.log.title": "Ostatnie zdarzenia",
+  "expert.log.empty": "Nic się jeszcze nie stało.",
   "simple.dyndns.invalid": "Adres aktualizacji musi zaczynać się od https://"
 }

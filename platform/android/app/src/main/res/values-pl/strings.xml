@@ -230,5 +230,12 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_update_installed" formatted="false">Zainstalowano. Program uruchomi się ponownie.</string>
     <string name="expert_update_notice" formatted="false">Dostępna jest nowsza wersja. Pobierz ją ze strony projektu:</string>
     <string name="expert_update_carrying" formatted="false">Przekazywane urządzeniom w pobliżu:</string>
+    <string name="expert_trust_title" formatted="false">Co kontakty mogą dla ciebie robić</string>
+    <string name="expert_trust_hint" formatted="false">Decydujesz tylko ty, nikt nie jest informowany. Kontakt zawsze może pisać do ciebie.</string>
+    <string name="expert_trust_relay" formatted="false">Może przekazywać mój ruch</string>
+    <string name="expert_trust_gateway" formatted="false">Może być moją bramą do internetu</string>
+    <string name="expert_trust_none" formatted="false">Brak kontaktów.</string>
+    <string name="expert_log_title" formatted="false">Ostatnie zdarzenia</string>
+    <string name="expert_log_empty" formatted="false">Nic się jeszcze nie stało.</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
 </resources>

@@ -230,5 +230,12 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_update_installed" formatted="false">Instalado. El programa se reinicia.</string>
     <string name="expert_update_notice" formatted="false">Hay una versión más nueva. Consíguela en la página del proyecto:</string>
     <string name="expert_update_carrying" formatted="false">Se lleva a dispositivos cercanos:</string>
+    <string name="expert_trust_title" formatted="false">Lo que tus contactos pueden hacer por ti</string>
+    <string name="expert_trust_hint" formatted="false">Solo tú decides esto, nadie lo sabe. Un contacto siempre puede enviarte mensajes.</string>
+    <string name="expert_trust_relay" formatted="false">Puede reenviar tráfico por mí</string>
+    <string name="expert_trust_gateway" formatted="false">Puede ser mi puerta de acceso a internet</string>
+    <string name="expert_trust_none" formatted="false">Aún no hay contactos.</string>
+    <string name="expert_log_title" formatted="false">Eventos recientes</string>
+    <string name="expert_log_empty" formatted="false">Aún no ha pasado nada.</string>
     <string name="simple_dyndns_invalid" formatted="false">La dirección de actualización debe empezar por https://</string>
 </resources>

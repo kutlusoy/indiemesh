@@ -226,5 +226,12 @@
   "expert.update.installed": "Installed. The program restarts.",
   "expert.update.notice": "A newer version is available. Get it from the project page:",
   "expert.update.carrying": "Carried to devices nearby:",
+  "expert.trust.title": "What contacts may do for you",
+  "expert.trust.hint": "Only you decide this, nobody is told. A contact can always send you messages.",
+  "expert.trust.relay": "May forward traffic for me",
+  "expert.trust.gateway": "May be my gateway to the internet",
+  "expert.trust.none": "No contacts yet.",
+  "expert.log.title": "Recent events",
+  "expert.log.empty": "Nothing happened yet.",
   "simple.dyndns.invalid": "The update address must start with https://"
 }

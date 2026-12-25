@@ -86,9 +86,19 @@ const MAX_EXPOSED: usize = 4;
 
 pub use im_simple::command::{Dialer, NoNet};
 
+/// The start of a peer's address, enough to tell them apart in the log.
+fn short(peer: &im_core::identity::PeerId) -> String {
+    im_app::easy::host_text(&im_core::address::Address::from_peer_id(peer))
+        .chars()
+        .take(10)
+        .collect()
+}
+
 pub struct Net {
     dir: PathBuf,
     updates: crate::update::Updates,
+    /// The last things that happened, for the expert page (`log`).
+    log: std::collections::VecDeque<String>,
     tcp: TcpListener,
     tcp_port: u16,
     udp_port: u16,
@@ -206,6 +216,7 @@ impl Net {
         let net = Self {
             dir: dir.to_owned(),
             updates: crate::update::Updates::new(dir),
+            log: std::collections::VecDeque::new(),
             tcp,
             tcp_port,
             udp_port,
@@ -785,12 +796,39 @@ impl Net {
         }
     }
 
+    fn note_log(&mut self, text: String) {
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let line = format!(
+            "{:02}:{:02}:{:02} {text}",
+            seconds / 3600 % 24,
+            seconds / 60 % 60,
+            seconds % 60
+        );
+        if self.log.len() >= 100 {
+            self.log.pop_front();
+        }
+        self.log.push_back(line);
+    }
+
     /// Moves the bytes of the bridges (`expose` and `dial`). Call it after
     /// every `App::tick` with the events it returned.
     pub fn bridge(&mut self, app: &mut App, events: &[Event]) {
         for event in events {
             match event {
-                Event::Connected(peer) => self.sent_book.retain(|(p, _)| p != peer),
+                Event::PeerClosed(peer) => self.note_log(format!("link closed {}", short(peer))),
+                Event::RoutedFailed(_) => self.note_log("no route to a contact".into()),
+                _ => {}
+            }
+        }
+        let before = self.updates.state();
+        for event in events {
+            match event {
+                Event::Connected(peer) => {
+                    self.note_log(format!("session up {}", short(peer)));
+                    self.sent_book.retain(|(p, _)| p != peer);
+                }
                 Event::Peers { peer, data } => self.learn_from(app, *peer, data),
                 _ => {}
             }
@@ -798,6 +836,11 @@ impl Net {
         self.services.poll(app, events);
         let node = app.easy_mut().node_mut();
         self.updates.poll(node, events);
+        let after = self.updates.state();
+        if after != before {
+            self.note_log(format!("update {}", self.update_info().state));
+        }
+        let node = app.easy_mut().node_mut();
         if let Some(proxy) = &mut self.socks {
             proxy.poll(node, events);
         }
@@ -934,6 +977,10 @@ impl Dialer for Net {
         } else {
             Note::failure("expert.public.invalid")
         }
+    }
+
+    fn recent(&self) -> Vec<String> {
+        self.log.iter().cloned().collect()
     }
 
     fn update_info(&self) -> im_simple::command::UpdateInfo {
@@ -1125,13 +1172,17 @@ impl Dialer for Net {
         };
         match self.dial_endpoint(app, target, HANDSHAKE_TIMEOUT) {
             Ok(_) => {
+                self.note_log(format!("connected to {target}"));
                 self.remember(target);
                 if let Some(endpoint) = endpoint_of(target) {
                     self.verified(endpoint, Instant::now());
                 }
                 Note::success("simple.connect.done")
             }
-            Err(()) => Note::failure("simple.error.connect"),
+            Err(()) => {
+                self.note_log(format!("connect to {target} failed"));
+                Note::failure("simple.error.connect")
+            }
         }
     }
 }

@@ -226,5 +226,12 @@
   "expert.update.installed": "Installé. Le programme redémarre.",
   "expert.update.notice": "Une version plus récente est disponible. Obtenez-la sur la page du projet :",
   "expert.update.carrying": "Transmis aux appareils proches :",
+  "expert.trust.title": "Ce que vos contacts peuvent faire pour vous",
+  "expert.trust.hint": "Vous seul décidez, personne n'est prévenu. Un contact peut toujours vous écrire.",
+  "expert.trust.relay": "Peut relayer mon trafic",
+  "expert.trust.gateway": "Peut être ma passerelle vers internet",
+  "expert.trust.none": "Pas encore de contacts.",
+  "expert.log.title": "Événements récents",
+  "expert.log.empty": "Rien pour l'instant.",
   "simple.dyndns.invalid": "L'adresse de mise à jour doit commencer par https://"
 }

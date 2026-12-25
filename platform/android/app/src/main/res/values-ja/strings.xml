@@ -230,5 +230,12 @@
     <string name="expert_update_installed" formatted="false">インストールしました。プログラムを再起動します。</string>
     <string name="expert_update_notice" formatted="false">新しいバージョンがあります。プロジェクトのページから入手してください:</string>
     <string name="expert_update_carrying" formatted="false">近くの機器へ渡しています:</string>
+    <string name="expert_trust_title" formatted="false">連絡先に許可すること</string>
+    <string name="expert_trust_hint" formatted="false">決めるのはあなただけで、相手には伝わりません。連絡先はいつでもメッセージを送れます。</string>
+    <string name="expert_trust_relay" formatted="false">通信の中継を許可</string>
+    <string name="expert_trust_gateway" formatted="false">インターネットへの出口を許可</string>
+    <string name="expert_trust_none" formatted="false">連絡先はまだありません。</string>
+    <string name="expert_log_title" formatted="false">最近の出来事</string>
+    <string name="expert_log_empty" formatted="false">まだ何もありません。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

@@ -230,5 +230,12 @@
     <string name="expert_update_installed" formatted="false">Установлено. Программа перезапустится.</string>
     <string name="expert_update_notice" formatted="false">Доступна более новая версия. Скачайте её на странице проекта:</string>
     <string name="expert_update_carrying" formatted="false">Передаётся устройствам рядом:</string>
+    <string name="expert_trust_title" formatted="false">Что контакты могут делать для вас</string>
+    <string name="expert_trust_hint" formatted="false">Решаете только вы, никого не уведомляют. Контакт всегда может писать вам.</string>
+    <string name="expert_trust_relay" formatted="false">Может пересылать мой трафик</string>
+    <string name="expert_trust_gateway" formatted="false">Может быть моим шлюзом в интернет</string>
+    <string name="expert_trust_none" formatted="false">Контактов пока нет.</string>
+    <string name="expert_log_title" formatted="false">Последние события</string>
+    <string name="expert_log_empty" formatted="false">Пока ничего не было.</string>
     <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
 </resources>

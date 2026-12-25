@@ -226,5 +226,12 @@
   "expert.update.installed": "Geïnstalleerd. Het programma start opnieuw.",
   "expert.update.notice": "Er is een nieuwere versie. Haal ze op de projectpagina:",
   "expert.update.carrying": "Wordt doorgegeven aan apparaten in de buurt:",
+  "expert.trust.title": "Wat contacten voor je mogen doen",
+  "expert.trust.hint": "Alleen jij beslist, niemand hoort het. Een contact kan je altijd berichten sturen.",
+  "expert.trust.relay": "Mag verkeer voor mij doorsturen",
+  "expert.trust.gateway": "Mag mijn toegang tot internet zijn",
+  "expert.trust.none": "Nog geen contacten.",
+  "expert.log.title": "Recente gebeurtenissen",
+  "expert.log.empty": "Nog niets gebeurd.",
   "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen."
 }

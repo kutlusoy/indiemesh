@@ -118,6 +118,10 @@ pub trait Dialer {
     fn approve_update(&mut self, _app: &mut App) -> Note {
         Note::failure("simple.bridge.failed")
     }
+    /// The last events (links, sessions, updates), oldest first, for the expert page.
+    fn recent(&self) -> Vec<String> {
+        Vec::new()
+    }
     /// The saved list of offered services.
     fn services(&self) -> Vec<Service> {
         Vec::new()
@@ -313,6 +317,31 @@ pub fn run(
             out
         }
         ("chat-send", [address, text]) => note(&app.chat_send(address, &unescape(text))),
+        ("log", []) => {
+            let mut out = String::from("ok\n");
+            for line in net.recent() {
+                out.push_str(&format!("line\t{}\n", escape(&line)));
+            }
+            out
+        }
+        ("trust", []) => {
+            let mut out = String::from("ok\n");
+            for c in app.easy().contacts().iter().filter(|c| !c.blocked) {
+                let text = im_app::easy::host_text(&c.address);
+                if let Ok((relay, gateway)) = app.easy().contact_caps(&text) {
+                    out.push_str(&format!(
+                        "contact\t{text}\t{}\t{}\t{}\n",
+                        escape(&c.label),
+                        u8::from(relay),
+                        u8::from(gateway)
+                    ));
+                }
+            }
+            out
+        }
+        ("trust-set", [address, relay, gateway]) => {
+            note(&app.set_caps(address, *relay == "1", *gateway == "1"))
+        }
         ("mute", [address]) => note(&app.set_muted(address, true)),
         ("unmute", [address]) => note(&app.set_muted(address, false)),
         ("chat-ping", [address]) => note(&app.chat_ping(address)),
@@ -702,6 +731,18 @@ mod tests {
             ask("add", &["1.2.3.4:47474", ""], &mut quit),
             "err\tsimple.error.connect\n"
         );
+        // What a contact may do is listed and changed by address.
+        let friend = format!("{}.indie", "a".repeat(52));
+        let _ = ask("add", &[&friend, "Friend"], &mut quit);
+        let listed = ask("trust", &[], &mut quit);
+        assert!(listed.starts_with("ok\n"));
+        if let Some(row) = listed.lines().find(|l| l.starts_with("contact\t")) {
+            let address = row.split('\t').nth(1).unwrap().to_string();
+            assert!(row.ends_with("\t0\t0"));
+            assert!(ask("trust-set", &[&address, "1", "0"], &mut quit).starts_with("ok"));
+            assert!(ask("trust", &[], &mut quit).contains("\t1\t0\n"));
+        }
+        assert_eq!(ask("log", &[], &mut quit), "ok\n");
         assert!(is_endpoint("1.2.3.4") && is_endpoint("[::1]:5") && !is_endpoint("abc.indie"));
         assert!(is_endpoint("home.duckdns.org") && is_endpoint("home.duckdns.org:5000"));
         for no in [

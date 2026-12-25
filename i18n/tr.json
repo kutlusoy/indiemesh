@@ -226,5 +226,12 @@
   "expert.update.installed": "Kuruldu. Program yeniden başlıyor.",
   "expert.update.notice": "Daha yeni bir sürüm var. Proje sayfasından edinin:",
   "expert.update.carrying": "Yakındaki cihazlara taşınıyor:",
+  "expert.trust.title": "Kişilerin senin için yapabilecekleri",
+  "expert.trust.hint": "Bunu yalnızca sen belirlersin, kimseye haber verilmez. Bir kişi her zaman sana mesaj yollayabilir.",
+  "expert.trust.relay": "Benim için trafiği iletebilir",
+  "expert.trust.gateway": "İnternete çıkış kapım olabilir",
+  "expert.trust.none": "Henüz kişi yok.",
+  "expert.log.title": "Son olaylar",
+  "expert.log.empty": "Henüz bir şey olmadı.",
   "simple.dyndns.invalid": "Güncelleme adresi https:// ile başlamalıdır."
 }

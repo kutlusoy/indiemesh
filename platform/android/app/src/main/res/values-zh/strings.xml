@@ -230,5 +230,12 @@
     <string name="expert_update_installed" formatted="false">已安装。程序将重新启动。</string>
     <string name="expert_update_notice" formatted="false">有较新的版本。请从项目页面获取:</string>
     <string name="expert_update_carrying" formatted="false">正在传给附近的设备:</string>
+    <string name="expert_trust_title" formatted="false">联系人可以为你做什么</string>
+    <string name="expert_trust_hint" formatted="false">只有你来决定,不会通知任何人。联系人始终可以给你发消息。</string>
+    <string name="expert_trust_relay" formatted="false">可以为我转发流量</string>
+    <string name="expert_trust_gateway" formatted="false">可以作为我的互联网网关</string>
+    <string name="expert_trust_none" formatted="false">还没有联系人。</string>
+    <string name="expert_log_title" formatted="false">最近的事件</string>
+    <string name="expert_log_empty" formatted="false">还没有事件。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
 </resources>

@@ -777,6 +777,32 @@ QWidget *MainWindow::buildSettings() {
         QString a;
         if (client_.request({QStringLiteral("update-approve")}, &a)) notify(ControlClient::parseNote(a));
     });
+    logTitle_ = label(true);
+    logView_ = new QPlainTextEdit;
+    logView_->setReadOnly(true);
+    logView_->setMaximumHeight(140);
+    trustTitle_ = label(true);
+    trustHint_ = label();
+    trustWho_ = new QComboBox;
+    trustRelay_ = new QCheckBox;
+    trustGateway_ = new QCheckBox;
+    const auto saveTrust = [this] {
+        const QStringList d = trustWho_->currentData().toStringList();
+        if (d.isEmpty() || updBusy_) return;
+        QString a;
+        if (client_.request({QStringLiteral("trust-set"), d.at(0), trustRelay_->isChecked() ? QStringLiteral("1") : QStringLiteral("0"),
+                             trustGateway_->isChecked() ? QStringLiteral("1") : QStringLiteral("0")}, &a))
+            notify(ControlClient::parseNote(a));
+    };
+    connect(trustRelay_, &QCheckBox::toggled, this, saveTrust);
+    connect(trustGateway_, &QCheckBox::toggled, this, saveTrust);
+    connect(trustWho_, &QComboBox::currentIndexChanged, this, [this] {
+        const QStringList d = trustWho_->currentData().toStringList();
+        updBusy_ = true;
+        trustRelay_->setChecked(d.size() == 3 && d.at(1) == QLatin1String("1"));
+        trustGateway_->setChecked(d.size() == 3 && d.at(2) == QLatin1String("1"));
+        updBusy_ = false;
+    });
     socksTitle_ = label(true);
     socksHint_ = label();
     socksPort_ = new QLineEdit;
@@ -792,7 +818,9 @@ QWidget *MainWindow::buildSettings() {
                        static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_), static_cast<QWidget *>(dynTitle_), static_cast<QWidget *>(dynHint_),
                        static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_),
                        static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubState_), static_cast<QWidget *>(pubSave_),
-                       static_cast<QWidget *>(updTitle_), static_cast<QWidget *>(updHint_), static_cast<QWidget *>(updAuto_), static_cast<QWidget *>(updState_), static_cast<QWidget *>(updFetch_), static_cast<QWidget *>(updInstall_)})
+                       static_cast<QWidget *>(updTitle_), static_cast<QWidget *>(updHint_), static_cast<QWidget *>(updAuto_), static_cast<QWidget *>(updState_), static_cast<QWidget *>(updFetch_), static_cast<QWidget *>(updInstall_),
+                       static_cast<QWidget *>(trustTitle_), static_cast<QWidget *>(trustHint_), static_cast<QWidget *>(trustWho_), static_cast<QWidget *>(trustRelay_),
+                       static_cast<QWidget *>(trustGateway_), static_cast<QWidget *>(logTitle_), static_cast<QWidget *>(logView_)})
         svcLayout->addWidget(w);
     svcHost_->setText(QStringLiteral("127.0.0.1"));
     svcSave_->setProperty("primary", true);
@@ -1001,6 +1029,11 @@ void MainWindow::applyTexts() {
     updAuto_->setText(t("expert.update.auto"));
     updFetch_->setText(t("expert.update.approve"));
     updInstall_->setText(t("expert.update.install"));
+    logTitle_->setText(t("expert.log.title"));
+    trustTitle_->setText(t("expert.trust.title"));
+    trustHint_->setText(t("expert.trust.hint"));
+    trustRelay_->setText(t("expert.trust.relay"));
+    trustGateway_->setText(t("expert.trust.gateway"));
     socksTitle_->setText(t("expert.socks.title"));
     socksHint_->setText(t("expert.socks.hint"));
     socksPort_->setPlaceholderText(t("expert.socks.port"));
@@ -1155,6 +1188,36 @@ void MainWindow::refresh() {
                 updFetch_->setVisible(kind == QLatin1String("available"));
                 updInstall_->setVisible(kind == QLatin1String("ready"));
             }
+        }
+        QString trustAnswer;
+        if (!trustWho_->hasFocus() && !trustRelay_->hasFocus() && !trustGateway_->hasFocus() && client_.request({QStringLiteral("trust")}, &trustAnswer)) {
+            const QStringList before = trustWho_->currentData().toStringList();
+            updBusy_ = true;
+            trustWho_->clear();
+            for (const QString &line : trustAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() != 5 || f.at(0) != QLatin1String("contact")) continue;
+                const QString name = f.at(2).isEmpty() ? f.at(1) : f.at(2);
+                trustWho_->addItem(name, QStringList{f.at(1), f.at(3), f.at(4)});
+                if (!before.isEmpty() && before.at(0) == f.at(1)) trustWho_->setCurrentIndex(trustWho_->count() - 1);
+            }
+            const QStringList d = trustWho_->currentData().toStringList();
+            trustRelay_->setChecked(d.size() == 3 && d.at(1) == QLatin1String("1"));
+            trustGateway_->setChecked(d.size() == 3 && d.at(2) == QLatin1String("1"));
+            trustWho_->setEnabled(trustWho_->count() > 0);
+            trustRelay_->setEnabled(trustWho_->count() > 0);
+            trustGateway_->setEnabled(trustWho_->count() > 0);
+            updBusy_ = false;
+        }
+        QString logAnswer;
+        if (client_.request({QStringLiteral("log")}, &logAnswer)) {
+            QStringList lines;
+            for (const QString &line : logAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() == 2 && f.at(0) == QLatin1String("line")) lines.prepend(f.at(1));
+            }
+            const QString text = lines.isEmpty() ? strings_.get(QStringLiteral("expert.log.empty")) : lines.join(QLatin1Char('\n'));
+            if (logView_->toPlainText() != text) logView_->setPlainText(text);
         }
         QString limitsAnswer;
         if (client_.request({QStringLiteral("limits")}, &limitsAnswer) && !limitsEdit_->hasFocus()) {

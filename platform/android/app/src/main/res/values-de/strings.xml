@@ -230,5 +230,12 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_update_installed" formatted="false">Installiert. Das Programm startet neu.</string>
     <string name="expert_update_notice" formatted="false">Eine neuere Version ist verfügbar. Hol sie dir von der Projektseite:</string>
     <string name="expert_update_carrying" formatted="false">Wird an Geräte in der Nähe weitergegeben:</string>
+    <string name="expert_trust_title" formatted="false">Was Kontakte für dich tun dürfen</string>
+    <string name="expert_trust_hint" formatted="false">Das entscheidest nur du, niemand wird informiert. Ein Kontakt kann dir immer Nachrichten schicken.</string>
+    <string name="expert_trust_relay" formatted="false">Darf Datenverkehr für mich weiterleiten</string>
+    <string name="expert_trust_gateway" formatted="false">Darf mein Zugang zum Internet sein</string>
+    <string name="expert_trust_none" formatted="false">Noch keine Kontakte.</string>
+    <string name="expert_log_title" formatted="false">Letzte Ereignisse</string>
+    <string name="expert_log_empty" formatted="false">Noch nichts passiert.</string>
     <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
 </resources>

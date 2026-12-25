@@ -493,3 +493,18 @@ fn the_message_list_has_the_newest_message_and_the_unread_count() {
         ("second", true, 0)
     );
 }
+
+#[test]
+fn what_a_contact_may_do_is_a_local_choice_and_survives_a_restart() {
+    let mut a = easy(3);
+    let address = address_of(4);
+    a.add_contact(&address, "Friend").unwrap();
+    assert_eq!(a.contact_caps(&address).unwrap(), (false, false));
+    a.set_contact_caps(&address, true, true).unwrap();
+    assert_eq!(a.contact_caps(&address).unwrap(), (true, true));
+    let saved = a.save();
+    let b = Easy::restore(identity(3), &saved).unwrap();
+    assert_eq!(b.contact_caps(&address).unwrap(), (true, true));
+    assert!(b.contact_caps("unknown").is_err());
+    assert!(a.set_contact_caps(&address_of(5), true, false).is_err());
+}

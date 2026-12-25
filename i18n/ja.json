@@ -226,5 +226,12 @@
   "expert.update.installed": "インストールしました。プログラムを再起動します。",
   "expert.update.notice": "新しいバージョンがあります。プロジェクトのページから入手してください:",
   "expert.update.carrying": "近くの機器へ渡しています:",
+  "expert.trust.title": "連絡先に許可すること",
+  "expert.trust.hint": "決めるのはあなただけで、相手には伝わりません。連絡先はいつでもメッセージを送れます。",
+  "expert.trust.relay": "通信の中継を許可",
+  "expert.trust.gateway": "インターネットへの出口を許可",
+  "expert.trust.none": "連絡先はまだありません。",
+  "expert.log.title": "最近の出来事",
+  "expert.log.empty": "まだ何もありません。",
   "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。"
 }

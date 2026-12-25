@@ -288,6 +288,16 @@ impl App {
         }
     }
 
+    pub fn set_caps(&mut self, address: &str, relay: bool, gateway: bool) -> Note {
+        match self.easy.set_contact_caps(address, relay, gateway) {
+            Ok(()) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
     pub fn set_muted(&mut self, address: &str, on: bool) -> Note {
         match self.easy.set_muted(address, on) {
             Ok(()) => {

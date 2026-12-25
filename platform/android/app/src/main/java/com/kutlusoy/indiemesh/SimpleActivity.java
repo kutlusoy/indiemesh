@@ -1888,6 +1888,8 @@ public final class SimpleActivity extends Activity {
         dyndnsSection(page);
         publicSection(page);
         updateSection(page);
+        trustSection(page);
+        logSection(page);
         EditText expose = field(page, t("expert.expose"), false);
         button(page, t("expert.run"), v -> {
             String[] parts = expose.getText().toString().trim().split("\\s+");
@@ -2014,6 +2016,76 @@ public final class SimpleActivity extends Activity {
             String state = answer.field("state");
             reach.setText(t("open".equals(state) ? "expert.public.open"
                     : "closed".equals(state) ? "expert.public.closed" : "expert.public.unknown"));
+        });
+    }
+
+    /** The last events, newest first (expert). */
+    private void logSection(LinearLayout page) {
+        title(page, t("expert.log.title"));
+        TextView lines = text(page, "");
+        lines.setTextColor(muted());
+        lines.setTypeface(android.graphics.Typeface.MONOSPACE);
+        ask(() -> SimpleHost.get().ask("log"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            StringBuilder all = new StringBuilder();
+            for (String[] l : answer.lines) {
+                if (l.length == 2 && "line".equals(l[0])) all.insert(0, l[1] + "\n");
+            }
+            lines.setText(all.length() == 0 ? t("expert.log.empty") : all.toString().trim());
+        });
+    }
+
+    /** What each contact may do for this user besides messages (expert): relay, gateway. */
+    private void trustSection(LinearLayout page) {
+        title(page, t("expert.trust.title"));
+        hint(page, t("expert.trust.hint"));
+        android.widget.Spinner who = new android.widget.Spinner(this);
+        page.addView(who);
+        CheckBox relayBox = check(page, t("expert.trust.relay"));
+        CheckBox gatewayBox = check(page, t("expert.trust.gateway"));
+        java.util.List<String[]> people = new java.util.ArrayList<>();
+        boolean[] busy = {true};
+        Runnable save = () -> {
+            int at = who.getSelectedItemPosition();
+            if (busy[0] || at < 0 || at >= people.size()) return;
+            String[] one = people.get(at);
+            one[2] = relayBox.isChecked() ? "1" : "0";
+            one[3] = gatewayBox.isChecked() ? "1" : "0";
+            ask(() -> SimpleHost.get().ask("trust-set", one[0], one[2], one[3]), this::note);
+        };
+        relayBox.setOnCheckedChangeListener((b, on) -> save.run());
+        gatewayBox.setOnCheckedChangeListener((b, on) -> save.run());
+        who.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                if (position < 0 || position >= people.size()) return;
+                busy[0] = true;
+                relayBox.setChecked("1".equals(people.get(position)[2]));
+                gatewayBox.setChecked("1".equals(people.get(position)[3]));
+                busy[0] = false;
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        ask(() -> SimpleHost.get().ask("trust"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for (String[] l : answer.lines) {
+                if (l.length == 5 && "contact".equals(l[0])) {
+                    people.add(new String[] {l[1], l[2], l[3], l[4]});
+                    names.add(l[2].isEmpty() ? l[1] : l[2]);
+                }
+            }
+            who.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
+            boolean any = !people.isEmpty();
+            who.setEnabled(any);
+            relayBox.setEnabled(any);
+            gatewayBox.setEnabled(any);
+            busy[0] = false;
+            if (any) {
+                busy[0] = true;
+                relayBox.setChecked("1".equals(people.get(0)[2]));
+                gatewayBox.setChecked("1".equals(people.get(0)[3]));
+                busy[0] = false;
+            }
         });
     }
 

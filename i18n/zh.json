@@ -226,5 +226,12 @@
   "expert.update.installed": "已安装。程序将重新启动。",
   "expert.update.notice": "有较新的版本。请从项目页面获取:",
   "expert.update.carrying": "正在传给附近的设备:",
+  "expert.trust.title": "联系人可以为你做什么",
+  "expert.trust.hint": "只有你来决定,不会通知任何人。联系人始终可以给你发消息。",
+  "expert.trust.relay": "可以为我转发流量",
+  "expert.trust.gateway": "可以作为我的互联网网关",
+  "expert.trust.none": "还没有联系人。",
+  "expert.log.title": "最近的事件",
+  "expert.log.empty": "还没有事件。",
   "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
 }

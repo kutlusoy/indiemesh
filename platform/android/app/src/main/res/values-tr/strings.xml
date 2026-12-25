@@ -230,5 +230,12 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_update_installed" formatted="false">Kuruldu. Program yeniden başlıyor.</string>
     <string name="expert_update_notice" formatted="false">Daha yeni bir sürüm var. Proje sayfasından edinin:</string>
     <string name="expert_update_carrying" formatted="false">Yakındaki cihazlara taşınıyor:</string>
+    <string name="expert_trust_title" formatted="false">Kişilerin senin için yapabilecekleri</string>
+    <string name="expert_trust_hint" formatted="false">Bunu yalnızca sen belirlersin, kimseye haber verilmez. Bir kişi her zaman sana mesaj yollayabilir.</string>
+    <string name="expert_trust_relay" formatted="false">Benim için trafiği iletebilir</string>
+    <string name="expert_trust_gateway" formatted="false">İnternete çıkış kapım olabilir</string>
+    <string name="expert_trust_none" formatted="false">Henüz kişi yok.</string>
+    <string name="expert_log_title" formatted="false">Son olaylar</string>
+    <string name="expert_log_empty" formatted="false">Henüz bir şey olmadı.</string>
     <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
 </resources>
