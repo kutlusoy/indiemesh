@@ -68,7 +68,7 @@
   "simple.settings.background": "Arka planda çalışmaya devam et",
   "simple.settings.background.failed": "Arka plan ayarı değiştirilemedi. Tekrar deneyin.",
   "simple.error.no_node": "IndieMesh başlatılamadı. Diğer IndieMesh pencerelerini kapatıp tekrar deneyin.",
-  "simple.connect.done": "Bağlandı.",
+  "simple.connect.done": "Bağlandı. Başka kişiler de bulunacak.",
   "simple.error.connect": "Bu adrese ulaşılamadı. Kontrol edip tekrar deneyin.",
   "simple.bridge.done": "Tamam.",
   "simple.bridge.failed": "Olmadı. Sözcükleri kontrol edip tekrar deneyin.",
@@ -189,5 +189,6 @@
   "expert.svc.remove": "Kaldır",
   "expert.socks.title": "Ağı vekil sunucu olarak kullan",
   "expert.socks.port": "Bu cihazdaki vekil sunucu bağlantı noktası (0 = kapalı)",
-  "expert.socks.hint": "Diğer programlar 127.0.0.1 ve bu bağlantı noktasını SOCKS5 vekil sunucusu olarak kullanır (adları vekil çözsün). Bir kişinin hizmetine hizmet.ADRES.indie olarak ulaşılır, örneğin mysql.xxxx.indie; hizmet adındaki eğik çizgi iki tire olarak yazılır. İnternet siteleri için henüz otomatik bulunmayan bir ağ geçidi node'u gerekir."
+  "expert.socks.hint": "Diğer programlar 127.0.0.1 ve bu bağlantı noktasını SOCKS5 vekil sunucusu olarak kullanır (adları vekil çözsün). Bir kişinin hizmetine hizmet.ADRES.indie olarak ulaşılır, örneğin mysql.xxxx.indie; hizmet adındaki eğik çizgi iki tire olarak yazılır. İnternet siteleri için henüz otomatik bulunmayan bir ağ geçidi node'u gerekir.",
+  "simple.add.ip.hint": "Ya da uzak bir gruba, örneğin başka bir köye bağlanmak için birinin genel IP adresini girin: 1.2.3.4 veya 1.2.3.4:47474. Kişi olarak kaydedilmez; bağlanınca diğer kişiler kendiliğinden bulunur."
 }

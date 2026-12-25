@@ -92,7 +92,7 @@ private:
     QListWidget *list_;
     QListWidget *convs_;
     QLineEdit *addAddress_, *addName_, *restoreCode_;
-    QLabel *addError_, *restoreTitle_, *restoreError_;
+    QLabel *addError_, *addIpHint_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
     QLabel *contactName_, *contactAddress_, *contactState_;
     QLineEdit *nickEdit_;

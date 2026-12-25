@@ -25,6 +25,7 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
 #include <QMenu>
 #include <QShortcut>
 #include <QStackedWidget>
@@ -372,6 +373,7 @@ QWidget *MainWindow::buildAdd() {
     addAddress_ = new QLineEdit;
     addName_ = new QLineEdit;
     addError_ = label();
+    addIpHint_ = label();
     nearbyTitle_ = label();
     nearbyList_ = new QListWidget;
     nearbyList_->setMaximumHeight(120);
@@ -386,6 +388,18 @@ QWidget *MainWindow::buildAdd() {
         const QString address = addAddress_->text().trimmed();
         if (address.isEmpty()) return;
         const QString given = addName_->text().trimmed();
+        static const QRegularExpression ip(QStringLiteral("^(\\d{1,3}(\\.\\d{1,3}){3}(:\\d{1,5})?|\\[[0-9a-fA-F:.]+\\](:\\d{1,5})?|[0-9a-fA-F:]+:[0-9a-fA-F:]+)$"));
+        if (ip.match(address).hasMatch()) {
+            const Note reached = client_.add(address, QString());
+            if (reached.ok) {
+                notify(reached);
+                showPage(HomePage);
+                refresh();
+            } else {
+                showError(addError_, reached);
+            }
+            return;
+        }
         const QString who = strings_.format(QStringLiteral("simple.add.confirm"), {{QStringLiteral("name"), given.isEmpty() ? address : given}, {QStringLiteral("address"), address}});
         if (QMessageBox::question(this, QString(), who) != QMessageBox::Yes) return;
         const Note note = client_.add(address, given);
@@ -398,7 +412,7 @@ QWidget *MainWindow::buildAdd() {
     });
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     addTitle_ = label(true);
-    return column({addTitle_, nearbyTitle_, nearbyList_, addAddress_, addName_, addError_, addConfirm_, addBack_});
+    return column({addTitle_, nearbyTitle_, nearbyList_, addAddress_, addName_, addIpHint_, addError_, addConfirm_, addBack_});
 }
 
 QWidget *MainWindow::buildRooms() {
@@ -818,6 +832,7 @@ void MainWindow::applyTexts() {
     addAddress_->setPlaceholderText(t("simple.add.paste"));
     addName_->setPlaceholderText(t("simple.add.name"));
     addConfirm_->setText(t("simple.home.add"));
+    addIpHint_->setText(t("simple.add.ip.hint"));
     addBack_->setText(t("simple.dialog.back"));
     roomsTitle_->setText(t("simple.room.rooms"));
     roomsNewTitle_->setText(t("simple.room.new"));

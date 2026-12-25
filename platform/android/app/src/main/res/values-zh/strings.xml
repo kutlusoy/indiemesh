@@ -72,7 +72,7 @@
     <string name="simple_settings_background" formatted="false">在后台保持运行</string>
     <string name="simple_settings_background_failed" formatted="false">无法更改后台设置。请重试。</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh 无法启动。请关闭其他 IndieMesh 窗口后重试。</string>
-    <string name="simple_connect_done" formatted="false">已连接。</string>
+    <string name="simple_connect_done" formatted="false">已连接。将会找到更多的人。</string>
     <string name="simple_error_connect" formatted="false">无法连接该地址。请检查后重试。</string>
     <string name="simple_bridge_done" formatted="false">完成。</string>
     <string name="simple_bridge_failed" formatted="false">没有成功。请检查词语后重试。</string>
@@ -194,4 +194,5 @@
     <string name="expert_socks_title" formatted="false">将网络用作代理</string>
     <string name="expert_socks_port" formatted="false">本设备上的代理端口（0 = 关闭）</string>
     <string name="expert_socks_hint" formatted="false">其他程序将 127.0.0.1 和此端口设为 SOCKS5 代理（让代理解析名称）。他人的服务可通过 服务名.地址.indie 访问，例如 mysql.xxxx.indie；服务名中的斜杠写成两个连字符。互联网网站需要网关节点，目前尚不能自动找到。</string>
+    <string name="simple_add_ip_hint" formatted="false">或者输入某人的公网 IP 地址，以连接到远方的群组，例如另一个村庄：1.2.3.4 或 1.2.3.4:47474。它不会被保存为联系人；连接后会自动找到更多的人。</string>
 </resources>

@@ -72,7 +72,7 @@
     <string name="simple_settings_background" formatted="false">Работать в фоне</string>
     <string name="simple_settings_background_failed" formatted="false">Не удалось изменить фоновый режим. Попробуйте снова.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh не удалось запустить. Закройте другие окна IndieMesh и попробуйте снова.</string>
-    <string name="simple_connect_done" formatted="false">Подключено.</string>
+    <string name="simple_connect_done" formatted="false">Подключено. Найдутся и другие люди.</string>
     <string name="simple_error_connect" formatted="false">Не удалось связаться с этим адресом. Проверьте его и попробуйте снова.</string>
     <string name="simple_bridge_done" formatted="false">Готово.</string>
     <string name="simple_bridge_failed" formatted="false">Не получилось. Проверьте слова и попробуйте снова.</string>
@@ -194,4 +194,5 @@
     <string name="expert_socks_title" formatted="false">Использовать сеть как прокси</string>
     <string name="expert_socks_port" formatted="false">Порт прокси на этом устройстве (0 = выкл.)</string>
     <string name="expert_socks_hint" formatted="false">Другие программы используют 127.0.0.1 и этот порт как SOCKS5-прокси (имена пусть разрешает прокси). Служба человека доступна как служба.АДРЕС.indie, например mysql.xxxx.indie; косая черта в имени службы пишется как два дефиса. Для сайтов в интернете нужна нода-шлюз, которая пока не находится автоматически.</string>
+    <string name="simple_add_ip_hint" formatted="false">Или введите публичный IP-адрес кого-нибудь, чтобы присоединиться к далёкой группе, например к другой деревне: 1.2.3.4 или 1.2.3.4:47474. Он не сохраняется как контакт; после подключения остальные люди находятся сами.</string>
 </resources>

@@ -72,7 +72,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_settings_background" formatted="false">Arka planda çalışmaya devam et</string>
     <string name="simple_settings_background_failed" formatted="false">Arka plan ayarı değiştirilemedi. Tekrar deneyin.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh başlatılamadı. Diğer IndieMesh pencerelerini kapatıp tekrar deneyin.</string>
-    <string name="simple_connect_done" formatted="false">Bağlandı.</string>
+    <string name="simple_connect_done" formatted="false">Bağlandı. Başka kişiler de bulunacak.</string>
     <string name="simple_error_connect" formatted="false">Bu adrese ulaşılamadı. Kontrol edip tekrar deneyin.</string>
     <string name="simple_bridge_done" formatted="false">Tamam.</string>
     <string name="simple_bridge_failed" formatted="false">Olmadı. Sözcükleri kontrol edip tekrar deneyin.</string>
@@ -194,4 +194,5 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_socks_title" formatted="false">Ağı vekil sunucu olarak kullan</string>
     <string name="expert_socks_port" formatted="false">Bu cihazdaki vekil sunucu bağlantı noktası (0 = kapalı)</string>
     <string name="expert_socks_hint" formatted="false">Diğer programlar 127.0.0.1 ve bu bağlantı noktasını SOCKS5 vekil sunucusu olarak kullanır (adları vekil çözsün). Bir kişinin hizmetine hizmet.ADRES.indie olarak ulaşılır, örneğin mysql.xxxx.indie; hizmet adındaki eğik çizgi iki tire olarak yazılır. İnternet siteleri için henüz otomatik bulunmayan bir ağ geçidi node\'u gerekir.</string>
+    <string name="simple_add_ip_hint" formatted="false">Ya da uzak bir gruba, örneğin başka bir köye bağlanmak için birinin genel IP adresini girin: 1.2.3.4 veya 1.2.3.4:47474. Kişi olarak kaydedilmez; bağlanınca diğer kişiler kendiliğinden bulunur.</string>
 </resources>

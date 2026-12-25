@@ -72,7 +72,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_settings_background" formatted="false">Im Hintergrund weiterlaufen</string>
     <string name="simple_settings_background_failed" formatted="false">Die Hintergrund-Einstellung ließ sich nicht ändern. Versuche es noch einmal.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh konnte nicht starten. Schließe andere IndieMesh-Fenster und versuche es erneut.</string>
-    <string name="simple_connect_done" formatted="false">Verbunden.</string>
+    <string name="simple_connect_done" formatted="false">Verbunden. Weitere Teilnehmer werden gefunden.</string>
     <string name="simple_error_connect" formatted="false">Diese Adresse ist nicht erreichbar. Prüfe sie und versuche es noch einmal.</string>
     <string name="simple_bridge_done" formatted="false">Erledigt.</string>
     <string name="simple_bridge_failed" formatted="false">Das hat nicht geklappt. Prüfe die Eingabe und versuche es erneut.</string>
@@ -194,4 +194,5 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_socks_title" formatted="false">Das Netz als Proxy nutzen</string>
     <string name="expert_socks_port" formatted="false">Proxy-Port auf diesem Gerät (0 = aus)</string>
     <string name="expert_socks_hint" formatted="false">Andere Programme tragen 127.0.0.1 und diesen Port als SOCKS5-Proxy ein (Namen vom Proxy auflösen lassen). Ein Dienst einer Person ist erreichbar als dienst.ADRESSE.indie, zum Beispiel mysql.xxxx.indie; ein Schrägstrich im Dienstnamen wird als zwei Bindestriche geschrieben. Internetseiten brauchen einen Gateway-Node, der noch nicht automatisch gefunden wird.</string>
+    <string name="simple_add_ip_hint" formatted="false">Oder gib die öffentliche IP-Adresse eines Teilnehmers ein, um dich mit einer entfernten Gruppe zu verbinden, zum Beispiel einem anderen Dorf: 1.2.3.4 oder 1.2.3.4:47474. Sie wird nicht als Kontakt gespeichert; nach der Verbindung werden weitere Teilnehmer von selbst gefunden.</string>
 </resources>

@@ -68,7 +68,7 @@
   "simple.settings.background": "Resta attivo in background",
   "simple.settings.background.failed": "Impossibile cambiare l'impostazione in background. Riprova.",
   "simple.error.no_node": "IndieMesh non è riuscito ad avviarsi. Chiudi le altre finestre di IndieMesh e riprova.",
-  "simple.connect.done": "Connesso.",
+  "simple.connect.done": "Connesso. Verranno trovate altre persone.",
   "simple.error.connect": "Indirizzo non raggiungibile. Controllalo e riprova.",
   "simple.bridge.done": "Fatto.",
   "simple.bridge.failed": "Non ha funzionato. Controlla le parole e riprova.",
@@ -189,5 +189,6 @@
   "expert.svc.remove": "Rimuovi",
   "expert.socks.title": "Usare la rete come proxy",
   "expert.socks.port": "Porta del proxy su questo dispositivo (0 = spento)",
-  "expert.socks.hint": "Altri programmi usano 127.0.0.1 e questa porta come proxy SOCKS5 (lascia risolvere i nomi al proxy). Il servizio di una persona si raggiunge come servizio.INDIRIZZO.indie, ad esempio mysql.xxxx.indie; una barra nel nome del servizio si scrive con due trattini. I siti internet richiedono un node gateway, non ancora trovato automaticamente."
+  "expert.socks.hint": "Altri programmi usano 127.0.0.1 e questa porta come proxy SOCKS5 (lascia risolvere i nomi al proxy). Il servizio di una persona si raggiunge come servizio.INDIRIZZO.indie, ad esempio mysql.xxxx.indie; una barra nel nome del servizio si scrive con due trattini. I siti internet richiedono un node gateway, non ancora trovato automaticamente.",
+  "simple.add.ip.hint": "Oppure inserisci l'indirizzo IP pubblico di qualcuno per unirti a un gruppo lontano, per esempio un altro paese: 1.2.3.4 oppure 1.2.3.4:47474. Non viene salvato come contatto; una volta connesso, le altre persone si trovano da sole."
 }

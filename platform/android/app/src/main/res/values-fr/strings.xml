@@ -72,7 +72,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_settings_background" formatted="false">Rester actif en arrière-plan</string>
     <string name="simple_settings_background_failed" formatted="false">Impossible de modifier le réglage d\'arrière-plan. Réessayez.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh n\'a pas pu démarrer. Fermez les autres fenêtres IndieMesh et réessayez.</string>
-    <string name="simple_connect_done" formatted="false">Connecté.</string>
+    <string name="simple_connect_done" formatted="false">Connecté. D\'autres personnes seront trouvées.</string>
     <string name="simple_error_connect" formatted="false">Adresse injoignable. Vérifiez-la et réessayez.</string>
     <string name="simple_bridge_done" formatted="false">Terminé.</string>
     <string name="simple_bridge_failed" formatted="false">Cela n\'a pas fonctionné. Vérifiez les mots et réessayez.</string>
@@ -194,4 +194,5 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_socks_title" formatted="false">Utiliser le réseau comme proxy</string>
     <string name="expert_socks_port" formatted="false">Port du proxy sur cet appareil (0 = désactivé)</string>
     <string name="expert_socks_hint" formatted="false">D\'autres programmes utilisent 127.0.0.1 et ce port comme proxy SOCKS5 (laissez le proxy résoudre les noms). Le service d\'une personne s\'atteint comme service.ADRESSE.indie, par exemple mysql.xxxx.indie ; une barre oblique dans le nom du service s\'écrit avec deux traits d\'union. Les sites internet demandent un node passerelle, pas encore trouvé automatiquement.</string>
+    <string name="simple_add_ip_hint" formatted="false">Ou saisissez l\'adresse IP publique de quelqu\'un pour rejoindre un groupe éloigné, par exemple un autre village : 1.2.3.4 ou 1.2.3.4:47474. Elle n\'est pas enregistrée comme contact ; une fois connecté, d\'autres personnes sont trouvées d\'elles-mêmes.</string>
 </resources>

@@ -68,7 +68,7 @@
   "simple.settings.background": "Rester actif en arrière-plan",
   "simple.settings.background.failed": "Impossible de modifier le réglage d'arrière-plan. Réessayez.",
   "simple.error.no_node": "IndieMesh n'a pas pu démarrer. Fermez les autres fenêtres IndieMesh et réessayez.",
-  "simple.connect.done": "Connecté.",
+  "simple.connect.done": "Connecté. D'autres personnes seront trouvées.",
   "simple.error.connect": "Adresse injoignable. Vérifiez-la et réessayez.",
   "simple.bridge.done": "Terminé.",
   "simple.bridge.failed": "Cela n'a pas fonctionné. Vérifiez les mots et réessayez.",
@@ -189,5 +189,6 @@
   "expert.svc.remove": "Retirer",
   "expert.socks.title": "Utiliser le réseau comme proxy",
   "expert.socks.port": "Port du proxy sur cet appareil (0 = désactivé)",
-  "expert.socks.hint": "D'autres programmes utilisent 127.0.0.1 et ce port comme proxy SOCKS5 (laissez le proxy résoudre les noms). Le service d'une personne s'atteint comme service.ADRESSE.indie, par exemple mysql.xxxx.indie ; une barre oblique dans le nom du service s'écrit avec deux traits d'union. Les sites internet demandent un node passerelle, pas encore trouvé automatiquement."
+  "expert.socks.hint": "D'autres programmes utilisent 127.0.0.1 et ce port comme proxy SOCKS5 (laissez le proxy résoudre les noms). Le service d'une personne s'atteint comme service.ADRESSE.indie, par exemple mysql.xxxx.indie ; une barre oblique dans le nom du service s'écrit avec deux traits d'union. Les sites internet demandent un node passerelle, pas encore trouvé automatiquement.",
+  "simple.add.ip.hint": "Ou saisissez l'adresse IP publique de quelqu'un pour rejoindre un groupe éloigné, par exemple un autre village : 1.2.3.4 ou 1.2.3.4:47474. Elle n'est pas enregistrée comme contact ; une fois connecté, d'autres personnes sont trouvées d'elles-mêmes."
 }

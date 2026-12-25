@@ -72,7 +72,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_settings_background" formatted="false">Działaj w tle</string>
     <string name="simple_settings_background_failed" formatted="false">Nie udało się zmienić ustawienia tła. Spróbuj ponownie.</string>
     <string name="simple_error_no_node" formatted="false">Nie udało się uruchomić IndieMesh. Zamknij inne okna IndieMesh i spróbuj ponownie.</string>
-    <string name="simple_connect_done" formatted="false">Połączono.</string>
+    <string name="simple_connect_done" formatted="false">Połączono. Znajdziemy kolejne osoby.</string>
     <string name="simple_error_connect" formatted="false">Nie można połączyć z tym adresem. Sprawdź go i spróbuj ponownie.</string>
     <string name="simple_bridge_done" formatted="false">Gotowe.</string>
     <string name="simple_bridge_failed" formatted="false">Nie udało się. Sprawdź słowa i spróbuj ponownie.</string>
@@ -194,4 +194,5 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_socks_title" formatted="false">Użyj sieci jako proxy</string>
     <string name="expert_socks_port" formatted="false">Port proxy na tym urządzeniu (0 = wyłączony)</string>
     <string name="expert_socks_hint" formatted="false">Inne programy używają 127.0.0.1 i tego portu jako proxy SOCKS5 (niech proxy rozwiązuje nazwy). Usługa osoby jest dostępna jako usługa.ADRES.indie, na przykład mysql.xxxx.indie; ukośnik w nazwie usługi zapisuje się jako dwa myślniki. Strony internetowe wymagają node\'a bramy, którego jeszcze nie znajduje się automatycznie.</string>
+    <string name="simple_add_ip_hint" formatted="false">Albo wpisz publiczny adres IP kogoś, aby połączyć się z odległą grupą, na przykład z inną wsią: 1.2.3.4 lub 1.2.3.4:47474. Nie jest zapisywany jako kontakt; po połączeniu kolejne osoby znajdą się same.</string>
 </resources>

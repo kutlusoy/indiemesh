@@ -69,3 +69,4 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - A feature that is off by default (gateway) stays off by default; relaying is on by default.
 - A finding that a test exposes is fixed in the same item, with a test.
 - Nothing is added that the one job does not need.
+- [x] IPADD. Add contact takes a public IP with optional port: one connect attempt, not a contact (owner request); done on Android, Qt and CLI, not seen on a device.

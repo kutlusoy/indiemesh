@@ -68,7 +68,7 @@
   "simple.settings.background": "Op de achtergrond blijven draaien",
   "simple.settings.background.failed": "De achtergrondinstelling kon niet worden gewijzigd. Probeer opnieuw.",
   "simple.error.no_node": "IndieMesh kon niet starten. Sluit andere IndieMesh-vensters en probeer opnieuw.",
-  "simple.connect.done": "Verbonden.",
+  "simple.connect.done": "Verbonden. Er worden meer mensen gevonden.",
   "simple.error.connect": "Dat adres is niet bereikbaar. Controleer het en probeer opnieuw.",
   "simple.bridge.done": "Klaar.",
   "simple.bridge.failed": "Dat lukte niet. Controleer de woorden en probeer opnieuw.",
@@ -189,5 +189,6 @@
   "expert.svc.remove": "Verwijderen",
   "expert.socks.title": "Het netwerk als proxy gebruiken",
   "expert.socks.port": "Proxypoort op dit apparaat (0 = uit)",
-  "expert.socks.hint": "Andere programma's gebruiken 127.0.0.1 en deze poort als SOCKS5-proxy (laat de proxy namen oplossen). Een dienst van iemand bereik je als dienst.ADRES.indie, bijvoorbeeld mysql.xxxx.indie; een schuine streep in de dienstnaam schrijf je als twee streepjes. Internetsites hebben een gateway-node nodig, die nog niet automatisch wordt gevonden."
+  "expert.socks.hint": "Andere programma's gebruiken 127.0.0.1 en deze poort als SOCKS5-proxy (laat de proxy namen oplossen). Een dienst van iemand bereik je als dienst.ADRES.indie, bijvoorbeeld mysql.xxxx.indie; een schuine streep in de dienstnaam schrijf je als twee streepjes. Internetsites hebben een gateway-node nodig, die nog niet automatisch wordt gevonden.",
+  "simple.add.ip.hint": "Of voer het openbare IP-adres van iemand in om je met een verre groep te verbinden, bijvoorbeeld een ander dorp: 1.2.3.4 of 1.2.3.4:47474. Het wordt niet als contact bewaard; na de verbinding worden meer mensen vanzelf gevonden."
 }

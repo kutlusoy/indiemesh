@@ -732,6 +732,15 @@ impl Dialer for Net {
     }
 
     fn connect(&mut self, app: &mut App, target: &str) -> Note {
+        // A bare IP address gets the default port.
+        let full;
+        let target = match target.parse::<std::net::IpAddr>() {
+            Ok(ip) => {
+                full = std::net::SocketAddr::new(ip, DEFAULT_PORT).to_string();
+                full.as_str()
+            }
+            Err(_) => target,
+        };
         match self.dial_endpoint(app, target, HANDSHAKE_TIMEOUT) {
             Ok(_) => {
                 self.remember(target);

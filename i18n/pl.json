@@ -68,7 +68,7 @@
   "simple.settings.background": "Działaj w tle",
   "simple.settings.background.failed": "Nie udało się zmienić ustawienia tła. Spróbuj ponownie.",
   "simple.error.no_node": "Nie udało się uruchomić IndieMesh. Zamknij inne okna IndieMesh i spróbuj ponownie.",
-  "simple.connect.done": "Połączono.",
+  "simple.connect.done": "Połączono. Znajdziemy kolejne osoby.",
   "simple.error.connect": "Nie można połączyć z tym adresem. Sprawdź go i spróbuj ponownie.",
   "simple.bridge.done": "Gotowe.",
   "simple.bridge.failed": "Nie udało się. Sprawdź słowa i spróbuj ponownie.",
@@ -189,5 +189,6 @@
   "expert.svc.remove": "Usuń",
   "expert.socks.title": "Użyj sieci jako proxy",
   "expert.socks.port": "Port proxy na tym urządzeniu (0 = wyłączony)",
-  "expert.socks.hint": "Inne programy używają 127.0.0.1 i tego portu jako proxy SOCKS5 (niech proxy rozwiązuje nazwy). Usługa osoby jest dostępna jako usługa.ADRES.indie, na przykład mysql.xxxx.indie; ukośnik w nazwie usługi zapisuje się jako dwa myślniki. Strony internetowe wymagają node'a bramy, którego jeszcze nie znajduje się automatycznie."
+  "expert.socks.hint": "Inne programy używają 127.0.0.1 i tego portu jako proxy SOCKS5 (niech proxy rozwiązuje nazwy). Usługa osoby jest dostępna jako usługa.ADRES.indie, na przykład mysql.xxxx.indie; ukośnik w nazwie usługi zapisuje się jako dwa myślniki. Strony internetowe wymagają node'a bramy, którego jeszcze nie znajduje się automatycznie.",
+  "simple.add.ip.hint": "Albo wpisz publiczny adres IP kogoś, aby połączyć się z odległą grupą, na przykład z inną wsią: 1.2.3.4 lub 1.2.3.4:47474. Nie jest zapisywany jako kontakt; po połączeniu kolejne osoby znajdą się same."
 }

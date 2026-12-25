@@ -1096,6 +1096,7 @@ public final class SimpleActivity extends Activity {
             pendingLink = null;
         }
         EditText name = field(page, t("simple.add.name"), false);
+        hint(page, t("simple.add.ip.hint"));
         LinearLayout nearby = new LinearLayout(this);
         nearby.setOrientation(LinearLayout.VERTICAL);
         text(page, t("simple.add.nearby"));
@@ -1104,6 +1105,13 @@ public final class SimpleActivity extends Activity {
             String a = address.getText().toString().trim();
             String n = name.getText().toString().trim();
             if (a.contains("\t") || n.contains("\t") || a.isEmpty()) return;
+            if (a.matches("\\d{1,3}(\\.\\d{1,3}){3}(:\\d{1,5})?|\\[[0-9a-fA-F:.]+\\](:\\d{1,5})?|[0-9a-fA-F:]+:[0-9a-fA-F:]+")) {
+                ask(() -> SimpleHost.get().ask("add", a, ""), answer -> {
+                    note(answer);
+                    if (answer != null && answer.ok) show(Screen.HOME);
+                });
+                return;
+            }
             java.util.Map<String, String> who = new java.util.HashMap<>();
             who.put("name", n.isEmpty() ? a : n);
             who.put("address", a);

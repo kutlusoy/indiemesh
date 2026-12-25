@@ -72,7 +72,7 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_settings_background" formatted="false">Continuar em segundo plano</string>
     <string name="simple_settings_background_failed" formatted="false">Não foi possível alterar o segundo plano. Tente novamente.</string>
     <string name="simple_error_no_node" formatted="false">O IndieMesh não pôde iniciar. Feche outras janelas do IndieMesh e tente novamente.</string>
-    <string name="simple_connect_done" formatted="false">Conectado.</string>
+    <string name="simple_connect_done" formatted="false">Conectado. Mais pessoas serão encontradas.</string>
     <string name="simple_error_connect" formatted="false">Não foi possível alcançar esse endereço. Verifique e tente novamente.</string>
     <string name="simple_bridge_done" formatted="false">Pronto.</string>
     <string name="simple_bridge_failed" formatted="false">Não funcionou. Verifique as palavras e tente novamente.</string>
@@ -194,4 +194,5 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_socks_title" formatted="false">Usar a rede como proxy</string>
     <string name="expert_socks_port" formatted="false">Porta do proxy neste dispositivo (0 = desligado)</string>
     <string name="expert_socks_hint" formatted="false">Outros programas usam 127.0.0.1 e esta porta como proxy SOCKS5 (deixe o proxy resolver os nomes). O serviço de uma pessoa é alcançado como serviço.ENDEREÇO.indie, por exemplo mysql.xxxx.indie; uma barra no nome do serviço escreve-se com dois hífenes. Os sites da internet precisam de um node de gateway, que ainda não é encontrado automaticamente.</string>
+    <string name="simple_add_ip_hint" formatted="false">Ou digite o endereço IP público de alguém para entrar num grupo distante, por exemplo outra aldeia: 1.2.3.4 ou 1.2.3.4:47474. Não é guardado como contacto; depois de ligado, mais pessoas são encontradas sozinhas.</string>
 </resources>

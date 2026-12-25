@@ -68,7 +68,7 @@
   "simple.settings.background": "Seguir en segundo plano",
   "simple.settings.background.failed": "No se pudo cambiar el ajuste de segundo plano. Inténtalo de nuevo.",
   "simple.error.no_node": "IndieMesh no pudo iniciarse. Cierra otras ventanas de IndieMesh e inténtalo de nuevo.",
-  "simple.connect.done": "Conectado.",
+  "simple.connect.done": "Conectado. Se encontrarán más personas.",
   "simple.error.connect": "No se pudo alcanzar esa dirección. Revísala e inténtalo de nuevo.",
   "simple.bridge.done": "Hecho.",
   "simple.bridge.failed": "No ha funcionado. Revisa las palabras e inténtalo de nuevo.",
@@ -189,5 +189,6 @@
   "expert.svc.remove": "Quitar",
   "expert.socks.title": "Usar la red como proxy",
   "expert.socks.port": "Puerto del proxy en este dispositivo (0 = apagado)",
-  "expert.socks.hint": "Otros programas usan 127.0.0.1 y este puerto como proxy SOCKS5 (que el proxy resuelva los nombres). Un servicio de una persona se alcanza como servicio.DIRECCIÓN.indie, por ejemplo mysql.xxxx.indie; una barra en el nombre del servicio se escribe como dos guiones. Los sitios de internet necesitan un node de pasarela, que aún no se encuentra automáticamente."
+  "expert.socks.hint": "Otros programas usan 127.0.0.1 y este puerto como proxy SOCKS5 (que el proxy resuelva los nombres). Un servicio de una persona se alcanza como servicio.DIRECCIÓN.indie, por ejemplo mysql.xxxx.indie; una barra en el nombre del servicio se escribe como dos guiones. Los sitios de internet necesitan un node de pasarela, que aún no se encuentra automáticamente.",
+  "simple.add.ip.hint": "O escribe la dirección IP pública de alguien para unirte a un grupo lejano, por ejemplo otro pueblo: 1.2.3.4 o 1.2.3.4:47474. No se guarda como contacto; una vez conectado, se encuentran más personas por sí solas."
 }

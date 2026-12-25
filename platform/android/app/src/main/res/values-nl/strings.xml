@@ -72,7 +72,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_settings_background" formatted="false">Op de achtergrond blijven draaien</string>
     <string name="simple_settings_background_failed" formatted="false">De achtergrondinstelling kon niet worden gewijzigd. Probeer opnieuw.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh kon niet starten. Sluit andere IndieMesh-vensters en probeer opnieuw.</string>
-    <string name="simple_connect_done" formatted="false">Verbonden.</string>
+    <string name="simple_connect_done" formatted="false">Verbonden. Er worden meer mensen gevonden.</string>
     <string name="simple_error_connect" formatted="false">Dat adres is niet bereikbaar. Controleer het en probeer opnieuw.</string>
     <string name="simple_bridge_done" formatted="false">Klaar.</string>
     <string name="simple_bridge_failed" formatted="false">Dat lukte niet. Controleer de woorden en probeer opnieuw.</string>
@@ -194,4 +194,5 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_socks_title" formatted="false">Het netwerk als proxy gebruiken</string>
     <string name="expert_socks_port" formatted="false">Proxypoort op dit apparaat (0 = uit)</string>
     <string name="expert_socks_hint" formatted="false">Andere programma\'s gebruiken 127.0.0.1 en deze poort als SOCKS5-proxy (laat de proxy namen oplossen). Een dienst van iemand bereik je als dienst.ADRES.indie, bijvoorbeeld mysql.xxxx.indie; een schuine streep in de dienstnaam schrijf je als twee streepjes. Internetsites hebben een gateway-node nodig, die nog niet automatisch wordt gevonden.</string>
+    <string name="simple_add_ip_hint" formatted="false">Of voer het openbare IP-adres van iemand in om je met een verre groep te verbinden, bijvoorbeeld een ander dorp: 1.2.3.4 of 1.2.3.4:47474. Het wordt niet als contact bewaard; na de verbinding worden meer mensen vanzelf gevonden.</string>
 </resources>

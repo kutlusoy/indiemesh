@@ -68,7 +68,7 @@
   "simple.settings.background": "在后台保持运行",
   "simple.settings.background.failed": "无法更改后台设置。请重试。",
   "simple.error.no_node": "IndieMesh 无法启动。请关闭其他 IndieMesh 窗口后重试。",
-  "simple.connect.done": "已连接。",
+  "simple.connect.done": "已连接。将会找到更多的人。",
   "simple.error.connect": "无法连接该地址。请检查后重试。",
   "simple.bridge.done": "完成。",
   "simple.bridge.failed": "没有成功。请检查词语后重试。",
@@ -189,5 +189,6 @@
   "expert.svc.remove": "移除",
   "expert.socks.title": "将网络用作代理",
   "expert.socks.port": "本设备上的代理端口（0 = 关闭）",
-  "expert.socks.hint": "其他程序将 127.0.0.1 和此端口设为 SOCKS5 代理（让代理解析名称）。他人的服务可通过 服务名.地址.indie 访问，例如 mysql.xxxx.indie；服务名中的斜杠写成两个连字符。互联网网站需要网关节点，目前尚不能自动找到。"
+  "expert.socks.hint": "其他程序将 127.0.0.1 和此端口设为 SOCKS5 代理（让代理解析名称）。他人的服务可通过 服务名.地址.indie 访问，例如 mysql.xxxx.indie；服务名中的斜杠写成两个连字符。互联网网站需要网关节点，目前尚不能自动找到。",
+  "simple.add.ip.hint": "或者输入某人的公网 IP 地址，以连接到远方的群组，例如另一个村庄：1.2.3.4 或 1.2.3.4:47474。它不会被保存为联系人；连接后会自动找到更多的人。"
 }

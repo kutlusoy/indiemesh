@@ -72,7 +72,7 @@
     <string name="simple_settings_background" formatted="false">バックグラウンドで動かし続ける</string>
     <string name="simple_settings_background_failed" formatted="false">バックグラウンド設定を変更できませんでした。もう一度お試しください。</string>
     <string name="simple_error_no_node" formatted="false">IndieMeshを起動できませんでした。他のIndieMeshウィンドウを閉じてもう一度お試しください。</string>
-    <string name="simple_connect_done" formatted="false">接続しました。</string>
+    <string name="simple_connect_done" formatted="false">接続しました。ほかの人も見つかります。</string>
     <string name="simple_error_connect" formatted="false">そのアドレスに届きませんでした。確認してもう一度お試しください。</string>
     <string name="simple_bridge_done" formatted="false">完了しました。</string>
     <string name="simple_bridge_failed" formatted="false">うまくいきませんでした。言葉を確認してもう一度お試しください。</string>
@@ -194,4 +194,5 @@
     <string name="expert_socks_title" formatted="false">ネットワークをプロキシとして使う</string>
     <string name="expert_socks_port" formatted="false">この端末のプロキシポート（0 = オフ）</string>
     <string name="expert_socks_hint" formatted="false">他のプログラムは 127.0.0.1 とこのポートを SOCKS5 プロキシとして設定します（名前解決はプロキシに任せます）。相手のサービスには サービス名.アドレス.indie（例: mysql.xxxx.indie）で接続します。サービス名のスラッシュはハイフン2つで書きます。インターネットのサイトにはゲートウェイのノードが必要で、まだ自動では見つかりません。</string>
+    <string name="simple_add_ip_hint" formatted="false">または、遠く離れたグループ（たとえば別の村）につながるために、相手の公開IPアドレスを入力します: 1.2.3.4 または 1.2.3.4:47474。連絡先としては保存されません。つながると、ほかの人は自動で見つかります。</string>
 </resources>

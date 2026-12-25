@@ -72,7 +72,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_settings_background" formatted="false">Keep running in the background</string>
     <string name="simple_settings_background_failed" formatted="false">Could not change the background setting. Try again.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh could not start. Close other IndieMesh windows and try again.</string>
-    <string name="simple_connect_done" formatted="false">Connected.</string>
+    <string name="simple_connect_done" formatted="false">Connected. More people will be found.</string>
     <string name="simple_error_connect" formatted="false">Could not reach that address. Check it and try again.</string>
     <string name="simple_bridge_done" formatted="false">Done.</string>
     <string name="simple_bridge_failed" formatted="false">That did not work. Check the words and try again.</string>
@@ -194,4 +194,5 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_socks_title" formatted="false">Use the network as a proxy</string>
     <string name="expert_socks_port" formatted="false">Proxy port on this device (0 = off)</string>
     <string name="expert_socks_hint" formatted="false">Other programs use 127.0.0.1 and this port as a SOCKS5 proxy (let the proxy resolve names). A service of a person is reached as service.ADDRESS.indie, for example mysql.xxxx.indie; a slash in the service name is written as two hyphens. Internet sites need a gateway node, which is not found automatically yet.</string>
+    <string name="simple_add_ip_hint" formatted="false">Or enter the public IP address of somebody to join a faraway group, for example another village: 1.2.3.4 or 1.2.3.4:47474. It is not saved as a contact; once connected, more people are found by themselves.</string>
 </resources>

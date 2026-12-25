@@ -16,6 +16,11 @@ pub struct Service {
 }
 
 /// What the commands can ask of the network side.
+/// An IP address with an optional port: a place to connect to, not a contact.
+pub fn is_endpoint(text: &str) -> bool {
+    text.parse::<std::net::SocketAddr>().is_ok() || text.parse::<std::net::IpAddr>().is_ok()
+}
+
 pub trait Dialer {
     fn connect(&mut self, app: &mut App, target: &str) -> Note;
     /// Offers a local TCP service (`host:port`, loopback only) on the mesh
@@ -83,6 +88,9 @@ pub fn run(
     match (command, args) {
         ("version", []) => format!("ok\t{}\n", crate::VERSION),
         ("home", []) => home(app),
+        ("add", [address, _]) if is_endpoint(address.trim()) => {
+            note(&net.connect(app, address.trim()))
+        }
         ("add", [address, name]) => note(&app.add_contact(address, name)),
         ("rename", [address, name]) => note(&app.rename_contact(address, name)),
         ("nick", [name]) => note(&app.set_nick(name)),
@@ -582,6 +590,12 @@ mod tests {
             .unwrap();
         let link = format!("indiemesh:{}", mine.trim_end_matches(".indie"));
         assert!(ask("add", &[&link, "Me"], &mut quit).starts_with("ok") || true);
+        // An IP address is a place to connect to, never a contact.
+        assert_eq!(
+            ask("add", &["1.2.3.4:47474", ""], &mut quit),
+            "err\tsimple.error.connect\n"
+        );
+        assert!(is_endpoint("1.2.3.4") && is_endpoint("[::1]:5") && !is_endpoint("abc.indie"));
         assert_eq!(ask("nick", &["Ali"], &mut quit), "ok\tsimple.done\n");
         let home = ask("home", &[], &mut quit);
         assert!(home.contains("\nnick\tAli\n") && home.contains("\nshort\tAli@"));

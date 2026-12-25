@@ -68,7 +68,7 @@
   "simple.settings.background": "Keep running in the background",
   "simple.settings.background.failed": "Could not change the background setting. Try again.",
   "simple.error.no_node": "IndieMesh could not start. Close other IndieMesh windows and try again.",
-  "simple.connect.done": "Connected.",
+  "simple.connect.done": "Connected. More people will be found.",
   "simple.error.connect": "Could not reach that address. Check it and try again.",
   "simple.bridge.done": "Done.",
   "simple.bridge.failed": "That did not work. Check the words and try again.",
@@ -189,5 +189,6 @@
   "expert.svc.remove": "Remove",
   "expert.socks.title": "Use the network as a proxy",
   "expert.socks.port": "Proxy port on this device (0 = off)",
-  "expert.socks.hint": "Other programs use 127.0.0.1 and this port as a SOCKS5 proxy (let the proxy resolve names). A service of a person is reached as service.ADDRESS.indie, for example mysql.xxxx.indie; a slash in the service name is written as two hyphens. Internet sites need a gateway node, which is not found automatically yet."
+  "expert.socks.hint": "Other programs use 127.0.0.1 and this port as a SOCKS5 proxy (let the proxy resolve names). A service of a person is reached as service.ADDRESS.indie, for example mysql.xxxx.indie; a slash in the service name is written as two hyphens. Internet sites need a gateway node, which is not found automatically yet.",
+  "simple.add.ip.hint": "Or enter the public IP address of somebody to join a faraway group, for example another village: 1.2.3.4 or 1.2.3.4:47474. It is not saved as a contact; once connected, more people are found by themselves."
 }
