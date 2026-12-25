@@ -29,6 +29,7 @@ The settings are chosen when the board is flashed, without building: copy [tools
 | `IM_UPDATE_KEYS` | none | up to 8 release keys, 64 hexadecimal digits each, separated by commas; without keys no update is accepted |
 | `IM_UPDATE_THRESHOLD` | 2 | how many of the keys must sign |
 | `IM_VERSION` | 1 | the version of this image; an update must be higher |
+| `IM_BOARD` | 0 | the board model for manifests that name one (0: any) |
 | `IM_SEED` | none | 64 hexadecimal digits: a fixed identity for tests (everybody with the image shares it) |
 
 ## Build
@@ -40,3 +41,8 @@ firmware/relay/build.sh             # every chip
 ```
 
 One chip by hand (`cd firmware/relay`): `IM_LED_PIN=2 cargo build --release` for the C3, or for example `cargo build --release --target riscv32imac-unknown-none-elf --no-default-features --features esp32c6`. Boards and chips are the same as for the [dongle](../dongle/README.md); the C6 DevKit light is an addressable LED and needs another pin or a plain LED. The partition table must hold an NVS partition of at least 8 KiB (the default one does).
+
+## Flash layout and updates
+
+The standalone image is a 4 MB image with the partition table [partitions.csv](partitions.csv): `nvs` (identity and settings), `otadata`, `phy_init` and two app slots of 1.875 MB. The board runs from one slot; when it hears a signed newer image for its chip (`indiemesh/update/<chip>`) it fetches it from its neighbours, writes it chunk by chunk to the other slot and, with auto update on, selects that slot and restarts. With auto update off (the default) it checks the manifest and stops. A board with 2 MB of flash cannot be a standalone node (the flasher refuses); it can still be an antenna. `build.sh` with `ESPFLASH` and `OUT` writes `relay-<chip>.bin` (the whole 4 MB, for the flasher) and `relay-<chip>.app.bin` (the bare app image: this is the file that is signed and sent, see `im-update --example sign`). The prebuilt bootloader has no rollback: an image that is signed but does not start has to be flashed again over USB.
+

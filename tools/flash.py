@@ -82,6 +82,10 @@ def main():
         sys.exit("No board found. Plug it in with a data cable (hold BOOT while plugging in if it is not seen)."
                  "\n" + text.strip())
     chip = match.group(1).lower()
+    size = re.search(r"Flash size:\s*(\d+)\s*MB", text, re.I)
+    if mode == "standalone" and size and int(size.group(1)) < 4:
+        sys.exit(f"This board has {size.group(1)} MB of flash. A standalone node needs 4 MB (two app "
+                 "slots for updates). Use it as an antenna, or take a board with 4 MB.")
     port_found = re.search(r"Serial port:\s*(\S+)", text)
     port_name = args.port or (port_found.group(1) if port_found else "")
     print(f"Found: {chip} on {port_name or 'a serial port'}")
@@ -93,7 +97,7 @@ def main():
 
     image = args.dir / f"{kind}-{chip}.bin"
     if not image.exists():
-        have = ", ".join(sorted(p.name[len(kind) + 1:-4] for p in args.dir.glob(f"{kind}-*.bin"))) or "none"
+        have = ", ".join(sorted(p.name[len(kind) + 1:-4] for p in args.dir.glob(f"{kind}-*.bin") if not p.name.endswith(".app.bin"))) or "none"
         sys.exit(f"There is no {mode} firmware for {chip} yet. Available: {have}.")
     print("Writing", image.name, "...")
     port = ["--port", port_name] if port_name else port

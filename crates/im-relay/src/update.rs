@@ -65,6 +65,10 @@ impl<'a, S: Sink> Updater<'a, S> {
         self.status
     }
 
+    pub fn sink_mut(&mut self) -> &mut S {
+        &mut self.sink
+    }
+
     pub fn into_sink(self) -> S {
         self.sink
     }

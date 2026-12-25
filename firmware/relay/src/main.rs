@@ -9,8 +9,11 @@ extern crate alloc;
 mod config;
 
 use alloc::vec::Vec;
-use esp_bootloader_esp_idf::partitions::{
-    read_partition_table, DataPartitionSubType, PartitionType,
+use esp_bootloader_esp_idf::{
+    ota_updater::OtaUpdater,
+    partitions::{
+        read_partition_table, DataPartitionSubType, PartitionType, PARTITION_TABLE_MAX_LEN,
+    },
 };
 use esp_hal::{
     gpio::{AnyPin, Level, Output, OutputConfig},
@@ -26,9 +29,11 @@ use esp_radio::{
 use im_core::identity::IdentityKey;
 use im_relay::{
     store::{self, Flash, SECTOR},
+    update::{Sink, Status, Updater},
     Radio, Relay, State,
 };
 use im_session::EntropyError;
+use im_update::Policy;
 
 esp_bootloader_esp_idf::esp_app_desc!();
 
@@ -94,16 +99,15 @@ impl Flash for Nvs<'_, '_> {
 
 /// The seed and boot counter; without a usable flash the identity lasts until the next reset.
 fn saved(
-    flash: esp_hal::peripherals::FLASH<'_>,
+    storage: &mut esp_bootloader_esp_idf::partitions::FlashStorage<'_>,
 ) -> (store::Saved, bool, Option<im_relay::config::Record>) {
     let fresh = || {
         let mut seed = [0u8; 32];
         entropy(&mut seed).ok()?;
         Some(seed)
     };
-    let mut storage = esp_hal::flash::Flash::new(flash, Default::default()).expect("flash");
-    let mut table = [0u8; esp_bootloader_esp_idf::partitions::PARTITION_TABLE_MAX_LEN];
-    let found = read_partition_table(&mut storage, &mut table)
+    let mut table = [0u8; PARTITION_TABLE_MAX_LEN];
+    let found = read_partition_table(storage, &mut table)
         .ok()
         .and_then(|t| {
             t.find_partition(PartitionType::Data(DataPartitionSubType::Nvs))
@@ -112,7 +116,7 @@ fn saved(
         })
         .filter(|p| p.len() >= 2 * SECTOR);
     if let Some(entry) = found {
-        if let Ok(region) = entry.as_flash_region(&mut storage) {
+        if let Ok(region) = entry.as_flash_region(storage) {
             let mut nvs = Nvs { region };
             // The settings chosen at flashing time, in the third sector.
             let mut raw = [0u8; im_relay::config::LEN];
@@ -135,6 +139,29 @@ fn saved(
     )
 }
 
+/// The other app partition of the OTA layout: each chunk is written to its place after its
+/// sector was erased; `activate` selects it for the next start.
+struct Slot<'u, 'a, 'd> {
+    ota: &'u mut OtaUpdater<'a, 'd>,
+}
+
+impl Sink for Slot<'_, '_, '_> {
+    fn write(&mut self, offset: u32, data: &[u8]) -> bool {
+        let Ok((mut region, _)) = self.ota.next_partition() else {
+            return false;
+        };
+        let mut padded = data.to_vec();
+        padded.resize(data.len().next_multiple_of(4), 0xFF);
+        region.erase(offset, offset + SECTOR).is_ok() && region.write(offset, &padded).is_ok()
+    }
+}
+
+impl Slot<'_, '_, '_> {
+    fn activate(&mut self) -> bool {
+        self.ota.activate_next_partition().is_ok()
+    }
+}
+
 #[main]
 fn main() -> ! {
     let peripherals = esp_hal::init(esp_hal::Config::default());
@@ -145,7 +172,9 @@ fn main() -> ! {
     let (_manager, sender, receiver) = controller.esp_now().split();
 
     // With the radio on, the random numbers are true random numbers.
-    let (mut saved, _kept, flashed) = saved(peripherals.FLASH);
+    let mut storage =
+        esp_hal::flash::Flash::new(peripherals.FLASH, Default::default()).expect("flash");
+    let (mut saved, _kept, flashed) = saved(&mut storage);
     // Settings written when the board was flashed win over the ones built in.
     let record = flashed.unwrap_or_else(config::record);
     if let Some(seed) = record.seed {
@@ -163,12 +192,43 @@ fn main() -> ! {
     )
     .expect("relay");
 
+    // Updates need the layout with two app partitions and the OTA data (tools/partitions.csv).
+    let mut table = [0u8; PARTITION_TABLE_MAX_LEN];
+    let mut ota = OtaUpdater::new(&mut storage, &mut table).ok();
+    let slot_size = ota
+        .as_mut()
+        .and_then(|o| o.next_partition().ok())
+        .map_or(0, |(region, _)| region.partition_size() as u32);
+    let policy = Policy {
+        auto_update: record.auto_update,
+        version: config::update::VERSION,
+        min_version: 0,
+        target: config::update::TARGET,
+        board: config::update::BOARD,
+        slot_size,
+        keys: &record.keys,
+        threshold: usize::from(record.threshold),
+    };
+    let mut updater = ota
+        .as_mut()
+        .map(|ota| Updater::new(&mut relay, policy, Slot { ota }));
+    let mut activated = false;
+
     // The pin is the board's; a wrong number panics here rather than driving something else.
     let pin = unsafe { AnyPin::steal(record.led_pin) };
     let mut led = Output::new(pin, off(record.led_active_low), OutputConfig::default());
     loop {
         let now = Now::ms();
         relay.poll(now);
+        if let Some(updater) = updater.as_mut() {
+            updater.step(&mut relay, now);
+            if matches!(updater.status(), Status::Ready(_)) && !activated {
+                activated = true;
+                if updater.sink_mut().activate() {
+                    esp_hal::system::software_reset();
+                }
+            }
+        }
         let on = match relay.state(now) {
             State::Alone => now % 2_000 < 100,
             State::Neighbour => now % 1_000 < 500,

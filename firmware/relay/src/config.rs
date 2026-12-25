@@ -72,11 +72,27 @@ pub fn record() -> im_relay::config::Record {
     }
 }
 
-/// Updates over the air (IM-Radio: updates over the air). The transport is not built yet; these
-/// are the owner's choices that the check of `im-update` already takes.
+/// Updates over the air (IM-Radio: updates over the air): the owner's choices that the check of
+/// `im-update` takes. The runtime record of the flasher replaces the auto update switch, the
+/// keys and the threshold.
 #[allow(dead_code)]
 pub mod update {
     use super::{nibble, number, text};
+
+    /// The kind of device of this build, as the manifests name it.
+    #[cfg(feature = "esp32c2")]
+    pub const TARGET: u8 = im_update::ESP32C2;
+    #[cfg(feature = "esp32c3")]
+    pub const TARGET: u8 = im_update::ESP32C3;
+    #[cfg(feature = "esp32c5")]
+    pub const TARGET: u8 = im_update::ESP32C5;
+    #[cfg(feature = "esp32c6")]
+    pub const TARGET: u8 = im_update::ESP32C6;
+    #[cfg(feature = "esp32c61")]
+    pub const TARGET: u8 = im_update::ESP32C61;
+
+    /// `IM_BOARD`: the board model for manifests that name one (default 0: any board).
+    pub const BOARD: u16 = number(option_env!("IM_BOARD"), 0) as u16;
 
     /// `IM_AUTO_UPDATE=1`: install a newer signed image on its own. Off by default: a board
     /// that was not told to never installs anything.
@@ -95,7 +111,10 @@ pub mod update {
         let mut i = 0;
         while i < bytes.len() {
             assert!(count < im_update::MAX_KEYS, "too many update keys");
-            assert!(i + 64 <= bytes.len(), "an update key needs 64 hexadecimal digits");
+            assert!(
+                i + 64 <= bytes.len(),
+                "an update key needs 64 hexadecimal digits"
+            );
             let mut n = 0;
             while n < 32 {
                 keys[count][n] = nibble(bytes[i + 2 * n]) << 4 | nibble(bytes[i + 2 * n + 1]);

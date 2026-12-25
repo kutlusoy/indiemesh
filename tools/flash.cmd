@@ -68,6 +68,15 @@ if not defined CHIP (
   pause
   goto menu
 )
+set FLASHMB=
+for /f "tokens=3" %%s in ('espflash.exe board-info 2^>^&1 ^| findstr /i /c:"Flash size"') do set FLASHMB=%%s
+if %KIND%==relay if "%FLASHMB%"=="2MB" (
+  echo.
+  echo This board has 2 MB of flash. A standalone node needs 4 MB. Use it as an antenna.
+  echo.
+  pause
+  goto menu
+)
 if not exist %KIND%-%CHIP%.bin (
   echo.
   echo Found %CHIP%, but there is no firmware for it yet.
