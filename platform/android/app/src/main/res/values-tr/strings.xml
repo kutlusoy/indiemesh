@@ -6,7 +6,7 @@
     <string name="simple_welcome_start" formatted="false">Başla</string>
     <string name="simple_welcome_restore" formatted="false">Zaten bir hesabım var</string>
     <string name="simple_status_not_connected" formatted="false">Henüz menzilde kimse yok</string>
-    <string name="simple_status_nearby" formatted="false">Yakındaki insanlara bağlı</string>
+    <string name="simple_status_nearby" formatted="false">Yakındaki node\'lara bağlı</string>
     <string name="simple_status_network" formatted="false">Daha geniş ağa bağlı</string>
     <string name="simple_status_internet" formatted="false">Bağlı, internet köprüsüyle</string>
     <string name="simple_home_my_address" formatted="false">Adresiniz</string>
@@ -145,6 +145,12 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_tile_unread" formatted="false">Okunmadı</string>
     <string name="simple_tile_direct" formatted="false">Doğrudan bağlı</string>
     <string name="simple_tile_reachable" formatted="false">Erişilebilir</string>
+    <string name="simple_links_title" formatted="false">Bağlantılar</string>
+    <string name="simple_links_empty" formatted="false">Şu anda bağlı node yok.</string>
+    <string name="simple_links_tcp" formatted="false">TCP</string>
+    <string name="simple_links_udp" formatted="false">UDP</string>
+    <string name="simple_links_radio" formatted="false">Telsiz</string>
+    <string name="simple_links_routed" formatted="false">Diğer node\'lar üzerinden</string>
     <string name="simple_settings_language" formatted="false">Dil</string>
     <string name="simple_settings_language_system" formatted="false">Sistem varsayılanı</string>
     <string name="simple_backup_password" formatted="false">Dosya parolası</string>

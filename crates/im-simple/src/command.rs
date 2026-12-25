@@ -118,10 +118,13 @@ pub fn run(
         ("network", []) => {
             let (list, routes) = app.easy().network();
             let mut out = format!("ok\nroutes\t{routes}\n");
-            for (name, remote) in list {
-                let name = name.replace(['\t', '\n', '\r'], " ");
-                let remote = remote.map(|r| r.to_string()).unwrap_or_default();
-                out.push_str(&format!("neighbour\t{name}\t{remote}\n"));
+            for n in list {
+                let name = n.name.replace(['\t', '\n', '\r'], " ");
+                let remote = n.remote.map(|r| r.to_string()).unwrap_or_default();
+                out.push_str(&format!(
+                    "neighbour\t{name}\t{remote}\t{}\n",
+                    n.kind.as_str()
+                ));
             }
             out
         }

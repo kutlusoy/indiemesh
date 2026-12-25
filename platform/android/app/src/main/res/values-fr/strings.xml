@@ -6,7 +6,7 @@
     <string name="simple_welcome_start" formatted="false">Commencer</string>
     <string name="simple_welcome_restore" formatted="false">J\'ai déjà un compte</string>
     <string name="simple_status_not_connected" formatted="false">Personne à portée pour l\'instant</string>
-    <string name="simple_status_nearby" formatted="false">Connecté aux personnes proches</string>
+    <string name="simple_status_nearby" formatted="false">Connecté à des nodes proches</string>
     <string name="simple_status_network" formatted="false">Connecté au réseau étendu</string>
     <string name="simple_status_internet" formatted="false">Connecté, avec un pont internet</string>
     <string name="simple_home_my_address" formatted="false">Votre adresse</string>
@@ -145,6 +145,12 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_tile_unread" formatted="false">Non lus</string>
     <string name="simple_tile_direct" formatted="false">Connexion directe</string>
     <string name="simple_tile_reachable" formatted="false">Joignables</string>
+    <string name="simple_links_title" formatted="false">Connexions</string>
+    <string name="simple_links_empty" formatted="false">Aucun node connecté pour le moment.</string>
+    <string name="simple_links_tcp" formatted="false">TCP</string>
+    <string name="simple_links_udp" formatted="false">UDP</string>
+    <string name="simple_links_radio" formatted="false">Radio</string>
+    <string name="simple_links_routed" formatted="false">Via d\'autres nodes</string>
     <string name="simple_settings_language" formatted="false">Langue</string>
     <string name="simple_settings_language_system" formatted="false">Comme le système</string>
     <string name="simple_backup_password" formatted="false">Mot de passe du fichier</string>

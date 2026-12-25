@@ -52,7 +52,7 @@ public final class SimpleActivity extends Activity {
     private int sharesTotal = 3;
     private EditText restoreCode;
 
-    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, EXPERT }
+    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, EXPERT, LINKS }
 
     private static final long REFRESH_MS = 2_000;
 
@@ -65,6 +65,14 @@ public final class SimpleActivity extends Activity {
     /** An `indiemesh:` link that opened the app: the Add screen starts with it. */
     private String pendingLink;
     private boolean destroyed;
+    private Runnable linksFill;
+
+    private final Runnable linksRefresh = new Runnable() {
+        @Override public void run() {
+            if (screen == Screen.LINKS && linksFill != null) linksFill.run();
+        }
+    };
+
     private final Runnable chatRefresh = new Runnable() {
         @Override public void run() {
             if (screen == Screen.CHAT) loadChat();
@@ -478,6 +486,7 @@ public final class SimpleActivity extends Activity {
     private void show(Screen next) {
         ui.removeCallbacks(refresh);
         ui.removeCallbacks(chatRefresh);
+        ui.removeCallbacks(linksRefresh);
         screen = next;
         switch (next) {
             case WELCOME: welcome(); break;
@@ -491,6 +500,7 @@ public final class SimpleActivity extends Activity {
             case SHARES: shares(); break;
             case SETTINGS: settings(); break;
             case EXPERT: expert(); break;
+            case LINKS: links(); break;
         }
     }
 
@@ -539,6 +549,47 @@ public final class SimpleActivity extends Activity {
     /** The Chats tab of the bar; its label shows how many messages wait. */
     private Button navChats;
 
+    /** The nodes this phone is connected to and what carries each link. */
+    private void links() {
+        LinearLayout page = page();
+        title(page, t("simple.links.title"));
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        page.addView(list, new LinearLayout.LayoutParams(-1, -2));
+        button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
+        setScreen(scroll(page));
+        linksFill = () -> ask(() -> SimpleHost.get().ask("network"), network -> {
+            if (network == null || screen != Screen.LINKS) return;
+            list.removeAllViews();
+            int count = 0;
+            for (String[] row : network.lines) {
+                if (row.length < 4 || !row[0].equals("neighbour")) continue;
+                count++;
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(dp(16), dp(12), dp(16), dp(12));
+                cell.setBackground(rounded(card(), line(), 20));
+                TextView name = new TextView(this);
+                name.setTextSize(17);
+                name.setTypeface(null, android.graphics.Typeface.BOLD);
+                name.setTextColor(ink());
+                name.setText(row[1]);
+                cell.addView(name);
+                TextView how = new TextView(this);
+                how.setTextSize(14);
+                how.setTextColor(muted());
+                how.setText(row[2].isEmpty() ? t("simple.links." + row[3]) : t("simple.links." + row[3]) + " \u00B7 " + row[2]);
+                cell.addView(how);
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+                params.setMargins(0, 0, 0, dp(8));
+                list.addView(cell, params);
+            }
+            if (count == 0) text(list, t("simple.links.empty"));
+            ui.postDelayed(linksRefresh, REFRESH_MS);
+        });
+        linksFill.run();
+    }
+
     private void home() {
         LinearLayout chats = page();
         LinearLayout people = page();
@@ -567,6 +618,7 @@ public final class SimpleActivity extends Activity {
         counts.setTextColor(muted());
         counts.setPadding(0, dp(6), 0, 0);
         statusCard.addView(counts);
+        statusCard.setOnClickListener(v -> show(Screen.LINKS));
         chats.addView(statusCard, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout tiles = new LinearLayout(this);
         tiles.setOrientation(LinearLayout.VERTICAL);
@@ -699,7 +751,10 @@ public final class SimpleActivity extends Activity {
             ask(() -> SimpleHost.get().ask("network"), network -> {
                 if (network == null || !network.ok) return;
                 int direct = 0;
-                for (String[] neighbour : network.lines) if (neighbour.length >= 2 && neighbour[0].equals("neighbour")) direct++;
+                for (String[] neighbour : network.lines) {
+                    if (neighbour.length >= 2 && neighbour[0].equals("neighbour")
+                            && !(neighbour.length >= 4 && neighbour[3].equals("routed"))) direct++;
+                }
                 String reachable = network.field("routes").isEmpty() ? "0" : network.field("routes");
                 java.util.Map<String, String> numbers = new java.util.HashMap<>();
                 numbers.put("direct", String.valueOf(direct));
@@ -1716,7 +1771,7 @@ public final class SimpleActivity extends Activity {
             if (answer == null || screen != Screen.EXPERT) return;
             StringBuilder out = new StringBuilder(t("expert.neighbours")).append('\n');
             for (String[] line : answer.lines) {
-                if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line[2]).append('\n');
+                if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line.length >= 4 ? line[3] + " " : "").append(line[2]).append('\n');
             }
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());

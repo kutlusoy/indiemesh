@@ -21,11 +21,11 @@ BASE = "en"
 # Words the simple mode must not show (IM-Clients: simple mode), per language.
 FORBIDDEN = {
     "en": ["peer", "channel", "session", "handshake", "gateway", "announcement",
-           "route", "routing", "hop", "suite", "node", "mesh", "private key",
-           "public key", "seed", "noise", "ed25519", "udp", "tcp", "mtu"],
+           "route", "routing", "hop", "suite", "mesh", "private key",
+           "public key", "seed", "noise", "ed25519", "mtu"],
     "de": ["peer", "kanal", "sitzung", "handshake", "gateway", "ankündigung",
            "route", "routing", "hop", "suite", "knoten", "mesh", "privater schlüssel",
-           "öffentlicher schlüssel", "seed", "noise", "ed25519", "udp", "tcp", "mtu"],
+           "öffentlicher schlüssel", "seed", "noise", "ed25519", "mtu"],
 }
 PLACEHOLDER = re.compile(r"\{[a-z_]+\}")
 

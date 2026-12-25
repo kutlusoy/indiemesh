@@ -6,7 +6,7 @@
     <string name="simple_welcome_start" formatted="false">Start</string>
     <string name="simple_welcome_restore" formatted="false">Ik heb al een account</string>
     <string name="simple_status_not_connected" formatted="false">Nog niemand binnen bereik</string>
-    <string name="simple_status_nearby" formatted="false">Verbonden met mensen in de buurt</string>
+    <string name="simple_status_nearby" formatted="false">Verbonden met nodes in de buurt</string>
     <string name="simple_status_network" formatted="false">Verbonden met het bredere netwerk</string>
     <string name="simple_status_internet" formatted="false">Verbonden, met internetbrug</string>
     <string name="simple_home_my_address" formatted="false">Jouw adres</string>
@@ -145,6 +145,12 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_tile_unread" formatted="false">Ongelezen</string>
     <string name="simple_tile_direct" formatted="false">Direct verbonden</string>
     <string name="simple_tile_reachable" formatted="false">Bereikbaar</string>
+    <string name="simple_links_title" formatted="false">Verbindingen</string>
+    <string name="simple_links_empty" formatted="false">Er is nu geen node verbonden.</string>
+    <string name="simple_links_tcp" formatted="false">TCP</string>
+    <string name="simple_links_udp" formatted="false">UDP</string>
+    <string name="simple_links_radio" formatted="false">Radio</string>
+    <string name="simple_links_routed" formatted="false">Via andere nodes</string>
     <string name="simple_settings_language" formatted="false">Taal</string>
     <string name="simple_settings_language_system" formatted="false">Zoals het systeem</string>
     <string name="simple_backup_password" formatted="false">Wachtwoord voor het bestand</string>

@@ -6,7 +6,7 @@
     <string name="simple_welcome_start" formatted="false">开始</string>
     <string name="simple_welcome_restore" formatted="false">我已有账户</string>
     <string name="simple_status_not_connected" formatted="false">附近暂时没有人</string>
-    <string name="simple_status_nearby" formatted="false">已连接附近的人</string>
+    <string name="simple_status_nearby" formatted="false">已连接到附近的节点</string>
     <string name="simple_status_network" formatted="false">已连接更广的网络</string>
     <string name="simple_status_internet" formatted="false">已连接，带互联网桥接</string>
     <string name="simple_home_my_address" formatted="false">你的地址</string>
@@ -145,6 +145,12 @@
     <string name="simple_tile_unread" formatted="false">未读</string>
     <string name="simple_tile_direct" formatted="false">直接连接</string>
     <string name="simple_tile_reachable" formatted="false">可达</string>
+    <string name="simple_links_title" formatted="false">连接</string>
+    <string name="simple_links_empty" formatted="false">当前没有已连接的节点。</string>
+    <string name="simple_links_tcp" formatted="false">TCP</string>
+    <string name="simple_links_udp" formatted="false">UDP</string>
+    <string name="simple_links_radio" formatted="false">无线电</string>
+    <string name="simple_links_routed" formatted="false">经由其他节点</string>
     <string name="simple_settings_language" formatted="false">语言</string>
     <string name="simple_settings_language_system" formatted="false">跟随系统</string>
     <string name="simple_backup_password" formatted="false">文件密码</string>

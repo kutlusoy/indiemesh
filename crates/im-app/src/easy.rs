@@ -9,7 +9,7 @@ use crate::{
     file::{self, Files},
     names::{self, NameQuery, NameServer, Suggestions},
     room::{self, Rooms},
-    Config, Error, Event, Node, RouterConfig,
+    Config, Error, Event, LinkKind, Node, RouterConfig,
 };
 mod state;
 use im_core::{
@@ -99,6 +99,14 @@ impl From<TrustError> for EasyError {
             _ => Self::ContactLimit,
         }
     }
+}
+
+/// A node this one has a session with (see `Easy::network`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Neighbour {
+    pub name: String,
+    pub remote: Option<std::net::SocketAddr>,
+    pub kind: LinkKind,
 }
 
 /// The newest message of a conversation and what is unread in it.
@@ -563,7 +571,7 @@ impl Easy {
     /// Direct neighbours for the expert view: a name (contact label, else the
     /// suggested name) and where the link goes, and how many destinations
     /// the routing table knows.
-    pub fn network(&self) -> (Vec<(String, Option<std::net::SocketAddr>)>, usize) {
+    pub fn network(&self) -> (Vec<Neighbour>, usize) {
         let labels: Vec<Contact> = self.contacts();
         let list = self
             .node
@@ -575,7 +583,11 @@ impl Easy {
                     .find(|c| c.address == address)
                     .map(|c| c.label.clone())
                     .unwrap_or_else(|| names::short_name(self.names.name_of(&peer), &address));
-                (name, self.node.remote(peer))
+                Neighbour {
+                    name,
+                    remote: self.node.remote(peer),
+                    kind: self.node.link_kind(peer).unwrap_or(LinkKind::Routed),
+                }
             })
             .collect();
         (list, self.node.known_destinations())
