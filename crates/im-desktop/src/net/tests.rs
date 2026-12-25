@@ -713,3 +713,32 @@ fn the_public_address_takes_an_ip_or_a_name_and_nothing_else() {
     assert!(net.public_endpoint().is_none());
     let _ = fs::remove_dir_all(d);
 }
+
+#[test]
+fn the_own_address_is_taken_from_what_several_neighbours_report() {
+    let d = dir("auto-address");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    assert!(net.set_public_endpoint("auto"));
+    let id = |n: u8| {
+        im_core::identity::IdentityKey::from_seed(&[n; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    };
+    let (a, b): (IpAddr, IpAddr) = ("93.184.216.34".parse().unwrap(), "8.8.4.4".parse().unwrap());
+    let now = Instant::now();
+    assert_eq!(net.auto_address(), None);
+    net.seen.push((id(1), a, now));
+    assert_eq!(net.auto_address(), None, "one report is not enough");
+    net.seen.push((id(2), b, now));
+    assert_eq!(net.auto_address(), None, "two different answers");
+    net.seen.push((id(3), a, now - Duration::from_secs(3_600)));
+    assert_eq!(net.auto_address(), None, "an old report does not count");
+    net.seen.push((id(4), a, now));
+    assert_eq!(net.auto_address(), Some(a));
+    let endpoint = net.public_endpoint().unwrap();
+    assert_eq!(endpoint.addr, SocketAddr::new(a, net.ports().0));
+    assert_eq!(net.public_text(), "auto");
+    let _ = fs::remove_dir_all(d);
+}

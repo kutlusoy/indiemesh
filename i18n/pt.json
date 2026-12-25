@@ -206,7 +206,7 @@
   "expert.dyndns.fail": "Última atualização: {time}, falhou. Verifique o endereço.",
   "expert.dyndns.none": "Ainda sem atualização.",
   "expert.public.title": "Endereço no ar",
-  "expert.public.hint": "Permite que dispositivos distantes encontrem você por rádio quando alguém na rede tem internet. Informe o endereço público deste dispositivo: um endereço IP com porta (por exemplo 93.184.216.34:47474) ou um nome de um serviço de DNS dinâmico (por exemplo home.duckdns.org). O roteador deve encaminhar a porta 47474 para este dispositivo. Qualquer pessoa ao alcance do rádio pode ler este endereço e ver mais ou menos onde você está. Vazio significa desligado.",
+  "expert.public.hint": "Permite que dispositivos distantes encontrem você por rádio quando alguém na rede tem internet. Informe o endereço público deste dispositivo: um endereço IP com porta (por exemplo 93.184.216.34:47474) ou um nome de um serviço de DNS dinâmico (por exemplo home.duckdns.org). O roteador deve encaminhar a porta 47474 para este dispositivo. Qualquer pessoa ao alcance do rádio pode ler este endereço e ver mais ou menos onde você está. Ou digite auto: usa-se o endereço informado por pelo menos dois vizinhos na internet. Vazio significa desligado.",
   "expert.public.field": "Endereço IP ou nome",
   "expert.public.invalid": "Esse não é um endereço público. Use um endereço IP que alcance a internet, ou um nome, com porta opcional.",
   "simple.dyndns.invalid": "O endereço de atualização tem de começar por https://"

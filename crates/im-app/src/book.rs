@@ -324,12 +324,17 @@ pub struct Payload {
     pub tcp_port: u16,
     pub udp_port: u16,
     pub entries: Vec<(Endpoint, u16)>,
+    /// The address the sender sees the receiver at, so that the receiver learns its own public
+    /// address (IM-Routing: endpoints on the air). Only sent when that address is public.
+    pub seen: Option<IpAddr>,
 }
 
 const T_TCP4: u8 = 1;
 const T_UDP4: u8 = 2;
 const T_TCP6: u8 = 3;
 const T_UDP6: u8 = 4;
+const T_SEEN4: u8 = 0x10;
+const T_SEEN6: u8 = 0x11;
 
 impl Payload {
     pub fn encode(&self) -> Vec<u8> {
@@ -351,6 +356,17 @@ impl Payload {
             }
             out.extend_from_slice(&endpoint.addr.port().to_be_bytes());
             out.extend_from_slice(&age.to_be_bytes());
+        }
+        match self.seen {
+            Some(IpAddr::V4(ip)) => {
+                out.push(T_SEEN4);
+                out.extend_from_slice(&ip.octets());
+            }
+            Some(IpAddr::V6(ip)) => {
+                out.push(T_SEEN6);
+                out.extend_from_slice(&ip.octets());
+            }
+            None => {}
         }
         out
     }
@@ -390,13 +406,23 @@ impl Payload {
                 age,
             ));
         }
-        if at != bytes.len() {
-            return None;
-        }
+        let seen = match bytes.get(at) {
+            None => None,
+            Some(&T_SEEN4) => {
+                let octets: [u8; 4] = bytes.get(at + 1..)?.try_into().ok()?;
+                Some(IpAddr::V4(Ipv4Addr::from(octets)))
+            }
+            Some(&T_SEEN6) => {
+                let octets: [u8; 16] = bytes.get(at + 1..)?.try_into().ok()?;
+                Some(IpAddr::V6(Ipv6Addr::from(octets)))
+            }
+            Some(_) => return None,
+        };
         Some(Self {
             tcp_port: u16::from_be_bytes([head[0], head[1]]),
             udp_port: u16::from_be_bytes([head[2], head[3]]),
             entries,
+            seen,
         })
     }
 }

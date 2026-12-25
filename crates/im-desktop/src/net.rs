@@ -39,6 +39,11 @@ const PUBLIC_FILE: &str = "public";
 const LRIP_EVERY: Duration = Duration::from_secs(30);
 /// A name of a dynamic DNS service is looked up this often.
 const RESOLVE_EVERY: Duration = Duration::from_secs(300);
+/// Neighbours that must name the same address before the node takes it as its own.
+const SEEN_AGREE: usize = 2;
+/// A report about the own address counts this long.
+const SEEN_FRESH: Duration = Duration::from_secs(600);
+const SEEN_KEPT: usize = 32;
 const BOOK_FILE: &str = "book.txt";
 /// A dial blocks the loop until it ends, so beacon dials are short and rare:
 /// one per 8 seconds, each at most a second, so forged beacons cannot hold the node.
@@ -89,6 +94,8 @@ pub struct Net {
     resolved: Option<Endpoint>,
     resolving: Option<mpsc::Receiver<Option<Endpoint>>>,
     resolved_at: Option<Instant>,
+    /// What neighbours on the internet said they see this node at, and when.
+    seen: Vec<(PeerId, IpAddr, Instant)>,
     /// Who answered at an endpoint last time, so a contact with a shared secret is dialled under it.
     answered: Vec<(String, PeerId)>,
     beacons: Option<Beacons>,
@@ -197,6 +204,7 @@ impl Net {
             resolved: None,
             resolving: None,
             resolved_at: None,
+            seen: Vec::new(),
             answered: Vec::new(),
             beacons,
             radio: Radio::new(Box::new(move || radio::find(want_radio.as_deref()))),
@@ -376,13 +384,49 @@ impl Net {
         match parse_public(&self.public_text())? {
             Public::Fixed(endpoint) => Some(endpoint),
             Public::Name(..) => self.resolved,
+            Public::Auto => self.auto_endpoint(),
         }
+    }
+
+    /// The own public address as neighbours on the internet report it: the address that at
+    /// least `SEEN_AGREE` different ones named lately, with the listening port. A single report
+    /// is not enough, so one neighbour cannot name an address for this node.
+    pub fn auto_address(&self) -> Option<IpAddr> {
+        let mut best: Option<(IpAddr, usize)> = None;
+        for (_, ip, _) in self
+            .seen
+            .iter()
+            .filter(|(_, _, at)| at.elapsed() < SEEN_FRESH)
+        {
+            let n = self
+                .seen
+                .iter()
+                .filter(|(_, other, t)| other == ip && t.elapsed() < SEEN_FRESH)
+                .count();
+            if n >= SEEN_AGREE && best.is_none_or(|(_, m)| n > m) {
+                best = Some((*ip, n));
+            }
+        }
+        best.map(|(ip, _)| ip)
+    }
+
+    fn auto_endpoint(&self) -> Option<Endpoint> {
+        let ip = self.auto_address()?;
+        im_app::lrip::encode(Endpoint {
+            addr: SocketAddr::new(ip, self.tcp_port),
+            udp: false,
+        })
+        .map(|_| Endpoint {
+            addr: SocketAddr::new(ip, self.tcp_port),
+            udp: false,
+        })
     }
 
     /// Sets the public address that others can dial, which is then listed in the service
     /// record and reaches far nodes over radio: `ip:port` (TCP unless `udp:` leads), or a name
     /// such as one of a dynamic DNS service, `name.example.org` or `name.example.org:47474`,
-    /// that is looked up every few minutes. Empty withdraws it. False when the text is neither.
+    /// that is looked up every few minutes. `auto` takes the address that neighbours on the internet report. Empty withdraws it. False when
+    /// the text is none of these.
     pub fn set_public_endpoint(&mut self, text: &str) -> bool {
         let text = text.trim();
         self.resolved = None;
@@ -476,6 +520,7 @@ impl Net {
                 tcp_port: self.tcp_port,
                 udp_port: self.udp_port,
                 entries: self.book.share(!book::is_public(remote.ip()), now),
+                seen: book::is_public(remote.ip()).then_some(remote.ip()),
             };
             // Datagram-only links refuse it; that is fine.
             let _ = node.send_peers(*peer, &payload.encode());
@@ -615,6 +660,13 @@ impl Net {
             return;
         };
         let lan = !book::is_public(remote.ip());
+        if let Some(ip) = payload.seen.filter(|ip| !lan && book::is_public(*ip)) {
+            self.seen.retain(|(p, _, _)| *p != peer);
+            self.seen.push((peer, ip, now));
+            if self.seen.len() > SEEN_KEPT {
+                self.seen.remove(0);
+            }
+        }
         let own = [
             SocketAddr::new(remote.ip(), payload.tcp_port),
             SocketAddr::new(remote.ip(), payload.udp_port),
@@ -957,9 +1009,14 @@ mod tests;
 enum Public {
     Fixed(Endpoint),
     Name(String, u16),
+    /// The address that neighbours on the internet report.
+    Auto,
 }
 
 fn parse_public(text: &str) -> Option<Public> {
+    if text == "auto" {
+        return Some(Public::Auto);
+    }
     let (udp, rest) = match text.strip_prefix("udp:") {
         Some(rest) => (true, rest),
         None => (false, text),
