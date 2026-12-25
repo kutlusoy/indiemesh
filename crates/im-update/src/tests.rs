@@ -594,8 +594,7 @@ fn a_board_goes_on_from_the_chunks_in_its_slot() {
     let mut client = Client::resume_list(policy, &bytes).unwrap();
     assert!(!client.in_chunks());
     let mut written = 0usize;
-    loop {
-        let Some(get) = client.request() else { break };
+    while let Some(get) = client.request() {
         let progress = client.on_reply(&get, &held.serve(&get)).unwrap();
         if client.in_chunks() && written == 0 {
             written = client.skip_stored(&mut read);
