@@ -31,9 +31,9 @@ One chip by hand (`cd firmware/dongle`): `cargo build --release` for the C3, or 
 
 The flasher also installs the [standalone relay](../relay/README.md) (a node on its own); it asks which of the two the board should become.
 
-Plug the board in over USB and start the flasher; it finds the board by itself, asks which chip it is and writes the matching `dongle-<chip>.bin`. The release has one folder per system with `espflash`, the images and the flasher beside them:
+Plug the board in over USB and start the flasher; it finds the board by itself, asks which chip it is and writes the matching `dongle-<chip>.bin`. The release has one file `indiemesh-esp32-<version>.zip` with `espflash` (Windows and Linux), the images and the flasher, and a `README.txt`:
 
-- **Windows:** double click `flash.cmd` ([tools/flash.cmd](../../tools/flash.cmd)). A menu guides you (install, only look, list chips, quit).
+- **Windows:** double click `flash.cmd` (in the release file `indiemesh-esp32-<version>.zip`, with `README.txt` that says where everything belongs) ([tools/flash.cmd](../../tools/flash.cmd)). A menu guides you (install, only look, list chips, quit).
 - **Linux:** `python3 flash.py` ([tools/flash.py](../../tools/flash.py)).
 - **macOS:** install `espflash` yourself, then `python3 flash.py`.
 

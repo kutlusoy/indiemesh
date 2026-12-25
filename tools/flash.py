@@ -7,7 +7,7 @@ it is and writes the matching image from the folder of this file (or from
 
   standalone  the board is a node on its own (relay-<chip>.bin): it relays for others and
               needs no PC or phone. --config relay.conf writes the settings of that file
-              too (a template is relay.conf.example).
+              too (a template is relay.conf.example). See README.txt.
   antenna     the board is a radio for another system (dongle-<chip>.bin): a PC or phone
               talks to it over USB.
 
@@ -30,7 +30,8 @@ SECTOR = 4096
 
 
 def espflash():
-    for candidate in (HERE / "espflash", HERE / "espflash.exe"):
+    for candidate in (HERE / "espflash" / "linux-x86_64" / "espflash", HERE / "espflash" / "windows-x86_64" / "espflash.exe",
+                      HERE / "espflash", HERE / "espflash.exe"):
         if candidate.exists():
             return str(candidate)
     found = shutil.which("espflash")
@@ -52,7 +53,8 @@ def choose_mode(args, values):
 
 def main():
     ap = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
-    ap.add_argument("--dir", type=Path, default=HERE, help="folder with the relay-<chip>.bin and dongle-<chip>.bin images")
+    ap.add_argument("--dir", type=Path, default=HERE / "images" if (HERE / "images").is_dir() else HERE,
+                    help="folder with the relay-<chip>.bin and dongle-<chip>.bin images (default: images/ beside this file)")
     ap.add_argument("--port", help="serial port; by default the board is found by itself")
     ap.add_argument("--mode", choices=["standalone", "antenna"], help="what the board becomes")
     ap.add_argument("--config", type=Path, help="settings file for a standalone board (relay.conf.example)")

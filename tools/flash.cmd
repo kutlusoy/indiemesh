@@ -1,8 +1,12 @@
 @echo off
 rem IndieMesh board flasher with a menu. Double click this file.
-rem espflash.exe, the relay-<chip>.bin and dongle-<chip>.bin files must lie in this folder.
-rem For a standalone board, relay-config.bin (made from relay.conf by relay_config.py) is written too.
+rem Folder layout: espflash\windows-x86_64\espflash.exe (or espflash.exe on the PATH), images\relay-<chip>.bin and
+rem images\dongle-<chip>.bin. See README.txt. For a standalone board, relay-config.bin (made from relay.conf by relay_config.py) is written too.
 cd /d "%~dp0"
+set EF=espflash\windows-x86_64\espflash.exe
+if not exist "%EF%" set EF=espflash.exe
+set IMG=images\
+if not exist images\nul set IMG=
 title IndieMesh board flasher
 
 :menu
@@ -28,7 +32,7 @@ goto flash
 cls
 echo Looking for a board ...
 echo.
-espflash.exe board-info
+"%EF%" board-info
 echo.
 pause
 goto menu
@@ -37,7 +41,7 @@ goto menu
 cls
 echo Firmware in this folder:
 echo.
-dir /b relay-*.bin dongle-*.bin
+dir /b %IMG%relay-*.bin %IMG%dongle-*.bin
 echo.
 echo A board whose chip has no file here is refused.
 echo.
@@ -57,8 +61,8 @@ cls
 set CHIP=
 set PORT=
 echo Looking for a board ...
-for /f "tokens=3" %%c in ('espflash.exe board-info 2^>^&1 ^| findstr /i /c:"Chip type"') do set CHIP=%%c
-for /f "tokens=3" %%p in ('espflash.exe board-info 2^>^&1 ^| findstr /i /c:"Serial port"') do set PORT=%%p
+for /f "tokens=3" %%c in ('"%EF%" board-info 2^>^&1 ^| findstr /i /c:"Chip type"') do set CHIP=%%c
+for /f "tokens=3" %%p in ('"%EF%" board-info 2^>^&1 ^| findstr /i /c:"Serial port"') do set PORT=%%p
 if not defined CHIP (
   echo.
   echo No board found.
@@ -69,7 +73,7 @@ if not defined CHIP (
   goto menu
 )
 set FLASHMB=
-for /f "tokens=3" %%s in ('espflash.exe board-info 2^>^&1 ^| findstr /i /c:"Flash size"') do set FLASHMB=%%s
+for /f "tokens=3" %%s in ('"%EF%" board-info 2^>^&1 ^| findstr /i /c:"Flash size"') do set FLASHMB=%%s
 if %KIND%==relay if "%FLASHMB%"=="2MB" (
   echo.
   echo This board has 2 MB of flash. A standalone node needs 4 MB. Use it as an antenna.
@@ -77,7 +81,7 @@ if %KIND%==relay if "%FLASHMB%"=="2MB" (
   pause
   goto menu
 )
-if not exist %KIND%-%CHIP%.bin (
+if not exist %IMG%%KIND%-%CHIP%.bin (
   echo.
   echo Found %CHIP%, but there is no firmware for it yet.
   echo.
@@ -99,7 +103,17 @@ if errorlevel 2 (
   goto menu
 )
 echo.
-espflash.exe write-bin --port %PORT% 0x0 %KIND%-%CHIP%.bin
+if %KIND%==relay if exist relay.conf (
+  python relay_config.py relay.conf -o relay-config.bin
+  if errorlevel 1 (
+    echo.
+    echo relay.conf has a mistake or Python is not installed. Nothing was written.
+    echo.
+    pause
+    goto menu
+  )
+)
+"%EF%" write-bin --port %PORT% 0x0 %IMG%%KIND%-%CHIP%.bin
 if errorlevel 1 (
   echo.
   echo Writing failed. Unplug the board, plug it in again and retry.
@@ -107,7 +121,7 @@ if errorlevel 1 (
 )
 if %KIND%==relay if exist relay-config.bin (
   echo Writing the settings ...
-  espflash.exe write-bin --port %PORT% 0xB000 relay-config.bin
+  "%EF%" write-bin --port %PORT% 0xB000 relay-config.bin
 )
 echo.
 echo Done. The board restarts as %WHAT%.
