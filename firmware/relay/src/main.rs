@@ -172,7 +172,7 @@ fn ban(storage: &mut esp_bootloader_esp_idf::partitions::FlashStorage<'_>, versi
 /// The two app partitions of the OTA layout. Each chunk of a new image is written to its place in
 /// the other one after its sector was erased; `activate` selects it for the next start. The
 /// running one is read to serve the image on, and the manifest that came with it is kept in the
-/// fifth sector of the NVS partition.
+/// fifth sector of the NVS partition (the manifest of a download in progress in the sixth).
 struct Slot<'u, 'd> {
     storage: &'u mut esp_bootloader_esp_idf::partitions::FlashStorage<'d>,
     table: [u8; PARTITION_TABLE_MAX_LEN],
@@ -235,6 +235,35 @@ impl Sink for Slot<'_, '_> {
                 .flatten()
         })
         .flatten()
+    }
+
+    fn keep_partial(&mut self, manifest: &[u8]) {
+        let record = kept::encode(manifest);
+        if manifest.is_empty() || record.is_some() {
+            with_nvs(self.storage, |nvs| {
+                nvs.erase(5 * SECTOR) && record.is_none_or(|r| nvs.write(5 * SECTOR, &r))
+            });
+        }
+    }
+
+    fn partial(&mut self) -> Option<Vec<u8>> {
+        with_nvs(self.storage, |nvs| {
+            let mut raw = [0u8; kept::LEN];
+            nvs.read(5 * SECTOR, &mut raw)
+                .then(|| kept::decode(&raw))
+                .flatten()
+        })
+        .flatten()
+    }
+
+    fn read_written(&mut self, offset: u32, out: &mut [u8]) -> bool {
+        let Some(mut ota) = self.ota() else {
+            return false;
+        };
+        let Ok((mut region, _)) = ota.next_partition() else {
+            return false;
+        };
+        region.read(offset, out).is_ok()
     }
 
     fn read_running(&mut self, offset: u32, out: &mut [u8]) -> bool {

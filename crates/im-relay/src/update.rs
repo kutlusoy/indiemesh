@@ -24,6 +24,20 @@ pub trait Sink {
         None
     }
 
+    /// Keeps the signed manifest of the image that is being fetched, so that a restart in the
+    /// middle goes on instead of starting over. An empty slice forgets it.
+    fn keep_partial(&mut self, _manifest: &[u8]) {}
+
+    /// The manifest kept by `keep_partial`.
+    fn partial(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// Reads the slot that is being written (what `write` stored).
+    fn read_written(&mut self, _offset: u32, _out: &mut [u8]) -> bool {
+        false
+    }
+
     /// Reads the image that runs now (the slot that was written by an earlier update).
     fn read_running(&mut self, _offset: u32, _out: &mut [u8]) -> bool {
         false
@@ -63,6 +77,10 @@ pub struct Updater<'a, S: Sink> {
     pause_until: u64,
     /// The signed manifest of the running image, when it came by an update: the board serves it.
     kept: Option<Vec<u8>>,
+    /// The manifest of an image that was being fetched when the board stopped.
+    partial: Option<Vec<u8>>,
+    /// The client was made from `partial`: when its list is in, the slot is looked at.
+    resuming: bool,
     announce_at: u64,
     neighbours: usize,
 }
@@ -76,8 +94,13 @@ impl<'a, S: Sink> Updater<'a, S> {
             im_update::decode(bytes)
                 .is_ok_and(|(m, _)| m.version == policy.version && m.target == policy.target)
         });
+        let partial = sink
+            .partial()
+            .filter(|bytes| im_update::decode(bytes).is_ok_and(|(m, _)| m.target == policy.target));
         Self {
             kept,
+            partial,
+            resuming: false,
             announce_at: ANNOUNCE_SOON_MS,
             neighbours: 0,
             policy,
@@ -119,7 +142,18 @@ impl<'a, S: Sink> Updater<'a, S> {
             let heard =
                 Announcement::decode(&payload).is_some_and(|a| a.worth_asking(&self.policy));
             if heard && self.status == Status::Idle && now_ms >= self.pause_until {
-                self.client = Some(Client::new(self.policy));
+                // An interrupted download of this very image goes on where the slot stopped.
+                let resumed = Announcement::decode(&payload)
+                    .zip(self.partial.as_deref())
+                    .filter(|(a, bytes)| {
+                        im_update::decode(bytes).is_ok_and(|(m, _)| m.image_hash == a.image)
+                    })
+                    .and_then(|(_, bytes)| Client::resume_list(self.policy, bytes));
+                self.resuming = resumed.is_some();
+                if !self.resuming && self.partial.take().is_some() {
+                    self.sink.keep_partial(&[]);
+                }
+                self.client = Some(resumed.unwrap_or_else(|| Client::new(self.policy)));
                 self.pending = None;
                 self.misses = 0;
                 self.written = 0;
@@ -199,6 +233,20 @@ impl<'a, S: Sink> Updater<'a, S> {
         match client.on_reply(get, reply) {
             Ok(progress) => {
                 self.misses = 0;
+                if self.resuming && client.in_chunks() {
+                    self.resuming = false;
+                    let sink = &mut self.sink;
+                    self.written =
+                        client.skip_stored(&mut |at, out| sink.read_written(at, out)) as u32;
+                }
+                // From here the download is wanted: a restart goes on instead of starting over.
+                if matches!(progress, Progress::More)
+                    && self.partial.is_none()
+                    && !client.manifest_bytes().is_empty()
+                {
+                    self.sink.keep_partial(client.manifest_bytes());
+                    self.partial = Some(client.manifest_bytes().to_vec());
+                }
                 if let Some(chunk) = client.take_chunk() {
                     if !self.sink.write(self.written, &chunk) {
                         return self.fail(now_ms);
@@ -210,6 +258,8 @@ impl<'a, S: Sink> Updater<'a, S> {
                     Progress::Available(m) => self.status = Status::Available(m),
                     Progress::Complete(m) => {
                         self.sink.keep(client.manifest_bytes());
+                        self.sink.keep_partial(&[]);
+                        self.partial = None;
                         self.status = Status::Ready(m);
                     }
                 }

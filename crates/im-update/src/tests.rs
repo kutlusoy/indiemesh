@@ -559,3 +559,61 @@ fn an_image_in_flash_is_served_like_one_in_memory() {
     check(Kind::Chunk, [9; 32], 0, 1);
     assert!(asked > 150);
 }
+
+#[test]
+fn a_board_goes_on_from_the_chunks_in_its_slot() {
+    use crate::fetch::{Client, Held, Progress};
+    let image: Vec<u8> = (0..20_000u32).map(|i| (i * 23 + 1) as u8).collect();
+    let (m, list) = Manifest::for_image(&image, 7, ESP32C3, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, key(n + 31).sign(&m.signed_bytes())))
+        .collect();
+    let bytes = encode(&m, &sigs);
+    let keys: Vec<[u8; 32]> = (0..3u8)
+        .map(|n| key(n + 31).peer_id().unwrap().public_key())
+        .collect();
+    let policy = Policy {
+        auto_update: false,
+        version: 1,
+        min_version: 0,
+        target: ESP32C3,
+        board: 0,
+        slot_size: 1 << 20,
+        keys: &keys,
+        threshold: 2,
+    };
+    let held = Held::new(bytes.clone(), list, image.clone()).unwrap();
+    // The slot holds two good chunks, then a damaged one.
+    let mut slot = image.clone();
+    slot[2 * crate::CHUNK + 5] ^= 1;
+    let mut read = |offset: u32, out: &mut [u8]| {
+        let from = offset as usize;
+        out.copy_from_slice(&slot[from..from + out.len()]);
+        true
+    };
+    let mut client = Client::resume_list(policy, &bytes).unwrap();
+    assert!(!client.in_chunks());
+    let mut written = 0usize;
+    loop {
+        let Some(get) = client.request() else { break };
+        let progress = client.on_reply(&get, &held.serve(&get)).unwrap();
+        if client.in_chunks() && written == 0 {
+            written = client.skip_stored(&mut read);
+            assert_eq!(written, 2 * crate::CHUNK);
+        }
+        if let Some(chunk) = client.take_chunk() {
+            assert_eq!(chunk, image[written..written + chunk.len()]);
+            written += chunk.len();
+        }
+        if matches!(progress, Progress::Complete(_)) {
+            break;
+        }
+    }
+    assert_eq!(written, image.len());
+    // A manifest that is not newer any more is not resumed.
+    let newer = Policy {
+        version: 7,
+        ..policy
+    };
+    assert!(Client::resume_list(newer, &bytes).is_none());
+}

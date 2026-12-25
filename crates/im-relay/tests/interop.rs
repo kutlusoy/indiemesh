@@ -441,6 +441,147 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
     assert!(heard, "no announcement from the board");
 }
 
+/// A board that stops in the middle of a download (power cut) goes on where its slot stopped:
+/// the second run does not ask for the chunks that the first one wrote.
+#[test]
+fn a_board_goes_on_with_a_download_after_a_restart() {
+    use im_app::{Event, TopicId};
+    use im_update::{
+        announce::{topic, Announcement},
+        fetch::{Get, Held, Kind},
+        Manifest, Policy, CHUNK, ESP32C3,
+    };
+    let signers = [key(11), key(12)];
+    let image: Vec<u8> = (0..30_000u32).map(|i| (i * 29 + 3) as u8).collect();
+    let (m, list) = Manifest::for_image(&image, 9, ESP32C3, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let held = Held::new(im_update::encode(&m, &sigs), list, image.clone()).unwrap();
+    let keys: &'static [[u8; 32]] = Box::leak(
+        signers
+            .iter()
+            .map(|k| k.peer_id().unwrap().public_key())
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
+    let policy = Policy {
+        auto_update: true,
+        version: 1,
+        min_version: 0,
+        target: ESP32C3,
+        board: 0,
+        slot_size: 1 << 20,
+        keys,
+        threshold: 2,
+    };
+    let announcement = Announcement {
+        version: 9,
+        target: ESP32C3,
+        board: 0,
+        image: m.image_hash,
+    };
+    let flash = Arc::new(Mutex::new(Flash::default()));
+    let mut asked_chunks: Vec<Vec<u16>> = Vec::new();
+    for run in 0..2 {
+        let air = Medium::default();
+        let mut a = Node::new(key(1), Config::default()).unwrap();
+        let stop = Arc::new(AtomicBool::new(false));
+        let flag = stop.clone();
+        let relay_port = Port(dongle(&air));
+        let shared = flash.clone();
+        let handle = thread::spawn(move || {
+            let mut relay = Relay::new(key(3), settings(), relay_port, entropy, 1 << 18).unwrap();
+            let mut updater = Updater::new(&mut relay, policy, Shared(shared));
+            let start = Instant::now();
+            while !flag.load(Ordering::Relaxed) {
+                let now = start.elapsed().as_millis() as u64;
+                relay.poll(now);
+                updater.step(&mut relay, now);
+                if matches!(updater.status(), Status::Ready(_)) {
+                    break;
+                }
+                thread::sleep(Duration::from_millis(1));
+            }
+        });
+        join(&mut a, dongle(&air), &key(1), &key(3));
+        a.enable_routing(fast()).unwrap();
+        let end = Instant::now() + Duration::from_secs(60);
+        let mut last = Instant::now() - Duration::from_secs(1);
+        let mut asked = Vec::new();
+        while Instant::now() < end && !handle.is_finished() {
+            // The first run is cut after two chunks were written: the power goes.
+            if run == 0 && flash.lock().unwrap().slot.len() >= 2 * CHUNK {
+                break;
+            }
+            if last.elapsed() > Duration::from_millis(500) {
+                last = Instant::now();
+                let _ = a.publish(TopicId::from_bytes(topic(ESP32C3)), &announcement.encode());
+            }
+            for event in a.poll(Duration::from_millis(1)) {
+                if let Event::Update { peer, data } = event {
+                    if let Some(get) = Get::decode(&data) {
+                        if get.kind == Kind::Chunk && get.part == 0 {
+                            asked.push(get.index);
+                        }
+                        let _ = a.send_update(peer, &held.serve(&get).encode());
+                    }
+                }
+            }
+        }
+        stop.store(true, Ordering::Relaxed);
+        handle.join().unwrap();
+        asked_chunks.push(asked);
+    }
+    assert!(asked_chunks[0].contains(&0));
+    let second = &asked_chunks[1];
+    assert!(!second.contains(&0) && !second.contains(&1), "{second:?}");
+    assert!(second.contains(&7), "{second:?}");
+    let flash = flash.lock().unwrap();
+    assert_eq!(flash.slot[..image.len()], image[..]);
+    assert!(flash.partial.is_none());
+    assert!(flash.kept.is_some());
+}
+
+/// The flash of a board that outlives a restart: the slot being written and the two manifests.
+#[derive(Default)]
+struct Flash {
+    slot: Vec<u8>,
+    partial: Option<Vec<u8>>,
+    kept: Option<Vec<u8>>,
+}
+
+struct Shared(Arc<Mutex<Flash>>);
+
+impl Sink for Shared {
+    fn write(&mut self, offset: u32, data: &[u8]) -> bool {
+        let mut f = self.0.lock().unwrap();
+        f.slot.resize(offset as usize, 0);
+        f.slot.extend_from_slice(data);
+        true
+    }
+    fn keep(&mut self, manifest: &[u8]) {
+        self.0.lock().unwrap().kept = Some(manifest.to_vec());
+    }
+    fn keep_partial(&mut self, manifest: &[u8]) {
+        self.0.lock().unwrap().partial = (!manifest.is_empty()).then(|| manifest.to_vec());
+    }
+    fn partial(&mut self) -> Option<Vec<u8>> {
+        self.0.lock().unwrap().partial.clone()
+    }
+    fn read_written(&mut self, offset: u32, out: &mut [u8]) -> bool {
+        let f = self.0.lock().unwrap();
+        let from = offset as usize;
+        match f.slot.get(from..from + out.len()) {
+            Some(src) => {
+                out.copy_from_slice(src);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
 /// A board whose running image came by an update: the kept manifest and the slot it runs from.
 struct Running {
     image: Vec<u8>,

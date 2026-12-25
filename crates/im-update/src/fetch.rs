@@ -407,6 +407,62 @@ impl<'a> Client<'a> {
         ))
     }
 
+    /// Goes on with an interrupted download of a board, which keeps only the signed manifest: the
+    /// list is asked for again (it is checked against the manifest), then `skip_stored` takes
+    /// the chunks that are already in the slot. Checked like a fresh start; `None` when the
+    /// manifest is not worth installing any more.
+    pub fn resume_list(policy: Policy<'a>, manifest: &[u8]) -> Option<Self> {
+        let verdict = evaluate(
+            manifest,
+            &Policy {
+                auto_update: true,
+                ..policy
+            },
+        )
+        .ok()?;
+        let Verdict::Install(m) = verdict else {
+            return None;
+        };
+        Some(Self {
+            policy,
+            phase: Phase::List {
+                manifest: m,
+                buf: Vec::new(),
+            },
+            image: m.image_hash,
+            manifest: manifest.to_vec(),
+            list: Vec::new(),
+            ready: None,
+        })
+    }
+
+    /// The hash list is in and the chunks are next.
+    pub fn in_chunks(&self) -> bool {
+        matches!(self.phase, Phase::Chunks { .. })
+    }
+
+    /// Takes the chunks that the slot already holds, read through `read(offset, out)`: every
+    /// whole chunk that matches its signed hash, the last one never (it goes the normal way).
+    /// Returns the octets taken. Only at the start of the chunks.
+    pub fn skip_stored(&mut self, read: &mut dyn FnMut(u32, &mut [u8]) -> bool) -> usize {
+        let Phase::Chunks { download, .. } = &mut self.phase else {
+            return 0;
+        };
+        let mut taken = 0;
+        let mut chunk = alloc::vec![0u8; CHUNK];
+        while let Some(index) = download.wanted() {
+            let len = download.chunk_len(index);
+            if index + 1 == download.manifest().chunks()
+                || !read(taken as u32, &mut chunk[..len])
+                || download.accept(&chunk[..len]).is_err()
+            {
+                break;
+            }
+            taken += len;
+        }
+        taken
+    }
+
     /// The hash of the image this client is fetching, once the manifest is known.
     pub fn image_hash(&self) -> [u8; 32] {
         self.image
