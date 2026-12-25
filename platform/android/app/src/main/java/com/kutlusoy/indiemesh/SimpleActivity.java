@@ -83,6 +83,11 @@ public final class SimpleActivity extends Activity {
     private LinearLayout chatLog;
     private ScrollView chatScroll;
     private int chatShown = -1;
+    private String chatSnapshot;
+    private final java.util.List<Uri> staged = new java.util.ArrayList<>();
+    private LinearLayout chatTray;
+    private android.widget.HorizontalScrollView chatTrayScroll;
+    private static final int MAX_STAGED = 8;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (screen == Screen.HOME && homeLoad != null) homeLoad.run();
@@ -131,8 +136,15 @@ public final class SimpleActivity extends Activity {
         if (request == SCAN && result == RESULT_OK && data != null) {
             scanned(data.getStringExtra(ScanActivity.RESULT));
         }
-        if (request == ATTACH && result == RESULT_OK && data != null && data.getData() != null && contactAddress != null) {
-            sendPicked(data.getData());
+        if (request == ATTACH && result == RESULT_OK && data != null && contactAddress != null) {
+            if (data.getClipData() != null) {
+                for (int i = 0; i < data.getClipData().getItemCount() && staged.size() < MAX_STAGED; i++) {
+                    staged.add(data.getClipData().getItemAt(i).getUri());
+                }
+            } else if (data.getData() != null && staged.size() < MAX_STAGED) {
+                staged.add(data.getData());
+            }
+            if (screen == Screen.CHAT) fillTray();
         }
         if (request == EXPORT && result == RESULT_OK && data != null && data.getData() != null && exportId != null) {
             exportFile(exportId, data.getData());
@@ -151,25 +163,86 @@ public final class SimpleActivity extends Activity {
         }
     }
 
-    /** Copies a picked file (a picture shrunk) and hands it to the node. */
-    private void sendPicked(Uri uri) {
-        String address = contactAddress;
-        ask(() -> {
-            java.io.File copy = null;
-            try {
-                copy = Attach.prepare(this, uri);
-                return SimpleHost.get().ask("file-send", address, copy.getAbsolutePath());
-            } catch (java.io.IOException | RuntimeException e) {
-                return null;
-            } finally {
-                Attach.clean(copy);
+    /** The picked files wait here, above the input, until Send: each can be taken out again. */
+    private void fillTray() {
+        if (chatTray == null) return;
+        chatTray.removeAllViews();
+        chatTrayScroll.setVisibility(staged.isEmpty() ? View.GONE : View.VISIBLE);
+        for (Uri uri : new java.util.ArrayList<>(staged)) {
+            android.widget.FrameLayout chip = new android.widget.FrameLayout(this);
+            chip.setBackground(rounded(card(), line(), 14));
+            View content;
+            android.graphics.Bitmap preview = Attach.thumbnail(this, uri, 160);
+            if (preview != null) {
+                android.widget.ImageView image = new android.widget.ImageView(this);
+                image.setImageBitmap(preview);
+                image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                content = image;
+            } else {
+                TextView name = new TextView(this);
+                name.setText(Attach.displayName(this, uri));
+                name.setTextSize(12);
+                name.setTextColor(ink());
+                name.setGravity(Gravity.CENTER);
+                name.setPadding(dp(6), dp(6), dp(6), dp(6));
+                name.setMaxLines(3);
+                name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                content = name;
             }
+            chip.addView(content, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            TextView drop = new TextView(this);
+            drop.setText("\u2715");
+            drop.setTextSize(12);
+            drop.setTextColor(Color.WHITE);
+            drop.setGravity(Gravity.CENTER);
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(0xCC000000);
+            drop.setBackground(dot);
+            drop.setContentDescription(t("expert.svc.remove"));
+            drop.setOnClickListener(v -> {
+                staged.remove(uri);
+                fillTray();
+            });
+            android.widget.FrameLayout.LayoutParams corner = new android.widget.FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
+            corner.setMargins(0, dp(3), dp(3), 0);
+            chip.addView(drop, corner);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(84), dp(84));
+            params.rightMargin = dp(8);
+            chatTray.addView(chip, params);
+        }
+    }
+
+    /** Sends the waiting files one by one, then the text, in the order the person sees them. */
+    private void sendStaged(java.util.List<Uri> picked, String message, EditText input) {
+        String address = contactAddress;
+        boolean[] failed = {false};
+        ask(() -> {
+            for (Uri uri : picked) {
+                java.io.File copy = null;
+                try {
+                    copy = Attach.prepare(this, uri);
+                    SimpleHost.Answer a = SimpleHost.get().ask("file-send", address, copy.getAbsolutePath());
+                    if (a == null || !a.ok) failed[0] = true;
+                } catch (java.io.IOException | RuntimeException e) {
+                    failed[0] = true;
+                } finally {
+                    Attach.clean(copy);
+                }
+            }
+            if (message.isEmpty()) return SimpleHost.get().ask("home");
+            return SimpleHost.get().ask("chat-send", address, escape(message));
         }, answer -> {
-            if (answer == null || !answer.ok) {
+            if (failed[0]) {
                 android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+            } else if (answer == null || !answer.ok) {
+                note(answer);
             }
             if (screen == Screen.CHAT) loadChat();
         });
+        staged.clear();
+        fillTray();
+        input.setText("");
     }
 
     /** Writes a received file to the document the user chose. */
@@ -234,6 +307,7 @@ public final class SimpleActivity extends Activity {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("*/*");
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(pick, ATTACH);
     }
 
@@ -487,6 +561,7 @@ public final class SimpleActivity extends Activity {
         ui.removeCallbacks(refresh);
         ui.removeCallbacks(chatRefresh);
         ui.removeCallbacks(linksRefresh);
+        if (next != Screen.CHAT) staged.clear();
         screen = next;
         switch (next) {
             case WELCOME: welcome(); break;
@@ -1187,6 +1262,12 @@ public final class SimpleActivity extends Activity {
         chatLog.setPadding(dp(12), dp(8), dp(12), dp(8));
         chatScroll.addView(chatLog);
         root.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        chatTrayScroll = new android.widget.HorizontalScrollView(this);
+        chatTrayScroll.setPadding(dp(12), dp(8), dp(12), 0);
+        chatTrayScroll.setHorizontalScrollBarEnabled(false);
+        chatTray = new LinearLayout(this);
+        chatTrayScroll.addView(chatTray);
+        root.addView(chatTrayScroll, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -1215,6 +1296,10 @@ public final class SimpleActivity extends Activity {
         style(send, true);
         send.setOnClickListener(v -> {
             String message = input.getText().toString().trim();
+            if (!chatRoom && !staged.isEmpty()) {
+                sendStaged(new java.util.ArrayList<>(staged), message, input);
+                return;
+            }
             if (message.isEmpty()) return;
             ask(() -> SimpleHost.get().ask(chatRoom ? "room-send" : "chat-send", contactAddress, escape(message)), answer -> {
                 if (answer != null && answer.ok) {
@@ -1231,6 +1316,8 @@ public final class SimpleActivity extends Activity {
         root.addView(row);
         setScreen(root);
         chatShown = -1;
+        chatSnapshot = null;
+        fillTray();
         loadChat();
     }
 
@@ -1401,6 +1488,15 @@ public final class SimpleActivity extends Activity {
             return log;
         }, answer -> {
             if (answer == null || screen != Screen.CHAT) return;
+            StringBuilder same = new StringBuilder();
+            for (String[] f : answer.lines) same.append(String.join("\t", f)).append('\n');
+            String snapshot = same.toString();
+            if (snapshot.equals(chatSnapshot)) {
+                ui.postDelayed(chatRefresh, REFRESH_MS);
+                return;
+            }
+            chatSnapshot = snapshot;
+            int keepY = chatScroll.getScrollY();
             java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
             chatLog.removeAllViews();
             int count = 0;
@@ -1439,6 +1535,8 @@ public final class SimpleActivity extends Activity {
             if (count != chatShown) {
                 chatShown = count;
                 chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+            } else {
+                chatScroll.post(() -> chatScroll.scrollTo(0, keepY));
             }
             ui.postDelayed(chatRefresh, REFRESH_MS);
         });
