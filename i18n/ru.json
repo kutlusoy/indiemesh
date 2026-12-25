@@ -233,5 +233,9 @@
   "expert.trust.none": "Контактов пока нет.",
   "expert.log.title": "Последние события",
   "expert.log.empty": "Пока ничего не было.",
+  "simple.settings.theme": "Оформление",
+  "simple.settings.theme.light": "Светлая",
+  "simple.settings.theme.dark": "Тёмная",
+  "simple.chats.room.new": "Новая комната, пока никто не писал",
   "simple.dyndns.invalid": "Адрес обновления должен начинаться с https://"
 }

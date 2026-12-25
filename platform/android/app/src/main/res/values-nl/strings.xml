@@ -237,5 +237,9 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_trust_none" formatted="false">Nog geen contacten.</string>
     <string name="expert_log_title" formatted="false">Recente gebeurtenissen</string>
     <string name="expert_log_empty" formatted="false">Nog niets gebeurd.</string>
+    <string name="simple_settings_theme" formatted="false">Weergave</string>
+    <string name="simple_settings_theme_light" formatted="false">Licht</string>
+    <string name="simple_settings_theme_dark" formatted="false">Donker</string>
+    <string name="simple_chats_room_new" formatted="false">Nieuwe ruimte, nog niemand heeft geschreven</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
 </resources>

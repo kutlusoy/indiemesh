@@ -237,5 +237,9 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_trust_none" formatted="false">Noch keine Kontakte.</string>
     <string name="expert_log_title" formatted="false">Letzte Ereignisse</string>
     <string name="expert_log_empty" formatted="false">Noch nichts passiert.</string>
+    <string name="simple_settings_theme" formatted="false">Darstellung</string>
+    <string name="simple_settings_theme_light" formatted="false">Hell</string>
+    <string name="simple_settings_theme_dark" formatted="false">Dunkel</string>
+    <string name="simple_chats_room_new" formatted="false">Neuer Raum, noch niemand hat geschrieben</string>
     <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
 </resources>

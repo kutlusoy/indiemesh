@@ -237,5 +237,9 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_trust_none" formatted="false">Ainda sem contactos.</string>
     <string name="expert_log_title" formatted="false">Eventos recentes</string>
     <string name="expert_log_empty" formatted="false">Ainda nada aconteceu.</string>
+    <string name="simple_settings_theme" formatted="false">Aparência</string>
+    <string name="simple_settings_theme_light" formatted="false">Claro</string>
+    <string name="simple_settings_theme_dark" formatted="false">Escuro</string>
+    <string name="simple_chats_room_new" formatted="false">Sala nova, ninguém escreveu ainda</string>
     <string name="simple_dyndns_invalid" formatted="false">O endereço de atualização tem de começar por https://</string>
 </resources>

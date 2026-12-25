@@ -237,5 +237,9 @@
     <string name="expert_trust_none" formatted="false">还没有联系人。</string>
     <string name="expert_log_title" formatted="false">最近的事件</string>
     <string name="expert_log_empty" formatted="false">还没有事件。</string>
+    <string name="simple_settings_theme" formatted="false">外观</string>
+    <string name="simple_settings_theme_light" formatted="false">浅色</string>
+    <string name="simple_settings_theme_dark" formatted="false">深色</string>
+    <string name="simple_chats_room_new" formatted="false">新房间，还没有人发言</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
 </resources>

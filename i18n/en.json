@@ -233,5 +233,9 @@
   "expert.trust.none": "No contacts yet.",
   "expert.log.title": "Recent events",
   "expert.log.empty": "Nothing happened yet.",
+  "simple.settings.theme": "Appearance",
+  "simple.settings.theme.light": "Light",
+  "simple.settings.theme.dark": "Dark",
+  "simple.chats.room.new": "New room, nobody has written yet",
   "simple.dyndns.invalid": "The update address must start with https://"
 }

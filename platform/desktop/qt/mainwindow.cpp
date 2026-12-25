@@ -32,6 +32,8 @@
 #include <QUrl>
 #include <QDateTime>
 #include <QMenu>
+#include <QGuiApplication>
+#include <QStyleHints>
 #include <QShortcut>
 #include <QStackedWidget>
 #include <QSystemTrayIcon>
@@ -66,6 +68,10 @@ QWidget *column(std::initializer_list<QWidget *> items) {
 
 bool dark(const QWidget *w) { return w->palette().window().color().lightness() < 128; }
 
+QString themeChoice() {
+    return QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).value(QStringLiteral("theme")).toString();
+}
+
 // One accent, rounded flat controls, light or dark like the system.
 QString sheet(bool night) {
     // The colours of the logo: graphite and white.
@@ -83,7 +89,9 @@ QString sheet(bool night) {
         "QPushButton[primary=true] { background: %6; border-color: %6; color: %7; font-weight: 600; }"
         "QPushButton[nav=true] { background: transparent; border: none; border-radius: 0; padding: 12px; color: %4; }"
         "QPushButton[nav=true]:checked { color: %6; font-weight: 600; border-top: 3px solid %6; }"
-        "QLineEdit, QPlainTextEdit { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
+        "QLineEdit, QPlainTextEdit, QTextEdit { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
+        "QComboBox { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
+        "QComboBox QAbstractItemView { background: %2; color: %3; border: 1px solid %5; selection-background-color: %5; selection-color: %3; outline: 0; }"
         "QListWidget { background: %2; border: 1px solid %5; border-radius: 12px; padding: 4px; outline: 0; }"
         "QListWidget::item { padding: 8px; border-radius: 8px; }"
         "QListWidget::item:selected, QListWidget::item:hover { background: %5; color: %3; }"
@@ -142,7 +150,11 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     : client_(dataDir), strings_(lang) {
     setWindowTitle(QStringLiteral("IndieMesh"));
     resize(460, 680);
-    qApp->setStyleSheet(sheet(dark(this)));
+    applyTheme();
+#if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
+    // With the choice "like the system" the look follows the system while the program runs.
+    connect(QGuiApplication::styleHints(), &QStyleHints::colorSchemeChanged, this, [this] { applyTheme(); });
+#endif
     stack_ = new QStackedWidget;
     setCentralWidget(stack_);
     stack_->addWidget(buildWelcome());
@@ -153,7 +165,7 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildRestore());
     stack_->addWidget(buildSettings());
     stack_->addWidget(buildRooms());
-    for (QLabel *l : {relayHint_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, nickLabel_, languageLabel_})
+    for (QLabel *l : {relayHint_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, nickLabel_, languageLabel_, themeLabel_})
         l->setProperty("muted", true);
     // One main action per page, back and later are quiet.
     for (QPushButton *b : {start_, addConfirm_, restoreConfirm_, backupDone_, nickSave_, roomCreate_, roomJoin_, contactChat_, limitsSave_})
@@ -286,7 +298,23 @@ QWidget *MainWindow::buildHome() {
     convs_->setSpacing(2);
     connect(convs_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
         const QString address = item->data(Qt::UserRole).toString();
-        if (!address.isEmpty()) openChat(address, item->data(Qt::UserRole + 1).toString());
+        if (address.isEmpty()) return;
+        if (item->data(Qt::UserRole + 2).toBool()) openRoom(address, item->data(Qt::UserRole + 1).toString());
+        else openChat(address, item->data(Qt::UserRole + 1).toString());
+    });
+    // A right click offers to delete the conversation or to leave the room.
+    convs_->setContextMenuPolicy(Qt::CustomContextMenu);
+    connect(convs_, &QListWidget::customContextMenuRequested, this, [this](const QPoint &pos) {
+        QListWidgetItem *item = convs_->itemAt(pos);
+        if (!item || item->data(Qt::UserRole).toString().isEmpty()) return;
+        const bool room = item->data(Qt::UserRole + 2).toBool();
+        const QString address = item->data(Qt::UserRole).toString();
+        QMenu menu;
+        QAction *drop = menu.addAction(strings_.get(room ? QStringLiteral("simple.room.leave") : QStringLiteral("simple.chat.clear")));
+        if (menu.exec(convs_->viewport()->mapToGlobal(pos)) != drop) return;
+        QString ignored;
+        client_.request({room ? QStringLiteral("room-leave") : QStringLiteral("chat-clear"), address}, &ignored);
+        refresh();
     });
     list_->setIconSize(QSize(40, 40));
     list_->setSpacing(2);
@@ -362,6 +390,22 @@ QWidget *MainWindow::buildHome() {
 void MainWindow::openChat(const QString &address, const QString &name) {
     ChatWindow *&window = chats_[address];
     if (!window) window = new ChatWindow(client_, strings_, address, name);
+    window->show();
+    window->raise();
+    window->activateWindow();
+}
+
+// The look the owner chose, or the one of the system.
+void MainWindow::applyTheme() {
+    const QString choice = themeChoice();
+    const bool night = choice == QLatin1String("dark") || (choice != QLatin1String("light") && dark(this));
+    qApp->setProperty("night", night);
+    qApp->setStyleSheet(sheet(night));
+}
+
+void MainWindow::openRoom(const QString &id, const QString &name) {
+    ChatWindow *&window = roomWindows_[id];
+    if (!window) window = new ChatWindow(client_, strings_, id, name, true);
     window->show();
     window->raise();
     window->activateWindow();
@@ -908,6 +952,14 @@ QWidget *MainWindow::buildSettings() {
         refresh();
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
+    themeLabel_ = label();
+    theme_ = new QComboBox;
+    theme_->setAccessibleName(QStringLiteral("theme"));
+    connect(theme_, QOverload<int>::of(&QComboBox::activated), this, [this](int index) {
+        QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).setValue(QStringLiteral("theme"), theme_->itemData(index).toString());
+        applyTheme();
+        refresh();
+    });
     languageLabel_ = label();
     language_ = new QComboBox;
     language_->setAccessibleName(QStringLiteral("language"));
@@ -922,7 +974,7 @@ QWidget *MainWindow::buildSettings() {
         backupCode_->setPlainText(client_.recoveryCode());
         showPage(BackupPage);
     });
-    return column({settingsTitle_, languageLabel_, language_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, languageLabel_, language_, themeLabel_, theme_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -997,6 +1049,15 @@ void MainWindow::applyTexts() {
     nearbyTitle_->setText(t("simple.add.nearby"));
     addTitle_->setText(t("simple.home.add"));
     languageLabel_->setText(t("simple.settings.language"));
+    themeLabel_->setText(t("simple.settings.theme"));
+    {
+        const QSignalBlocker block(theme_);
+        theme_->clear();
+        theme_->addItem(t("simple.settings.language.system"), QString());
+        theme_->addItem(t("simple.settings.theme.light"), QStringLiteral("light"));
+        theme_->addItem(t("simple.settings.theme.dark"), QStringLiteral("dark"));
+        theme_->setCurrentIndex(std::max(0, theme_->findData(themeChoice())));
+    }
     {
         static const QList<QPair<QString, QString>> names = {
             {QStringLiteral("de"), QStringLiteral("Deutsch")}, {QStringLiteral("en"), QStringLiteral("English")},
@@ -1276,17 +1337,17 @@ void MainWindow::refresh() {
         navChats_->setText(strings_.get(QStringLiteral("simple.nav.chats")) + (home.unread > 0 ? QStringLiteral("  \u25CF %1").arg(home.unread) : QString()));
         convs_->clear();
         for (const Conversation &conv : client_.chats()) {
-            QString name;
+            QString name = conv.name;
             for (const Contact &c : home.contacts) {
-                if (c.address == conv.address) name = c.name;
+                if (!conv.room && c.address == conv.address) name = c.name;
             }
             if (name.isEmpty()) continue;
-            QString preview = (conv.flags & 4) ? QString::fromUtf8("\xF0\x9F\x94\x94 ") + strings_.get(QStringLiteral("simple.chat.ping")) : conv.preview;
+            QString preview = conv.room && conv.preview.isEmpty() ? strings_.get(QStringLiteral("simple.chats.room.new")) : (conv.flags & 4) ? QString::fromUtf8("\xF0\x9F\x94\x94 ") + strings_.get(QStringLiteral("simple.chat.ping")) : conv.preview;
             if (conv.flags & 1) preview = ((conv.flags & 2) ? QStringLiteral("\u2713 ") : QStringLiteral("\u2026 ")) + preview;
             const QDateTime when = QDateTime::fromMSecsSinceEpoch(conv.timeMs);
-            const QString stamp = when.date() == QDate::currentDate() ? when.toString(QStringLiteral("HH:mm")) : QLocale().toString(when.date(), QLocale::ShortFormat);
+            const QString stamp = conv.timeMs == 0 ? QString() : when.date() == QDate::currentDate() ? when.toString(QStringLiteral("HH:mm")) : QLocale().toString(when.date(), QLocale::ShortFormat);
             const QString badge = conv.unread > 0 ? QStringLiteral("  \u25CF %1").arg(conv.unread) : QString();
-            auto *item = new QListWidgetItem(avatar(name), name + QStringLiteral("  \u00B7  ") + stamp + badge + QLatin1Char('\n') + preview);
+            auto *item = new QListWidgetItem(avatar(conv.room ? QStringLiteral("#") : name), name + (stamp.isEmpty() ? QString() : QStringLiteral("  \u00B7  ") + stamp) + badge + QLatin1Char('\n') + preview);
             if (conv.unread > 0) {
                 QFont f = item->font();
                 f.setBold(true);
@@ -1294,6 +1355,7 @@ void MainWindow::refresh() {
             }
             item->setData(Qt::UserRole, conv.address);
             item->setData(Qt::UserRole + 1, name);
+            item->setData(Qt::UserRole + 2, conv.room);
             convs_->addItem(item);
         }
         if (convs_->count() == 0) {

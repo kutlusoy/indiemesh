@@ -57,6 +57,9 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] `indiemesh status`, `indiemesh network`, `indiemesh contacts`, `indiemesh chat ADDRESS TEXT` work from a terminal while the window is open.
 - [ ] Windows: the installer or the zip starts without a warning that blocks it (note the warning; a signed build is a separate step). Linux: the AppImage or package starts on a clean user.
 
+- [ ] Appearance: Settings, Appearance, choose Dark, then Light, then System default; every screen (Home, chat, Settings, dialogs) changes at once and stays readable; with System default the app follows the system setting (Android: also after changing it in the system; Windows, macOS and Linux: also while the program runs).
+- [ ] Message list: make a room and write in it; the room shows in Chats with "#", its newest text and the author; a long press (right click on a PC) on a chat offers to delete it, on a room to leave it. In a room with two other people each has their own colour over the text.
+
 ## 8. Expert
 
 - [ ] Expert mode asks for a confirmation. It lists neighbours and routes; with the third device in reach, the routes number goes up.

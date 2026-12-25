@@ -1,4 +1,6 @@
 #include "controlclient.h"
+#include <algorithm>
+#include <limits>
 
 #include <QDir>
 #include <QFile>
@@ -113,8 +115,31 @@ QList<Conversation> ControlClient::chats() const {
                 preview += raw.at(i);
             }
         }
-        list.append({f.at(1), f.at(3).toLongLong(), f.at(4).toInt(), f.at(5).toInt(), preview});
+        list.append({f.at(1), f.at(3).toLongLong(), f.at(4).toInt(), f.at(5).toInt(), preview, false, QString()});
     }
+    QString rooms;
+    if (request({QStringLiteral("rooms")}, &rooms)) {
+        for (const QString &line : rooms.split(QLatin1Char('\n'))) {
+            const QStringList f = line.split(QLatin1Char('\t'));
+            if (f.size() < 9 || f.at(0) != QLatin1String("room")) continue;
+            QString preview;
+            const QString &raw = f.at(8);
+            for (int i = 0; i < raw.size(); ++i) {
+                if (raw.at(i) == QLatin1Char('\\') && i + 1 < raw.size()) {
+                    const QChar n = raw.at(++i);
+                    preview += n == QLatin1Char('n') || n == QLatin1Char('t') ? QLatin1Char(' ') : n;
+                } else {
+                    preview += raw.at(i);
+                }
+            }
+            const qint64 ms = f.at(6).toLongLong();
+            list.append({f.at(1), ms, f.at(7).toInt(), f.at(5).toInt(), preview, true, f.at(2)});
+        }
+    }
+    // One list, newest first; a room nobody wrote in yet stays on top.
+    std::stable_sort(list.begin(), list.end(), [](const Conversation &a, const Conversation &b) {
+        return (a.timeMs == 0 ? std::numeric_limits<qint64>::max() : a.timeMs) > (b.timeMs == 0 ? std::numeric_limits<qint64>::max() : b.timeMs);
+    });
     return list;
 }
 

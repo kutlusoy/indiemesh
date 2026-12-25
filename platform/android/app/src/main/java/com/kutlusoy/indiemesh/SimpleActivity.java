@@ -81,6 +81,8 @@ public final class SimpleActivity extends Activity {
     };
     /** The open conversation: a contact (chat-*) or a room (room-*). */
     private boolean chatRoom;
+    /** The conversation was opened from the message list, so Back returns there. */
+    private boolean fromList;
     private LinearLayout chatLog;
     private ScrollView chatScroll;
     private int chatShown = -1;
@@ -375,7 +377,7 @@ public final class SimpleActivity extends Activity {
                 show(Screen.HOME);
                 break;
             case CHAT:
-                show(chatRoom ? Screen.ROOMS : Screen.HOME);
+                show(chatRoom && !fromList ? Screen.ROOMS : Screen.HOME);
                 break;
             case ROOMS:
                 show(Screen.HOME);
@@ -439,7 +441,11 @@ public final class SimpleActivity extends Activity {
     private int accent() { return Color.parseColor(night() ? "#F1F1F2" : "#444444"); }
     private int onAccent() { return Color.parseColor(night() ? "#1B1C1F" : "#FFFFFF"); }
 
+    /** The look the owner chose: "light", "dark", or like the system. */
     private boolean night() {
+        String theme = prefs().getString("theme", "");
+        if (theme.equals("dark")) return true;
+        if (theme.equals("light")) return false;
         return (getResources().getConfiguration().uiMode
                 & android.content.res.Configuration.UI_MODE_NIGHT_MASK)
                 == android.content.res.Configuration.UI_MODE_NIGHT_YES;
@@ -558,11 +564,11 @@ public final class SimpleActivity extends Activity {
     }
 
     /** Runs `request` off the main thread and hands its answer to `then` on it. */
-    private void ask(java.util.function.Supplier<SimpleHost.Answer> request,
-                     java.util.function.Consumer<SimpleHost.Answer> then) {
+    private <T> void ask(java.util.function.Supplier<T> request,
+                     java.util.function.Consumer<T> then) {
         try {
             worker.execute(() -> {
-                SimpleHost.Answer answer = request.get();
+                T answer = request.get();
                 ui.post(() -> {
                     if (!destroyed) then.accept(answer);
                 });
@@ -924,13 +930,38 @@ public final class SimpleActivity extends Activity {
             for (String[] line : answer.lines) {
                 if (line.length >= 4 && line[0].equals("contact")) names.put(line[2], line[1]);
             }
-            ask(() -> SimpleHost.get().ask("chats"), listed -> {
+            ask(() -> {
+                SimpleHost.Answer chatsAnswer = SimpleHost.get().ask("chats");
+                SimpleHost.Answer roomsAnswer = SimpleHost.get().ask("rooms");
+                // One list, newest first: the conversations and the rooms.
+                java.util.List<Object[]> items = new java.util.ArrayList<>();
+                if (chatsAnswer != null) {
+                    for (String[] chat : chatsAnswer.lines) {
+                        if (chat.length >= 7 && chat[0].equals("chat") && names.containsKey(chat[1])) {
+                            items.add(new Object[] {parseLong(chat[3]), chat, Boolean.FALSE});
+                        }
+                    }
+                }
+                if (roomsAnswer != null) {
+                    for (String[] room : roomsAnswer.lines) {
+                        if (room.length >= 9 && room[0].equals("room")) {
+                            // The same fields as a chat: address, counter, time, flags, unread, text.
+                            String[] chat = {"room", room[1], "0", room[6], room[7].equals("1") ? "1" : "0", room[5],
+                                    room[8].isEmpty() ? t("simple.chats.room.new") : room[8]};
+                            items.add(new Object[] {parseLong(room[6]) == 0 ? Long.MAX_VALUE : parseLong(room[6]), chat, Boolean.TRUE, room[2]});
+                        }
+                    }
+                }
+                java.util.Collections.sort(items, (x, y) -> Long.compare((Long) y[0], (Long) x[0]));
+                return items;
+            }, listed -> {
                 if (listed == null || screen != Screen.HOME) return;
                 conversations.removeAllViews();
                 int shown = 0;
-                for (String[] chat : listed.lines) {
-                    if (chat.length < 7 || !chat[0].equals("chat") || !names.containsKey(chat[1])) continue;
-                    conversationRow(conversations, names.get(chat[1]), chat[1], chat);
+                for (Object[] item : listed) {
+                    String[] chat = (String[]) item[1];
+                    boolean isRoom = (Boolean) item[2];
+                    conversationRow(conversations, isRoom ? (String) item[3] : names.get(chat[1]), chat[1], chat, isRoom);
                     shown++;
                 }
                 if (shown == 0) {
@@ -946,7 +977,7 @@ public final class SimpleActivity extends Activity {
     }
 
     /** One conversation of the message list: avatar, name, newest message, time and the unread badge. */
-    private void conversationRow(LinearLayout list, String name, String address, String[] chat) {
+    private void conversationRow(LinearLayout list, String name, String address, String[] chat, boolean isRoom) {
         int flags = parse(chat[4]);
         int news = parse(chat[5]);
         boolean mine = (flags & 1) != 0;
@@ -965,11 +996,21 @@ public final class SimpleActivity extends Activity {
         row.setOnClickListener(v -> {
             contactName = name;
             contactAddress = address;
-            chatRoom = false;
+            chatRoom = isRoom;
+            fromList = true;
             homeTab = 0;
             show(Screen.CHAT);
         });
-        row.addView(avatar(name, 18), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        // A long press offers to delete the conversation or to leave the room.
+        row.setOnLongClickListener(v -> {
+            String drop = t(isRoom ? "simple.room.leave" : "simple.chat.clear");
+            new AlertDialog.Builder(this).setMessage(drop + ": " + name)
+                    .setPositiveButton(drop, (d, w) -> ask(
+                            () -> SimpleHost.get().ask(isRoom ? "room-leave" : "chat-clear", address), x -> show(Screen.HOME)))
+                    .setNegativeButton(t("simple.expert.cancel"), null).show();
+            return true;
+        });
+        row.addView(avatar(isRoom ? "#" : name, 18), new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(12), 0, dp(8), 0);
@@ -1166,6 +1207,7 @@ public final class SimpleActivity extends Activity {
         address.setGravity(Gravity.CENTER_HORIZONTAL);
         style(button(page, t("simple.chat.open"), v -> {
             chatRoom = false;
+            fromList = false;
             show(Screen.CHAT);
         }), true);
         button(page, t("simple.contact.rename"), v -> {
@@ -1265,7 +1307,7 @@ public final class SimpleActivity extends Activity {
         back.setTextSize(30);
         back.setTextColor(ink());
         back.setGravity(Gravity.CENTER);
-        back.setOnClickListener(v -> show(chatRoom ? Screen.ROOMS : Screen.HOME));
+        back.setOnClickListener(v -> show(chatRoom && !fromList ? Screen.ROOMS : Screen.HOME));
         head.addView(back, new LinearLayout.LayoutParams(dp(44), dp(44)));
         head.addView(avatar(contactName, 16), new LinearLayout.LayoutParams(dp(36), dp(36)));
         TextView who = new TextView(this);
@@ -1398,11 +1440,20 @@ public final class SimpleActivity extends Activity {
         }).show();
     }
 
-    private void bubble(String body, String stamp, boolean mine) {
+    private void bubble(String body, String stamp, boolean mine, String author) {
         LinearLayout cell = new LinearLayout(this);
         cell.setOrientation(LinearLayout.VERTICAL);
         cell.setPadding(dp(12), dp(8), dp(12), dp(6));
         cell.setBackground(rounded(mine ? accent() : card(), mine ? accent() : line(), 16));
+        if (author != null && !author.isEmpty()) {
+            // Every author has a colour of their own in a room, as in a chat on a channel.
+            TextView who = new TextView(this);
+            who.setText(author);
+            who.setTextSize(13);
+            who.setTypeface(null, android.graphics.Typeface.BOLD);
+            who.setTextColor(Color.HSVToColor(new float[] {Math.abs(author.hashCode()) % 360, 0.6f, night() ? 0.95f : 0.65f}));
+            cell.addView(who);
+        }
         TextView words = new TextView(this);
         words.setText(body);
         words.setTextSize(16);
@@ -1567,14 +1618,14 @@ public final class SimpleActivity extends Activity {
                 boolean mine = (flags & 1) != 0;
                 String mark = !mine || chatRoom ? "" : (flags & 2) != 0 ? " \u2713" : " \u2026";
                 String body = (flags & 4) != 0 ? "\uD83D\uDD14 " + t("simple.chat.ping") : unescape(line[chatRoom ? 5 : 4]);
-                if (chatRoom && !mine) body = line[4] + ": " + body;
+                String author = chatRoom && !mine ? line[4] : null;
                 long ms = 0;
                 try { ms = Long.parseLong(line[3]); } catch (NumberFormatException ignored) { }
                 while (next < sent.size() && parseLong(sent.get(next)[7]) <= ms) {
                     fileCard(sent.get(next++));
                     count++;
                 }
-                bubble(body, clock.format(new java.util.Date(ms)) + mark, mine);
+                bubble(body, clock.format(new java.util.Date(ms)) + mark, mine, author);
                 count++;
             }
             while (next < sent.size()) {
@@ -1657,6 +1708,7 @@ public final class SimpleActivity extends Activity {
                     contactName = title;
                     contactAddress = id;
                     chatRoom = true;
+                    fromList = false;
                     show(Screen.CHAT);
                 });
             }
@@ -1781,6 +1833,16 @@ public final class SimpleActivity extends Activity {
             new AlertDialog.Builder(this).setTitle(t("simple.settings.language"))
                     .setItems(names, (d, which) -> {
                         prefs().edit().putString("lang", which == 0 ? "" : SimpleText.LANGUAGES[which - 1][0]).apply();
+                        recreate();
+                    }).show();
+        });
+        String look = prefs().getString("theme", "");
+        button(general, t("simple.settings.theme") + ": " + t(look.equals("light") ? "simple.settings.theme.light"
+                : look.equals("dark") ? "simple.settings.theme.dark" : "simple.settings.language.system"), v -> {
+            String[] names = {t("simple.settings.language.system"), t("simple.settings.theme.light"), t("simple.settings.theme.dark")};
+            new AlertDialog.Builder(this).setTitle(t("simple.settings.theme"))
+                    .setItems(names, (d, which) -> {
+                        prefs().edit().putString("theme", which == 1 ? "light" : which == 2 ? "dark" : "").apply();
                         recreate();
                     }).show();
         });

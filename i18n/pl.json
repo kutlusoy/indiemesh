@@ -233,5 +233,9 @@
   "expert.trust.none": "Brak kontaktów.",
   "expert.log.title": "Ostatnie zdarzenia",
   "expert.log.empty": "Nic się jeszcze nie stało.",
+  "simple.settings.theme": "Wygląd",
+  "simple.settings.theme.light": "Jasny",
+  "simple.settings.theme.dark": "Ciemny",
+  "simple.chats.room.new": "Nowy pokój, nikt jeszcze nie napisał",
   "simple.dyndns.invalid": "Adres aktualizacji musi zaczynać się od https://"
 }

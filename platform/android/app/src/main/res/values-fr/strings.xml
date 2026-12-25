@@ -237,5 +237,9 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_trust_none" formatted="false">Pas encore de contacts.</string>
     <string name="expert_log_title" formatted="false">Événements récents</string>
     <string name="expert_log_empty" formatted="false">Rien pour l\'instant.</string>
+    <string name="simple_settings_theme" formatted="false">Apparence</string>
+    <string name="simple_settings_theme_light" formatted="false">Clair</string>
+    <string name="simple_settings_theme_dark" formatted="false">Sombre</string>
+    <string name="simple_chats_room_new" formatted="false">Nouveau salon, personne n\'a encore écrit</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'adresse de mise à jour doit commencer par https://</string>
 </resources>

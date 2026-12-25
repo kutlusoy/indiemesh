@@ -233,5 +233,9 @@
   "expert.trust.none": "还没有联系人。",
   "expert.log.title": "最近的事件",
   "expert.log.empty": "还没有事件。",
+  "simple.settings.theme": "外观",
+  "simple.settings.theme.light": "浅色",
+  "simple.settings.theme.dark": "深色",
+  "simple.chats.room.new": "新房间，还没有人发言",
   "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
 }
