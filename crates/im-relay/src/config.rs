@@ -26,7 +26,7 @@ pub struct Record {
     /// The status light is on when the pin is low.
     pub led_active_low: bool,
     pub led_pin: u8,
-    /// Neighbours on the radio, 1 to 8.
+    /// Neighbours on the radio, 1 to 16 (ESP-NOW takes 20 peers).
     pub neighbours: u8,
     /// Signature checks per second, 1 to 100.
     pub verify_per_second: u8,
@@ -127,7 +127,7 @@ impl Record {
         };
         let unused_seed = flags & HAS_SEED == 0 && bytes[16..48].iter().any(|b| *b != 0);
         let unused_keys = bytes[48 + 32 * count..LEN - 4].iter().any(|b| *b != 0);
-        let in_range = (1..=8).contains(&record.neighbours)
+        let in_range = (1..=16).contains(&record.neighbours)
             && (1..=100).contains(&record.verify_per_second)
             && (500..=600_000).contains(&record.beacon_ms)
             && (record.keys.is_empty() || (1..=count).contains(&usize::from(record.threshold)));
@@ -188,7 +188,7 @@ mod tests {
     fn values_out_of_range_are_not_taken_even_with_a_good_check() {
         for change in [
             |r: &mut Record| r.neighbours = 0,
-            |r: &mut Record| r.neighbours = 9,
+            |r: &mut Record| r.neighbours = 17,
             |r: &mut Record| r.verify_per_second = 0,
             |r: &mut Record| r.beacon_ms = 100,
             |r: &mut Record| r.threshold = 0,

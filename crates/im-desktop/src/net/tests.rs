@@ -1078,3 +1078,78 @@ fn a_program_carries_the_image_of_another_kind_of_device() {
     assert_eq!(again.carried(), vec![m]);
     let _ = fs::remove_dir_all(d);
 }
+
+/// A holder two hops away is reached over the mesh: the program in the middle only reports.
+#[test]
+fn an_update_is_fetched_from_a_holder_that_is_not_a_neighbour() {
+    use crate::update::Updates;
+    use im_core::identity::IdentityKey;
+    use im_update::{encode, Manifest, LINUX_X86_64};
+    let signers: Vec<IdentityKey> = (61..63)
+        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+        .collect();
+    let keys: Vec<[u8; 32]> = signers
+        .iter()
+        .map(|k| k.peer_id().unwrap().public_key())
+        .collect();
+    let image: Vec<u8> = (0..12_000u32).map(|i| (i * 11 + 1) as u8).collect();
+    let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let bytes = encode(&m, &sigs);
+    let stop = Arc::new(AtomicBool::new(false));
+    // role: 0 holds the image, 1 sits between (hears the announcement, takes nothing), 2 wants it.
+    let run = |name: &'static str, tcp: Option<u16>, role: u8| {
+        let stop = stop.clone();
+        let (keys, image, m, bytes) = (keys.clone(), image.clone(), m, bytes.clone());
+        let report = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
+        let out = report.clone();
+        let (tx, rx) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            let d = dir(name);
+            let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+            let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+            let pinned = keys;
+            net.updates = Updates::with(&d, pinned, 2, 100, LINUX_X86_64);
+            net.updates.set_exe(None);
+            if role == 0 {
+                net.updates.hold(m, bytes, image);
+            }
+            net.updates.set_auto(role == 2);
+            if let Some(tcp) = tcp {
+                assert!(net.connect(&mut app, &format!("127.0.0.1:{tcp}")).ok);
+            }
+            tx.send(net.ports().0).unwrap();
+            while !stop.load(Ordering::Relaxed) {
+                let events = app.tick(Duration::from_millis(2));
+                net.step(&mut app);
+                net.bridge(&mut app, &events);
+                let kept = net.updates.file().and_then(|f| fs::read(f).ok());
+                *out.lock().unwrap() = (
+                    format!("{:?}", net.updates.state()),
+                    kept.unwrap_or_default(),
+                );
+            }
+            let _ = fs::remove_dir_all(d);
+        });
+        (handle, report, rx.recv().unwrap())
+    };
+    let (ha, _, tcp_a) = run("far-a", None, 0);
+    let (hb, _, tcp_b) = run("far-b", Some(tcp_a), 1);
+    let (hc, rc, _) = run("far-c", Some(tcp_b), 2);
+    let end = Instant::now() + Duration::from_secs(120);
+    while Instant::now() < end && !rc.lock().unwrap().0.starts_with("Ready") {
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        rc.lock().unwrap().0.starts_with("Ready"),
+        "{:?}",
+        rc.lock().unwrap().0
+    );
+    assert_eq!(rc.lock().unwrap().1, image);
+    stop.store(true, Ordering::Relaxed);
+    for h in [ha, hb, hc] {
+        h.join().unwrap();
+    }
+}

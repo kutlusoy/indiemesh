@@ -62,6 +62,17 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] Expert mode asks for a confirmation. It lists neighbours and routes; with the third device in reach, the routes number goes up.
 - [ ] Limits show the defaults; saving a bad value (zero neighbours) is refused with a hint.
 - [ ] A remembered link can be forgotten.
+- [ ] Contact permissions: choose a contact, switch "May forward traffic for me" on, close the app and open it again: the switch is still on. Off again: the contact is not used as a relay.
+- [ ] Recent events: connect to a node, then see "connected to ..." at the top of the list; close the link on the other side and see "link closed".
+- [ ] Updates (PC with release keys in its build): the state shows `idle` with the version; with automatic updates off and an announcement in reach it shows the newer version and a button to fetch; Windows, macOS and Android show only the reminder, without the switch.
+
+## 8b. ESP32 boards and the flasher
+
+- [ ] The flasher (`indiemesh-flasher.exe`, `-linux`, `-macos`) opens, finds a plugged-in board (chip, flash size and port shown) and refuses a standalone node on a 2 MB board with a message.
+- [ ] Flash a board as standalone node, then as antenna; after it a PC with the desktop program finds the antenna. With a `relay.conf` beside the flasher (for example `neighbours = 6`) the window says the settings are written; a mistake in the file is named and nothing is written.
+- [ ] Two standalone boards 1 to 10 m apart: the status light changes from "no neighbour" to "neighbour"; a third board between them lights "relaying".
+- [ ] Updates over the air: with the release keys pinned, give a PC the signed manifest and image of the board kind (`update-carry`); a board nearby takes the update (auto update on in `relay.conf`), restarts on the new image and the light shows it is running; pulling the power during the transfer does not break the board (it starts the old image).
+- [ ] Measure and write down: free heap with 4 and with 8 neighbours, the time of one signature check, the current of a board that only listens (the numbers decide the default neighbour limit).
 
 ## 9. Report
 

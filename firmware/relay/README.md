@@ -7,7 +7,7 @@ Firmware for a board that is a node of IndieMesh by itself: no PC or phone neede
 ## Behaviour
 
 - First start: the identity is made from the hardware random number generator and kept in flash (two alternating sectors at the start of the NVS partition, so a power failure never loses it). The boot counter in the same record raises the announcement sequence at every start.
-- Beacon every 3 s. The smaller identity of a pair opens the session; anybody is accepted (the network is open). Up to 4 neighbours on one radio.
+- Beacon every 3 s. The smaller identity of a pair opens the session; anybody is accepted (the network is open). 4 neighbours on one radio by default, up to 16 (setting `neighbours`; the default is careful until the memory of a real board is measured).
 - Relays by default under the `lite` limits: announcements, data, service records and topics of others.
 - Status LED: short blink every 2 s alone, 1 Hz with a neighbour, fast while forwarding.
 
@@ -21,7 +21,7 @@ The settings are chosen when the board is flashed, without building: copy [tools
 | --- | --- | --- |
 | `IM_RELAY` | 1 | 0 builds an endpoint that forwards nothing |
 | `IM_BEACON_MS` | 3000 | beacon interval |
-| `IM_NEIGHBOURS` | 4 | neighbours, 1 to 8 |
+| `IM_NEIGHBOURS` | 4 | neighbours, 1 to 16 |
 | `IM_VERIFY_PER_SECOND` | 5 | signature checks per second |
 | `IM_LED_PIN` | 8 | GPIO of the status light |
 | `IM_LED_ACTIVE_LOW` | 1 | 1 if the light is on when the pin is low |

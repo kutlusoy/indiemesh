@@ -28,6 +28,10 @@ const FLOOR: &str = "update-floor";
 /// How long a new program must run before it counts as good.
 const CONFIRM: Duration = Duration::from_secs(120);
 const ASK: Duration = Duration::from_secs(3);
+/// How long a session over the mesh to a far holder may take before the neighbours are asked.
+const FAR: Duration = Duration::from_secs(40);
+/// Questions to the holder before the other neighbours are tried as well.
+const HOLDER_TRIES: u32 = 3;
 const MISSES: u32 = 30;
 const PAUSE: Duration = Duration::from_secs(60);
 /// A holder repeats its announcement now and then, and soon after a neighbour connects.
@@ -68,6 +72,14 @@ pub struct Updates {
     image: Vec<u8>,
     state: State,
     held: Carrier,
+    /// Who announced the image that is being fetched, and the session over the mesh that was
+    /// opened to reach it when it is not a neighbour.
+    holder: Option<PeerId>,
+    far: Option<(PeerId, Instant)>,
+    /// When the first try to reach the holder over the mesh began.
+    far_from: Option<Instant>,
+    /// Sessions over the mesh are accepted (a holder is asked by devices that are not neighbours).
+    accepting: bool,
     pause_until: Option<Instant>,
     subscribed: bool,
     started: Instant,
@@ -215,6 +227,10 @@ impl Updates {
             image: Vec::new(),
             state: if off { State::Off } else { State::Idle },
             held: Carrier::default(),
+            holder: None,
+            far: None,
+            far_from: None,
+            accepting: false,
             pause_until: None,
             subscribed: false,
             started: Instant::now(),
@@ -515,10 +531,14 @@ impl Updates {
                 .keep_subscribed(&[TopicId::from_bytes(topic(self.target))])
                 .is_ok();
         }
+        if !self.accepting && !self.held.is_empty() {
+            node.accept_routed(|_| true);
+            self.accepting = true;
+        }
         for event in events {
             match event {
                 Event::Topic(m) if m.topic.as_bytes() == &topic(self.target) => {
-                    self.hear(&m.payload)
+                    self.hear(&m.payload, m.publisher)
                 }
                 Event::Update { peer, data } => self.on_update(node, *peer, data),
                 Event::Connected(_) if !self.held.is_empty() => {
@@ -536,6 +556,8 @@ impl Updates {
         }
         if self.state == State::Fetching {
             self.ask(node);
+        } else if self.far.is_some() {
+            self.hang_up(node);
         }
         if self.announce_at.is_some_and(|t| Instant::now() >= t) {
             self.announce_at =
@@ -553,7 +575,7 @@ impl Updates {
         }
     }
 
-    fn hear(&mut self, payload: &[u8]) {
+    fn hear(&mut self, payload: &[u8], publisher: PeerId) {
         let Some(a) = Announcement::decode(payload) else {
             return;
         };
@@ -561,6 +583,9 @@ impl Updates {
             self.pending = None;
             self.misses = 0;
             self.image.clear();
+            self.holder = Some(publisher);
+            self.far = None;
+            self.far_from = None;
             self.client = match self.resume(&a) {
                 Some(client) => Some(client),
                 None => {
@@ -690,14 +715,46 @@ impl Updates {
             return;
         };
         let peers: Vec<PeerId> = node.peers().collect();
-        if peers.is_empty() {
-            return;
+        // The holder first. A holder that is not a neighbour is reached over the mesh: a session
+        // is opened to it (the routes are there, the announcement came the same way) and closed
+        // again when the fetch is over.
+        let mut target = None;
+        if let Some(holder) = self.holder.filter(|_| self.misses < HOLDER_TRIES) {
+            if peers.contains(&holder) {
+                target = Some(holder);
+            } else {
+                match self.far {
+                    None => {
+                        let since = *self.far_from.get_or_insert_with(Instant::now);
+                        if node
+                            .connect_routed(Node::dest_of(&holder), Some(holder))
+                            .is_ok()
+                        {
+                            self.far = Some((holder, Instant::now()));
+                        } else if since.elapsed() >= FAR {
+                            // No route (yet): the neighbours are asked instead.
+                            self.misses = HOLDER_TRIES;
+                        }
+                        return;
+                    }
+                    Some((_, at)) if at.elapsed() < FAR => return,
+                    Some(_) => self.misses = HOLDER_TRIES,
+                }
+            }
         }
-        if node
-            .send_update(peers[self.turn % peers.len()], &get.encode())
-            .is_ok()
-        {
+        let target = target.or_else(|| (!peers.is_empty()).then(|| peers[self.turn % peers.len()]));
+        let Some(target) = target else {
+            return;
+        };
+        if node.send_update(target, &get.encode()).is_ok() {
             self.pending = Some((get, Instant::now()));
+        }
+    }
+
+    /// The session over the mesh that was opened for a fetch is not needed any more.
+    fn hang_up(&mut self, node: &mut Node) {
+        if let Some((peer, _)) = self.far.take() {
+            let _ = node.close_peer(peer);
         }
     }
 
@@ -825,7 +882,8 @@ mod tests {
             board: 0,
             image: m.image_hash,
         };
-        first.hear(&a.encode());
+        let holder = signers[0].peer_id().unwrap();
+        first.hear(&a.encode(), holder);
         assert_eq!(first.state, State::Fetching);
         // Answer by hand until two chunks are in and kept, then "crash".
         while first.image.len() < im_update::CHUNK * 2 {
@@ -848,7 +906,7 @@ mod tests {
 
         let mut again = Updates::with(&dir, keys.clone(), 2, 100, LINUX_X86_64);
         again.set_auto(true);
-        again.hear(&a.encode());
+        again.hear(&a.encode(), holder);
         assert_eq!(again.state, State::Fetching);
         assert_eq!(again.image.len(), before, "the kept chunks are taken");
         assert_eq!(
@@ -863,6 +921,7 @@ mod tests {
                 ..a
             }
             .encode(),
+            holder,
         );
         assert!(other.image.is_empty());
         assert!(!other.partial("manifest").exists());
