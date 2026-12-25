@@ -1,6 +1,7 @@
 #include "chatwindow.h"
 
 #include <QClipboard>
+#include <QDateTime>
 #include <QDragEnterEvent>
 #include <QDropEvent>
 #include <QFile>
@@ -14,6 +15,7 @@
 #include <QLineEdit>
 #include <QMessageBox>
 #include <QtMath>
+#include <algorithm>
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
@@ -172,7 +174,7 @@ void ChatWindow::sendFile(const QString &path) {
     if (!client_.request({QStringLiteral("file-send"), address_, path}, &answer)) return;
     const Note note = ControlClient::parseNote(answer);
     if (!note.ok) QMessageBox::warning(this, QStringLiteral("IndieMesh"), strings_.format(note.key, note.args));
-    reloadFiles();
+    reload();
 }
 
 void ChatWindow::dragEnterEvent(QDragEnterEvent *event) {
@@ -192,6 +194,7 @@ void ChatWindow::reloadFiles() {
     if (!client_.request({QStringLiteral("files"), address_}, &answer)) return;
     const QString keep = files_->currentItem() ? files_->currentItem()->data(Qt::UserRole).toString() : QString();
     QStringList texts, ids, states;
+    fileLog_.clear();
     for (const QString &line : answer.split(QLatin1Char('\n'))) {
         const QStringList f = line.split(QLatin1Char('\t'));
         if (f.size() < 7 || f.at(0) != QLatin1String("file")) continue;
@@ -201,9 +204,16 @@ void ChatWindow::reloadFiles() {
         QString state = f.at(5);
         QString label = strings_.get(QStringLiteral("simple.file.") + (state == QLatin1String("offered") && mine ? QStringLiteral("waiting") : state));
         if (state == QLatin1String("active") && size > 0) label += QStringLiteral(" %1%").arg(int(f.at(4).toDouble() * 100 / size));
-        texts << QStringLiteral("%1 %2  %3 \u00B7 %4").arg(mine ? QStringLiteral(">") : QStringLiteral("<"), unescape(f.at(6)), sizeText, label);
+        const QString text = QStringLiteral("%1 %2  %3 \u00B7 %4").arg(mine ? QStringLiteral(">") : QStringLiteral("<"), unescape(f.at(6)), sizeText, label);
+        if (f.size() >= 8) {
+            const qint64 ms = f.at(7).toLongLong();
+            fileLog_ << qMakePair(ms, text + QStringLiteral("  ") + QDateTime::fromMSecsSinceEpoch(ms).toString(QStringLiteral("HH:mm")));
+        }
+        // The list below the log only holds what can be answered or saved.
+        if (mine || state == QLatin1String("failed") || state == QLatin1String("refused")) continue;
+        texts << text;
         ids << f.at(1);
-        states << (mine ? QStringLiteral("out-") : QStringLiteral("in-")) + state;
+        states << QStringLiteral("in-") + state;
     }
     files_->blockSignals(true);
     files_->clear();
@@ -241,7 +251,7 @@ void ChatWindow::fileAction(const QString &command) {
     if (!client_.request(request, &answer)) return;
     const Note note = ControlClient::parseNote(answer);
     if (!note.ok) QMessageBox::warning(this, QStringLiteral("IndieMesh"), strings_.format(note.key, note.args));
-    reloadFiles();
+    reload();
 }
 
 void ChatWindow::reload() {
@@ -250,15 +260,25 @@ void ChatWindow::reload() {
     if (!client_.request({room_ ? QStringLiteral("room-log") : QStringLiteral("chat-log"), address_, QStringLiteral("0")}, &answer)) return;
     QStringList out;
     int count = 0;
+    std::sort(fileLog_.begin(), fileLog_.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
+    int nextFile = 0;
     for (const QString &line : answer.split(QLatin1Char('\n'))) {
         const QStringList f = line.split(QLatin1Char('\t'));
         if (f.size() < (room_ ? 6 : 5) || f.at(0) != QLatin1String("msg")) continue;
+        while (nextFile < fileLog_.size() && fileLog_.at(nextFile).first <= f.at(3).toLongLong()) {
+            out << fileLog_.at(nextFile++).second;
+            ++count;
+        }
         const int flags = f.at(2).toInt();
         const bool mine = (flags & 1) != 0;
         const QString body = (flags & 4) ? QString::fromUtf8("\xF0\x9F\x94\x94 ") + strings_.get(QStringLiteral("simple.chat.ping")) : room_ && !mine ? f.at(4) + QStringLiteral(": ") + unescape(f.at(5)) : unescape(f.at(room_ ? 5 : 4));
         const QString mark = !mine || room_ ? QString() : (flags & 2) ? QStringLiteral(" \u2713") : QStringLiteral(" \u2026");
         const QString time = QDateTime::fromMSecsSinceEpoch(f.at(3).toLongLong()).toString(QStringLiteral("HH:mm"));
         out << QStringLiteral("%1 %2  %3%4").arg(mine ? QStringLiteral(">") : QStringLiteral("<"), body, time, mark);
+        ++count;
+    }
+    while (nextFile < fileLog_.size()) {
+        out << fileLog_.at(nextFile++).second;
         ++count;
     }
     if (count > 0 && isActiveWindow()) {
