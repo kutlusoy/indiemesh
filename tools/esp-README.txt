@@ -83,6 +83,11 @@ Standalone boards can update themselves from signed images that neighbours carry
 run well for two minutes, the board goes back to the old one. Only images signed by the release
 keys that are built in are accepted. The files in update/ are what such images are made from.
 
+A board that has no neighbour board can get its update from a PC or phone that runs the IndieMesh
+program: the release has a second file, indiemesh-update-<version>.zip, with a signed manifest and
+an image per chip. Give the pair for your chip to the program (command update-carry, or copy both
+files into the folder carry/ of its data folder). The program then offers it to the boards nearby.
+
 
 If something goes wrong
 -----------------------
