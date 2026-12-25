@@ -37,7 +37,10 @@ const PAUSE: Duration = Duration::from_secs(60);
 /// A holder repeats its announcement now and then, and soon after a neighbour connects.
 const REANNOUNCE: Duration = Duration::from_secs(600);
 const AFTER_CONNECT: Duration = Duration::from_secs(2);
-const REPEAT: Duration = Duration::from_secs(8);
+/// After a neighbour connected the first announcement can be lost while routes form: it is
+/// repeated after 4, 8, 16, 32, 64 and 128 seconds, then every `REANNOUNCE`.
+const REPEAT: Duration = Duration::from_secs(4);
+const REPEATS: u8 = 6;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum State {
@@ -90,6 +93,8 @@ pub struct Updates {
     announce_at: Option<Instant>,
     /// Quick repeats left after a neighbour connected: the first one can be lost while routes form.
     repeats: u8,
+    /// Neighbours at the last poll.
+    neighbours: usize,
 }
 
 /// `major.minor.patch` as one number that grows with the version.
@@ -238,6 +243,7 @@ impl Updates {
             exe: None,
             announce_at: None,
             repeats: 0,
+            neighbours: 0,
         };
         if !off {
             updates.reload();
@@ -354,7 +360,7 @@ impl Updates {
             .ok()?;
         self.held.add(held);
         self.announce_at = Some(Instant::now());
-        self.repeats = 3;
+        self.repeats = REPEATS;
         Some(())
     }
 
@@ -535,16 +541,20 @@ impl Updates {
             node.accept_routed(|_| true);
             self.accepting = true;
         }
+        // A new neighbour: announce soon (counted here, not from the connect event, which a
+        // busy program can miss).
+        let near = node.peers().count();
+        if near > self.neighbours && !self.held.is_empty() {
+            self.announce_at = Some(Instant::now() + AFTER_CONNECT);
+            self.repeats = REPEATS;
+        }
+        self.neighbours = near;
         for event in events {
             match event {
                 Event::Topic(m) if m.topic.as_bytes() == &topic(self.target) => {
                     self.hear(&m.payload, m.publisher)
                 }
                 Event::Update { peer, data } => self.on_update(node, *peer, data),
-                Event::Connected(_) if !self.held.is_empty() => {
-                    self.announce_at = Some(Instant::now() + AFTER_CONNECT);
-                    self.repeats = 3;
-                }
                 _ => {}
             }
         }
@@ -560,8 +570,14 @@ impl Updates {
             self.hang_up(node);
         }
         if self.announce_at.is_some_and(|t| Instant::now() >= t) {
-            self.announce_at =
-                Some(Instant::now() + if self.repeats > 0 { REPEAT } else { REANNOUNCE });
+            self.announce_at = Some(
+                Instant::now()
+                    + if self.repeats > 0 {
+                        REPEAT * (1 << (REPEATS - self.repeats))
+                    } else {
+                        REANNOUNCE
+                    },
+            );
             self.repeats = self.repeats.saturating_sub(1);
             for m in self.held.manifests() {
                 let a = Announcement {

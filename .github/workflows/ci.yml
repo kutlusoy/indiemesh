@@ -112,7 +112,7 @@ jobs:
         with:
           persist-credentials: false
       - run: |
-          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf --target riscv32imac-unknown-none-elf
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --component clippy --target riscv32imc-unknown-none-elf --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
           sh -c 'cd firmware/dongle && ./build.sh'
           sh -c 'cd firmware/relay && ./build.sh'
