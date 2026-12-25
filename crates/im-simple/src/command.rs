@@ -402,8 +402,10 @@ pub fn run(
         ("chats", []) => {
             let mut out = String::from("ok\n");
             for s in app.easy().chat_summaries() {
-                let flags =
-                    u8::from(s.outgoing) | (u8::from(s.delivered) << 1) | (u8::from(s.ping) << 2);
+                let flags = u8::from(s.outgoing)
+                    | (u8::from(s.delivered) << 1)
+                    | (u8::from(s.ping) << 2)
+                    | (u8::from(s.file) << 3);
                 let preview: String = s.text.chars().take(60).collect();
                 out.push_str(&format!(
                     "chat\t{}\t{}\t{}\t{flags}\t{}\t{}\n",
@@ -429,13 +431,31 @@ pub fn run(
         ("rooms", []) => {
             let mut out = String::from("ok\n");
             for room in app.easy().rooms() {
+                let id = im_app::room::id_text(&room.id);
+                // The newest text with its author, for the message list.
+                let preview = app
+                    .easy()
+                    .room_log(&id, 0)
+                    .ok()
+                    .and_then(|log| log.last().cloned())
+                    .map(|(entry, who)| {
+                        let text: String = entry.text.chars().take(60).collect();
+                        if room.last_mine {
+                            text
+                        } else {
+                            format!("{who}: {text}")
+                        }
+                    })
+                    .unwrap_or_default();
                 out.push_str(&format!(
-                    "room\t{}\t{}\t{}\t{}\t{}\n",
-                    im_app::room::id_text(&room.id),
+                    "room\t{id}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
                     room.name.replace(['\t', '\n', '\r'], " "),
                     room.end_ms,
                     room.members,
-                    room.unread
+                    room.unread,
+                    room.last_ms,
+                    u8::from(room.last_mine),
+                    escape(&preview)
                 ));
             }
             out
@@ -812,6 +832,11 @@ mod tests {
             "ok\tsimple.done\n"
         );
         assert!(ask("room-log", &[&id, "0"], &mut quit).contains("\thi\\nthere\n"));
+        // The list shows the newest text of the room: time, mine (1), the text.
+        let listed = ask("rooms", &[], &mut quit);
+        let fields: Vec<&str> = listed.lines().nth(1).unwrap().split('\t').collect();
+        assert!(fields[6].parse::<u64>().unwrap() > 0 && fields[7] == "1");
+        assert_eq!(fields[8], "hi\\nthere");
         assert_eq!(
             ask("room-join", &["nonsense"], &mut quit),
             "err\tsimple.error.invite\n"

@@ -17,6 +17,8 @@ im-app = { path = "../crates/im-app" }
 im-radio = { path = "../crates/im-radio" }
 im-discovery = { path = "../crates/im-discovery", features = ["beacon"] }
 im-backup = { path = "../crates/im-backup" }
+im-update = { path = "../crates/im-update" }
+im-relay = { path = "../crates/im-relay" }
 
 [workspace]
 
@@ -65,5 +67,11 @@ doc = false
 [[bin]]
 name = "backup_text"
 path = "fuzz_targets/backup_text.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "update_wire"
+path = "fuzz_targets/update_wire.rs"
 test = false
 doc = false

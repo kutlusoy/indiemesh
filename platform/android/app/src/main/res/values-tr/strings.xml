@@ -237,5 +237,13 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_trust_none" formatted="false">Henüz kişi yok.</string>
     <string name="expert_log_title" formatted="false">Son olaylar</string>
     <string name="expert_log_empty" formatted="false">Henüz bir şey olmadı.</string>
+    <string name="simple_settings_theme" formatted="false">Görünüm</string>
+    <string name="simple_settings_theme_light" formatted="false">Açık</string>
+    <string name="simple_settings_theme_dark" formatted="false">Koyu</string>
+    <string name="simple_chats_room_new" formatted="false">Yeni oda, henüz kimse yazmadı</string>
+    <string name="simple_settings_chatstyle" formatted="false">Sohbet stili</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">Balonlar</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">Satırlar</string>
+    <string name="simple_chat_you" formatted="false">Sen</string>
     <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
 </resources>

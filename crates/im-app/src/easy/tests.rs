@@ -447,6 +447,13 @@ fn a_file_goes_to_a_contact_and_the_list_survives_a_restart() {
         b.poll(Duration::from_millis(2));
     }
     assert!(a.chat_changed());
+    // The file is the newest entry of the conversation on both sides, with no text at all.
+    for side in [&a, &b] {
+        let list = side.chat_summaries();
+        assert_eq!(list.len(), 1);
+        assert!(list[0].file && list[0].text == "hello.txt");
+    }
+    assert!(a.chat_summaries()[0].outgoing && !b.chat_summaries()[0].outgoing);
     let state = b.save();
     let mut again = Easy::restore(identity(2), &state).unwrap();
     again.set_file_dir(base.join("b")).unwrap();

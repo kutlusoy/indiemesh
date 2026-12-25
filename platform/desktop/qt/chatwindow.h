@@ -12,6 +12,7 @@ class QDropEvent;
 class QLineEdit;
 class QListWidget;
 class QPlainTextEdit;
+class QTextEdit;
 class QPushButton;
 
 // One conversation in a window of its own: the log of `chat-log`, an input
@@ -36,7 +37,8 @@ private:
     QString address_;
     QString name_;
     bool room_;
-    QPlainTextEdit *log_;
+    QTextEdit *log_;
+    QString shownHtml_;
     QLineEdit *input_;
     QPushButton *send_, *clear_, *share_, *attach_, *ping_, *accept_, *decline_, *save_;
     QListWidget *files_;

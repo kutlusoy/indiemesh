@@ -118,6 +118,8 @@ pub struct ChatSummary {
     pub outgoing: bool,
     pub delivered: bool,
     pub ping: bool,
+    /// The newest thing is a file; `text` is its name.
+    pub file: bool,
     pub text: String,
     pub unread: usize,
 }
@@ -774,7 +776,8 @@ impl Easy {
 
     /// One line per conversation for the message list, newest first.
     pub fn chat_summaries(&self) -> Vec<ChatSummary> {
-        self.chat
+        let mut list: Vec<ChatSummary> = self
+            .chat
             .summaries()
             .into_iter()
             .map(|(peer, e, unread)| ChatSummary {
@@ -784,10 +787,38 @@ impl Easy {
                 outgoing: e.outgoing,
                 delivered: e.delivered,
                 ping: e.ping,
+                file: false,
                 text: e.text.clone(),
                 unread,
             })
-            .collect()
+            .collect();
+        // A file newer than the newest text is the newest entry of its conversation.
+        for file in self.files.iter().flat_map(Files::newest_per_peer) {
+            let address = Address::from_peer_id(&file.peer);
+            match list.iter_mut().find(|s| s.address == address) {
+                Some(s) if s.time_ms >= file.time_ms => {}
+                found => {
+                    let (counter, unread) =
+                        found.as_ref().map_or((0, 0), |s| (s.counter, s.unread));
+                    let entry = ChatSummary {
+                        address,
+                        counter,
+                        time_ms: file.time_ms,
+                        outgoing: file.outgoing,
+                        delivered: false,
+                        ping: false,
+                        file: true,
+                        text: file.name.clone(),
+                        unread,
+                    };
+                    match found {
+                        Some(s) => *s = entry,
+                        None => list.push(entry),
+                    }
+                }
+            }
+        }
+        list
     }
 
     pub fn chat_clear(&mut self, text: &str) -> Result<(), EasyError> {

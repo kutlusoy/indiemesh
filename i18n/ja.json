@@ -233,5 +233,13 @@
   "expert.trust.none": "連絡先はまだありません。",
   "expert.log.title": "最近の出来事",
   "expert.log.empty": "まだ何もありません。",
+  "simple.settings.theme": "外観",
+  "simple.settings.theme.light": "ライト",
+  "simple.settings.theme.dark": "ダーク",
+  "simple.chats.room.new": "新しいルーム、まだ誰も書いていません",
+  "simple.settings.chatstyle": "チャットの表示",
+  "simple.settings.chatstyle.bubbles": "吹き出し",
+  "simple.settings.chatstyle.lines": "行",
+  "simple.chat.you": "あなた",
   "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。"
 }

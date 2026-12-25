@@ -237,5 +237,13 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_trust_none" formatted="false">No contacts yet.</string>
     <string name="expert_log_title" formatted="false">Recent events</string>
     <string name="expert_log_empty" formatted="false">Nothing happened yet.</string>
+    <string name="simple_settings_theme" formatted="false">Appearance</string>
+    <string name="simple_settings_theme_light" formatted="false">Light</string>
+    <string name="simple_settings_theme_dark" formatted="false">Dark</string>
+    <string name="simple_chats_room_new" formatted="false">New room, nobody has written yet</string>
+    <string name="simple_settings_chatstyle" formatted="false">Chat style</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">Bubbles</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">Lines</string>
+    <string name="simple_chat_you" formatted="false">You</string>
     <string name="simple_dyndns_invalid" formatted="false">The update address must start with https://</string>
 </resources>

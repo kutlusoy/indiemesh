@@ -34,6 +34,8 @@ public:
     // The two places of Home: 0 chats, 1 me.
     void selectTab(int index);
     void openChat(const QString &address, const QString &name);
+    void applyTheme();
+    void openRoom(const QString &id, const QString &name);
     Page current() const;
     // Texts that still show a raw catalogue key (for the self test).
     QStringList missingTexts();
@@ -147,6 +149,10 @@ private:
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;
     QLabel *languageLabel_;
+    QLabel *themeLabel_;
+    QLabel *styleLabel_;
+    QComboBox *style_;
+    QComboBox *theme_;
     QComboBox *language_;
     QLabel *roomsTitle_, *roomsNewTitle_, *roomsJoinTitle_, *roomInfo_;
     QListWidget *roomsList_;

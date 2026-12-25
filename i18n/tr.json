@@ -233,5 +233,13 @@
   "expert.trust.none": "Henüz kişi yok.",
   "expert.log.title": "Son olaylar",
   "expert.log.empty": "Henüz bir şey olmadı.",
+  "simple.settings.theme": "Görünüm",
+  "simple.settings.theme.light": "Açık",
+  "simple.settings.theme.dark": "Koyu",
+  "simple.chats.room.new": "Yeni oda, henüz kimse yazmadı",
+  "simple.settings.chatstyle": "Sohbet stili",
+  "simple.settings.chatstyle.bubbles": "Balonlar",
+  "simple.settings.chatstyle.lines": "Satırlar",
+  "simple.chat.you": "Sen",
   "simple.dyndns.invalid": "Güncelleme adresi https:// ile başlamalıdır."
 }

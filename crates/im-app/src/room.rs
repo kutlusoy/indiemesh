@@ -204,6 +204,10 @@ pub struct Info {
     /// People heard lately, the own device not counted.
     pub members: usize,
     pub unread: usize,
+    /// Time of the newest text, 0 for a room that is still empty.
+    pub last_ms: u64,
+    /// Whether the newest text is the own one.
+    pub last_mine: bool,
 }
 
 struct Chan {
@@ -419,6 +423,8 @@ impl Rooms {
                     .iter()
                     .filter(|e| e.counter > r.read && e.author.is_some())
                     .count(),
+                last_ms: r.log.back().map_or(0, |e| e.time_ms),
+                last_mine: r.log.back().is_some_and(|e| e.author.is_none()),
             })
             .collect()
     }

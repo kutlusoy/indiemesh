@@ -29,6 +29,9 @@ struct Conversation {
     int flags = 0;  // 1 sent by me, 2 delivered, 4 ping
     int unread = 0;
     QString preview;
+    // A room of the message list: its id is `address`, its name is here.
+    bool room = false;
+    QString name;
 };
 
 struct Home {

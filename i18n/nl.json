@@ -233,5 +233,13 @@
   "expert.trust.none": "Nog geen contacten.",
   "expert.log.title": "Recente gebeurtenissen",
   "expert.log.empty": "Nog niets gebeurd.",
+  "simple.settings.theme": "Weergave",
+  "simple.settings.theme.light": "Licht",
+  "simple.settings.theme.dark": "Donker",
+  "simple.chats.room.new": "Nieuwe ruimte, nog niemand heeft geschreven",
+  "simple.settings.chatstyle": "Chatstijl",
+  "simple.settings.chatstyle.bubbles": "Ballonnen",
+  "simple.settings.chatstyle.lines": "Regels",
+  "simple.chat.you": "Jij",
   "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen."
 }

@@ -233,5 +233,13 @@
   "expert.trust.none": "Ainda sem contactos.",
   "expert.log.title": "Eventos recentes",
   "expert.log.empty": "Ainda nada aconteceu.",
+  "simple.settings.theme": "Aparência",
+  "simple.settings.theme.light": "Claro",
+  "simple.settings.theme.dark": "Escuro",
+  "simple.chats.room.new": "Sala nova, ninguém escreveu ainda",
+  "simple.settings.chatstyle": "Estilo do chat",
+  "simple.settings.chatstyle.bubbles": "Balões",
+  "simple.settings.chatstyle.lines": "Linhas",
+  "simple.chat.you": "Você",
   "simple.dyndns.invalid": "O endereço de atualização tem de começar por https://"
 }

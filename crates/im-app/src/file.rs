@@ -375,6 +375,18 @@ impl Files {
             .collect()
     }
 
+    /// The newest transfer of every contact, outside rooms, for the message list.
+    pub fn newest_per_peer(&self) -> Vec<Info> {
+        let mut newest: HashMap<PeerId, &Info> = HashMap::new();
+        for item in self.items.iter().filter(|i| i.info.room.is_none()) {
+            let slot = newest.entry(item.info.peer).or_insert(&item.info);
+            if item.info.time_ms > slot.time_ms {
+                *slot = &item.info;
+            }
+        }
+        newest.into_values().cloned().collect()
+    }
+
     /// Transfers of one room: received ones by author, and each sent file once, with the
     /// number of members it went to and the number that have it.
     pub fn list_room(&self, room: &[u8; 16]) -> Vec<Info> {

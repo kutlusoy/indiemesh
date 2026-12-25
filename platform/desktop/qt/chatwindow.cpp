@@ -17,6 +17,8 @@
 #include <QtMath>
 #include <algorithm>
 #include <QPlainTextEdit>
+#include <QSettings>
+#include <QTextEdit>
 #include <QPushButton>
 #include <QScrollBar>
 #include <QVBoxLayout>
@@ -52,7 +54,7 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     setAttribute(Qt::WA_DeleteOnClose, false);
     resize(420, 520);
     setObjectName(QStringLiteral("page"));
-    log_ = new QPlainTextEdit;
+    log_ = new QTextEdit;
     log_->setReadOnly(true);
     input_ = new QLineEdit;
     send_ = new QPushButton;
@@ -258,6 +260,18 @@ void ChatWindow::reload() {
     reloadFiles();
     QString answer;
     if (!client_.request({room_ ? QStringLiteral("room-log") : QStringLiteral("chat-log"), address_, QStringLiteral("0")}, &answer)) return;
+    if (room_) {
+        // The head of a room: how many people were heard lately.
+        QString rooms;
+        if (client_.request({QStringLiteral("rooms")}, &rooms)) {
+            for (const QString &line : rooms.split(QLatin1Char('\n'))) {
+                const QStringList r = line.split(QLatin1Char('\t'));
+                if (r.size() >= 6 && r.at(0) == QLatin1String("room") && r.at(1) == address_) {
+                    setWindowTitle(name_ + QStringLiteral("  \u00B7  ") + strings_.format(QStringLiteral("simple.room.members"), {{QStringLiteral("count"), r.at(4)}}));
+                }
+            }
+        }
+    }
     QStringList out;
     int count = 0;
     std::sort(fileLog_.begin(), fileLog_.end(), [](const auto &a, const auto &b) { return a.first < b.first; });
@@ -266,29 +280,50 @@ void ChatWindow::reload() {
         const QStringList f = line.split(QLatin1Char('\t'));
         if (f.size() < (room_ ? 6 : 5) || f.at(0) != QLatin1String("msg")) continue;
         while (nextFile < fileLog_.size() && fileLog_.at(nextFile).first <= f.at(3).toLongLong()) {
-            out << fileLog_.at(nextFile++).second;
+            out << QStringLiteral("<p>%1</p>").arg(fileLog_.at(nextFile++).second.toHtmlEscaped());
             ++count;
         }
         const int flags = f.at(2).toInt();
         const bool mine = (flags & 1) != 0;
-        const QString body = (flags & 4) ? QString::fromUtf8("\xF0\x9F\x94\x94 ") + strings_.get(QStringLiteral("simple.chat.ping")) : room_ && !mine ? f.at(4) + QStringLiteral(": ") + unescape(f.at(5)) : unescape(f.at(room_ ? 5 : 4));
+        const QString body = (flags & 4) ? QString::fromUtf8("\xF0\x9F\x94\x94 ") + strings_.get(QStringLiteral("simple.chat.ping")) : unescape(f.at(room_ ? 5 : 4));
         const QString mark = !mine || room_ ? QString() : (flags & 2) ? QStringLiteral(" \u2713") : QStringLiteral(" \u2026");
         const QString time = QDateTime::fromMSecsSinceEpoch(f.at(3).toLongLong()).toString(QStringLiteral("HH:mm"));
-        out << QStringLiteral("%1 %2  %3%4").arg(mine ? QStringLiteral(">") : QStringLiteral("<"), body, time, mark);
+        // Every author of a room has a colour of their own, like a chat on a channel.
+        const bool lines = QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).value(QStringLiteral("chatstyle")).toString() == QLatin1String("lines");
+        const bool night = qApp->property("night").toBool();
+        const QString muted = night ? QStringLiteral("#9b9fa7") : QStringLiteral("#646870");
+        QString who;
+        if ((room_ && !mine) || lines) {
+            const QString name = mine ? strings_.get(QStringLiteral("simple.chat.you")) : room_ ? f.at(4) : name_;
+            uint h = 0;
+            for (QChar ch : name) h = h * 31 + ch.unicode();
+            const QColor c = mine ? QColor(muted) : QColor::fromHsv(static_cast<int>(h % 360), 160, night ? 240 : 150);
+            who = QStringLiteral("<b style=\"color:%1\">%2</b><br>").arg(c.name(), name.toHtmlEscaped());
+        }
+        if (lines) {
+            out << QStringLiteral("<p style=\"margin:6px 0\">%1%2 <small style=\"color:%3\">%4%5</small></p>")
+                       .arg(who, body.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")), muted, time, mark);
+            ++count;
+            continue;
+        }
+        out << QStringLiteral("<p align=\"%1\" style=\"margin:6px %2px 6px %3px\">%4%5 <small style=\"color:%6\">%7%8</small></p>")
+                   .arg(mine ? QStringLiteral("right") : QStringLiteral("left"), mine ? QStringLiteral("0") : QStringLiteral("40"),
+                        mine ? QStringLiteral("40") : QStringLiteral("0"), who, body.toHtmlEscaped().replace(QLatin1Char('\n'), QStringLiteral("<br>")), muted, time, mark);
         ++count;
     }
     while (nextFile < fileLog_.size()) {
-        out << fileLog_.at(nextFile++).second;
+        out << QStringLiteral("<p>%1</p>").arg(fileLog_.at(nextFile++).second.toHtmlEscaped());
         ++count;
     }
     if (count > 0 && isActiveWindow()) {
         QString ignored;
         client_.request({room_ ? QStringLiteral("room-read") : QStringLiteral("chat-read"), address_}, &ignored);
     }
-    if (count == 0) out << strings_.get(QStringLiteral("simple.chat.empty"));
-    const QString text = out.join(QStringLiteral("\n\n"));
-    if (text == log_->toPlainText()) return;
-    log_->setPlainText(text);
+    if (count == 0) out << QStringLiteral("<p>%1</p>").arg(strings_.get(QStringLiteral("simple.chat.empty")).toHtmlEscaped());
+    const QString text = out.join(QString());
+    if (text == shownHtml_) return;
+    shownHtml_ = text;
+    log_->setHtml(text);
     if (count != shown_) {
         shown_ = count;
         log_->verticalScrollBar()->setValue(log_->verticalScrollBar()->maximum());

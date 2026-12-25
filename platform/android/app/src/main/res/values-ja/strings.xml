@@ -237,5 +237,13 @@
     <string name="expert_trust_none" formatted="false">連絡先はまだありません。</string>
     <string name="expert_log_title" formatted="false">最近の出来事</string>
     <string name="expert_log_empty" formatted="false">まだ何もありません。</string>
+    <string name="simple_settings_theme" formatted="false">外観</string>
+    <string name="simple_settings_theme_light" formatted="false">ライト</string>
+    <string name="simple_settings_theme_dark" formatted="false">ダーク</string>
+    <string name="simple_chats_room_new" formatted="false">新しいルーム、まだ誰も書いていません</string>
+    <string name="simple_settings_chatstyle" formatted="false">チャットの表示</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">吹き出し</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">行</string>
+    <string name="simple_chat_you" formatted="false">あなた</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

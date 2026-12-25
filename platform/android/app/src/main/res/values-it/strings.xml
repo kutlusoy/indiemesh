@@ -237,5 +237,13 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="expert_trust_none" formatted="false">Ancora nessun contatto.</string>
     <string name="expert_log_title" formatted="false">Eventi recenti</string>
     <string name="expert_log_empty" formatted="false">Ancora nulla.</string>
+    <string name="simple_settings_theme" formatted="false">Aspetto</string>
+    <string name="simple_settings_theme_light" formatted="false">Chiaro</string>
+    <string name="simple_settings_theme_dark" formatted="false">Scuro</string>
+    <string name="simple_chats_room_new" formatted="false">Nuova stanza, nessuno ha ancora scritto</string>
+    <string name="simple_settings_chatstyle" formatted="false">Stile della chat</string>
+    <string name="simple_settings_chatstyle_bubbles" formatted="false">Fumetti</string>
+    <string name="simple_settings_chatstyle_lines" formatted="false">Righe</string>
+    <string name="simple_chat_you" formatted="false">Tu</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'indirizzo di aggiornamento deve iniziare con https://</string>
 </resources>
