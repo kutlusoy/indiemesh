@@ -27,8 +27,9 @@ verify_per_second = 5
 led_pin = 8
 led_active_low = yes
 
-# Install a newer signed image by itself. no (the default): the board only reports it.
-auto_update = no
+# Install a newer signed image by itself. yes (the default): a board has no screen to confirm
+# on, and it only takes images that enough of the pinned keys signed. no: it only reports it.
+auto_update = yes
 
 # Release keys that updates must be signed by: up to 8 keys of 64 hexadecimal digits, separated
 # by commas, and how many of them must sign. Without keys no update is ever accepted.

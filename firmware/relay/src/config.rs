@@ -94,9 +94,9 @@ pub mod update {
     /// `IM_BOARD`: the board model for manifests that name one (default 0: any board).
     pub const BOARD: u16 = number(option_env!("IM_BOARD"), 0) as u16;
 
-    /// `IM_AUTO_UPDATE=1`: install a newer signed image on its own. Off by default: a board
-    /// that was not told to never installs anything.
-    pub const AUTO: bool = number(option_env!("IM_AUTO_UPDATE"), 0) != 0;
+    /// `IM_AUTO_UPDATE`: install a newer signed image on its own. On by default: a board has no
+    /// screen, so nobody could confirm, and it only takes images that enough pinned keys signed.
+    pub const AUTO: bool = number(option_env!("IM_AUTO_UPDATE"), 1) != 0;
     /// `IM_VERSION`: the version of this image, a whole number that goes up with every release.
     pub const VERSION: u32 = number(option_env!("IM_VERSION"), 1) as u32;
     /// `IM_UPDATE_THRESHOLD`: how many of the pinned keys must sign (default 2).
