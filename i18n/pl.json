@@ -205,5 +205,9 @@
   "expert.dyndns.ok": "Ostatnia aktualizacja: {time}, przyjęta.",
   "expert.dyndns.fail": "Ostatnia aktualizacja: {time}, nie powiodła się. Sprawdź adres.",
   "expert.dyndns.none": "Jeszcze bez aktualizacji.",
+  "expert.public.title": "Adres w eterze",
+  "expert.public.hint": "Pozwala odległym urządzeniom znaleźć cię przez radio, gdy ktoś w sieci ma internet. Wpisz publiczny adres tego urządzenia: adres IP z portem (na przykład 93.184.216.34:47474) lub nazwę usługi dynamicznego DNS (na przykład home.duckdns.org). Router musi przekierować port 47474 na to urządzenie. Każdy w zasięgu radia może odczytać ten adres i zobaczyć, mniej więcej, gdzie jesteś. Puste oznacza wyłączone.",
+  "expert.public.field": "Adres IP lub nazwa",
+  "expert.public.invalid": "To nie jest adres publiczny. Użyj adresu IP sięgającego internetu lub nazwy, z opcjonalnym portem.",
   "simple.dyndns.invalid": "Adres aktualizacji musi zaczynać się od https://"
 }

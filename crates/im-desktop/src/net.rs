@@ -24,6 +24,8 @@ use std::{
     fs, io,
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket},
     path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
     time::{Duration, Instant},
 };
 
@@ -35,6 +37,8 @@ const DYNDNS: &str = "dyndns";
 const PUBLIC_FILE: &str = "public";
 /// How often the own public address is published and the ones heard are taken into the book.
 const LRIP_EVERY: Duration = Duration::from_secs(30);
+/// A name of a dynamic DNS service is looked up this often.
+const RESOLVE_EVERY: Duration = Duration::from_secs(300);
 const BOOK_FILE: &str = "book.txt";
 /// A dial blocks the loop until it ends, so beacon dials are short and rare:
 /// one per 8 seconds, each at most a second, so forged beacons cannot hold the node.
@@ -82,6 +86,9 @@ pub struct Net {
     last_redial: Instant,
     last_lrip: Instant,
     lrip_every: Duration,
+    resolved: Option<Endpoint>,
+    resolving: Option<mpsc::Receiver<Option<Endpoint>>>,
+    resolved_at: Option<Instant>,
     /// Who answered at an endpoint last time, so a contact with a shared secret is dialled under it.
     answered: Vec<(String, PeerId)>,
     beacons: Option<Beacons>,
@@ -187,6 +194,9 @@ impl Net {
             last_redial: Instant::now(),
             last_lrip: Instant::now() - LRIP_EVERY,
             lrip_every: LRIP_EVERY,
+            resolved: None,
+            resolving: None,
+            resolved_at: None,
             answered: Vec::new(),
             beacons,
             radio: Radio::new(Box::new(move || radio::find(want_radio.as_deref()))),
@@ -353,56 +363,76 @@ impl Net {
         }
     }
 
-    /// The public address this node lists in its service record, if one is set.
-    pub fn public_endpoint(&self) -> Option<Endpoint> {
-        let text = fs::read_to_string(self.dir.join(PUBLIC_FILE)).ok()?;
-        let (kind, addr) = text.trim().split_once(' ')?;
-        let udp = match kind {
-            "tcp" => false,
-            "udp" => true,
-            _ => return None,
-        };
-        Some(Endpoint {
-            addr: addr.parse().ok()?,
-            udp,
-        })
+    /// The text of the public address this node lists in its service record, empty when none.
+    pub fn public_text(&self) -> String {
+        fs::read_to_string(self.dir.join(PUBLIC_FILE))
+            .map(|t| t.trim().to_owned())
+            .unwrap_or_default()
     }
 
-    /// Sets the public address that others can dial (`ip:port`, TCP unless `udp:` leads), which
-    /// is then listed in the service record and reaches far nodes over radio. Empty withdraws
-    /// it. False when the text is no public IPv4 address with a port.
+    /// The address as it can be listed now: a fixed public IPv4 address as typed, a name as it
+    /// resolved last (the name of a dynamic DNS service follows the changing address).
+    pub fn public_endpoint(&self) -> Option<Endpoint> {
+        match parse_public(&self.public_text())? {
+            Public::Fixed(endpoint) => Some(endpoint),
+            Public::Name(..) => self.resolved,
+        }
+    }
+
+    /// Sets the public address that others can dial, which is then listed in the service
+    /// record and reaches far nodes over radio: `ip:port` (TCP unless `udp:` leads), or a name
+    /// such as one of a dynamic DNS service, `name.example.org` or `name.example.org:47474`,
+    /// that is looked up every few minutes. Empty withdraws it. False when the text is neither.
     pub fn set_public_endpoint(&mut self, text: &str) -> bool {
         let text = text.trim();
+        self.resolved = None;
+        self.resolving = None;
+        self.resolved_at = None;
+        self.last_lrip = Instant::now() - self.lrip_every;
         if text.is_empty() {
             let _ = fs::remove_file(self.dir.join(PUBLIC_FILE));
-            self.last_lrip = Instant::now() - self.lrip_every;
             return true;
         }
-        let (udp, addr) = match text.strip_prefix("udp:") {
-            Some(rest) => (true, rest),
-            None => (false, text),
-        };
-        let Ok(addr) = addr.parse::<SocketAddr>() else {
-            return false;
-        };
-        let endpoint = Endpoint { addr, udp };
-        if im_app::lrip::encode(endpoint).is_none() {
-            return false;
-        }
-        let line = format!("{} {addr}\n", if udp { "udp" } else { "tcp" });
-        let kept = fs::write(self.dir.join(PUBLIC_FILE), line).is_ok();
-        self.last_lrip = Instant::now() - self.lrip_every;
-        kept
+        parse_public(text).is_some()
+            && fs::write(self.dir.join(PUBLIC_FILE), format!("{text}\n")).is_ok()
     }
 
     /// Long range discovery (IM-Routing: endpoints on the air): lists the own public address
     /// in the service record and takes the addresses that far nodes listed into the book,
     /// where they are dialed like any hint.
     fn lrip_step(&mut self, app: &mut App) {
+        if let Some(rx) = &self.resolving {
+            match rx.try_recv() {
+                Ok(found) => {
+                    self.resolved = found;
+                    self.resolving = None;
+                    self.last_lrip = Instant::now() - self.lrip_every;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => self.resolving = None,
+            }
+        }
         if self.last_lrip.elapsed() < self.lrip_every {
             return;
         }
         self.last_lrip = Instant::now();
+        if let Some(Public::Name(host, port)) = parse_public(&self.public_text()) {
+            let due = self
+                .resolved_at
+                .is_none_or(|t| t.elapsed() >= RESOLVE_EVERY);
+            if due && self.resolving.is_none() {
+                self.resolved_at = Some(Instant::now());
+                let (tx, rx) = mpsc::channel();
+                self.resolving = Some(rx);
+                thread::spawn(move || {
+                    let found = (host.as_str(), port)
+                        .to_socket_addrs()
+                        .ok()
+                        .and_then(|mut it| it.find(|a| a.is_ipv4() && book::is_public(a.ip())));
+                    let _ = tx.send(found.map(|addr| Endpoint { addr, udp: false }));
+                });
+            }
+        }
         let public = self.public_endpoint();
         let node = app.easy_mut().node_mut();
         let _ = node.offer_endpoint(public);
@@ -731,6 +761,18 @@ impl Dialer for Net {
         }
     }
 
+    fn public_endpoint(&self) -> String {
+        self.public_text()
+    }
+
+    fn set_public_endpoint(&mut self, _app: &mut App, text: &str) -> Note {
+        if Net::set_public_endpoint(self, text) {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("expert.public.invalid")
+        }
+    }
+
     fn set_socks(&mut self, _app: &mut App, port: u16) -> Note {
         match self.bind_socks(port) {
             Ok(()) => {
@@ -910,3 +952,33 @@ fn dial(
 
 #[cfg(test)]
 mod tests;
+
+/// What the owner typed as public address.
+enum Public {
+    Fixed(Endpoint),
+    Name(String, u16),
+}
+
+fn parse_public(text: &str) -> Option<Public> {
+    let (udp, rest) = match text.strip_prefix("udp:") {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let rest_addr = match rest.parse::<IpAddr>() {
+        Ok(ip) => Some(SocketAddr::new(ip, DEFAULT_PORT)),
+        Err(_) => rest.parse::<SocketAddr>().ok(),
+    };
+    if let Some(addr) = rest_addr {
+        let endpoint = Endpoint { addr, udp };
+        return im_app::lrip::encode(endpoint).map(|_| Public::Fixed(endpoint));
+    }
+    // A name, with or without a port; an IP address without a port is not taken.
+    if udp || !im_simple::command::is_endpoint(text) {
+        return None;
+    }
+    let (host, port) = match text.rsplit_once(':') {
+        Some((h, p)) => (h, p.parse().ok()?),
+        None => (text, DEFAULT_PORT),
+    };
+    Some(Public::Name(host.to_owned(), port))
+}

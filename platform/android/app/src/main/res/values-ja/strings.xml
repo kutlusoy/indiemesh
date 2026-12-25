@@ -209,5 +209,9 @@
     <string name="expert_dyndns_ok" formatted="false">最後の更新: {time}、受理されました。</string>
     <string name="expert_dyndns_fail" formatted="false">最後の更新: {time}、失敗しました。アドレスを確認してください。</string>
     <string name="expert_dyndns_none" formatted="false">まだ更新していません。</string>
+    <string name="expert_public_title" formatted="false">電波で知らせるアドレス</string>
+    <string name="expert_public_hint" formatted="false">ネットワークの誰かがインターネットにつながったとき、遠く離れた端末が電波であなたを見つけられるようにします。この端末の公開アドレスを入力してください。ポート付きのIPアドレス(例: 93.184.216.34:47474)、またはダイナミックDNSサービスの名前(例: home.duckdns.org)です。ルーターでポート47474をこの端末に転送する必要があります。電波が届く範囲の誰でもこのアドレスを読めるため、おおよその場所が分かります。空欄はオフです。</string>
+    <string name="expert_public_field" formatted="false">IPアドレスまたは名前</string>
+    <string name="expert_public_invalid" formatted="false">公開アドレスではありません。インターネットに届くIPアドレス、または名前を入力してください。ポートは省略できます。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

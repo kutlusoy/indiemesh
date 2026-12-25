@@ -205,5 +205,9 @@
   "expert.dyndns.ok": "Dernière mise à jour : {time}, acceptée.",
   "expert.dyndns.fail": "Dernière mise à jour : {time}, échec. Vérifiez l'adresse.",
   "expert.dyndns.none": "Pas encore de mise à jour.",
+  "expert.public.title": "Adresse dans les ondes",
+  "expert.public.hint": "Permet à des appareils lointains de te trouver par radio dès que quelqu'un du réseau a internet. Saisis l'adresse publique de cet appareil : une adresse IP avec un port (par exemple 93.184.216.34:47474) ou un nom d'un service DNS dynamique (par exemple home.duckdns.org). Le routeur doit rediriger le port 47474 vers cet appareil. Toute personne à portée radio peut lire cette adresse et voit à peu près où tu es. Vide signifie désactivé.",
+  "expert.public.field": "Adresse IP ou nom",
+  "expert.public.invalid": "Ce n'est pas une adresse publique. Utilise une adresse IP qui atteint internet, ou un nom, avec un port facultatif.",
   "simple.dyndns.invalid": "L'adresse de mise à jour doit commencer par https://"
 }

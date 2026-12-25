@@ -109,7 +109,9 @@ private:
     QPushButton *limitsSave_, *unlinkButton_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
-    QPushButton *settingsBackup_, *dynSave_;
+    QPushButton *settingsBackup_, *dynSave_, *pubSave_;
+    QLabel *pubTitle_, *pubHint_;
+    QLineEdit *pubWhere_;
     QLabel *dynTitle_, *dynHint_, *dynResult_;
     QLineEdit *dynUrl_;
     QNetworkAccessManager *dynNet_ = nullptr;

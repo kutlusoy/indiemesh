@@ -209,5 +209,9 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_dyndns_ok" formatted="false">Laatste update: {time}, geaccepteerd.</string>
     <string name="expert_dyndns_fail" formatted="false">Laatste update: {time}, mislukt. Controleer het adres.</string>
     <string name="expert_dyndns_none" formatted="false">Nog geen update.</string>
+    <string name="expert_public_title" formatted="false">Adres in de ether</string>
+    <string name="expert_public_hint" formatted="false">Zorgt dat verre apparaten je via radio vinden zodra iemand in het netwerk internet heeft. Vul het openbare adres van dit apparaat in: een IP-adres met poort (bijvoorbeeld 93.184.216.34:47474) of een naam van een dynamische DNS-dienst (bijvoorbeeld home.duckdns.org). De router moet poort 47474 naar dit apparaat doorsturen. Iedereen binnen radiobereik kan dit adres lezen en ziet ongeveer waar je bent. Leeg betekent uit.</string>
+    <string name="expert_public_field" formatted="false">IP-adres of naam</string>
+    <string name="expert_public_invalid" formatted="false">Dat is geen openbaar adres. Gebruik een IP-adres dat het internet bereikt, of een naam, met optionele poort.</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
 </resources>

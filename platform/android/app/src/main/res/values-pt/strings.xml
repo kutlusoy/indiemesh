@@ -209,5 +209,9 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_dyndns_ok" formatted="false">Última atualização: {time}, aceite.</string>
     <string name="expert_dyndns_fail" formatted="false">Última atualização: {time}, falhou. Verifique o endereço.</string>
     <string name="expert_dyndns_none" formatted="false">Ainda sem atualização.</string>
+    <string name="expert_public_title" formatted="false">Endereço no ar</string>
+    <string name="expert_public_hint" formatted="false">Permite que dispositivos distantes encontrem você por rádio quando alguém na rede tem internet. Informe o endereço público deste dispositivo: um endereço IP com porta (por exemplo 93.184.216.34:47474) ou um nome de um serviço de DNS dinâmico (por exemplo home.duckdns.org). O roteador deve encaminhar a porta 47474 para este dispositivo. Qualquer pessoa ao alcance do rádio pode ler este endereço e ver mais ou menos onde você está. Vazio significa desligado.</string>
+    <string name="expert_public_field" formatted="false">Endereço IP ou nome</string>
+    <string name="expert_public_invalid" formatted="false">Esse não é um endereço público. Use um endereço IP que alcance a internet, ou um nome, com porta opcional.</string>
     <string name="simple_dyndns_invalid" formatted="false">O endereço de atualização tem de começar por https://</string>
 </resources>

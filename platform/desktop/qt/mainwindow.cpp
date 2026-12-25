@@ -750,6 +750,14 @@ QWidget *MainWindow::buildSettings() {
     connect(&dynTimer_, &QTimer::timeout, this, &MainWindow::updateDynDns);
     dynTimer_.start(10 * 60 * 1000);
     QTimer::singleShot(20 * 1000, this, &MainWindow::updateDynDns);
+    pubTitle_ = label(true);
+    pubHint_ = label();
+    pubWhere_ = new QLineEdit;
+    pubSave_ = new QPushButton;
+    connect(pubSave_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (client_.request({QStringLiteral("public-set"), pubWhere_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
+    });
     socksTitle_ = label(true);
     socksHint_ = label();
     socksPort_ = new QLineEdit;
@@ -763,7 +771,8 @@ QWidget *MainWindow::buildSettings() {
                        static_cast<QWidget *>(svcNew_), static_cast<QWidget *>(svcName_), static_cast<QWidget *>(svcHost_), static_cast<QWidget *>(svcPort_), static_cast<QWidget *>(svcMesh_),
                        static_cast<QWidget *>(svcAccess_), static_cast<QWidget *>(svcSave_), static_cast<QWidget *>(socksTitle_), static_cast<QWidget *>(socksHint_),
                        static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_), static_cast<QWidget *>(dynTitle_), static_cast<QWidget *>(dynHint_),
-                       static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_)})
+                       static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_),
+                       static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubSave_)})
         svcLayout->addWidget(w);
     svcHost_->setText(QStringLiteral("127.0.0.1"));
     svcSave_->setProperty("primary", true);
@@ -963,6 +972,10 @@ void MainWindow::applyTexts() {
     dynUrl_->setPlaceholderText(t("expert.dyndns.url"));
     dynSave_->setText(t("simple.dialog.save"));
     showDynResult();
+    pubTitle_->setText(t("expert.public.title"));
+    pubHint_->setText(t("expert.public.hint"));
+    pubWhere_->setPlaceholderText(t("expert.public.field"));
+    pubSave_->setText(t("simple.dialog.save"));
     socksTitle_->setText(t("expert.socks.title"));
     socksHint_->setText(t("expert.socks.hint"));
     socksPort_->setPlaceholderText(t("expert.socks.port"));
@@ -1074,6 +1087,13 @@ void MainWindow::refresh() {
             for (const QString &line : socksAnswer.split(QLatin1Char('\n'))) {
                 const QStringList f = line.split(QLatin1Char('\t'));
                 if (f.size() == 2 && f.at(0) == QLatin1String("socks")) socksPort_->setText(f.at(1));
+            }
+        }
+        QString pubAnswer;
+        if (!pubWhere_->hasFocus() && client_.request({QStringLiteral("public")}, &pubAnswer)) {
+            for (const QString &line : pubAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() == 2 && f.at(0) == QLatin1String("public")) pubWhere_->setText(f.at(1));
             }
         }
         QString limitsAnswer;

@@ -678,3 +678,38 @@ fn a_public_address_listed_over_radio_reaches_the_book_of_a_far_node() {
     let lens: Vec<usize> = handles.into_iter().map(|h| h.join().unwrap()).collect();
     assert_eq!(lens[1], 1, "the far node did not learn the address");
 }
+
+#[test]
+fn the_public_address_takes_an_ip_or_a_name_and_nothing_else() {
+    let d = dir("public-text");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    for ok in [
+        "93.184.216.34",
+        "93.184.216.34:5000",
+        "udp:93.184.216.34:5000",
+        "home.duckdns.org",
+        "home.duckdns.org:5000",
+    ] {
+        assert!(net.set_public_endpoint(ok), "{ok}");
+        assert_eq!(net.public_text(), ok);
+    }
+    for bad in [
+        "192.168.0.1:5000",
+        "127.0.0.1",
+        "[2001:db8::1]:5000",
+        "localhost",
+        "a b.org",
+        "name.indie",
+        "x@y.org",
+        "home.duckdns.org:0",
+        "udp:home.duckdns.org",
+    ] {
+        assert!(!net.set_public_endpoint(bad), "{bad}");
+    }
+    // A failed change leaves the old one gone only when asked: the last good text stays.
+    assert!(net.set_public_endpoint(""));
+    assert_eq!(net.public_text(), "");
+    assert!(net.public_endpoint().is_none());
+    let _ = fs::remove_dir_all(d);
+}

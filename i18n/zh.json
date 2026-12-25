@@ -205,5 +205,9 @@
   "expert.dyndns.ok": "上次更新：{time}，已接受。",
   "expert.dyndns.fail": "上次更新：{time}，失败。请检查地址。",
   "expert.dyndns.none": "尚未更新。",
+  "expert.public.title": "空中地址",
+  "expert.public.hint": "当网络中有人连上互联网时,远处的设备可通过无线电找到你。请输入本设备的公网地址:带端口的IP地址(例如 93.184.216.34:47474),或动态DNS服务的名称(例如 home.duckdns.org)。路由器必须把端口47474转发到本设备。无线电范围内的任何人都能读到这个地址,从而大致知道你在哪里。留空表示关闭。",
+  "expert.public.field": "IP地址或名称",
+  "expert.public.invalid": "这不是公网地址。请使用能访问互联网的IP地址或名称,端口可省略。",
   "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
 }

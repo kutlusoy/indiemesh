@@ -1885,6 +1885,7 @@ public final class SimpleActivity extends Activity {
         servicesSection(page);
         socksSection(page);
         dyndnsSection(page);
+        publicSection(page);
         EditText expose = field(page, t("expert.expose"), false);
         button(page, t("expert.run"), v -> {
             String[] parts = expose.getText().toString().trim().split("\\s+");
@@ -1990,6 +1991,22 @@ public final class SimpleActivity extends Activity {
         ask(() -> SimpleHost.get().ask("dyndns"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
             url.setText(answer.field("dyndns"));
+        });
+    }
+
+    /** The public address that is listed on the air so that far nodes find it (expert). */
+    private void publicSection(LinearLayout page) {
+        title(page, t("expert.public.title"));
+        hint(page, t("expert.public.hint"));
+        EditText where = field(page, t("expert.public.field"), false);
+        where.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        style(button(page, t("simple.dialog.save"), v -> {
+            String address = where.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("public-set", address), this::note);
+        }), true);
+        ask(() -> SimpleHost.get().ask("public"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            where.setText(answer.field("public"));
         });
     }
 

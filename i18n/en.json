@@ -205,5 +205,9 @@
   "expert.dyndns.ok": "Last update: {time}, accepted.",
   "expert.dyndns.fail": "Last update: {time}, failed. Check the address.",
   "expert.dyndns.none": "No update yet.",
+  "expert.public.title": "Address on the air",
+  "expert.public.hint": "Lets far away devices find you over radio once somebody in the network has internet. Enter the public address of this device: an IP address with a port (for example 93.184.216.34:47474) or a name of a dynamic DNS service (for example home.duckdns.org). The router must forward port 47474 to this device. Everybody in radio range can read this address, so it shows roughly where you are. Empty means off.",
+  "expert.public.field": "IP address or name",
+  "expert.public.invalid": "That is not a public address. Use an IP address that reaches the internet, or a name, with an optional port.",
   "simple.dyndns.invalid": "The update address must start with https://"
 }

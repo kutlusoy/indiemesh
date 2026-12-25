@@ -205,5 +205,9 @@
   "expert.dyndns.ok": "Ultimo aggiornamento: {time}, accettato.",
   "expert.dyndns.fail": "Ultimo aggiornamento: {time}, non riuscito. Controlla l'indirizzo.",
   "expert.dyndns.none": "Ancora nessun aggiornamento.",
+  "expert.public.title": "Indirizzo via radio",
+  "expert.public.hint": "Permette a dispositivi lontani di trovarti via radio quando qualcuno nella rete ha internet. Inserisci l'indirizzo pubblico di questo dispositivo: un indirizzo IP con porta (per esempio 93.184.216.34:47474) o un nome di un servizio DNS dinamico (per esempio home.duckdns.org). Il router deve inoltrare la porta 47474 a questo dispositivo. Chiunque sia nel raggio radio può leggere questo indirizzo e capire più o meno dove sei. Vuoto significa disattivato.",
+  "expert.public.field": "Indirizzo IP o nome",
+  "expert.public.invalid": "Non è un indirizzo pubblico. Usa un indirizzo IP che raggiunge internet, o un nome, con porta facoltativa.",
   "simple.dyndns.invalid": "L'indirizzo di aggiornamento deve iniziare con https://"
 }

@@ -205,5 +205,9 @@
   "expert.dyndns.ok": "Laatste update: {time}, geaccepteerd.",
   "expert.dyndns.fail": "Laatste update: {time}, mislukt. Controleer het adres.",
   "expert.dyndns.none": "Nog geen update.",
+  "expert.public.title": "Adres in de ether",
+  "expert.public.hint": "Zorgt dat verre apparaten je via radio vinden zodra iemand in het netwerk internet heeft. Vul het openbare adres van dit apparaat in: een IP-adres met poort (bijvoorbeeld 93.184.216.34:47474) of een naam van een dynamische DNS-dienst (bijvoorbeeld home.duckdns.org). De router moet poort 47474 naar dit apparaat doorsturen. Iedereen binnen radiobereik kan dit adres lezen en ziet ongeveer waar je bent. Leeg betekent uit.",
+  "expert.public.field": "IP-adres of naam",
+  "expert.public.invalid": "Dat is geen openbaar adres. Gebruik een IP-adres dat het internet bereikt, of een naam, met optionele poort.",
   "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen."
 }
