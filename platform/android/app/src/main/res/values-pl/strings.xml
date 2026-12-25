@@ -213,5 +213,8 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_public_hint" formatted="false">Pozwala odległym urządzeniom znaleźć cię przez radio, gdy ktoś w sieci ma internet. Wpisz publiczny adres tego urządzenia: adres IP z portem (na przykład 93.184.216.34:47474) lub nazwę usługi dynamicznego DNS (na przykład home.duckdns.org). Router musi przekierować port 47474 na to urządzenie. Każdy w zasięgu radia może odczytać ten adres i zobaczyć, mniej więcej, gdzie jesteś. Albo wpisz auto: użyty zostanie adres zgłoszony przez co najmniej dwóch sąsiadów w internecie. Puste oznacza wyłączone.</string>
     <string name="expert_public_field" formatted="false">Adres IP lub nazwa</string>
     <string name="expert_public_invalid" formatted="false">To nie jest adres publiczny. Użyj adresu IP sięgającego internetu lub nazwy, z opcjonalnym portem.</string>
+    <string name="expert_public_open" formatted="false">Test portu: osiągalny z internetu.</string>
+    <string name="expert_public_closed" formatted="false">Test portu: nieosiągalny. Przekieruj port 47474 na routerze.</string>
+    <string name="expert_public_unknown" formatted="false">Test portu: jeszcze nie sprawdzono.</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
 </resources>

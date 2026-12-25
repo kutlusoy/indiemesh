@@ -73,6 +73,11 @@ pub trait Dialer {
     fn public_endpoint(&self) -> String {
         String::new()
     }
+    /// Whether the neighbours on the internet could reach this device's port: `open`, `closed`
+    /// or `unknown`.
+    fn public_state(&self) -> &'static str {
+        "unknown"
+    }
     fn set_public_endpoint(&mut self, _app: &mut App, _text: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
@@ -139,7 +144,11 @@ pub fn run(
         ("endpoint", [text]) => format!("ok\nendpoint\t{}\n", u8::from(is_endpoint(text.trim()))),
         ("dyndns", []) => format!("ok\ndyndns\t{}\n", net.dyndns()),
         ("dyndns-set", [url]) => note(&net.set_dyndns(app, url.trim())),
-        ("public", []) => format!("ok\npublic\t{}\n", net.public_endpoint()),
+        ("public", []) => format!(
+            "ok\npublic\t{}\nstate\t{}\n",
+            net.public_endpoint(),
+            net.public_state()
+        ),
         ("public-set", [text]) => note(&net.set_public_endpoint(app, text.trim())),
         ("socks", []) => format!("ok\nsocks\t{}\n", net.socks_port()),
         ("socks-set", [port]) => match port.parse::<u16>() {
@@ -652,7 +661,10 @@ mod tests {
         }
         assert_eq!(ask("endpoint", &["x.org"], &mut quit), "ok\nendpoint\t1\n");
         assert_eq!(ask("dyndns", &[], &mut quit), "ok\ndyndns\t\n");
-        assert_eq!(ask("public", &[], &mut quit), "ok\npublic\t\n");
+        assert_eq!(
+            ask("public", &[], &mut quit),
+            "ok\npublic\t\nstate\tunknown\n"
+        );
         assert_eq!(ask("nick", &["Ali"], &mut quit), "ok\tsimple.done\n");
         let home = ask("home", &[], &mut quit);
         assert!(home.contains("\nnick\tAli\n") && home.contains("\nshort\tAli@"));

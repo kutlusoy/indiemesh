@@ -213,5 +213,8 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_public_hint" formatted="false">Permite que dispositivos lejanos te encuentren por radio cuando alguien de la red tiene internet. Introduce la dirección pública de este dispositivo: una dirección IP con puerto (por ejemplo 93.184.216.34:47474) o un nombre de un servicio de DNS dinámico (por ejemplo home.duckdns.org). El router debe reenviar el puerto 47474 a este dispositivo. Cualquiera al alcance de la radio puede leer esta dirección y ver más o menos dónde estás. O escribe auto: se usa la dirección que informen al menos dos vecinos en internet. Vacío significa desactivado.</string>
     <string name="expert_public_field" formatted="false">Dirección IP o nombre</string>
     <string name="expert_public_invalid" formatted="false">Esa no es una dirección pública. Usa una dirección IP que llegue a internet, o un nombre, con puerto opcional.</string>
+    <string name="expert_public_open" formatted="false">Prueba de puerto: accesible desde internet.</string>
+    <string name="expert_public_closed" formatted="false">Prueba de puerto: no accesible. Reenvía el puerto 47474 en el router.</string>
+    <string name="expert_public_unknown" formatted="false">Prueba de puerto: aún sin probar.</string>
     <string name="simple_dyndns_invalid" formatted="false">La dirección de actualización debe empezar por https://</string>
 </resources>

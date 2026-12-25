@@ -213,5 +213,8 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_public_hint" formatted="false">Lets far away devices find you over radio once somebody in the network has internet. Enter the public address of this device: an IP address with a port (for example 93.184.216.34:47474) or a name of a dynamic DNS service (for example home.duckdns.org). The router must forward port 47474 to this device. Everybody in radio range can read this address, so it shows roughly where you are. Or type auto: the address that at least two neighbours on the internet report is used. Empty means off.</string>
     <string name="expert_public_field" formatted="false">IP address or name</string>
     <string name="expert_public_invalid" formatted="false">That is not a public address. Use an IP address that reaches the internet, or a name, with an optional port.</string>
+    <string name="expert_public_open" formatted="false">Port check: reachable from the internet.</string>
+    <string name="expert_public_closed" formatted="false">Port check: not reachable. Forward port 47474 on the router.</string>
+    <string name="expert_public_unknown" formatted="false">Port check: not tested yet.</string>
     <string name="simple_dyndns_invalid" formatted="false">The update address must start with https://</string>
 </resources>

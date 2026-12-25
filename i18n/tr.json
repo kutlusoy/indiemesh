@@ -209,5 +209,8 @@
   "expert.public.hint": "Ağdaki biri internete bağlandığında uzaktaki cihazların seni telsizle bulmasını sağlar. Bu cihazın genel adresini gir: bağlantı noktalı bir IP adresi (örneğin 93.184.216.34:47474) ya da bir dinamik DNS hizmetinin adı (örneğin home.duckdns.org). Yönlendirici 47474 numaralı bağlantı noktasını bu cihaza yönlendirmelidir. Telsiz menzilindeki herkes bu adresi okuyabilir ve yaklaşık nerede olduğunu görür. Ya da auto yaz: internetteki en az iki komşunun bildirdiği adres kullanılır. Boş bırakmak kapalı demektir.",
   "expert.public.field": "IP adresi veya ad",
   "expert.public.invalid": "Bu bir genel adres değil. İnternete ulaşan bir IP adresi ya da bir ad kullan, bağlantı noktası isteğe bağlıdır.",
+  "expert.public.open": "Bağlantı noktası denemesi: internetten erişilebilir.",
+  "expert.public.closed": "Bağlantı noktası denemesi: erişilemiyor. Yönlendiricide 47474 numaralı noktayı yönlendir.",
+  "expert.public.unknown": "Bağlantı noktası denemesi: henüz denenmedi.",
   "simple.dyndns.invalid": "Güncelleme adresi https:// ile başlamalıdır."
 }

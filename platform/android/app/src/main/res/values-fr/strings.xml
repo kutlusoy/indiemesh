@@ -213,5 +213,8 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_public_hint" formatted="false">Permet à des appareils lointains de te trouver par radio dès que quelqu\'un du réseau a internet. Saisis l\'adresse publique de cet appareil : une adresse IP avec un port (par exemple 93.184.216.34:47474) ou un nom d\'un service DNS dynamique (par exemple home.duckdns.org). Le routeur doit rediriger le port 47474 vers cet appareil. Toute personne à portée radio peut lire cette adresse et voit à peu près où tu es. Ou tape auto : on utilise l\'adresse que signalent au moins deux voisins sur internet. Vide signifie désactivé.</string>
     <string name="expert_public_field" formatted="false">Adresse IP ou nom</string>
     <string name="expert_public_invalid" formatted="false">Ce n\'est pas une adresse publique. Utilise une adresse IP qui atteint internet, ou un nom, avec un port facultatif.</string>
+    <string name="expert_public_open" formatted="false">Test du port : joignable depuis internet.</string>
+    <string name="expert_public_closed" formatted="false">Test du port : injoignable. Redirige le port 47474 sur le routeur.</string>
+    <string name="expert_public_unknown" formatted="false">Test du port : pas encore testé.</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'adresse de mise à jour doit commencer par https://</string>
 </resources>

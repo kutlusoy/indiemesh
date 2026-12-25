@@ -752,6 +752,7 @@ QWidget *MainWindow::buildSettings() {
     QTimer::singleShot(20 * 1000, this, &MainWindow::updateDynDns);
     pubTitle_ = label(true);
     pubHint_ = label();
+    pubState_ = label();
     pubWhere_ = new QLineEdit;
     pubSave_ = new QPushButton;
     connect(pubSave_, &QPushButton::clicked, this, [this] {
@@ -772,7 +773,7 @@ QWidget *MainWindow::buildSettings() {
                        static_cast<QWidget *>(svcAccess_), static_cast<QWidget *>(svcSave_), static_cast<QWidget *>(socksTitle_), static_cast<QWidget *>(socksHint_),
                        static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_), static_cast<QWidget *>(dynTitle_), static_cast<QWidget *>(dynHint_),
                        static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_),
-                       static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubSave_)})
+                       static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubState_), static_cast<QWidget *>(pubSave_)})
         svcLayout->addWidget(w);
     svcHost_->setText(QStringLiteral("127.0.0.1"));
     svcSave_->setProperty("primary", true);
@@ -1094,6 +1095,10 @@ void MainWindow::refresh() {
             for (const QString &line : pubAnswer.split(QLatin1Char('\n'))) {
                 const QStringList f = line.split(QLatin1Char('\t'));
                 if (f.size() == 2 && f.at(0) == QLatin1String("public")) pubWhere_->setText(f.at(1));
+                if (f.size() == 2 && f.at(0) == QLatin1String("state"))
+                    pubState_->setText(strings_.get(f.at(1) == QLatin1String("open")     ? QStringLiteral("expert.public.open")
+                                                    : f.at(1) == QLatin1String("closed") ? QStringLiteral("expert.public.closed")
+                                                                                         : QStringLiteral("expert.public.unknown")));
             }
         }
         QString limitsAnswer;

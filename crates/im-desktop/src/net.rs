@@ -44,6 +44,11 @@ const SEEN_AGREE: usize = 2;
 /// A report about the own address counts this long.
 const SEEN_FRESH: Duration = Duration::from_secs(600);
 const SEEN_KEPT: usize = 32;
+/// A neighbour's port is tested at most this often; answers and reports count this long.
+const PROBE_EVERY: Duration = Duration::from_secs(600);
+const REPORT_FRESH: Duration = Duration::from_secs(1_800);
+const PROBE_WAIT: Duration = Duration::from_secs(2);
+const PROBES_AT_ONCE: usize = 4;
 const BOOK_FILE: &str = "book.txt";
 /// A dial blocks the loop until it ends, so beacon dials are short and rare:
 /// one per 8 seconds, each at most a second, so forged beacons cannot hold the node.
@@ -96,6 +101,12 @@ pub struct Net {
     resolved_at: Option<Instant>,
     /// What neighbours on the internet said they see this node at, and when.
     seen: Vec<(PeerId, IpAddr, Instant)>,
+    /// Connection tests of neighbours' ports in progress, finished, and what neighbours reported
+    /// about this node's own port.
+    probing: Vec<(PeerId, mpsc::Receiver<bool>)>,
+    probed: Vec<(PeerId, Instant)>,
+    probe_done: Vec<(PeerId, bool, Instant)>,
+    reports: Vec<(PeerId, bool, Instant)>,
     /// Who answered at an endpoint last time, so a contact with a shared secret is dialled under it.
     answered: Vec<(String, PeerId)>,
     beacons: Option<Beacons>,
@@ -205,6 +216,10 @@ impl Net {
             resolving: None,
             resolved_at: None,
             seen: Vec::new(),
+            probing: Vec::new(),
+            probed: Vec::new(),
+            probe_done: Vec::new(),
+            reports: Vec::new(),
             answered: Vec::new(),
             beacons,
             radio: Radio::new(Box::new(move || radio::find(want_radio.as_deref()))),
@@ -388,6 +403,50 @@ impl Net {
         }
     }
 
+    /// Whether the listening port of this node can be reached from the internet, as the
+    /// neighbours on public addresses found when they tried it: open when one of them got
+    /// through, closed when at least `SEEN_AGREE` different ones did not and none did.
+    pub fn port_state(&self) -> PortState {
+        let fresh = || {
+            self.reports
+                .iter()
+                .filter(|(_, _, at)| at.elapsed() < REPORT_FRESH)
+        };
+        if fresh().any(|(_, open, _)| *open) {
+            PortState::Open
+        } else if fresh().count() >= SEEN_AGREE {
+            PortState::Closed
+        } else {
+            PortState::Unknown
+        }
+    }
+
+    /// Tries a plain connection to the port a neighbour named, at the address the link comes
+    /// from, and keeps the answer to tell the neighbour in the next exchange. Only the address
+    /// of the link is tried, never one the neighbour names, so this cannot aim at a third party.
+    fn probe_port(&mut self, peer: PeerId, addr: SocketAddr, now: Instant) {
+        if addr.port() == 0
+            || self.probing.len() >= PROBES_AT_ONCE
+            || self.probing.iter().any(|(p, _)| *p == peer)
+            || self
+                .probed
+                .iter()
+                .any(|(p, at)| *p == peer && now.duration_since(*at) < PROBE_EVERY)
+        {
+            return;
+        }
+        self.probed.retain(|(p, _)| *p != peer);
+        self.probed.push((peer, now));
+        if self.probed.len() > SEEN_KEPT {
+            self.probed.remove(0);
+        }
+        let (tx, rx) = mpsc::channel();
+        self.probing.push((peer, rx));
+        thread::spawn(move || {
+            let _ = tx.send(probe_open(addr));
+        });
+    }
+
     /// The own public address as neighbours on the internet report it: the address that at
     /// least `SEEN_AGREE` different ones named lately, with the listening port. A single report
     /// is not enough, so one neighbour cannot name an address for this node.
@@ -445,6 +504,19 @@ impl Net {
     /// in the service record and takes the addresses that far nodes listed into the book,
     /// where they are dialed like any hint.
     fn lrip_step(&mut self, app: &mut App) {
+        let mut finished = Vec::new();
+        self.probing.retain(|(peer, rx)| match rx.try_recv() {
+            Ok(open) => {
+                finished.push((*peer, open));
+                false
+            }
+            Err(mpsc::TryRecvError::Empty) => true,
+            Err(mpsc::TryRecvError::Disconnected) => false,
+        });
+        for (peer, open) in finished {
+            self.probe_done.retain(|(p, _, _)| *p != peer);
+            self.probe_done.push((peer, open, Instant::now()));
+        }
         if let Some(rx) = &self.resolving {
             match rx.try_recv() {
                 Ok(found) => {
@@ -477,7 +549,10 @@ impl Net {
                 });
             }
         }
-        let public = self.public_endpoint();
+        // An address that neighbours found closed is not worth a place in the record.
+        let public = self
+            .public_endpoint()
+            .filter(|_| self.port_state() != PortState::Closed);
         let node = app.easy_mut().node_mut();
         let _ = node.offer_endpoint(public);
         let me = node.peer_id();
@@ -521,6 +596,11 @@ impl Net {
                 udp_port: self.udp_port,
                 entries: self.book.share(!book::is_public(remote.ip()), now),
                 seen: book::is_public(remote.ip()).then_some(remote.ip()),
+                reach: self
+                    .probe_done
+                    .iter()
+                    .find(|(p, _, at)| p == peer && at.elapsed() < PROBE_EVERY)
+                    .map(|(_, open, _)| *open),
             };
             // Datagram-only links refuse it; that is fine.
             let _ = node.send_peers(*peer, &payload.encode());
@@ -666,6 +746,16 @@ impl Net {
             if self.seen.len() > SEEN_KEPT {
                 self.seen.remove(0);
             }
+        }
+        if !lan {
+            if let Some(open) = payload.reach {
+                self.reports.retain(|(p, _, _)| *p != peer);
+                self.reports.push((peer, open, now));
+                if self.reports.len() > SEEN_KEPT {
+                    self.reports.remove(0);
+                }
+            }
+            self.probe_port(peer, SocketAddr::new(remote.ip(), payload.tcp_port), now);
         }
         let own = [
             SocketAddr::new(remote.ip(), payload.tcp_port),
@@ -815,6 +905,14 @@ impl Dialer for Net {
 
     fn public_endpoint(&self) -> String {
         self.public_text()
+    }
+
+    fn public_state(&self) -> &'static str {
+        match self.port_state() {
+            PortState::Unknown => "unknown",
+            PortState::Open => "open",
+            PortState::Closed => "closed",
+        }
     }
 
     fn set_public_endpoint(&mut self, _app: &mut App, text: &str) -> Note {
@@ -1004,6 +1102,18 @@ fn dial(
 
 #[cfg(test)]
 mod tests;
+
+/// Whether the listening port can be reached from the internet.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortState {
+    Unknown,
+    Open,
+    Closed,
+}
+
+fn probe_open(addr: SocketAddr) -> bool {
+    TcpStream::connect_timeout(&addr, PROBE_WAIT).is_ok()
+}
 
 /// What the owner typed as public address.
 enum Public {

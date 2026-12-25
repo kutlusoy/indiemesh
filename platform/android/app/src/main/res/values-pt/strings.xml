@@ -213,5 +213,8 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_public_hint" formatted="false">Permite que dispositivos distantes encontrem você por rádio quando alguém na rede tem internet. Informe o endereço público deste dispositivo: um endereço IP com porta (por exemplo 93.184.216.34:47474) ou um nome de um serviço de DNS dinâmico (por exemplo home.duckdns.org). O roteador deve encaminhar a porta 47474 para este dispositivo. Qualquer pessoa ao alcance do rádio pode ler este endereço e ver mais ou menos onde você está. Ou digite auto: usa-se o endereço informado por pelo menos dois vizinhos na internet. Vazio significa desligado.</string>
     <string name="expert_public_field" formatted="false">Endereço IP ou nome</string>
     <string name="expert_public_invalid" formatted="false">Esse não é um endereço público. Use um endereço IP que alcance a internet, ou um nome, com porta opcional.</string>
+    <string name="expert_public_open" formatted="false">Teste da porta: acessível pela internet.</string>
+    <string name="expert_public_closed" formatted="false">Teste da porta: inacessível. Encaminhe a porta 47474 no roteador.</string>
+    <string name="expert_public_unknown" formatted="false">Teste da porta: ainda não testada.</string>
     <string name="simple_dyndns_invalid" formatted="false">O endereço de atualização tem de começar por https://</string>
 </resources>

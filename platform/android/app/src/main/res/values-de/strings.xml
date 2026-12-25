@@ -213,5 +213,8 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_public_hint" formatted="false">Damit weit entfernte Geräte dich über Funk finden, sobald jemand im Netz Internet hat. Trage die öffentliche Adresse dieses Geräts ein: eine IP-Adresse mit Port (zum Beispiel 93.184.216.34:47474) oder einen Namen eines Dynamischen-DNS-Dienstes (zum Beispiel home.duckdns.org). Der Router muss den Port 47474 an dieses Gerät weiterleiten. Jeder in Funkreichweite kann diese Adresse lesen und sieht damit ungefähr, wo du bist. Oder tippe auto: Es wird die Adresse genommen, die mindestens zwei Nachbarn im Internet melden. Leer heißt aus.</string>
     <string name="expert_public_field" formatted="false">IP-Adresse oder Name</string>
     <string name="expert_public_invalid" formatted="false">Das ist keine öffentliche Adresse. Nimm eine IP-Adresse, die das Internet erreicht, oder einen Namen, mit optionalem Port.</string>
+    <string name="expert_public_open" formatted="false">Port-Prüfung: aus dem Internet erreichbar.</string>
+    <string name="expert_public_closed" formatted="false">Port-Prüfung: nicht erreichbar. Leite den Port 47474 am Router weiter.</string>
+    <string name="expert_public_unknown" formatted="false">Port-Prüfung: noch nicht getestet.</string>
     <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
 </resources>

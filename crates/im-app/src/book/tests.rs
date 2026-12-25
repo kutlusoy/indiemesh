@@ -29,6 +29,7 @@ fn payload_round_trips_and_rejects_damage() {
         udp_port: 47475,
         entries: vec![(tcp("8.8.8.8:80"), 3), (udp("[2001:db8::1]:9"), 600)],
         seen: None,
+        reach: None,
     };
     let bytes = payload.encode();
     assert_eq!(Payload::decode(&bytes), Some(payload));
@@ -54,6 +55,7 @@ fn the_address_seen_travels_with_the_payload_and_nothing_trails_it() {
             udp_port: 2,
             entries: vec![(tcp("8.8.8.8:80"), 3)],
             seen: Some(seen.parse().unwrap()),
+            reach: Some(seen.len() > 10),
         };
         let bytes = payload.encode();
         assert_eq!(Payload::decode(&bytes), Some(payload));
@@ -63,8 +65,12 @@ fn the_address_seen_travels_with_the_payload_and_nothing_trails_it() {
         let mut long = bytes.clone();
         long.push(0);
         assert!(Payload::decode(&long).is_none());
-        // Cut inside the address: neither a payload without it nor with half of it.
-        assert!(Payload::decode(&bytes[..bytes.len() - 1]).is_none());
+        // Cut inside the address or before the answer: a shorter payload is still a payload only
+        // when the cut falls on a field boundary, so the last octet is the only such cut here.
+        assert!(Payload::decode(&bytes[..bytes.len() - 2]).is_none());
+        let mut twice = bytes.clone();
+        twice.push(0x12);
+        assert!(Payload::decode(&twice).is_none());
     }
 }
 

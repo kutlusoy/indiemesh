@@ -2000,6 +2000,8 @@ public final class SimpleActivity extends Activity {
         hint(page, t("expert.public.hint"));
         EditText where = field(page, t("expert.public.field"), false);
         where.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        TextView reach = text(page, "");
+        reach.setTextColor(muted());
         style(button(page, t("simple.dialog.save"), v -> {
             String address = where.getText().toString().trim();
             ask(() -> SimpleHost.get().ask("public-set", address), this::note);
@@ -2007,6 +2009,9 @@ public final class SimpleActivity extends Activity {
         ask(() -> SimpleHost.get().ask("public"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
             where.setText(answer.field("public"));
+            String state = answer.field("state");
+            reach.setText(t("open".equals(state) ? "expert.public.open"
+                    : "closed".equals(state) ? "expert.public.closed" : "expert.public.unknown"));
         });
     }
 

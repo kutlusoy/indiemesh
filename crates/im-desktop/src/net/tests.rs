@@ -742,3 +742,52 @@ fn the_own_address_is_taken_from_what_several_neighbours_report() {
     assert_eq!(net.public_text(), "auto");
     let _ = fs::remove_dir_all(d);
 }
+
+#[test]
+fn the_port_state_follows_what_neighbours_found() {
+    let d = dir("port-state");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    let id = |n: u8| {
+        im_core::identity::IdentityKey::from_seed(&[n; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    };
+    let now = Instant::now();
+    assert_eq!(net.port_state(), PortState::Unknown);
+    net.reports.push((id(1), false, now));
+    assert_eq!(
+        net.port_state(),
+        PortState::Unknown,
+        "one refusal is not enough"
+    );
+    net.reports.push((id(2), false, now));
+    assert_eq!(net.port_state(), PortState::Closed);
+    net.reports.push((id(3), true, now));
+    assert_eq!(
+        net.port_state(),
+        PortState::Open,
+        "one that got through is enough"
+    );
+    net.reports.clear();
+    net.reports
+        .push((id(1), false, now - Duration::from_secs(7_200)));
+    net.reports
+        .push((id(2), false, now - Duration::from_secs(7_200)));
+    assert_eq!(
+        net.port_state(),
+        PortState::Unknown,
+        "old reports do not count"
+    );
+    let _ = fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_probe_tells_an_open_port_from_a_closed_one() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let open = listener.local_addr().unwrap();
+    assert!(probe_open(open));
+    drop(listener);
+    assert!(!probe_open(open));
+}

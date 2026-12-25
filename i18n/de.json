@@ -209,5 +209,8 @@
   "expert.public.hint": "Damit weit entfernte Geräte dich über Funk finden, sobald jemand im Netz Internet hat. Trage die öffentliche Adresse dieses Geräts ein: eine IP-Adresse mit Port (zum Beispiel 93.184.216.34:47474) oder einen Namen eines Dynamischen-DNS-Dienstes (zum Beispiel home.duckdns.org). Der Router muss den Port 47474 an dieses Gerät weiterleiten. Jeder in Funkreichweite kann diese Adresse lesen und sieht damit ungefähr, wo du bist. Oder tippe auto: Es wird die Adresse genommen, die mindestens zwei Nachbarn im Internet melden. Leer heißt aus.",
   "expert.public.field": "IP-Adresse oder Name",
   "expert.public.invalid": "Das ist keine öffentliche Adresse. Nimm eine IP-Adresse, die das Internet erreicht, oder einen Namen, mit optionalem Port.",
+  "expert.public.open": "Port-Prüfung: aus dem Internet erreichbar.",
+  "expert.public.closed": "Port-Prüfung: nicht erreichbar. Leite den Port 47474 am Router weiter.",
+  "expert.public.unknown": "Port-Prüfung: noch nicht getestet.",
   "simple.dyndns.invalid": "Die Update-Adresse muss mit https:// beginnen."
 }
