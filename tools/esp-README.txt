@@ -79,7 +79,7 @@ Updates over the air
 --------------------
 
 Standalone boards can update themselves from signed images that neighbours carry
-(on by default; auto_update = no in relay.conf turns it off). A new image is tried first: if it does not
+(auto_update = yes in relay.conf; off by default). A new image is tried first: if it does not
 run well for two minutes, the board goes back to the old one. Only images signed by the release
 keys that are built in are accepted. The files in update/ are what such images are made from.
 

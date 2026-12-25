@@ -94,7 +94,7 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
     let seed = get("seed", "");
     let record = Record {
         relay: yes("relay", &get("relay", "yes"))?,
-        auto_update: yes("auto_update", &get("auto_update", "yes"))?,
+        auto_update: yes("auto_update", &get("auto_update", "no"))?,
         led_active_low: yes("led_active_low", &get("led_active_low", "yes"))?,
         led_pin: number("led_pin", &get("led_pin", "8"), 0, 255)? as u8,
         neighbours: number("neighbours", &get("neighbours", "12"), 1, 16)? as u8,

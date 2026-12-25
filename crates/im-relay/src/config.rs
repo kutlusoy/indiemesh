@@ -44,7 +44,7 @@ impl Default for Record {
     fn default() -> Self {
         Self {
             relay: true,
-            auto_update: true,
+            auto_update: false,
             led_active_low: true,
             led_pin: 8,
             neighbours: 12,
