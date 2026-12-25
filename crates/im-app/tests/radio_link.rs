@@ -136,3 +136,50 @@ fn a_shared_secret_protects_the_radio_link_and_plain_callers_are_refused() {
         assert!(accepted.join().unwrap().is_err());
     });
 }
+
+#[test]
+fn a_public_address_travels_over_the_radio_in_the_service_record() {
+    use im_app::book::Endpoint;
+    use im_app::Node;
+    let air = Medium::default();
+    let (ka, kb) = (key(1), key(2));
+    let (pa, pb) = (dongle(&air), dongle(&air));
+    let (la, lb) = thread::scope(|s| {
+        let accepted = s.spawn(|| RadioLink::accept(pb, &kb, entropy, lookup(&ka), WAIT));
+        let a = RadioLink::connect(pa, &ka, kb.peer_id().unwrap(), entropy, WAIT).unwrap();
+        (a, accepted.join().unwrap().unwrap())
+    });
+    let mut a = Node::new(ka, Config::default()).unwrap();
+    let mut b = Node::new(kb, Config::default()).unwrap();
+    a.attach_radio(la).unwrap();
+    b.attach_radio(lb).unwrap();
+    a.enable_routing(fast()).unwrap();
+    b.enable_routing(fast()).unwrap();
+    let public = Endpoint {
+        addr: "93.184.216.34:47474".parse().unwrap(),
+        udp: false,
+    };
+    // A private or unusable address is refused and nothing is published.
+    let private = Endpoint {
+        addr: "192.168.1.2:47474".parse().unwrap(),
+        udp: false,
+    };
+    assert!(a.offer_endpoint(Some(private)).is_err());
+    a.offer_endpoint(Some(public)).unwrap();
+    assert!(a.offered_services().is_empty());
+    for _ in 0..4_000 {
+        a.poll(Duration::from_millis(1));
+        b.poll(Duration::from_millis(1));
+        if !b.heard_endpoints().is_empty() {
+            break;
+        }
+    }
+    assert_eq!(
+        b.heard_endpoints(),
+        vec![(a.peer_id(), public)],
+        "the endpoint did not arrive"
+    );
+    // Withdrawn, it is no longer listed by the owner.
+    a.offer_endpoint(None).unwrap();
+    assert!(a.heard_endpoints().is_empty());
+}

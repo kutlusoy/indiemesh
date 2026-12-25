@@ -325,6 +325,8 @@ pub struct Node {
     admission: Admission,
     gate: CookieGate,
     peers: Vec<Peer>,
+    offered: Vec<[u8; crate::SERVICE_LEN]>,
+    endpoint_entry: Option<[u8; crate::SERVICE_LEN]>,
     listeners: HashSet<ServiceId>,
     events: VecDeque<Event>,
     routing: Option<Routing>,
@@ -389,6 +391,8 @@ impl Node {
             admission: Admission::default(),
             gate: CookieGate::from_entropy(entropy).map_err(|_| Error::InvalidConfig)?,
             peers: Vec::new(),
+            offered: Vec::new(),
+            endpoint_entry: None,
             listeners: HashSet::new(),
             events: VecDeque::new(),
             routing: None,
@@ -1435,10 +1439,51 @@ impl Node {
     /// four, published in a signed record that others see with `providers`.
     /// Only hashed identifiers are published. An empty list withdraws them.
     pub fn offer_services(&mut self, services: &[ServiceId]) -> Result<(), Error> {
+        if self.routing.is_none() {
+            return Err(Error::RoutingOff);
+        }
+        self.offered = services.iter().map(|s| *s.as_bytes()).collect();
+        self.publish_services()
+    }
+
+    /// Lists a public address that others can dial, in the service record, so that nodes far
+    /// away over radio learn it (long range discovery). It takes one of the four entries of
+    /// the record, so with it at most three services are published. `None` withdraws it.
+    pub fn offer_endpoint(&mut self, endpoint: Option<crate::book::Endpoint>) -> Result<(), Error> {
+        let entry = match endpoint {
+            Some(e) => Some(crate::lrip::encode(e).ok_or(Error::InvalidConfig)?),
+            None => None,
+        };
+        self.endpoint_entry = entry;
+        self.publish_services()
+    }
+
+    fn publish_services(&mut self) -> Result<(), Error> {
         let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
-        let list: Vec<[u8; crate::SERVICE_LEN]> = services.iter().map(|s| *s.as_bytes()).collect();
+        let room = crate::MAX_SERVICE_ENTRIES - usize::from(self.endpoint_entry.is_some());
+        let mut list: Vec<[u8; crate::SERVICE_LEN]> =
+            self.offered.iter().take(room).copied().collect();
+        list.extend(self.endpoint_entry);
         routing.router.set_services(&list);
         Ok(())
+    }
+
+    /// Public addresses that other identities listed in their service records, each with
+    /// the identity that signed it. They are hints to dial, nothing more.
+    pub fn heard_endpoints(&self) -> Vec<(PeerId, crate::book::Endpoint)> {
+        let Some(routing) = &self.routing else {
+            return Vec::new();
+        };
+        let now = routing.now();
+        routing
+            .router
+            .entries_with_prefix(&crate::lrip::MAGIC, now)
+            .into_iter()
+            .filter_map(|(identity, entry)| {
+                let peer = PeerId::decode(&identity).ok()?;
+                Some((peer, crate::lrip::decode(&entry)?))
+            })
+            .collect()
     }
 
     /// The services this node publishes.
@@ -1448,6 +1493,7 @@ impl Node {
                 .router
                 .services()
                 .iter()
+                .filter(|s| Some(**s) != self.endpoint_entry)
                 .map(|s| ServiceId::from_bytes(*s))
                 .collect()
         })

@@ -32,6 +32,9 @@ const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
 const SOCKS: &str = "socks";
 const DYNDNS: &str = "dyndns";
+const PUBLIC_FILE: &str = "public";
+/// How often the own public address is published and the ones heard are taken into the book.
+const LRIP_EVERY: Duration = Duration::from_secs(30);
 const BOOK_FILE: &str = "book.txt";
 /// A dial blocks the loop until it ends, so beacon dials are short and rare:
 /// one per 8 seconds, each at most a second, so forged beacons cannot hold the node.
@@ -77,6 +80,8 @@ pub struct Net {
     known: Vec<String>,
     next_known: usize,
     last_redial: Instant,
+    last_lrip: Instant,
+    lrip_every: Duration,
     /// Who answered at an endpoint last time, so a contact with a shared secret is dialled under it.
     answered: Vec<(String, PeerId)>,
     beacons: Option<Beacons>,
@@ -180,6 +185,8 @@ impl Net {
             known,
             next_known: 0,
             last_redial: Instant::now(),
+            last_lrip: Instant::now() - LRIP_EVERY,
+            lrip_every: LRIP_EVERY,
             answered: Vec::new(),
             beacons,
             radio: Radio::new(Box::new(move || radio::find(want_radio.as_deref()))),
@@ -233,6 +240,7 @@ impl Net {
         self.beacon_step(app);
         self.radio_step(app);
         self.book_step(app);
+        self.lrip_step(app);
         let alone = app.easy().node().peers().next().is_none();
         if alone && !self.known.is_empty() && self.last_redial.elapsed() >= REDIAL_EVERY {
             self.last_redial = Instant::now();
@@ -265,6 +273,11 @@ impl Net {
         if result.is_err() {
             self.radio.failed(peer);
         }
+    }
+
+    /// Faster timing of long range discovery, for tests.
+    pub fn set_lrip_every(&mut self, every: Duration) {
+        self.lrip_every = every;
     }
 
     /// Faster book timing, for tests.
@@ -338,6 +351,70 @@ impl Net {
                 self.verified(Endpoint { addr, udp: true }, now);
             }
         }
+    }
+
+    /// The public address this node lists in its service record, if one is set.
+    pub fn public_endpoint(&self) -> Option<Endpoint> {
+        let text = fs::read_to_string(self.dir.join(PUBLIC_FILE)).ok()?;
+        let (kind, addr) = text.trim().split_once(' ')?;
+        let udp = match kind {
+            "tcp" => false,
+            "udp" => true,
+            _ => return None,
+        };
+        Some(Endpoint {
+            addr: addr.parse().ok()?,
+            udp,
+        })
+    }
+
+    /// Sets the public address that others can dial (`ip:port`, TCP unless `udp:` leads), which
+    /// is then listed in the service record and reaches far nodes over radio. Empty withdraws
+    /// it. False when the text is no public IPv4 address with a port.
+    pub fn set_public_endpoint(&mut self, text: &str) -> bool {
+        let text = text.trim();
+        if text.is_empty() {
+            let _ = fs::remove_file(self.dir.join(PUBLIC_FILE));
+            self.last_lrip = Instant::now() - self.lrip_every;
+            return true;
+        }
+        let (udp, addr) = match text.strip_prefix("udp:") {
+            Some(rest) => (true, rest),
+            None => (false, text),
+        };
+        let Ok(addr) = addr.parse::<SocketAddr>() else {
+            return false;
+        };
+        let endpoint = Endpoint { addr, udp };
+        if im_app::lrip::encode(endpoint).is_none() {
+            return false;
+        }
+        let line = format!("{} {addr}\n", if udp { "udp" } else { "tcp" });
+        let kept = fs::write(self.dir.join(PUBLIC_FILE), line).is_ok();
+        self.last_lrip = Instant::now() - self.lrip_every;
+        kept
+    }
+
+    /// Long range discovery (IM-Routing: endpoints on the air): lists the own public address
+    /// in the service record and takes the addresses that far nodes listed into the book,
+    /// where they are dialed like any hint.
+    fn lrip_step(&mut self, app: &mut App) {
+        if self.last_lrip.elapsed() < self.lrip_every {
+            return;
+        }
+        self.last_lrip = Instant::now();
+        let public = self.public_endpoint();
+        let node = app.easy_mut().node_mut();
+        let _ = node.offer_endpoint(public);
+        let me = node.peer_id();
+        let now = Instant::now();
+        let mut learned = false;
+        for (peer, endpoint) in node.heard_endpoints() {
+            if peer != me {
+                learned |= self.book.learn(peer, endpoint, false, now);
+            }
+        }
+        self.book_news |= learned;
     }
 
     /// Shares the address book with neighbours and, with few neighbours,

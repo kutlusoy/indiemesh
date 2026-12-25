@@ -6,6 +6,7 @@ use crate::{
     wire::{DestId, ServiceRecord, SERVICE_LEN},
 };
 use alloc::{collections::BTreeMap, vec::Vec};
+use im_core::identity::PEER_ID_LEN;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Reject {
@@ -89,6 +90,23 @@ impl Directory {
 
     pub fn record(&self, dest: &DestId) -> Option<&ServiceRecord> {
         self.entries.get(dest).map(|e| &e.record)
+    }
+
+    /// Entries of unexpired records that start with `prefix`, with the identity that signed them.
+    pub fn with_prefix(
+        &self,
+        prefix: &[u8],
+        now: u64,
+    ) -> Vec<([u8; PEER_ID_LEN], [u8; SERVICE_LEN])> {
+        let mut found = Vec::new();
+        for entry in self.entries.values().filter(|e| e.expires > now) {
+            for service in entry.record.offered() {
+                if service.starts_with(prefix) {
+                    found.push((entry.record.identity, *service));
+                }
+            }
+        }
+        found
     }
 
     /// Identities whose unexpired record lists `service`, with the hops the

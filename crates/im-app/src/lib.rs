@@ -11,6 +11,7 @@ pub mod file;
 mod frame;
 pub mod gateway;
 mod link;
+pub mod lrip;
 pub mod mail;
 pub mod names;
 mod node;
@@ -21,6 +22,9 @@ mod served;
 pub mod socks;
 #[cfg(test)]
 mod vectors;
+
+/// Entries in one service record (IM-Applications: programs).
+pub(crate) const MAX_SERVICE_ENTRIES: usize = im_route::wire::MAX_SERVICES;
 
 pub use frame::{FrameError, MAX_BODY};
 pub use im_route::{router::RouterConfig, wire::DestId};

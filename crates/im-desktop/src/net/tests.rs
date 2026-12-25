@@ -617,3 +617,64 @@ fn the_dynamic_dns_address_is_kept_and_only_https_is_taken() {
     assert_eq!(net.dyndns(), "");
     let _ = std::fs::remove_dir_all(&dir);
 }
+
+#[test]
+fn a_public_address_listed_over_radio_reaches_the_book_of_a_far_node() {
+    use im_radio::{
+        frame::Region,
+        soft::{Medium, Soft},
+        Dongle, Info, ESP_NOW,
+    };
+    let air = Medium::default();
+    let info = Info {
+        class: ESP_NOW,
+        mtu: 250,
+        budget: u32::MAX,
+        cost: 300,
+    };
+    let mut ports = Vec::new();
+    for _ in 0..2 {
+        let mut d = Dongle::open(Soft::new(&air, info)).unwrap();
+        d.set_region(Region::Open).unwrap();
+        ports.push(d);
+    }
+    let done = Arc::new(AtomicBool::new(false));
+    let handles: Vec<_> = ports
+        .into_iter()
+        .enumerate()
+        .map(|(i, dongle)| {
+            let done = done.clone();
+            thread::spawn(move || {
+                let d = dir(["lrip-a", "lrip-b"][i]);
+                let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+                let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+                let mut dongle = Some(dongle);
+                net.set_radio_finder(Box::new(move || {
+                    dongle.take().map(|d| Box::new(d) as radio::Port)
+                }));
+                net.set_lrip_every(Duration::from_millis(300));
+                if i == 0 {
+                    assert!(!net.set_public_endpoint("192.168.1.2:47474"));
+                    assert!(!net.set_public_endpoint("not an address"));
+                    assert!(net.set_public_endpoint("93.184.216.34:47474"));
+                    assert!(net.public_endpoint().is_some());
+                }
+                let end = Instant::now() + Duration::from_secs(30);
+                while Instant::now() < end && !done.load(Ordering::Relaxed) {
+                    app.tick(Duration::from_millis(5));
+                    net.step(&mut app);
+                    // The node that lists the address sees nothing to learn from itself.
+                    if i == 1 && net.book_len() > 0 {
+                        done.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                }
+                let len = net.book_len();
+                let _ = fs::remove_dir_all(d);
+                len
+            })
+        })
+        .collect();
+    let lens: Vec<usize> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    assert_eq!(lens[1], 1, "the far node did not learn the address");
+}
