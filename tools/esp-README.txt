@@ -1,0 +1,104 @@
+IndieMesh ESP32 boards: flashing
+================================
+
+This folder turns an ESP32 board into part of an IndieMesh network. One board becomes one of two things:
+
+  STANDALONE  A node on its own. It needs no PC or phone: it finds neighbours by radio (ESP-NOW),
+              relays for them and keeps its own identity. Put it anywhere with power.
+              Needs a board with 4 MB of flash.
+  ANTENNA     A radio for another system. You plug it into a PC or phone over USB and the
+              IndieMesh program uses it as its radio. Works with 2 MB boards too.
+
+Supported chips: ESP32-C2, C3, C5, C6, C61 (the flasher finds out which one is plugged in).
+
+
+What is in this folder
+----------------------
+
+  README.txt                      this file
+  indiemesh-flasher.exe           the flasher for Windows
+  indiemesh-flasher-linux         the flasher for Linux
+  indiemesh-flasher-macos         the flasher for macOS (Apple silicon)
+  images/                         the firmware, one file per chip and kind
+      relay-<chip>.bin            STANDALONE firmware (4 MB, complete)
+      dongle-<chip>.bin           ANTENNA firmware (2 MB, complete)
+  update/                         the plain program files that updates are signed over
+      relay-<chip>.app.bin        (not for flashing; you can ignore this folder)
+  relay.conf.example              every setting of a standalone board, with its default
+  LICENSE
+
+Nothing else is needed: no Python, no extra tool. Keep the folders as they are: the flasher
+looks for images/ (and for relay.conf) beside itself.
+
+
+Flashing, step by step
+----------------------
+
+1. Plug the board in with a USB cable that carries data (some cables only charge).
+   If the board is not found, hold its BOOT button while plugging it in.
+
+2. Start the flasher of your system (double click it; on Linux and macOS you may have to make it
+   runnable first: chmod +x indiemesh-flasher-linux). On Windows, if Windows asks, choose
+   "More info" and "Run anyway": the program is not signed by a publisher.
+
+3. Choose what the board should become: Standalone node or Antenna. The window shows the board
+   it found (chip, flash size, port). If it does not, plug it in again and press "Search again".
+
+4. Tick the box (flashing ERASES everything on the board) and press "Flash the board".
+
+5. Wait until it says Done. The board restarts as a standalone node or as an antenna.
+   Several boards: unplug the finished one, plug in the next, press "Search again".
+
+
+Settings of a standalone board (optional)
+-----------------------------------------
+
+A standalone board works with its defaults. To change something (neighbours, beacon interval,
+status light pin, automatic updates, update keys, a fixed identity ...):
+
+1. Copy relay.conf.example to relay.conf in the same folder as the flasher.
+2. Open relay.conf in a text editor, remove the # in front of a line to set it, save.
+3. Start the flasher. It says "relay.conf is written to the board", or names the mistake.
+
+The settings are written to the board after the firmware. Flash again with another relay.conf to
+change them. Every setting is explained in relay.conf.example. A line "mode = antenna" makes the
+flasher start with the Antenna choice.
+
+
+The status light of a standalone board
+--------------------------------------
+
+  short flash every 2 seconds   no neighbour heard
+  slow blink                    a neighbour is linked
+  fast blink                    the board is relaying for others
+
+(Boards whose light sits on another pin: set led_pin and led_active_low in relay.conf.)
+
+
+Updates over the air
+--------------------
+
+Standalone boards can update themselves from signed images that neighbours carry
+(auto_update = yes in relay.conf; off by default). A new image is tried first: if it does not
+run well for two minutes, the board goes back to the old one. Only images signed by the release
+keys that are built in are accepted. The files in update/ are what such images are made from.
+
+A board that has no neighbour board can get its update from a PC or phone that runs the IndieMesh
+program: the release has a second file, indiemesh-update-<version>.zip, with a signed manifest and
+an image per chip. Give the pair for your chip to the program (command update-carry, or copy both
+files into the folder carry/ of its data folder). The program then offers it to the boards nearby.
+
+
+If something goes wrong
+-----------------------
+
+  "No board found"          Use another cable or USB port; hold BOOT while plugging in.
+  "needs 4 MB"              This board has 2 MB of flash: choose Antenna.
+  "no firmware for <chip>"  The chip is not supported yet.
+  Writing failed            Unplug, plug in again, retry. On Linux you may need to be in the
+                            group that owns the serial port (dialout or uucp).
+  Windows: no COM port      Install the USB driver of the board (CP210x or CH340) if the board
+                            does not show up as a COM port in the device manager.
+
+Check the download: SHA256SUMS in the release lists the hash of this file.
+More: https://github.com/kutlusoy/indiemesh (doc/IM-Radio.md, firmware/relay/README.md)

@@ -31,9 +31,9 @@ Programs talk to services through channels multiplexed inside the session. A cha
 
 | Field | Size | Meaning |
 | --- | --- | --- |
-| Type | 1 | OPEN 1, ACCEPT 2, REJECT 3, DATA 4, CREDIT 5, FIN 6, RESET 7, DATAGRAM 8, ROUTE 9 (routing frames between neighbours), PEERS 10 (address book between neighbours, channel 0) |
-| Channel | 4 | Chosen by the opener: odd for the endpoint with the smaller identifier (byte-wise), even for the other, so both open channels without collisions. Zero is for datagrams, ROUTE and PEERS |
-| Body | variable | OPEN: service (16) and mode; REJECT: reason; CREDIT: more bytes the sender may transmit; DATA, DATAGRAM, ROUTE, PEERS: payload |
+| Type | 1 | OPEN 1, ACCEPT 2, REJECT 3, DATA 4, CREDIT 5, FIN 6, RESET 7, DATAGRAM 8, ROUTE 9 (routing frames between neighbours), PEERS 10 (address book between neighbours, channel 0), UPDATE 11 (update questions and answers between neighbours, channel 0) |
+| Channel | 4 | Chosen by the opener: odd for the endpoint with the smaller identifier (byte-wise), even for the other, so both open channels without collisions. Zero is for datagrams, ROUTE, PEERS and UPDATE |
+| Body | variable | OPEN: service (16) and mode; REJECT: reason; CREDIT: more bytes the sender may transmit; DATA, DATAGRAM, ROUTE, PEERS, UPDATE: payload |
 
 Rules:
 

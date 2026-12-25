@@ -1,0 +1,930 @@
+//! Updates of the program itself (IM-Radio: updates over the air): the same signed manifest and
+//! checks as on the boards. The device hears the announcement of its kind of device, asks its
+//! neighbours for the image, checks every answer and keeps the verified file. With auto update on
+//! it fetches by itself; off (the default) it only reports that a newer image exists, and the owner
+//! confirms. The verified file is then kept for the owner to install: the program replaces nothing
+//! on its own, and on Android the system asks before it installs a package. A device that holds an
+//! image serves it to its neighbours.
+
+use im_app::{Event, Node, TopicId};
+use im_core::identity::PeerId;
+use im_update::{
+    announce::{topic, Announcement},
+    decode,
+    fetch::{Carrier, Client, Get, Held, Progress, Reply},
+    Manifest, Policy, Verdict,
+};
+use std::{
+    fs,
+    path::{Path, PathBuf},
+    time::{Duration, Instant},
+};
+
+const SETTING: &str = "update";
+/// `new V` after an install, `pending V` after the first start, gone once the program ran well.
+const TRIAL: &str = "update-trial";
+/// Updates below this version are not taken: the version that failed its trial plus one.
+const FLOOR: &str = "update-floor";
+/// How long a new program must run before it counts as good.
+const CONFIRM: Duration = Duration::from_secs(120);
+const ASK: Duration = Duration::from_secs(3);
+/// How long a session over the mesh to a far holder may take before the neighbours are asked.
+const FAR: Duration = Duration::from_secs(40);
+/// Questions to the holder before the other neighbours are tried as well.
+const HOLDER_TRIES: u32 = 3;
+const MISSES: u32 = 30;
+const PAUSE: Duration = Duration::from_secs(60);
+/// A holder repeats its announcement now and then, and soon after a neighbour connects.
+const REANNOUNCE: Duration = Duration::from_secs(600);
+const AFTER_CONNECT: Duration = Duration::from_secs(2);
+const REPEAT: Duration = Duration::from_secs(8);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum State {
+    /// No release key is pinned in this build, or no update exists for this system.
+    Off,
+    Idle,
+    Fetching,
+    /// Valid and newer, auto update is off: waiting for the owner.
+    Available(Manifest),
+    /// Valid and newer, but this kind of system takes no image over the air: only the reminder.
+    Notice(Manifest),
+    /// The verified file is kept (`Updates::file`).
+    Ready(Manifest),
+    /// The program was replaced; the new one starts on the next start of the process.
+    Installed(Manifest),
+    Failed,
+}
+
+pub struct Updates {
+    dir: PathBuf,
+    /// Whether this kind of system fetches and installs images itself (see `autonomous`).
+    full: bool,
+    auto: bool,
+    keys: &'static [[u8; 32]],
+    threshold: usize,
+    version: u32,
+    target: u8,
+    client: Option<Client<'static>>,
+    pending: Option<(Get, Instant)>,
+    turn: usize,
+    misses: u32,
+    image: Vec<u8>,
+    state: State,
+    held: Carrier,
+    /// Who announced the image that is being fetched, and the session over the mesh that was
+    /// opened to reach it when it is not a neighbour.
+    holder: Option<PeerId>,
+    far: Option<(PeerId, Instant)>,
+    /// When the first try to reach the holder over the mesh began.
+    far_from: Option<Instant>,
+    /// Sessions over the mesh are accepted (a holder is asked by devices that are not neighbours).
+    accepting: bool,
+    pause_until: Option<Instant>,
+    subscribed: bool,
+    started: Instant,
+    restart: bool,
+    /// The exe that this process runs (tests use another).
+    exe: Option<PathBuf>,
+    /// When to publish the announcement of the held image next.
+    announce_at: Option<Instant>,
+    /// Quick repeats left after a neighbour connected: the first one can be lost while routes form.
+    repeats: u8,
+}
+
+/// `major.minor.patch` as one number that grows with the version.
+pub fn version_number(text: &str) -> u32 {
+    let mut parts = text.split('.').map(|p| p.parse::<u32>().unwrap_or(0));
+    let (a, b, c) = (
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+        parts.next().unwrap_or(0),
+    );
+    a.min(99) * 10_000 + b.min(99) * 100 + c.min(99)
+}
+
+pub fn version_text(number: u32) -> String {
+    format!(
+        "{}.{}.{}",
+        number / 10_000,
+        number / 100 % 100,
+        number % 100
+    )
+}
+
+/// The systems that run on their own, boards and the program on Linux (routers, Raspberry Pi,
+/// servers), take an image over the air. Windows, macOS and Android only get the reminder that a
+/// newer version exists: they are looked after by a person, and the network carries no image for
+/// them.
+pub fn autonomous(target: u8) -> bool {
+    matches!(
+        target,
+        im_update::ESP32C2
+            ..=im_update::ESP32C61 | im_update::LINUX_X86_64 | im_update::LINUX_AARCH64
+    )
+}
+
+/// The name of a kind of device, for the owner.
+pub fn target_name(target: u8) -> &'static str {
+    match target {
+        im_update::ESP32C2 => "esp32-c2",
+        im_update::ESP32C3 => "esp32-c3",
+        im_update::ESP32C5 => "esp32-c5",
+        im_update::ESP32C6 => "esp32-c6",
+        im_update::ESP32C61 => "esp32-c61",
+        im_update::LINUX_X86_64 => "linux-x86_64",
+        im_update::LINUX_AARCH64 => "linux-aarch64",
+        im_update::WINDOWS_X86_64 => "windows-x86_64",
+        im_update::MACOS_AARCH64 => "macos-aarch64",
+        im_update::ANDROID => "android",
+        _ => "other",
+    }
+}
+
+fn own_target() -> u8 {
+    if cfg!(target_os = "android") {
+        im_update::ANDROID
+    } else if cfg!(all(target_os = "linux", target_arch = "x86_64")) {
+        im_update::LINUX_X86_64
+    } else if cfg!(all(target_os = "linux", target_arch = "aarch64")) {
+        im_update::LINUX_AARCH64
+    } else if cfg!(all(target_os = "windows", target_arch = "x86_64")) {
+        im_update::WINDOWS_X86_64
+    } else if cfg!(all(target_os = "macos", target_arch = "aarch64")) {
+        im_update::MACOS_AARCH64
+    } else {
+        0
+    }
+}
+
+/// The release keys of this build: `IM_UPDATE_KEYS` at build time, up to 8 of 64 hexadecimal
+/// digits, separated by commas. None: no update is ever accepted.
+fn build_keys() -> Vec<[u8; 32]> {
+    option_env!("IM_UPDATE_KEYS")
+        .unwrap_or("")
+        .split(',')
+        .filter_map(|k| {
+            let k = k.trim();
+            let bytes: Option<Vec<u8>> = (k.len() == 64)
+                .then(|| {
+                    (0..32)
+                        .map(|i| u8::from_str_radix(&k[2 * i..2 * i + 2], 16).ok())
+                        .collect()
+                })
+                .flatten();
+            bytes.and_then(|b| b.try_into().ok())
+        })
+        .take(im_update::MAX_KEYS)
+        .collect()
+}
+
+impl Updates {
+    pub fn new(dir: &Path) -> Self {
+        let keys = build_keys();
+        let threshold = option_env!("IM_UPDATE_THRESHOLD")
+            .and_then(|t| t.parse().ok())
+            .unwrap_or(2);
+        let mut updates = Self::with(
+            dir,
+            keys,
+            threshold,
+            version_number(env!("CARGO_PKG_VERSION")),
+            own_target(),
+        );
+        // The Android app has no program file of its own to replace: the system installs packages.
+        if !cfg!(target_os = "android") {
+            updates.exe = std::env::current_exe().ok();
+        }
+        updates
+    }
+
+    /// The program file that an install replaces (tests use a copy).
+    pub fn set_exe(&mut self, exe: Option<PathBuf>) {
+        self.exe = exe;
+    }
+
+    pub fn with(
+        dir: &Path,
+        keys: Vec<[u8; 32]>,
+        threshold: usize,
+        version: u32,
+        target: u8,
+    ) -> Self {
+        let off = keys.is_empty() || target == 0;
+        let auto = fs::read_to_string(dir.join(SETTING)).is_ok_and(|t| t.trim() == "auto");
+        let mut updates = Self {
+            dir: dir.to_path_buf(),
+            full: autonomous(target),
+            auto,
+            keys: Box::leak(keys.into_boxed_slice()),
+            threshold,
+            version,
+            target,
+            client: None,
+            pending: None,
+            turn: 0,
+            misses: 0,
+            image: Vec::new(),
+            state: if off { State::Off } else { State::Idle },
+            held: Carrier::default(),
+            holder: None,
+            far: None,
+            far_from: None,
+            accepting: false,
+            pause_until: None,
+            subscribed: false,
+            started: Instant::now(),
+            restart: false,
+            exe: None,
+            announce_at: None,
+            repeats: 0,
+        };
+        if !off {
+            updates.reload();
+        }
+        updates
+    }
+
+    /// After a start: the newest image kept in the folder is held and served again (an image
+    /// that was installed is the one this program runs), as long as it still verifies.
+    fn reload(&mut self) {
+        let prefix = format!("update-{}-", self.target);
+        let mut versions: Vec<u32> = fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let name = e.file_name().into_string().ok()?;
+                let text = name.strip_prefix(&prefix)?.strip_suffix(".manifest")?;
+                Some(version_number(text))
+            })
+            .filter(|v| *v >= self.version && *v > 0)
+            .collect();
+        versions.sort_unstable_by(|a, b| b.cmp(a));
+        for version in versions {
+            let (Ok(bytes), Ok(image)) = (
+                fs::read(self.path(version).with_extension("manifest")),
+                fs::read(self.path(version)),
+            ) else {
+                continue;
+            };
+            let Some((m, held)) = self.check(bytes, image, self.target, version) else {
+                continue;
+            };
+            self.held.add(held);
+            self.announce_at = Some(Instant::now());
+            if version > self.version {
+                self.state = State::Ready(m);
+            }
+            break;
+        }
+        self.reload_carried();
+    }
+
+    /// A signed manifest and its image that pass the pinned keys for `target` (the version is
+    /// not compared: the image is only kept and passed on).
+    fn check(
+        &self,
+        bytes: Vec<u8>,
+        image: Vec<u8>,
+        target: u8,
+        version: u32,
+    ) -> Option<(Manifest, Held)> {
+        let mut policy = Policy {
+            version: version.checked_sub(1)?,
+            target,
+            ..self.policy()
+        };
+        if target != self.target {
+            policy.min_version = 0;
+        }
+        let (Verdict::Install(m) | Verdict::Notify(m)) =
+            im_update::evaluate(&bytes, &policy).ok()?;
+        let (again, list) = Manifest::for_image(&image, m.version, m.target, m.board)?;
+        (again == m).then_some(())?;
+        Some((m, Held::new(bytes, list, image)?))
+    }
+
+    fn carry_dir(&self) -> PathBuf {
+        self.dir.join("carry")
+    }
+
+    fn reload_carried(&mut self) {
+        for entry in fs::read_dir(self.carry_dir())
+            .into_iter()
+            .flatten()
+            .flatten()
+        {
+            let path = entry.path();
+            if path.extension().is_none_or(|e| e != "manifest") {
+                continue;
+            }
+            let (Ok(bytes), Ok(image)) = (fs::read(&path), fs::read(path.with_extension("bin")))
+            else {
+                continue;
+            };
+            let Some((m, _)) = decode(&bytes).ok() else {
+                continue;
+            };
+            if let Some((_, held)) = self.check(bytes, image, m.target, m.version) {
+                self.held.add(held);
+                self.announce_at = Some(Instant::now());
+            }
+        }
+    }
+
+    /// Takes the signed image of another kind of device (an ESP32 board, say) from a release, to
+    /// bring it to such devices nearby: checked against the pinned keys, kept and announced.
+    pub fn carry(&mut self, manifest: &Path, image: &Path) -> bool {
+        self.try_carry(manifest, image).is_some()
+    }
+
+    fn try_carry(&mut self, manifest: &Path, image: &Path) -> Option<()> {
+        if self.state == State::Off {
+            return None;
+        }
+        let (bytes, data) = (fs::read(manifest).ok()?, fs::read(image).ok()?);
+        let (m, _) = decode(&bytes).ok()?;
+        let (m, held) = self.check(bytes.clone(), data.clone(), m.target, m.version)?;
+        let dir = self.carry_dir();
+        let stem = format!("{}-{}", m.target, version_text(m.version));
+        fs::create_dir_all(&dir)
+            .and_then(|()| fs::write(dir.join(format!("{stem}.manifest")), &bytes))
+            .and_then(|()| fs::write(dir.join(format!("{stem}.bin")), &data))
+            .ok()?;
+        self.held.add(held);
+        self.announce_at = Some(Instant::now());
+        self.repeats = 3;
+        Some(())
+    }
+
+    #[cfg(test)]
+    pub(crate) fn serve(&self, get: &Get) -> Reply {
+        self.held.serve(get)
+    }
+
+    /// The kinds of device and versions that are carried or held, for the owner to see.
+    pub fn carried(&self) -> Vec<Manifest> {
+        self.held.manifests()
+    }
+
+    /// Whether an image is held for the neighbours.
+    pub fn serving(&self) -> bool {
+        !self.held.is_empty()
+    }
+
+    /// Whether this system takes images over the air (false: reminder only).
+    pub fn full(&self) -> bool {
+        self.full
+    }
+
+    pub fn auto(&self) -> bool {
+        self.auto
+    }
+
+    pub fn set_auto(&mut self, on: bool) {
+        self.auto = on;
+        let _ = fs::write(
+            self.dir.join(SETTING),
+            if on { "auto\n" } else { "manual\n" },
+        );
+        // A report waiting for the owner goes on by itself when the owner turns auto update on.
+        if on {
+            self.approve();
+        }
+    }
+
+    pub fn state(&self) -> State {
+        self.state
+    }
+
+    pub fn version(&self) -> u32 {
+        self.version
+    }
+
+    /// The kept file of a verified image.
+    pub fn file(&self) -> Option<PathBuf> {
+        match self.state {
+            State::Ready(m) => Some(self.path(m.version)),
+            _ => None,
+        }
+    }
+
+    /// Looks at the trial of a program that an update installed. Call it once at the start: a
+    /// trial that was not confirmed (the program did not run for two minutes) puts the old
+    /// program back and bans that version; true means the process must start again.
+    pub fn trial_at_start(&mut self) -> bool {
+        let file = self.dir.join(TRIAL);
+        let Ok(text) = fs::read_to_string(&file) else {
+            return false;
+        };
+        let mut words = text.split_whitespace();
+        let (phase, version) = (
+            words.next().unwrap_or(""),
+            words
+                .next()
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(0),
+        );
+        if phase == "new" {
+            let _ = fs::write(&file, format!("pending {version}\n"));
+            return false;
+        }
+        // Pending: the last start never confirmed.
+        let _ = fs::write(
+            self.dir.join(FLOOR),
+            format!("{}\n", version.saturating_add(1)),
+        );
+        let restored = self.exe.as_ref().is_some_and(|exe| {
+            let old = old_path(exe);
+            old.exists() && fs::rename(&old, exe).is_ok()
+        });
+        let _ = fs::remove_file(&file);
+        restored
+    }
+
+    /// Whether the process was replaced by an update and has to start again (see `restart`);
+    /// asking clears it.
+    pub fn take_restart(&mut self) -> bool {
+        std::mem::take(&mut self.restart)
+    }
+
+    /// Replaces the program with the verified file: the old one stays as `<name>.old`, the new one
+    /// is a trial until it ran for two minutes. The process restarts on its own where the owner
+    /// is not at hand (`restart_due`).
+    pub fn install(&mut self) -> bool {
+        let (State::Ready(m), Some(exe)) = (self.state, self.exe.clone()) else {
+            return false;
+        };
+        let new = self.path(m.version);
+        let staged = exe.with_extension("new");
+        let old = old_path(&exe);
+        let copied = fs::copy(&new, &staged).is_ok() && {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&staged, fs::Permissions::from_mode(0o755)).is_ok()
+            }
+            #[cfg(not(unix))]
+            {
+                true
+            }
+        };
+        let _ = fs::remove_file(&old);
+        // A running program can be renamed on Linux and on Windows, not overwritten on Windows.
+        let swapped = copied && fs::rename(&exe, &old).is_ok() && {
+            let ok = fs::rename(&staged, &exe).is_ok();
+            if !ok {
+                let _ = fs::rename(&old, &exe);
+            }
+            ok
+        };
+        if !swapped {
+            let _ = fs::remove_file(&staged);
+            return false;
+        }
+        let _ = fs::write(self.dir.join(TRIAL), format!("new {}\n", m.version));
+        self.state = State::Installed(m);
+        self.restart = true;
+        true
+    }
+
+    fn path(&self, version: u32) -> PathBuf {
+        self.dir.join(format!(
+            "update-{}-{}.bin",
+            self.target,
+            version_text(version)
+        ))
+    }
+
+    /// The owner confirmed the image that was reported.
+    pub fn approve(&mut self) {
+        if let (State::Available(_), Some(client)) = (self.state, self.client.as_mut()) {
+            client.approve();
+            self.state = State::Fetching;
+        }
+    }
+
+    fn policy(&self) -> Policy<'static> {
+        Policy {
+            auto_update: self.auto && self.full,
+            version: self.version,
+            min_version: fs::read_to_string(self.dir.join(FLOOR))
+                .ok()
+                .and_then(|t| t.trim().parse().ok())
+                .unwrap_or(0),
+            target: self.target,
+            board: 0,
+            slot_size: im_update::MAX_IMAGE,
+            keys: self.keys,
+            threshold: self.threshold,
+        }
+    }
+
+    /// Call it after every `App::tick` with the events it returned.
+    pub fn poll(&mut self, node: &mut Node, events: &[Event]) {
+        if self.state == State::Off {
+            return;
+        }
+        if !self.subscribed {
+            self.subscribed = node
+                .keep_subscribed(&[TopicId::from_bytes(topic(self.target))])
+                .is_ok();
+        }
+        if !self.accepting && !self.held.is_empty() {
+            node.accept_routed(|_| true);
+            self.accepting = true;
+        }
+        for event in events {
+            match event {
+                Event::Topic(m) if m.topic.as_bytes() == &topic(self.target) => {
+                    self.hear(&m.payload, m.publisher)
+                }
+                Event::Update { peer, data } => self.on_update(node, *peer, data),
+                Event::Connected(_) if !self.held.is_empty() => {
+                    self.announce_at = Some(Instant::now() + AFTER_CONNECT);
+                    self.repeats = 3;
+                }
+                _ => {}
+            }
+        }
+        if self.started.elapsed() >= CONFIRM {
+            let _ = fs::remove_file(self.dir.join(TRIAL));
+        }
+        if self.state == State::Failed && self.pause_until.is_some_and(|t| Instant::now() >= t) {
+            self.state = State::Idle;
+        }
+        if self.state == State::Fetching {
+            self.ask(node);
+        } else if self.far.is_some() {
+            self.hang_up(node);
+        }
+        if self.announce_at.is_some_and(|t| Instant::now() >= t) {
+            self.announce_at =
+                Some(Instant::now() + if self.repeats > 0 { REPEAT } else { REANNOUNCE });
+            self.repeats = self.repeats.saturating_sub(1);
+            for m in self.held.manifests() {
+                let a = Announcement {
+                    version: m.version,
+                    target: m.target,
+                    board: m.board,
+                    image: m.image_hash,
+                };
+                let _ = node.publish(TopicId::from_bytes(topic(m.target)), &a.encode());
+            }
+        }
+    }
+
+    fn hear(&mut self, payload: &[u8], publisher: PeerId) {
+        let Some(a) = Announcement::decode(payload) else {
+            return;
+        };
+        if self.state == State::Idle && a.worth_asking(&self.policy()) {
+            self.pending = None;
+            self.misses = 0;
+            self.image.clear();
+            self.holder = Some(publisher);
+            self.far = None;
+            self.far_from = None;
+            self.client = match self.resume(&a) {
+                Some(client) => Some(client),
+                None => {
+                    self.forget_partial();
+                    Some(Client::new(self.policy()))
+                }
+            };
+            self.state = State::Fetching;
+        }
+    }
+
+    fn partial(&self, extension: &str) -> PathBuf {
+        self.dir
+            .join(format!("update-{}-partial.{extension}", self.target))
+    }
+
+    fn forget_partial(&self) {
+        for extension in ["bin", "manifest", "list"] {
+            let _ = fs::remove_file(self.partial(extension));
+        }
+    }
+
+    /// An interrupted download of this very image is taken up again where it stopped (the signed
+    /// manifest, the hash list and the whole chunks are checked again).
+    fn resume(&mut self, announced: &Announcement) -> Option<Client<'static>> {
+        let manifest = fs::read(self.partial("manifest")).ok()?;
+        let list = fs::read(self.partial("list")).ok()?;
+        let image = fs::read(self.partial("bin")).ok()?;
+        let (client, taken) = Client::resume(self.policy(), &manifest, &list, &image)?;
+        if client.image_hash() != announced.image {
+            return None;
+        }
+        self.image = image[..taken].to_vec();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(self.partial("bin"))
+            .and_then(|f| f.set_len(taken as u64))
+            .ok()?;
+        Some(client)
+    }
+
+    /// Keeps a verified chunk so that a download that is cut off can go on later.
+    fn keep_chunk(&self, manifest: &[u8], list: &[u8], chunk: &[u8]) {
+        use std::io::Write;
+        if !self.partial("manifest").exists() {
+            let _ = fs::write(self.partial("list"), list);
+            let _ = fs::write(self.partial("manifest"), manifest);
+        }
+        if let Ok(mut file) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.partial("bin"))
+        {
+            let _ = file.write_all(chunk);
+        }
+    }
+
+    fn on_update(&mut self, node: &mut Node, peer: PeerId, data: &[u8]) {
+        if let Some(get) = Get::decode(data) {
+            if !self.held.is_empty() {
+                let _ = node.send_update(peer, &self.held.serve(&get).encode());
+            }
+            return;
+        }
+        let (Some((get, _)), Some(reply)) = (self.pending, Reply::decode(data)) else {
+            return;
+        };
+        self.pending = None;
+        let Some(client) = self.client.as_mut() else {
+            return;
+        };
+        match client.on_reply(&get, &reply) {
+            Ok(progress) => {
+                self.misses = 0;
+                if let Some(chunk) = client.take_chunk() {
+                    let (manifest, list) = (
+                        client.manifest_bytes().to_vec(),
+                        client.list_bytes().to_vec(),
+                    );
+                    self.image.extend_from_slice(&chunk);
+                    self.keep_chunk(&manifest, &list, &chunk);
+                }
+                match progress {
+                    Progress::More => {}
+                    Progress::Available(m) => self.available(m),
+                    Progress::Complete(m) => self.finish(m),
+                }
+            }
+            Err(_) => self.miss(),
+        }
+    }
+
+    /// A signed newer image exists. An autonomous system waits for the owner (or goes on by
+    /// itself with auto update); the others keep the reminder and fetch nothing more.
+    fn available(&mut self, manifest: Manifest) {
+        if self.full {
+            self.state = State::Available(manifest);
+        } else {
+            self.client = None;
+            self.pending = None;
+            self.state = State::Notice(manifest);
+        }
+    }
+
+    fn miss(&mut self) {
+        self.turn += 1;
+        self.misses += 1;
+        if self.misses > MISSES {
+            self.client = None;
+            self.state = State::Failed;
+            self.pause_until = Some(Instant::now() + PAUSE);
+        }
+    }
+
+    fn ask(&mut self, node: &mut Node) {
+        if let Some((_, at)) = self.pending {
+            if at.elapsed() < ASK {
+                return;
+            }
+            self.pending = None;
+            self.miss();
+            if self.state != State::Fetching {
+                return;
+            }
+        }
+        let Some(get) = self.client.as_ref().and_then(Client::request) else {
+            return;
+        };
+        let peers: Vec<PeerId> = node.peers().collect();
+        // The holder first. A holder that is not a neighbour is reached over the mesh: a session
+        // is opened to it (the routes are there, the announcement came the same way) and closed
+        // again when the fetch is over.
+        let mut target = None;
+        if let Some(holder) = self.holder.filter(|_| self.misses < HOLDER_TRIES) {
+            if peers.contains(&holder) {
+                target = Some(holder);
+            } else {
+                match self.far {
+                    None => {
+                        let since = *self.far_from.get_or_insert_with(Instant::now);
+                        if node
+                            .connect_routed(Node::dest_of(&holder), Some(holder))
+                            .is_ok()
+                        {
+                            self.far = Some((holder, Instant::now()));
+                        } else if since.elapsed() >= FAR {
+                            // No route (yet): the neighbours are asked instead.
+                            self.misses = HOLDER_TRIES;
+                        }
+                        return;
+                    }
+                    Some((_, at)) if at.elapsed() < FAR => return,
+                    Some(_) => self.misses = HOLDER_TRIES,
+                }
+            }
+        }
+        let target = target.or_else(|| (!peers.is_empty()).then(|| peers[self.turn % peers.len()]));
+        let Some(target) = target else {
+            return;
+        };
+        if node.send_update(target, &get.encode()).is_ok() {
+            self.pending = Some((get, Instant::now()));
+        }
+    }
+
+    /// The session over the mesh that was opened for a fetch is not needed any more.
+    fn hang_up(&mut self, node: &mut Node) {
+        if let Some((peer, _)) = self.far.take() {
+            let _ = node.close_peer(peer);
+        }
+    }
+
+    fn finish(&mut self, manifest: Manifest) {
+        let manifest_bytes = self
+            .client
+            .as_ref()
+            .map(|c| c.manifest_bytes().to_vec())
+            .unwrap_or_default();
+        self.client = None;
+        self.forget_partial();
+        let image = std::mem::take(&mut self.image);
+        if fs::write(self.path(manifest.version), &image).is_err()
+            || fs::write(
+                self.path(manifest.version).with_extension("manifest"),
+                &manifest_bytes,
+            )
+            .is_err()
+        {
+            self.state = State::Failed;
+            self.pause_until = Some(Instant::now() + PAUSE);
+            return;
+        }
+        let list = Manifest::for_image(&image, manifest.version, manifest.target, manifest.board)
+            .map(|(_, list)| list);
+        if let Some(held) = list.and_then(|list| Held::new(manifest_bytes, list, image)) {
+            self.held.add(held);
+        }
+        self.announce_at = Some(Instant::now());
+        self.state = State::Ready(manifest);
+        if self.auto && self.exe.is_some() {
+            self.install();
+        }
+    }
+}
+
+#[cfg(test)]
+impl Updates {
+    /// A device that already holds a verified image (tests).
+    pub(crate) fn hold(&mut self, manifest: Manifest, manifest_bytes: Vec<u8>, image: Vec<u8>) {
+        let list = Manifest::for_image(&image, manifest.version, manifest.target, manifest.board)
+            .map(|(_, list)| list)
+            .unwrap();
+        fs::write(self.path(manifest.version), &image).unwrap();
+        fs::write(
+            self.path(manifest.version).with_extension("manifest"),
+            &manifest_bytes,
+        )
+        .unwrap();
+        if let Some(held) = Held::new(manifest_bytes, list, image) {
+            self.held.add(held);
+        }
+        self.state = State::Ready(manifest);
+        self.announce_at = Some(Instant::now());
+    }
+}
+
+fn old_path(exe: &Path) -> PathBuf {
+    let mut name = exe.as_os_str().to_owned();
+    name.push(".old");
+    PathBuf::from(name)
+}
+
+/// Starts the program again in place of this process: the same arguments, on Linux and macOS the
+/// same process id, on Windows a new process and this one ends.
+pub fn restart() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let _ = std::process::Command::new(exe).args(args).exec();
+    }
+    #[cfg(not(unix))]
+    {
+        if std::process::Command::new(exe).args(args).spawn().is_ok() {
+            std::process::exit(0);
+        }
+    }
+}
+
+#[cfg(test)]
+impl Updates {
+    /// A signed manifest arrived (tests).
+    pub(crate) fn offer(&mut self, manifest: Manifest) {
+        self.client = Some(Client::new(self.policy()));
+        self.available(manifest);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use im_core::identity::IdentityKey;
+    use im_update::{encode, fetch::Held, LINUX_X86_64};
+
+    /// A download that was cut off is taken up again where it stopped, after a restart.
+    #[test]
+    fn an_interrupted_download_resumes_after_a_restart() {
+        let signers: Vec<IdentityKey> = (51..53)
+            .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+            .collect();
+        let keys: Vec<[u8; 32]> = signers
+            .iter()
+            .map(|k| k.peer_id().unwrap().public_key())
+            .collect();
+        let image: Vec<u8> = (0..20_000u32).map(|i| (i * 3) as u8).collect();
+        let (m, list) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+        let sigs: Vec<_> = (0..2u8)
+            .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+            .collect();
+        let bytes = encode(&m, &sigs);
+        let server = Held::new(bytes, list, image.clone()).unwrap();
+        let dir = std::env::temp_dir().join(format!("im-upd-resume-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let mut first = Updates::with(&dir, keys.clone(), 2, 100, LINUX_X86_64);
+        first.set_auto(true);
+        let a = Announcement {
+            version: m.version,
+            target: m.target,
+            board: 0,
+            image: m.image_hash,
+        };
+        let holder = signers[0].peer_id().unwrap();
+        first.hear(&a.encode(), holder);
+        assert_eq!(first.state, State::Fetching);
+        // Answer by hand until two chunks are in and kept, then "crash".
+        while first.image.len() < im_update::CHUNK * 2 {
+            let get = first.client.as_ref().unwrap().request().unwrap();
+            first.pending = Some((get, Instant::now()));
+            let reply = server.serve(&get);
+            let client = first.client.as_mut().unwrap();
+            client.on_reply(&get, &reply).unwrap();
+            if let Some(chunk) = client.take_chunk() {
+                let (manifest, list) = (
+                    client.manifest_bytes().to_vec(),
+                    client.list_bytes().to_vec(),
+                );
+                first.image.extend_from_slice(&chunk);
+                first.keep_chunk(&manifest, &list, &chunk);
+            }
+        }
+        let before = first.image.len();
+        drop(first);
+
+        let mut again = Updates::with(&dir, keys.clone(), 2, 100, LINUX_X86_64);
+        again.set_auto(true);
+        again.hear(&a.encode(), holder);
+        assert_eq!(again.state, State::Fetching);
+        assert_eq!(again.image.len(), before, "the kept chunks are taken");
+        assert_eq!(
+            fs::metadata(again.partial("bin")).unwrap().len(),
+            before as u64
+        );
+        // An announcement of another image does not take up the old partial download.
+        let mut other = Updates::with(&dir, keys, 2, 100, LINUX_X86_64);
+        other.hear(
+            &Announcement {
+                image: [1; 32],
+                ..a
+            }
+            .encode(),
+            holder,
+        );
+        assert!(other.image.is_empty());
+        assert!(!other.partial("manifest").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+}

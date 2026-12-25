@@ -1,0 +1,167 @@
+//! Finding a board and writing the images. No window code here.
+
+use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
+use espflash::flasher::{FlashSize, Flasher};
+use espflash::target::ProgressCallbacks;
+use serialport::{FlowControl, SerialPortType, UsbPortInfo};
+use std::path::{Path, PathBuf};
+
+/// The settings record sits in the third sector of the NVS partition of the default layout.
+pub const CONFIG_OFFSET: u32 = 0xB000;
+const SECTOR: usize = 4096;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Board {
+    pub port: String,
+    pub chip: String,
+    pub flash_mb: u32,
+}
+
+/// The USB serial ports that may hold a board.
+pub fn ports() -> Vec<String> {
+    let mut found: Vec<String> = serialport::available_ports()
+        .unwrap_or_default()
+        .into_iter()
+        .filter(|p| matches!(p.port_type, SerialPortType::UsbPort(_)))
+        .map(|p| p.port_name)
+        .collect();
+    found.sort();
+    found
+}
+
+fn open(port: &str) -> Result<Flasher, String> {
+    let serial = serialport::new(port, 115_200)
+        .flow_control(FlowControl::None)
+        .open_native()
+        .map_err(|e| format!("{port}: {e}"))?;
+    let info = serialport::available_ports()
+        .unwrap_or_default()
+        .into_iter()
+        .find(|p| p.port_name == port)
+        .and_then(|p| match p.port_type {
+            SerialPortType::UsbPort(i) => Some(i),
+            _ => None,
+        })
+        .unwrap_or(UsbPortInfo {
+            vid: 0,
+            pid: 0,
+            serial_number: None,
+            manufacturer: None,
+            product: None,
+        });
+    let connection = Connection::new(
+        serial,
+        info,
+        ResetAfterOperation::HardReset,
+        ResetBeforeOperation::DefaultReset,
+        115_200,
+    );
+    Flasher::connect(connection, true, true, true, None, Some(460_800))
+        .map_err(|e| format!("{port}: {e}"))
+}
+
+fn megabytes(size: FlashSize) -> u32 {
+    size.size() / (1024 * 1024)
+}
+
+/// Asks the first port that answers which chip it carries.
+pub fn find(candidates: &[String]) -> Result<Board, String> {
+    let mut last = String::from("no board found");
+    for port in candidates {
+        match open(port).and_then(|mut f| {
+            let info = f.device_info().map_err(|e| e.to_string())?;
+            Ok(Board {
+                port: port.clone(),
+                chip: format!("{:?}", info.chip).to_lowercase(),
+                flash_mb: megabytes(info.flash_size),
+            })
+        }) {
+            Ok(board) => return Ok(board),
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
+pub struct Images {
+    pub dir: PathBuf,
+}
+
+impl Images {
+    /// `images/` beside the program, or the folder of the program itself.
+    pub fn beside_program() -> Self {
+        let here = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(Path::to_path_buf))
+            .unwrap_or_default();
+        let dir = if here.join("images").is_dir() {
+            here.join("images")
+        } else {
+            here
+        };
+        Self { dir }
+    }
+
+    pub fn path(&self, antenna: bool, chip: &str) -> PathBuf {
+        let kind = if antenna { "dongle" } else { "relay" };
+        self.dir.join(format!("{kind}-{chip}.bin"))
+    }
+
+    pub fn available(&self, antenna: bool) -> Vec<String> {
+        let kind = if antenna { "dongle" } else { "relay" };
+        let mut names: Vec<String> = std::fs::read_dir(&self.dir)
+            .into_iter()
+            .flatten()
+            .flatten()
+            .filter_map(|e| {
+                let n = e.file_name().into_string().ok()?;
+                let chip = n.strip_prefix(&format!("{kind}-"))?.strip_suffix(".bin")?;
+                (!chip.ends_with(".app")).then(|| chip.to_string())
+            })
+            .collect();
+        names.sort();
+        names
+    }
+}
+
+struct Report<'a>(&'a dyn Fn(usize, usize));
+
+impl ProgressCallbacks for Report<'_> {
+    fn init(&mut self, _addr: u32, total: usize) {
+        (self.0)(0, total);
+    }
+    fn update(&mut self, current: usize) {
+        (self.0)(current, 0);
+    }
+    fn verifying(&mut self) {}
+    fn finish(&mut self, _skipped: bool) {}
+}
+
+/// Erases the board and writes the image (and the settings of a standalone board).
+pub fn write(
+    board: &Board,
+    image: &[u8],
+    settings: Option<&[u8]>,
+    progress: &dyn Fn(usize, usize),
+) -> Result<(), String> {
+    let mut flasher = open(&board.port)?;
+    flasher.erase_flash().map_err(|e| format!("erasing: {e}"))?;
+    flasher
+        .write_bin_to_flash(0, image, &mut Report(progress))
+        .map_err(|e| format!("writing: {e}"))?;
+    if let Some(record) = settings {
+        let mut sector = record.to_vec();
+        sector.resize(SECTOR, 0xFF);
+        flasher
+            .write_bin_to_flash(CONFIG_OFFSET, &sector, &mut Report(&|_, _| {}))
+            .map_err(|e| {
+                format!("The firmware is on the board, but the settings could not be written ({e}). Run it again.")
+            })?;
+    }
+    let chip = flasher.chip();
+    flasher
+        .connection()
+        .reset_after(true, chip)
+        .map_err(|e| format!("restart: {e}"))?;
+    Ok(())
+}

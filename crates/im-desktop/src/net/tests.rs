@@ -4,7 +4,7 @@ use std::{
     net::Ipv4Addr,
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
+        mpsc, Arc, Mutex,
     },
     thread,
 };
@@ -598,4 +598,558 @@ fn a_program_reaches_a_service_of_another_node_through_the_socks_proxy() {
     assert_eq!(nb.socks_port(), 0);
     let _ = fs::remove_dir_all(da);
     let _ = fs::remove_dir_all(db);
+}
+
+#[test]
+fn the_dynamic_dns_address_is_kept_and_only_https_is_taken() {
+    let dir = std::env::temp_dir().join(format!("im-dyndns-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut app = App::open(Store::open(&dir).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&dir, &mut app, LOCAL, None).unwrap();
+    assert_eq!(net.dyndns(), "");
+    let url = "https://www.duckdns.org/update?domains=x&token=t";
+    assert!(net.set_dyndns(&mut app, url).ok);
+    assert_eq!(net.dyndns(), url);
+    assert!(!net.set_dyndns(&mut app, "http://www.duckdns.org/update").ok);
+    assert!(!net.set_dyndns(&mut app, "https://").ok);
+    assert_eq!(net.dyndns(), url);
+    assert!(net.set_dyndns(&mut app, "").ok);
+    assert_eq!(net.dyndns(), "");
+    let _ = std::fs::remove_dir_all(&dir);
+}
+
+#[test]
+fn a_public_address_listed_over_radio_reaches_the_book_of_a_far_node() {
+    use im_radio::{
+        frame::Region,
+        soft::{Medium, Soft},
+        Dongle, Info, ESP_NOW,
+    };
+    let air = Medium::default();
+    let info = Info {
+        class: ESP_NOW,
+        mtu: 250,
+        budget: u32::MAX,
+        cost: 300,
+    };
+    let mut ports = Vec::new();
+    for _ in 0..2 {
+        let mut d = Dongle::open(Soft::new(&air, info)).unwrap();
+        d.set_region(Region::Open).unwrap();
+        ports.push(d);
+    }
+    let done = Arc::new(AtomicBool::new(false));
+    let handles: Vec<_> = ports
+        .into_iter()
+        .enumerate()
+        .map(|(i, dongle)| {
+            let done = done.clone();
+            thread::spawn(move || {
+                let d = dir(["lrip-a", "lrip-b"][i]);
+                let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+                let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+                let mut dongle = Some(dongle);
+                net.set_radio_finder(Box::new(move || {
+                    dongle.take().map(|d| Box::new(d) as radio::Port)
+                }));
+                net.set_lrip_every(Duration::from_millis(300));
+                if i == 0 {
+                    assert!(!net.set_public_endpoint("192.168.1.2:47474"));
+                    assert!(!net.set_public_endpoint("not an address"));
+                    assert!(net.set_public_endpoint("93.184.216.34:47474"));
+                    assert!(net.public_endpoint().is_some());
+                }
+                let end = Instant::now() + Duration::from_secs(30);
+                while Instant::now() < end && !done.load(Ordering::Relaxed) {
+                    app.tick(Duration::from_millis(5));
+                    net.step(&mut app);
+                    // The node that lists the address sees nothing to learn from itself.
+                    if i == 1 && net.book_len() > 0 {
+                        done.store(true, Ordering::Relaxed);
+                        break;
+                    }
+                }
+                let len = net.book_len();
+                let _ = fs::remove_dir_all(d);
+                len
+            })
+        })
+        .collect();
+    let lens: Vec<usize> = handles.into_iter().map(|h| h.join().unwrap()).collect();
+    assert_eq!(lens[1], 1, "the far node did not learn the address");
+}
+
+#[test]
+fn the_public_address_takes_an_ip_or_a_name_and_nothing_else() {
+    let d = dir("public-text");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    for ok in [
+        "93.184.216.34",
+        "93.184.216.34:5000",
+        "udp:93.184.216.34:5000",
+        "home.duckdns.org",
+        "home.duckdns.org:5000",
+    ] {
+        assert!(net.set_public_endpoint(ok), "{ok}");
+        assert_eq!(net.public_text(), ok);
+    }
+    for bad in [
+        "192.168.0.1:5000",
+        "127.0.0.1",
+        "[2001:db8::1]:5000",
+        "localhost",
+        "a b.org",
+        "name.indie",
+        "x@y.org",
+        "home.duckdns.org:0",
+        "udp:home.duckdns.org",
+    ] {
+        assert!(!net.set_public_endpoint(bad), "{bad}");
+    }
+    // A failed change leaves the old one gone only when asked: the last good text stays.
+    assert!(net.set_public_endpoint(""));
+    assert_eq!(net.public_text(), "");
+    assert!(net.public_endpoint().is_none());
+    let _ = fs::remove_dir_all(d);
+}
+
+#[test]
+fn the_own_address_is_taken_from_what_several_neighbours_report() {
+    let d = dir("auto-address");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    assert!(net.set_public_endpoint("auto"));
+    let id = |n: u8| {
+        im_core::identity::IdentityKey::from_seed(&[n; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    };
+    let (a, b): (IpAddr, IpAddr) = ("93.184.216.34".parse().unwrap(), "8.8.4.4".parse().unwrap());
+    let now = Instant::now();
+    assert_eq!(net.auto_address(), None);
+    net.seen.push((id(1), a, now));
+    assert_eq!(net.auto_address(), None, "one report is not enough");
+    net.seen.push((id(2), b, now));
+    assert_eq!(net.auto_address(), None, "two different answers");
+    net.seen.push((id(3), a, now - Duration::from_secs(3_600)));
+    assert_eq!(net.auto_address(), None, "an old report does not count");
+    net.seen.push((id(4), a, now));
+    assert_eq!(net.auto_address(), Some(a));
+    let endpoint = net.public_endpoint().unwrap();
+    assert_eq!(endpoint.addr, SocketAddr::new(a, net.ports().0));
+    assert_eq!(net.public_text(), "auto");
+    let _ = fs::remove_dir_all(d);
+}
+
+#[test]
+fn the_port_state_follows_what_neighbours_found() {
+    let d = dir("port-state");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    let id = |n: u8| {
+        im_core::identity::IdentityKey::from_seed(&[n; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    };
+    let now = Instant::now();
+    assert_eq!(net.port_state(), PortState::Unknown);
+    net.reports.push((id(1), false, now));
+    assert_eq!(
+        net.port_state(),
+        PortState::Unknown,
+        "one refusal is not enough"
+    );
+    net.reports.push((id(2), false, now));
+    assert_eq!(net.port_state(), PortState::Closed);
+    net.reports.push((id(3), true, now));
+    assert_eq!(
+        net.port_state(),
+        PortState::Open,
+        "one that got through is enough"
+    );
+    net.reports.clear();
+    net.reports
+        .push((id(1), false, now - Duration::from_secs(7_200)));
+    net.reports
+        .push((id(2), false, now - Duration::from_secs(7_200)));
+    assert_eq!(
+        net.port_state(),
+        PortState::Unknown,
+        "old reports do not count"
+    );
+    let _ = fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_probe_tells_an_open_port_from_a_closed_one() {
+    let listener = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let open = listener.local_addr().unwrap();
+    assert!(probe_open(open));
+    drop(listener);
+    assert!(!probe_open(open));
+}
+
+/// A device that holds a signed image announces it; a neighbour with auto update on fetches it
+/// and keeps the verified file, one with it off only reports it until the owner confirms.
+#[test]
+fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto() {
+    use crate::update::Updates;
+    use im_core::identity::IdentityKey;
+    use im_update::{encode, Manifest, LINUX_X86_64};
+    let signers: Vec<IdentityKey> = (21..24)
+        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+        .collect();
+    let keys: Vec<[u8; 32]> = signers
+        .iter()
+        .map(|k| k.peer_id().unwrap().public_key())
+        .collect();
+    let image: Vec<u8> = (0..30_000u32).map(|i| (i * 7 + 3) as u8).collect();
+    let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let bytes = encode(&m, &sigs);
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let approve = Arc::new(AtomicBool::new(false));
+    // One thread per program; each reports its state and the file it kept.
+    let run = |name: &'static str, tcp: Option<u16>, hold: bool, auto: bool, wait: bool| {
+        let (stop, approve) = (stop.clone(), approve.clone());
+        let (keys, image, m, bytes) = (keys.clone(), image.clone(), m, bytes.clone());
+        let report = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
+        let out = report.clone();
+        let (tx, rx) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            let d = dir(name);
+            let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+            let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+            net.updates = Updates::with(&d, keys, 2, 100, LINUX_X86_64);
+            net.updates.set_exe(None);
+            if hold {
+                net.updates.hold(m, bytes, image);
+            }
+            net.updates.set_auto(auto);
+            if let Some(tcp) = tcp {
+                assert!(net.connect(&mut app, &format!("127.0.0.1:{tcp}")).ok);
+            }
+            tx.send(net.ports().0).unwrap();
+            while !stop.load(Ordering::Relaxed) {
+                let events = app.tick(Duration::from_millis(2));
+                net.step(&mut app);
+                net.bridge(&mut app, &events);
+                if wait && approve.load(Ordering::Relaxed) {
+                    net.updates.approve();
+                }
+                let kept = net.updates.file().and_then(|f| fs::read(f).ok());
+                *out.lock().unwrap() = (
+                    format!("{:?}", net.updates.state()),
+                    kept.unwrap_or_default(),
+                );
+            }
+            let _ = fs::remove_dir_all(d);
+        });
+        (handle, report, rx.recv().unwrap())
+    };
+    let (ha, _, tcp) = run("upd-a", None, true, false, false);
+    let (hb, rb, _) = run("upd-b", Some(tcp), false, true, false);
+    let (hc, rc, _) = run("upd-c", Some(tcp), false, false, true);
+    let until = |report: &Arc<Mutex<(String, Vec<u8>)>>, text: &str| {
+        let end = Instant::now() + Duration::from_secs(90);
+        while Instant::now() < end && !report.lock().unwrap().0.starts_with(text) {
+            thread::sleep(Duration::from_millis(20));
+        }
+        report.lock().unwrap().0.starts_with(text)
+    };
+    assert!(until(&rb, "Ready"), "{:?}", rb.lock().unwrap().0);
+    assert!(until(&rc, "Available"), "{:?}", rc.lock().unwrap().0);
+    assert_eq!(rb.lock().unwrap().1, image);
+    assert!(rc.lock().unwrap().1.is_empty());
+    // The owner confirms: the third one fetches too.
+    approve.store(true, Ordering::Relaxed);
+    assert!(until(&rc, "Ready"), "{:?}", rc.lock().unwrap().0);
+    assert_eq!(rc.lock().unwrap().1, image);
+    stop.store(true, Ordering::Relaxed);
+    for h in [ha, hb, hc] {
+        h.join().unwrap();
+    }
+}
+
+#[test]
+fn a_build_without_release_keys_takes_no_update_and_the_choice_is_kept() {
+    use crate::update::{version_number, version_text, State, Updates};
+    let d = dir("upd-off");
+    fs::create_dir_all(&d).unwrap();
+    let mut u = Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64);
+    assert_eq!(u.state(), State::Off);
+    assert!(!u.auto());
+    u.set_auto(true);
+    assert!(Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64).auto());
+    u.set_auto(false);
+    assert!(!Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64).auto());
+    assert_eq!(version_number("0.1.0"), 100);
+    assert_eq!(version_text(version_number("1.12.3")), "1.12.3");
+    let _ = fs::remove_dir_all(d);
+}
+
+/// An installed update is a trial: it replaces the program, a start that finds the trial
+/// unconfirmed puts the old program back and bans that version.
+#[test]
+fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_not_confirm() {
+    use crate::update::{State, Updates};
+    use im_update::{Manifest, LINUX_X86_64};
+    let d = dir("upd-install");
+    fs::create_dir_all(&d).unwrap();
+    let exe = d.join("indiemesh");
+    fs::write(&exe, b"old program").unwrap();
+    let image = b"new program".to_vec();
+    let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+    let mut u = Updates::with(&d, vec![[1; 32]], 1, 100, LINUX_X86_64);
+    u.set_exe(Some(exe.clone()));
+    assert!(!u.install(), "nothing to install yet");
+    u.hold(m, Vec::new(), image.clone());
+    fs::write(d.join(format!("update-{LINUX_X86_64}-2.0.0.bin")), &image).unwrap();
+    assert!(u.install());
+    assert!(matches!(u.state(), State::Installed(_)));
+    assert!(u.take_restart() && !u.take_restart());
+    assert_eq!(fs::read(&exe).unwrap(), image);
+    assert_eq!(fs::read(d.join("indiemesh.old")).unwrap(), b"old program");
+    // First start of the new program: it becomes pending and stays.
+    let mut first = Updates::with(&d, vec![[1; 32]], 1, 20_000, LINUX_X86_64);
+    first.set_exe(Some(exe.clone()));
+    assert!(!first.trial_at_start());
+    assert_eq!(fs::read(&exe).unwrap(), image);
+    // The next start finds it unconfirmed: the old program is back and the version is banned.
+    let mut second = Updates::with(&d, vec![[1; 32]], 1, 20_000, LINUX_X86_64);
+    second.set_exe(Some(exe.clone()));
+    assert!(second.trial_at_start());
+    assert_eq!(fs::read(&exe).unwrap(), b"old program");
+    assert_eq!(
+        fs::read_to_string(d.join("update-floor")).unwrap().trim(),
+        "20001"
+    );
+    assert!(!d.join("update-trial").exists());
+    let _ = fs::remove_dir_all(d);
+}
+
+/// Windows, macOS and Android only get the reminder; boards and Linux take the image.
+#[test]
+fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
+    use crate::update::{autonomous, State, Updates};
+    use im_update::{Manifest, ANDROID, ESP32C3, LINUX_AARCH64, MACOS_AARCH64, WINDOWS_X86_64};
+    for target in [ESP32C3, LINUX_AARCH64] {
+        assert!(autonomous(target));
+    }
+    for target in [WINDOWS_X86_64, MACOS_AARCH64, ANDROID, 0] {
+        assert!(!autonomous(target));
+    }
+    let d = dir("upd-notice");
+    fs::create_dir_all(&d).unwrap();
+    let (m, _) = Manifest::for_image(&[7; 100], 20_000, WINDOWS_X86_64, 0).unwrap();
+    let mut u = Updates::with(&d, vec![[1; 32]], 1, 100, WINDOWS_X86_64);
+    u.set_auto(true);
+    u.offer(m);
+    assert_eq!(u.state(), State::Notice(m));
+    assert!(!u.full());
+    u.approve();
+    assert_eq!(
+        u.state(),
+        State::Notice(m),
+        "nothing goes on after the reminder"
+    );
+    let mut l = Updates::with(&d, vec![[1; 32]], 1, 100, LINUX_AARCH64);
+    l.offer(m);
+    assert_eq!(l.state(), State::Available(m));
+    let _ = fs::remove_dir_all(d);
+}
+
+/// A program that was restarted serves the image it kept, as long as it still verifies.
+#[test]
+fn a_restarted_program_holds_its_image_again() {
+    use crate::update::{State, Updates};
+    use im_core::identity::IdentityKey;
+    use im_update::{encode, Manifest, LINUX_X86_64};
+    let signers: Vec<IdentityKey> = (31..33)
+        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+        .collect();
+    let keys: Vec<[u8; 32]> = signers
+        .iter()
+        .map(|k| k.peer_id().unwrap().public_key())
+        .collect();
+    let image = vec![9u8; 5_000];
+    let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let d = dir("upd-reload");
+    fs::create_dir_all(&d).unwrap();
+    let mut first = Updates::with(&d, keys.clone(), 2, 100, LINUX_X86_64);
+    first.hold(m, encode(&m, &sigs), image.clone());
+    drop(first);
+    let again = Updates::with(&d, keys.clone(), 2, 100, LINUX_X86_64);
+    assert_eq!(again.state(), State::Ready(m));
+    assert!(again.serving());
+    let running = Updates::with(&d, keys.clone(), 2, 20_000, LINUX_X86_64);
+    assert_eq!(
+        running.state(),
+        State::Idle,
+        "the running version is not newer"
+    );
+    assert!(running.serving());
+    let wrong_keys = Updates::with(&d, vec![[5; 32]; 2], 2, 100, LINUX_X86_64);
+    assert!(
+        !wrong_keys.serving(),
+        "a manifest the pinned keys do not sign is not served"
+    );
+    let _ = fs::remove_dir_all(d);
+}
+
+/// A PC that got a release by hand carries the image of a board kind and keeps it.
+#[test]
+fn a_program_carries_the_image_of_another_kind_of_device() {
+    use crate::update::Updates;
+    use im_core::identity::IdentityKey;
+    use im_update::fetch::{Client, Reply};
+    use im_update::{encode, Manifest, Policy, ESP32C3, WINDOWS_X86_64};
+    let signers: Vec<IdentityKey> = (41..43)
+        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+        .collect();
+    let keys: Vec<[u8; 32]> = signers
+        .iter()
+        .map(|k| k.peer_id().unwrap().public_key())
+        .collect();
+    let image: Vec<u8> = (0..3_000u32).map(|i| (i * 5) as u8).collect();
+    let (m, _) = Manifest::for_image(&image, 20_000, ESP32C3, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let d = dir("upd-carry");
+    fs::create_dir_all(&d).unwrap();
+    fs::write(d.join("relay.manifest"), encode(&m, &sigs)).unwrap();
+    fs::write(d.join("relay.bin"), &image).unwrap();
+    let mut pc = Updates::with(&d, keys.clone(), 2, 100, WINDOWS_X86_64);
+    assert!(pc.carry(&d.join("relay.manifest"), &d.join("relay.bin")));
+    fs::write(d.join("bad.bin"), b"other").unwrap();
+    assert!(!pc.carry(&d.join("relay.manifest"), &d.join("bad.bin")));
+    assert_eq!(pc.carried(), vec![m]);
+    // A board of that kind asks the PC and gets a verified image; a board of another kind does not.
+    let policy = Policy {
+        auto_update: true,
+        version: 100,
+        min_version: 0,
+        target: ESP32C3,
+        board: 0,
+        slot_size: im_update::MAX_IMAGE,
+        keys: Box::leak(keys.clone().into_boxed_slice()),
+        threshold: 2,
+    };
+    let mut board = Client::new(policy);
+    let mut got = Vec::new();
+    for _ in 0..200 {
+        let Some(get) = board.request() else { break };
+        let reply = pc.serve(&get);
+        assert!(!matches!(reply, Reply::Missing(_)));
+        match board.on_reply(&get, &reply).unwrap() {
+            im_update::fetch::Progress::Complete(_) => {
+                got.extend(board.take_chunk().unwrap());
+                break;
+            }
+            _ => {
+                if let Some(c) = board.take_chunk() {
+                    got.extend(c);
+                }
+            }
+        }
+    }
+    assert_eq!(got, image);
+    let other = Client::new(Policy {
+        target: 3,
+        ..policy
+    });
+    assert!(matches!(
+        pc.serve(&other.request().unwrap()),
+        Reply::Missing(_)
+    ));
+    // After a restart it is carried again.
+    drop(pc);
+    let again = Updates::with(&d, keys, 2, 100, WINDOWS_X86_64);
+    assert_eq!(again.carried(), vec![m]);
+    let _ = fs::remove_dir_all(d);
+}
+
+/// A holder two hops away is reached over the mesh: the program in the middle only reports.
+#[test]
+fn an_update_is_fetched_from_a_holder_that_is_not_a_neighbour() {
+    use crate::update::Updates;
+    use im_core::identity::IdentityKey;
+    use im_update::{encode, Manifest, LINUX_X86_64};
+    let signers: Vec<IdentityKey> = (61..63)
+        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+        .collect();
+    let keys: Vec<[u8; 32]> = signers
+        .iter()
+        .map(|k| k.peer_id().unwrap().public_key())
+        .collect();
+    let image: Vec<u8> = (0..12_000u32).map(|i| (i * 11 + 1) as u8).collect();
+    let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let bytes = encode(&m, &sigs);
+    let stop = Arc::new(AtomicBool::new(false));
+    // role: 0 holds the image, 1 sits between (hears the announcement, takes nothing), 2 wants it.
+    let run = |name: &'static str, tcp: Option<u16>, role: u8| {
+        let stop = stop.clone();
+        let (keys, image, m, bytes) = (keys.clone(), image.clone(), m, bytes.clone());
+        let report = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
+        let out = report.clone();
+        let (tx, rx) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            let d = dir(name);
+            let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+            let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+            let pinned = keys;
+            net.updates = Updates::with(&d, pinned, 2, 100, LINUX_X86_64);
+            net.updates.set_exe(None);
+            if role == 0 {
+                net.updates.hold(m, bytes, image);
+            }
+            net.updates.set_auto(role == 2);
+            if let Some(tcp) = tcp {
+                assert!(net.connect(&mut app, &format!("127.0.0.1:{tcp}")).ok);
+            }
+            tx.send(net.ports().0).unwrap();
+            while !stop.load(Ordering::Relaxed) {
+                let events = app.tick(Duration::from_millis(2));
+                net.step(&mut app);
+                net.bridge(&mut app, &events);
+                let kept = net.updates.file().and_then(|f| fs::read(f).ok());
+                *out.lock().unwrap() = (
+                    format!("{:?}", net.updates.state()),
+                    kept.unwrap_or_default(),
+                );
+            }
+            let _ = fs::remove_dir_all(d);
+        });
+        (handle, report, rx.recv().unwrap())
+    };
+    let (ha, _, tcp_a) = run("far-a", None, 0);
+    let (hb, _, tcp_b) = run("far-b", Some(tcp_a), 1);
+    let (hc, rc, _) = run("far-c", Some(tcp_b), 2);
+    let end = Instant::now() + Duration::from_secs(120);
+    while Instant::now() < end && !rc.lock().unwrap().0.starts_with("Ready") {
+        thread::sleep(Duration::from_millis(20));
+    }
+    assert!(
+        rc.lock().unwrap().0.starts_with("Ready"),
+        "{:?}",
+        rc.lock().unwrap().0
+    );
+    assert_eq!(rc.lock().unwrap().1, image);
+    stop.store(true, Ordering::Relaxed);
+    for h in [ha, hb, hc] {
+        h.join().unwrap();
+    }
 }

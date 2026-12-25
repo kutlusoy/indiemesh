@@ -839,6 +839,34 @@ mod routing {
     }
 
     #[test]
+    fn an_update_announcement_travels_on_the_topic_of_its_device_kind() {
+        use im_update::announce::{topic, Announcement};
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let id = topic(im_update::ESP32C3);
+        assert_eq!(
+            TopicId::from_name(&format!("indiemesh/update/{}", im_update::ESP32C3)).as_bytes(),
+            &id
+        );
+        nodes[2].subscribe(&[TopicId::from_bytes(id)]).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let a = Announcement {
+            version: 9,
+            target: im_update::ESP32C3,
+            board: 0,
+            image: [7; 32],
+        };
+        nodes[0]
+            .publish(TopicId::from_bytes(id), &a.encode())
+            .unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let heard = events[2]
+            .iter()
+            .any(|e| matches!(e, Event::Topic(m) if Announcement::decode(&m.payload) == Some(a)));
+        assert!(heard);
+    }
+
+    #[test]
     fn a_topic_message_is_signed_delivered_and_checked() {
         let mut nodes = line(fast());
         let mut events: [Vec<Event>; 3] = Default::default();

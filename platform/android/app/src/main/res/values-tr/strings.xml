@@ -72,7 +72,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_settings_background" formatted="false">Arka planda çalışmaya devam et</string>
     <string name="simple_settings_background_failed" formatted="false">Arka plan ayarı değiştirilemedi. Tekrar deneyin.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh başlatılamadı. Diğer IndieMesh pencerelerini kapatıp tekrar deneyin.</string>
-    <string name="simple_connect_done" formatted="false">Bağlandı.</string>
+    <string name="simple_connect_done" formatted="false">Bağlandı. Başka kişiler de bulunacak.</string>
     <string name="simple_error_connect" formatted="false">Bu adrese ulaşılamadı. Kontrol edip tekrar deneyin.</string>
     <string name="simple_bridge_done" formatted="false">Tamam.</string>
     <string name="simple_bridge_failed" formatted="false">Olmadı. Sözcükleri kontrol edip tekrar deneyin.</string>
@@ -86,7 +86,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_service_paused_battery" formatted="false">Pil tasarrufu için duraklatıldı</string>
     <string name="simple_service_counts" formatted="false">Doğrudan bağlı: {direct} · Erişilebilir: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pil azken duraklat</string>
-    <string name="simple_settings_guard_hint" formatted="false">Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Şarjda değilken yüzde 15\'in altında, güç tasarrufu modunda ve telefon çok ısındığında. Şarjda veya soğuyunca devam eder.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh’i aç</string>
     <string name="simple_tray_quit" formatted="false">Çık</string>
     <string name="simple_scan_hint" formatted="false">Kamerayı diğer kişinin koduna tut.</string>
@@ -194,4 +194,48 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_socks_title" formatted="false">Ağı vekil sunucu olarak kullan</string>
     <string name="expert_socks_port" formatted="false">Bu cihazdaki vekil sunucu bağlantı noktası (0 = kapalı)</string>
     <string name="expert_socks_hint" formatted="false">Diğer programlar 127.0.0.1 ve bu bağlantı noktasını SOCKS5 vekil sunucusu olarak kullanır (adları vekil çözsün). Bir kişinin hizmetine hizmet.ADRES.indie olarak ulaşılır, örneğin mysql.xxxx.indie; hizmet adındaki eğik çizgi iki tire olarak yazılır. İnternet siteleri için henüz otomatik bulunmayan bir ağ geçidi node\'u gerekir.</string>
+    <string name="simple_add_ip_hint" formatted="false">Ya da uzak bir gruba, örneğin başka bir köye bağlanmak için birinin genel IP adresini girin: 1.2.3.4 veya 1.2.3.4:47474. Kişi olarak kaydedilmez; bağlanınca diğer kişiler kendiliğinden bulunur.</string>
+    <string name="simple_settings_battery" formatted="false">Pil ayarlarında izin ver</string>
+    <string name="simple_settings_battery_hint" formatted="false">Bazı telefonlar pil tasarrufu için arka plandaki uygulamaları durdurur. Bu uygulamayı seçip kısıtlama yok olarak ayarlayın, bağlantı çalışmaya devam etsin.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Duraklatıldı: Wi-Fi yok</string>
+    <string name="simple_service_paused_heat" formatted="false">Duraklatıldı: telefon çok sıcak</string>
+    <string name="simple_settings_wifi" formatted="false">Yalnızca Wi-Fi\'de</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Mobil veride duraklatılır, böylece ücret çıkmaz. Köy erişim noktası gibi internetsiz bir ağ yine de Wi-Fi sayılır.</string>
+    <string name="simple_settings_awake" formatted="false">Telefonu röle olarak uyanık tut</string>
+    <string name="simple_settings_awake_hint" formatted="false">Başkaları size bu telefon üzerinden yalnızca işlemcisi çalışırken ulaşabilir. Pil harcar. Yalnızca aktarma açıkken.</string>
+    <string name="expert_dyndns_title" formatted="false">Dinamik DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">Bu cihazın değişen genel IP adresini izleyen bir ad; başkaları bununla bağlanabilir (Kişi ekle: ad veya ad:47474). DuckDNS veya dynv6 gibi ücretsiz bir sağlayıcı seçip güncelleme adresini yapıştırın, örneğin https://www.duckdns.org/update?domains=AD&amp;token=TOKEN. Uygulama çalışırken her 10 dakikada bir çağrılır. Yönlendirici 47474 numaralı bağlantı noktasını bu cihaza yönlendirmelidir. Boş, kapalı demektir.</string>
+    <string name="expert_dyndns_url" formatted="false">Güncelleme adresi (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Son güncelleme: {time}, kabul edildi.</string>
+    <string name="expert_dyndns_fail" formatted="false">Son güncelleme: {time}, başarısız. Adresi kontrol edin.</string>
+    <string name="expert_dyndns_none" formatted="false">Henüz güncelleme yok.</string>
+    <string name="expert_public_title" formatted="false">Havadaki adres</string>
+    <string name="expert_public_hint" formatted="false">Ağdaki biri internete bağlandığında uzaktaki cihazların seni telsizle bulmasını sağlar. Bu cihazın genel adresini gir: bağlantı noktalı bir IP adresi (örneğin 93.184.216.34:47474) ya da bir dinamik DNS hizmetinin adı (örneğin home.duckdns.org). Yönlendirici 47474 numaralı bağlantı noktasını bu cihaza yönlendirmelidir. Telsiz menzilindeki herkes bu adresi okuyabilir ve yaklaşık nerede olduğunu görür. Ya da auto yaz: internetteki en az iki komşunun bildirdiği adres kullanılır. Boş bırakmak kapalı demektir.</string>
+    <string name="expert_public_field" formatted="false">IP adresi veya ad</string>
+    <string name="expert_public_invalid" formatted="false">Bu bir genel adres değil. İnternete ulaşan bir IP adresi ya da bir ad kullan, bağlantı noktası isteğe bağlıdır.</string>
+    <string name="expert_public_open" formatted="false">Bağlantı noktası denemesi: internetten erişilebilir.</string>
+    <string name="expert_public_closed" formatted="false">Bağlantı noktası denemesi: erişilemiyor. Yönlendiricide 47474 numaralı noktayı yönlendir.</string>
+    <string name="expert_public_unknown" formatted="false">Bağlantı noktası denemesi: henüz denenmedi.</string>
+    <string name="expert_update_title" formatted="false">Güncellemeler</string>
+    <string name="expert_update_hint" formatted="false">Bu programın imzalı güncellemeleri ağdaki komşulardan gelir. Kapalı (varsayılan): daha yeni sürüm yalnızca bildirilir, kararı siz verirsiniz. Açık: kendiliğinden alınır ve kaydedilir; program kendi başına hiçbir şey kurmaz.</string>
+    <string name="expert_update_auto" formatted="false">Güncellemeleri otomatik al</string>
+    <string name="expert_update_off" formatted="false">Bu sürüm güncelleme kabul etmiyor.</string>
+    <string name="expert_update_idle" formatted="false">Güncel.</string>
+    <string name="expert_update_fetching" formatted="false">Güncelleme alınıyor ...</string>
+    <string name="expert_update_available" formatted="false">Daha yeni bir sürüm var:</string>
+    <string name="expert_update_ready" formatted="false">Doğrulanmış bir güncelleme kaydedildi:</string>
+    <string name="expert_update_failed" formatted="false">Güncelleme başarısız oldu. Yeniden denenecek.</string>
+    <string name="expert_update_approve" formatted="false">Al</string>
+    <string name="expert_update_install" formatted="false">Kur ve yeniden başlat</string>
+    <string name="expert_update_installed" formatted="false">Kuruldu. Program yeniden başlıyor.</string>
+    <string name="expert_update_notice" formatted="false">Daha yeni bir sürüm var. Proje sayfasından edinin:</string>
+    <string name="expert_update_carrying" formatted="false">Yakındaki cihazlara taşınıyor:</string>
+    <string name="expert_trust_title" formatted="false">Kişilerin senin için yapabilecekleri</string>
+    <string name="expert_trust_hint" formatted="false">Bunu yalnızca sen belirlersin, kimseye haber verilmez. Bir kişi her zaman sana mesaj yollayabilir.</string>
+    <string name="expert_trust_relay" formatted="false">Benim için trafiği iletebilir</string>
+    <string name="expert_trust_gateway" formatted="false">İnternete çıkış kapım olabilir</string>
+    <string name="expert_trust_none" formatted="false">Henüz kişi yok.</string>
+    <string name="expert_log_title" formatted="false">Son olaylar</string>
+    <string name="expert_log_empty" formatted="false">Henüz bir şey olmadı.</string>
+    <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
 </resources>

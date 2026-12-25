@@ -16,6 +16,47 @@ pub struct Service {
 }
 
 /// What the commands can ask of the network side.
+/// An IP address with an optional port: a place to connect to, not a contact.
+pub fn is_endpoint(text: &str) -> bool {
+    if text.parse::<std::net::SocketAddr>().is_ok() || text.parse::<std::net::IpAddr>().is_ok() {
+        return true;
+    }
+    // A host name with a dot and an optional port, such as a dynamic DNS name. Names of the
+    // mesh (`.indie`, `.anon`, `nick@...`, `indiemesh:...`) are not places on the internet.
+    let (host, port) = match text.rsplit_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (text, None),
+    };
+    let label = |l: &str| {
+        !l.is_empty()
+            && l.len() <= 63
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+    };
+    let last = host.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    host.contains('.')
+        && host.len() <= 253
+        && host.split('.').all(label)
+        && !matches!(last.as_str(), "indie" | "anon")
+        && port.is_none_or(|p| p.parse::<u16>().is_ok_and(|p| p > 0))
+}
+
+/// What the update setting of the expert page shows.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct UpdateInfo {
+    pub auto: bool,
+    /// Whether this system takes images over the air; false: only the reminder (`notice`).
+    pub full: bool,
+    /// `off` (this build takes no updates), `idle`, `fetching`, `available`, `notice`, `ready`, `installed` or `failed`.
+    pub state: &'static str,
+    pub running: String,
+    pub newer: String,
+    pub file: String,
+    /// Images of other kinds of device that are carried to neighbours: `kind version`.
+    pub carried: Vec<String>,
+}
+
 pub trait Dialer {
     fn connect(&mut self, app: &mut App, target: &str) -> Note;
     /// Offers a local TCP service (`host:port`, loopback only) on the mesh
@@ -34,6 +75,52 @@ pub trait Dialer {
     }
     fn set_socks(&mut self, _app: &mut App, _port: u16) -> Note {
         Note::failure("simple.bridge.failed")
+    }
+    /// The saved update address of the dynamic DNS service, empty when none is set.
+    fn dyndns(&self) -> String {
+        String::new()
+    }
+    fn set_dyndns(&mut self, _app: &mut App, _url: &str) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// The public address listed on the air (an IP address with a port, or a name), empty when
+    /// none is set.
+    fn public_endpoint(&self) -> String {
+        String::new()
+    }
+    /// Whether the neighbours on the internet could reach this device's port: `open`, `closed`
+    /// or `unknown`.
+    fn public_state(&self) -> &'static str {
+        "unknown"
+    }
+    fn set_public_endpoint(&mut self, _app: &mut App, _text: &str) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    fn update_info(&self) -> UpdateInfo {
+        UpdateInfo {
+            state: "off",
+            ..UpdateInfo::default()
+        }
+    }
+    fn set_auto_update(&mut self, _app: &mut App, _on: bool) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// Replaces the program with the verified update and restarts it.
+    fn install_update(&mut self, _app: &mut App) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// Takes the signed image of another kind of device from a release and carries it to such
+    /// devices nearby (`update-carry MANIFEST IMAGE`).
+    fn carry_update(&mut self, _app: &mut App, _manifest: &str, _image: &str) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// The owner confirms the image that was reported.
+    fn approve_update(&mut self, _app: &mut App) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// The last events (links, sessions, updates), oldest first, for the expert page.
+    fn recent(&self) -> Vec<String> {
+        Vec::new()
     }
     /// The saved list of offered services.
     fn services(&self) -> Vec<Service> {
@@ -83,6 +170,9 @@ pub fn run(
     match (command, args) {
         ("version", []) => format!("ok\t{}\n", crate::VERSION),
         ("home", []) => home(app),
+        ("add", [address, _]) if is_endpoint(address.trim()) => {
+            note(&net.connect(app, address.trim()))
+        }
         ("add", [address, name]) => note(&app.add_contact(address, name)),
         ("rename", [address, name]) => note(&app.rename_contact(address, name)),
         ("nick", [name]) => note(&app.set_nick(name)),
@@ -92,6 +182,35 @@ pub fn run(
         ("connect", [target]) => note(&net.connect(app, target)),
         ("expose", [name, target]) => note(&net.expose(app, name, target)),
         ("dial", [address, name, port]) => note(&net.dial(app, address, name, port)),
+        ("endpoint", [text]) => format!("ok\nendpoint\t{}\n", u8::from(is_endpoint(text.trim()))),
+        ("dyndns", []) => format!("ok\ndyndns\t{}\n", net.dyndns()),
+        ("dyndns-set", [url]) => note(&net.set_dyndns(app, url.trim())),
+        ("public", []) => format!(
+            "ok\npublic\t{}\nstate\t{}\n",
+            net.public_endpoint(),
+            net.public_state()
+        ),
+        ("update", []) => {
+            let u = net.update_info();
+            format!(
+                "ok\nauto\t{}\nfull\t{}\nstate\t{}\nrunning\t{}\nnewer\t{}\nfile\t{}\n{}",
+                u8::from(u.auto),
+                u8::from(u.full),
+                u.state,
+                u.running,
+                u.newer,
+                escape(&u.file),
+                u.carried
+                    .iter()
+                    .map(|c| format!("carry\t{c}\n"))
+                    .collect::<String>()
+            )
+        }
+        ("update-set", [value]) => note(&net.set_auto_update(app, *value == "on")),
+        ("update-carry", [manifest, image]) => note(&net.carry_update(app, manifest, image)),
+        ("update-approve", []) => note(&net.approve_update(app)),
+        ("update-install", []) => note(&net.install_update(app)),
+        ("public-set", [text]) => note(&net.set_public_endpoint(app, text.trim())),
         ("socks", []) => format!("ok\nsocks\t{}\n", net.socks_port()),
         ("socks-set", [port]) => match port.parse::<u16>() {
             Ok(port) => note(&net.set_socks(app, port)),
@@ -198,6 +317,31 @@ pub fn run(
             out
         }
         ("chat-send", [address, text]) => note(&app.chat_send(address, &unescape(text))),
+        ("log", []) => {
+            let mut out = String::from("ok\n");
+            for line in net.recent() {
+                out.push_str(&format!("line\t{}\n", escape(&line)));
+            }
+            out
+        }
+        ("trust", []) => {
+            let mut out = String::from("ok\n");
+            for c in app.easy().contacts().iter().filter(|c| !c.blocked) {
+                let text = im_app::easy::host_text(&c.address);
+                if let Ok((relay, gateway)) = app.easy().contact_caps(&text) {
+                    out.push_str(&format!(
+                        "contact\t{text}\t{}\t{}\t{}\n",
+                        escape(&c.label),
+                        u8::from(relay),
+                        u8::from(gateway)
+                    ));
+                }
+            }
+            out
+        }
+        ("trust-set", [address, relay, gateway]) => {
+            note(&app.set_caps(address, *relay == "1", *gateway == "1"))
+        }
         ("mute", [address]) => note(&app.set_muted(address, true)),
         ("unmute", [address]) => note(&app.set_muted(address, false)),
         ("chat-ping", [address]) => note(&app.chat_ping(address)),
@@ -582,6 +726,47 @@ mod tests {
             .unwrap();
         let link = format!("indiemesh:{}", mine.trim_end_matches(".indie"));
         assert!(ask("add", &[&link, "Me"], &mut quit).starts_with("ok") || true);
+        // An IP address is a place to connect to, never a contact.
+        assert_eq!(
+            ask("add", &["1.2.3.4:47474", ""], &mut quit),
+            "err\tsimple.error.connect\n"
+        );
+        // What a contact may do is listed and changed by address.
+        let friend = format!("{}.indie", "a".repeat(52));
+        let _ = ask("add", &[&friend, "Friend"], &mut quit);
+        let listed = ask("trust", &[], &mut quit);
+        assert!(listed.starts_with("ok\n"));
+        if let Some(row) = listed.lines().find(|l| l.starts_with("contact\t")) {
+            let address = row.split('\t').nth(1).unwrap().to_string();
+            assert!(row.ends_with("\t0\t0"));
+            assert!(ask("trust-set", &[&address, "1", "0"], &mut quit).starts_with("ok"));
+            assert!(ask("trust", &[], &mut quit).contains("\t1\t0\n"));
+        }
+        assert_eq!(ask("log", &[], &mut quit), "ok\n");
+        assert!(is_endpoint("1.2.3.4") && is_endpoint("[::1]:5") && !is_endpoint("abc.indie"));
+        assert!(is_endpoint("home.duckdns.org") && is_endpoint("home.duckdns.org:5000"));
+        for no in [
+            "nick@abc.indie",
+            "abc.anon",
+            "indiemesh:abc",
+            "plain",
+            "a..b",
+            "x.org:0",
+            "x.org:99999",
+            "-a.org",
+        ] {
+            assert!(!is_endpoint(no), "{no}");
+        }
+        assert_eq!(ask("endpoint", &["x.org"], &mut quit), "ok\nendpoint\t1\n");
+        assert_eq!(ask("dyndns", &[], &mut quit), "ok\ndyndns\t\n");
+        assert_eq!(
+            ask("public", &[], &mut quit),
+            "ok\npublic\t\nstate\tunknown\n"
+        );
+        assert_eq!(
+            ask("update", &[], &mut quit),
+            "ok\nauto\t0\nfull\t0\nstate\toff\nrunning\t\nnewer\t\nfile\t\n"
+        );
         assert_eq!(ask("nick", &["Ali"], &mut quit), "ok\tsimple.done\n");
         let home = ask("home", &[], &mut quit);
         assert!(home.contains("\nnick\tAli\n") && home.contains("\nshort\tAli@"));

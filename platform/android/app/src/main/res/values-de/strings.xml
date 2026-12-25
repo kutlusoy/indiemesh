@@ -72,7 +72,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_settings_background" formatted="false">Im Hintergrund weiterlaufen</string>
     <string name="simple_settings_background_failed" formatted="false">Die Hintergrund-Einstellung ließ sich nicht ändern. Versuche es noch einmal.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh konnte nicht starten. Schließe andere IndieMesh-Fenster und versuche es erneut.</string>
-    <string name="simple_connect_done" formatted="false">Verbunden.</string>
+    <string name="simple_connect_done" formatted="false">Verbunden. Weitere Teilnehmer werden gefunden.</string>
     <string name="simple_error_connect" formatted="false">Diese Adresse ist nicht erreichbar. Prüfe sie und versuche es noch einmal.</string>
     <string name="simple_bridge_done" formatted="false">Erledigt.</string>
     <string name="simple_bridge_failed" formatted="false">Das hat nicht geklappt. Prüfe die Eingabe und versuche es erneut.</string>
@@ -86,7 +86,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_service_paused_battery" formatted="false">Pausiert, um Akku zu sparen</string>
     <string name="simple_service_counts" formatted="false">Direkt verbunden: {direct} · Erreichbar: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pausieren, wenn der Akku schwach ist</string>
-    <string name="simple_settings_guard_hint" formatted="false">Unter 15 Prozent ohne Ladekabel und im Energiesparmodus. Beim Laden geht es weiter.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Unter 15 Prozent ohne Ladekabel, im Energiesparmodus und wenn das Handy sehr heiß wird. Beim Laden oder nach dem Abkühlen geht es weiter.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh öffnen</string>
     <string name="simple_tray_quit" formatted="false">Beenden</string>
     <string name="simple_scan_hint" formatted="false">Halte die Kamera auf den Code der anderen Person.</string>
@@ -194,4 +194,48 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_socks_title" formatted="false">Das Netz als Proxy nutzen</string>
     <string name="expert_socks_port" formatted="false">Proxy-Port auf diesem Gerät (0 = aus)</string>
     <string name="expert_socks_hint" formatted="false">Andere Programme tragen 127.0.0.1 und diesen Port als SOCKS5-Proxy ein (Namen vom Proxy auflösen lassen). Ein Dienst einer Person ist erreichbar als dienst.ADRESSE.indie, zum Beispiel mysql.xxxx.indie; ein Schrägstrich im Dienstnamen wird als zwei Bindestriche geschrieben. Internetseiten brauchen einen Gateway-Node, der noch nicht automatisch gefunden wird.</string>
+    <string name="simple_add_ip_hint" formatted="false">Oder gib die öffentliche IP-Adresse eines Teilnehmers ein, um dich mit einer entfernten Gruppe zu verbinden, zum Beispiel einem anderen Dorf: 1.2.3.4 oder 1.2.3.4:47474. Sie wird nicht als Kontakt gespeichert; nach der Verbindung werden weitere Teilnehmer von selbst gefunden.</string>
+    <string name="simple_settings_battery" formatted="false">In den Akku-Einstellungen erlauben</string>
+    <string name="simple_settings_battery_hint" formatted="false">Manche Handys beenden Apps im Hintergrund, um Strom zu sparen. Wähle diese App und stelle sie auf keine Einschränkung, damit die Verbindung weiterläuft.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Pausiert: kein WLAN</string>
+    <string name="simple_service_paused_heat" formatted="false">Pausiert: das Handy ist zu heiß</string>
+    <string name="simple_settings_wifi" formatted="false">Nur im WLAN</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Pausiert bei mobilen Daten, damit nichts kostet. Ein Netz ohne Internet, etwa ein Dorf-Hotspot, zählt weiter als WLAN.</string>
+    <string name="simple_settings_awake" formatted="false">Handy als Relay wachhalten</string>
+    <string name="simple_settings_awake_hint" formatted="false">Andere erreichen dich über dieses Handy nur, solange sein Prozessor läuft. Das kostet Akku. Nur wenn Weiterleiten an ist.</string>
+    <string name="expert_dyndns_title" formatted="false">Dynamisches DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">Ein Name, der der wechselnden öffentlichen IP-Adresse dieses Geräts folgt, damit andere sich verbinden können (Kontakt hinzufügen: name oder name:47474). Nimm einen kostenlosen Anbieter wie DuckDNS oder dynv6 und füge seine Update-Adresse ein, zum Beispiel https://www.duckdns.org/update?domains=NAME&amp;token=TOKEN. Sie wird alle 10 Minuten aufgerufen, solange die App läuft. Der Router muss den Port 47474 an dieses Gerät weiterleiten. Leer heißt aus.</string>
+    <string name="expert_dyndns_url" formatted="false">Update-Adresse (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Letztes Update: {time}, angenommen.</string>
+    <string name="expert_dyndns_fail" formatted="false">Letztes Update: {time}, fehlgeschlagen. Prüfe die Adresse.</string>
+    <string name="expert_dyndns_none" formatted="false">Noch kein Update.</string>
+    <string name="expert_public_title" formatted="false">Adresse im Funk</string>
+    <string name="expert_public_hint" formatted="false">Damit weit entfernte Geräte dich über Funk finden, sobald jemand im Netz Internet hat. Trage die öffentliche Adresse dieses Geräts ein: eine IP-Adresse mit Port (zum Beispiel 93.184.216.34:47474) oder einen Namen eines Dynamischen-DNS-Dienstes (zum Beispiel home.duckdns.org). Der Router muss den Port 47474 an dieses Gerät weiterleiten. Jeder in Funkreichweite kann diese Adresse lesen und sieht damit ungefähr, wo du bist. Oder tippe auto: Es wird die Adresse genommen, die mindestens zwei Nachbarn im Internet melden. Leer heißt aus.</string>
+    <string name="expert_public_field" formatted="false">IP-Adresse oder Name</string>
+    <string name="expert_public_invalid" formatted="false">Das ist keine öffentliche Adresse. Nimm eine IP-Adresse, die das Internet erreicht, oder einen Namen, mit optionalem Port.</string>
+    <string name="expert_public_open" formatted="false">Port-Prüfung: aus dem Internet erreichbar.</string>
+    <string name="expert_public_closed" formatted="false">Port-Prüfung: nicht erreichbar. Leite den Port 47474 am Router weiter.</string>
+    <string name="expert_public_unknown" formatted="false">Port-Prüfung: noch nicht getestet.</string>
+    <string name="expert_update_title" formatted="false">Updates</string>
+    <string name="expert_update_hint" formatted="false">Signierte Updates für dieses Programm kommen von Nachbarn im Netz. Aus (Standard): Eine neuere Version wird nur gemeldet, du entscheidest. An: Sie wird selbst geholt und gespeichert; das Programm installiert nichts von allein.</string>
+    <string name="expert_update_auto" formatted="false">Updates automatisch holen</string>
+    <string name="expert_update_off" formatted="false">Diese Version nimmt keine Updates an.</string>
+    <string name="expert_update_idle" formatted="false">Auf dem neuesten Stand.</string>
+    <string name="expert_update_fetching" formatted="false">Update wird geholt ...</string>
+    <string name="expert_update_available" formatted="false">Eine neuere Version ist verfügbar:</string>
+    <string name="expert_update_ready" formatted="false">Ein geprüftes Update ist gespeichert:</string>
+    <string name="expert_update_failed" formatted="false">Das Update ist fehlgeschlagen. Es wird erneut versucht.</string>
+    <string name="expert_update_approve" formatted="false">Holen</string>
+    <string name="expert_update_install" formatted="false">Installieren und neu starten</string>
+    <string name="expert_update_installed" formatted="false">Installiert. Das Programm startet neu.</string>
+    <string name="expert_update_notice" formatted="false">Eine neuere Version ist verfügbar. Hol sie dir von der Projektseite:</string>
+    <string name="expert_update_carrying" formatted="false">Wird an Geräte in der Nähe weitergegeben:</string>
+    <string name="expert_trust_title" formatted="false">Was Kontakte für dich tun dürfen</string>
+    <string name="expert_trust_hint" formatted="false">Das entscheidest nur du, niemand wird informiert. Ein Kontakt kann dir immer Nachrichten schicken.</string>
+    <string name="expert_trust_relay" formatted="false">Darf Datenverkehr für mich weiterleiten</string>
+    <string name="expert_trust_gateway" formatted="false">Darf mein Zugang zum Internet sein</string>
+    <string name="expert_trust_none" formatted="false">Noch keine Kontakte.</string>
+    <string name="expert_log_title" formatted="false">Letzte Ereignisse</string>
+    <string name="expert_log_empty" formatted="false">Noch nichts passiert.</string>
+    <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
 </resources>

@@ -72,7 +72,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_settings_background" formatted="false">Keep running in the background</string>
     <string name="simple_settings_background_failed" formatted="false">Could not change the background setting. Try again.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh could not start. Close other IndieMesh windows and try again.</string>
-    <string name="simple_connect_done" formatted="false">Connected.</string>
+    <string name="simple_connect_done" formatted="false">Connected. More people will be found.</string>
     <string name="simple_error_connect" formatted="false">Could not reach that address. Check it and try again.</string>
     <string name="simple_bridge_done" formatted="false">Done.</string>
     <string name="simple_bridge_failed" formatted="false">That did not work. Check the words and try again.</string>
@@ -86,7 +86,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_service_paused_battery" formatted="false">Paused to save battery</string>
     <string name="simple_service_counts" formatted="false">Directly connected: {direct} · Reachable: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pause when the battery is low</string>
-    <string name="simple_settings_guard_hint" formatted="false">Below 15 percent while not charging, and in power saving mode. It continues when charging.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Below 15 percent while not charging, in power saving mode and when the phone is very hot. It continues when charging or cooled down.</string>
     <string name="simple_tray_open" formatted="false">Open IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Quit</string>
     <string name="simple_scan_hint" formatted="false">Point the camera at the code of the other person.</string>
@@ -194,4 +194,48 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_socks_title" formatted="false">Use the network as a proxy</string>
     <string name="expert_socks_port" formatted="false">Proxy port on this device (0 = off)</string>
     <string name="expert_socks_hint" formatted="false">Other programs use 127.0.0.1 and this port as a SOCKS5 proxy (let the proxy resolve names). A service of a person is reached as service.ADDRESS.indie, for example mysql.xxxx.indie; a slash in the service name is written as two hyphens. Internet sites need a gateway node, which is not found automatically yet.</string>
+    <string name="simple_add_ip_hint" formatted="false">Or enter the public IP address of somebody to join a faraway group, for example another village: 1.2.3.4 or 1.2.3.4:47474. It is not saved as a contact; once connected, more people are found by themselves.</string>
+    <string name="simple_settings_battery" formatted="false">Allow in battery settings</string>
+    <string name="simple_settings_battery_hint" formatted="false">Some phones stop apps in the background to save power. Choose this app and set it to no restriction so that the connection keeps running.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Paused: no Wi-Fi</string>
+    <string name="simple_service_paused_heat" formatted="false">Paused: the phone is too hot</string>
+    <string name="simple_settings_wifi" formatted="false">Only on Wi-Fi</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Pauses on mobile data so that it costs nothing. A network without internet, such as a village hotspot, still counts as Wi-Fi.</string>
+    <string name="simple_settings_awake" formatted="false">Keep the phone awake as a relay</string>
+    <string name="simple_settings_awake_hint" formatted="false">Others can only reach you through this phone while its processor runs. Costs battery. Only while relaying is on.</string>
+    <string name="expert_dyndns_title" formatted="false">Dynamic DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">A name that follows the changing public IP address of this device, so that others can connect to it (Add contact: name or name:47474). Take a free provider such as DuckDNS or dynv6 and paste its update address, for example https://www.duckdns.org/update?domains=NAME&amp;token=TOKEN. It is called every 10 minutes while the app runs. The router must forward port 47474 to this device. Empty means off.</string>
+    <string name="expert_dyndns_url" formatted="false">Update address (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Last update: {time}, accepted.</string>
+    <string name="expert_dyndns_fail" formatted="false">Last update: {time}, failed. Check the address.</string>
+    <string name="expert_dyndns_none" formatted="false">No update yet.</string>
+    <string name="expert_public_title" formatted="false">Address on the air</string>
+    <string name="expert_public_hint" formatted="false">Lets far away devices find you over radio once somebody in the network has internet. Enter the public address of this device: an IP address with a port (for example 93.184.216.34:47474) or a name of a dynamic DNS service (for example home.duckdns.org). The router must forward port 47474 to this device. Everybody in radio range can read this address, so it shows roughly where you are. Or type auto: the address that at least two neighbours on the internet report is used. Empty means off.</string>
+    <string name="expert_public_field" formatted="false">IP address or name</string>
+    <string name="expert_public_invalid" formatted="false">That is not a public address. Use an IP address that reaches the internet, or a name, with an optional port.</string>
+    <string name="expert_public_open" formatted="false">Port check: reachable from the internet.</string>
+    <string name="expert_public_closed" formatted="false">Port check: not reachable. Forward port 47474 on the router.</string>
+    <string name="expert_public_unknown" formatted="false">Port check: not tested yet.</string>
+    <string name="expert_update_title" formatted="false">Updates</string>
+    <string name="expert_update_hint" formatted="false">Signed updates for this program arrive from neighbours in the network. Off (the default): a newer version is only reported, and you decide. On: it is fetched by itself and saved; the program installs nothing on its own.</string>
+    <string name="expert_update_auto" formatted="false">Fetch updates automatically</string>
+    <string name="expert_update_off" formatted="false">This build takes no updates.</string>
+    <string name="expert_update_idle" formatted="false">Up to date.</string>
+    <string name="expert_update_fetching" formatted="false">Fetching an update ...</string>
+    <string name="expert_update_available" formatted="false">A newer version is available:</string>
+    <string name="expert_update_ready" formatted="false">A verified update is saved:</string>
+    <string name="expert_update_failed" formatted="false">The update failed. It will be tried again.</string>
+    <string name="expert_update_approve" formatted="false">Fetch it</string>
+    <string name="expert_update_install" formatted="false">Install and restart</string>
+    <string name="expert_update_installed" formatted="false">Installed. The program restarts.</string>
+    <string name="expert_update_notice" formatted="false">A newer version is available. Get it from the project page:</string>
+    <string name="expert_update_carrying" formatted="false">Carried to devices nearby:</string>
+    <string name="expert_trust_title" formatted="false">What contacts may do for you</string>
+    <string name="expert_trust_hint" formatted="false">Only you decide this, nobody is told. A contact can always send you messages.</string>
+    <string name="expert_trust_relay" formatted="false">May forward traffic for me</string>
+    <string name="expert_trust_gateway" formatted="false">May be my gateway to the internet</string>
+    <string name="expert_trust_none" formatted="false">No contacts yet.</string>
+    <string name="expert_log_title" formatted="false">Recent events</string>
+    <string name="expert_log_empty" formatted="false">Nothing happened yet.</string>
+    <string name="simple_dyndns_invalid" formatted="false">The update address must start with https://</string>
 </resources>

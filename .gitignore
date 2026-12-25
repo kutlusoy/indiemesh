@@ -20,3 +20,5 @@
 /fuzz/target/
 /fuzz/artifacts/
 /fuzz/corpus/
+tools/__pycache__/
+/tools/flasher/target/

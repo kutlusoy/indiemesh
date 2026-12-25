@@ -25,6 +25,12 @@
 #include <QPixmap>
 #include <QPlainTextEdit>
 #include <QPushButton>
+#include <QRegularExpression>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrl>
+#include <QDateTime>
 #include <QMenu>
 #include <QShortcut>
 #include <QStackedWidget>
@@ -372,6 +378,7 @@ QWidget *MainWindow::buildAdd() {
     addAddress_ = new QLineEdit;
     addName_ = new QLineEdit;
     addError_ = label();
+    addIpHint_ = label();
     nearbyTitle_ = label();
     nearbyList_ = new QListWidget;
     nearbyList_->setMaximumHeight(120);
@@ -386,6 +393,20 @@ QWidget *MainWindow::buildAdd() {
         const QString address = addAddress_->text().trimmed();
         if (address.isEmpty()) return;
         const QString given = addName_->text().trimmed();
+        QString kind;
+        bool place = false;
+        if (client_.request({QStringLiteral("endpoint"), address}, &kind)) place = kind.contains(QStringLiteral("endpoint\t1"));
+        if (place) {
+            const Note reached = client_.add(address, QString());
+            if (reached.ok) {
+                notify(reached);
+                showPage(HomePage);
+                refresh();
+            } else {
+                showError(addError_, reached);
+            }
+            return;
+        }
         const QString who = strings_.format(QStringLiteral("simple.add.confirm"), {{QStringLiteral("name"), given.isEmpty() ? address : given}, {QStringLiteral("address"), address}});
         if (QMessageBox::question(this, QString(), who) != QMessageBox::Yes) return;
         const Note note = client_.add(address, given);
@@ -398,7 +419,7 @@ QWidget *MainWindow::buildAdd() {
     });
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     addTitle_ = label(true);
-    return column({addTitle_, nearbyTitle_, nearbyList_, addAddress_, addName_, addError_, addConfirm_, addBack_});
+    return column({addTitle_, nearbyTitle_, nearbyList_, addAddress_, addName_, addIpHint_, addError_, addConfirm_, addBack_});
 }
 
 QWidget *MainWindow::buildRooms() {
@@ -460,6 +481,40 @@ QWidget *MainWindow::buildRooms() {
     connect(roomsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     return column({roomsTitle_, roomsList_, roomsOpen_, roomsNewTitle_, roomName_, roomHours_, roomCreate_, roomInfo_,
                    roomsJoinTitle_, roomInvite_, roomJoin_, roomsBack_});
+}
+
+// The provider learns this device's public address from the request itself, so a plain GET is enough.
+void MainWindow::updateDynDns() {
+    QString answer;
+    if (!client_.request({QStringLiteral("dyndns")}, &answer)) return;
+    QString address;
+    for (const QString &line : answer.split(QLatin1Char('\n'))) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() == 2 && f.at(0) == QLatin1String("dyndns")) address = f.at(1);
+    }
+    if (address.isEmpty()) return;
+    QNetworkRequest request{QUrl(address)};
+    request.setTransferTimeout(15000);
+    request.setRawHeader("User-Agent", "IndieMesh");
+    QNetworkReply *reply = dynNet_->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        static const QRegularExpression refused(QStringLiteral("^\\s*(ko|bad|nohost|abuse|911|!yours|notfqdn|dnserr)"), QRegularExpression::CaseInsensitiveOption);
+        const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QString body = QString::fromUtf8(reply->read(128));
+        dynOk_ = reply->error() == QNetworkReply::NoError && code >= 200 && code < 300 && !refused.match(body).hasMatch();
+        dynAt_ = QDateTime::currentMSecsSinceEpoch();
+        reply->deleteLater();
+        showDynResult();
+    });
+}
+
+void MainWindow::showDynResult() {
+    if (dynAt_ == 0) {
+        dynResult_->setText(strings_.get(QStringLiteral("expert.dyndns.none")));
+        return;
+    }
+    dynResult_->setText(strings_.format(dynOk_ ? QStringLiteral("expert.dyndns.ok") : QStringLiteral("expert.dyndns.fail"),
+                                        {{QStringLiteral("time"), QDateTime::fromMSecsSinceEpoch(dynAt_).toString(QStringLiteral("yyyy-MM-dd HH:mm"))}}));
 }
 
 void MainWindow::refreshRooms() {
@@ -679,6 +734,75 @@ QWidget *MainWindow::buildSettings() {
     svcToggle_ = new QPushButton;
     svcRemove_ = new QPushButton;
     svcNew_ = new QPushButton;
+    dynTitle_ = label(true);
+    dynHint_ = label();
+    dynResult_ = label();
+    dynUrl_ = new QLineEdit;
+    dynSave_ = new QPushButton;
+    dynNet_ = new QNetworkAccessManager(this);
+    connect(dynSave_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (!client_.request({QStringLiteral("dyndns-set"), dynUrl_->text().trimmed()}, &a)) return;
+        const Note saved = ControlClient::parseNote(a);
+        notify(saved);
+        if (saved.ok) updateDynDns();
+    });
+    connect(&dynTimer_, &QTimer::timeout, this, &MainWindow::updateDynDns);
+    dynTimer_.start(10 * 60 * 1000);
+    QTimer::singleShot(20 * 1000, this, &MainWindow::updateDynDns);
+    pubTitle_ = label(true);
+    pubHint_ = label();
+    pubState_ = label();
+    pubWhere_ = new QLineEdit;
+    pubSave_ = new QPushButton;
+    connect(pubSave_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (client_.request({QStringLiteral("public-set"), pubWhere_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
+    });
+    updTitle_ = label(true);
+    updHint_ = label();
+    updState_ = label();
+    updAuto_ = new QCheckBox;
+    updFetch_ = new QPushButton;
+    updInstall_ = new QPushButton;
+    connect(updInstall_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (client_.request({QStringLiteral("update-install")}, &a)) notify(ControlClient::parseNote(a));
+    });
+    connect(updAuto_, &QCheckBox::toggled, this, [this](bool on) {
+        QString a;
+        if (!updBusy_ && client_.request({QStringLiteral("update-set"), on ? QStringLiteral("on") : QStringLiteral("off")}, &a)) notify(ControlClient::parseNote(a));
+    });
+    connect(updFetch_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (client_.request({QStringLiteral("update-approve")}, &a)) notify(ControlClient::parseNote(a));
+    });
+    logTitle_ = label(true);
+    logView_ = new QPlainTextEdit;
+    logView_->setReadOnly(true);
+    logView_->setMaximumHeight(140);
+    trustTitle_ = label(true);
+    trustHint_ = label();
+    trustWho_ = new QComboBox;
+    trustRelay_ = new QCheckBox;
+    trustGateway_ = new QCheckBox;
+    const auto saveTrust = [this] {
+        const QStringList d = trustWho_->currentData().toStringList();
+        if (d.isEmpty() || updBusy_) return;
+        QString a;
+        if (client_.request({QStringLiteral("trust-set"), d.at(0), trustRelay_->isChecked() ? QStringLiteral("1") : QStringLiteral("0"),
+                             trustGateway_->isChecked() ? QStringLiteral("1") : QStringLiteral("0")}, &a))
+            notify(ControlClient::parseNote(a));
+    };
+    connect(trustRelay_, &QCheckBox::toggled, this, saveTrust);
+    connect(trustGateway_, &QCheckBox::toggled, this, saveTrust);
+    connect(trustWho_, &QComboBox::currentIndexChanged, this, [this] {
+        const QStringList d = trustWho_->currentData().toStringList();
+        updBusy_ = true;
+        trustRelay_->setChecked(d.size() == 3 && d.at(1) == QLatin1String("1"));
+        trustGateway_->setChecked(d.size() == 3 && d.at(2) == QLatin1String("1"));
+        updBusy_ = false;
+    });
     socksTitle_ = label(true);
     socksHint_ = label();
     socksPort_ = new QLineEdit;
@@ -691,7 +815,12 @@ QWidget *MainWindow::buildSettings() {
     for (QWidget *w : {static_cast<QWidget *>(svcTitle_), static_cast<QWidget *>(svcHint_), static_cast<QWidget *>(svcList_), static_cast<QWidget *>(svcToggle_), static_cast<QWidget *>(svcRemove_),
                        static_cast<QWidget *>(svcNew_), static_cast<QWidget *>(svcName_), static_cast<QWidget *>(svcHost_), static_cast<QWidget *>(svcPort_), static_cast<QWidget *>(svcMesh_),
                        static_cast<QWidget *>(svcAccess_), static_cast<QWidget *>(svcSave_), static_cast<QWidget *>(socksTitle_), static_cast<QWidget *>(socksHint_),
-                       static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_)})
+                       static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_), static_cast<QWidget *>(dynTitle_), static_cast<QWidget *>(dynHint_),
+                       static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_),
+                       static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubState_), static_cast<QWidget *>(pubSave_),
+                       static_cast<QWidget *>(updTitle_), static_cast<QWidget *>(updHint_), static_cast<QWidget *>(updAuto_), static_cast<QWidget *>(updState_), static_cast<QWidget *>(updFetch_), static_cast<QWidget *>(updInstall_),
+                       static_cast<QWidget *>(trustTitle_), static_cast<QWidget *>(trustHint_), static_cast<QWidget *>(trustWho_), static_cast<QWidget *>(trustRelay_),
+                       static_cast<QWidget *>(trustGateway_), static_cast<QWidget *>(logTitle_), static_cast<QWidget *>(logView_)})
         svcLayout->addWidget(w);
     svcHost_->setText(QStringLiteral("127.0.0.1"));
     svcSave_->setProperty("primary", true);
@@ -818,6 +947,7 @@ void MainWindow::applyTexts() {
     addAddress_->setPlaceholderText(t("simple.add.paste"));
     addName_->setPlaceholderText(t("simple.add.name"));
     addConfirm_->setText(t("simple.home.add"));
+    addIpHint_->setText(t("simple.add.ip.hint"));
     addBack_->setText(t("simple.dialog.back"));
     roomsTitle_->setText(t("simple.room.rooms"));
     roomsNewTitle_->setText(t("simple.room.new"));
@@ -885,6 +1015,25 @@ void MainWindow::applyTexts() {
     expert_->setText(t(expertOn_ ? "simple.expert.off" : "simple.settings.expert"));
     expert_->setToolTip(t("simple.settings.expert.hint"));
     svcTitle_->setText(t("expert.svc.title"));
+    dynTitle_->setText(t("expert.dyndns.title"));
+    dynHint_->setText(t("expert.dyndns.hint"));
+    dynUrl_->setPlaceholderText(t("expert.dyndns.url"));
+    dynSave_->setText(t("simple.dialog.save"));
+    showDynResult();
+    pubTitle_->setText(t("expert.public.title"));
+    pubHint_->setText(t("expert.public.hint"));
+    pubWhere_->setPlaceholderText(t("expert.public.field"));
+    pubSave_->setText(t("simple.dialog.save"));
+    updTitle_->setText(t("expert.update.title"));
+    updHint_->setText(t("expert.update.hint"));
+    updAuto_->setText(t("expert.update.auto"));
+    updFetch_->setText(t("expert.update.approve"));
+    updInstall_->setText(t("expert.update.install"));
+    logTitle_->setText(t("expert.log.title"));
+    trustTitle_->setText(t("expert.trust.title"));
+    trustHint_->setText(t("expert.trust.hint"));
+    trustRelay_->setText(t("expert.trust.relay"));
+    trustGateway_->setText(t("expert.trust.gateway"));
     socksTitle_->setText(t("expert.socks.title"));
     socksHint_->setText(t("expert.socks.hint"));
     socksPort_->setPlaceholderText(t("expert.socks.port"));
@@ -997,6 +1146,78 @@ void MainWindow::refresh() {
                 const QStringList f = line.split(QLatin1Char('\t'));
                 if (f.size() == 2 && f.at(0) == QLatin1String("socks")) socksPort_->setText(f.at(1));
             }
+        }
+        QString pubAnswer;
+        if (!pubWhere_->hasFocus() && client_.request({QStringLiteral("public")}, &pubAnswer)) {
+            for (const QString &line : pubAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() == 2 && f.at(0) == QLatin1String("public")) pubWhere_->setText(f.at(1));
+                if (f.size() == 2 && f.at(0) == QLatin1String("state"))
+                    pubState_->setText(strings_.get(f.at(1) == QLatin1String("open")     ? QStringLiteral("expert.public.open")
+                                                    : f.at(1) == QLatin1String("closed") ? QStringLiteral("expert.public.closed")
+                                                                                         : QStringLiteral("expert.public.unknown")));
+            }
+        }
+        QString updAnswer;
+        if (client_.request({QStringLiteral("update")}, &updAnswer)) {
+            QString kind, newer, running, file, carried;
+            bool autoOn = false, selfUpdating = true;
+            for (const QString &line : updAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() != 2) continue;
+                if (f.at(0) == QLatin1String("auto")) autoOn = f.at(1) == QLatin1String("1");
+                if (f.at(0) == QLatin1String("full")) selfUpdating = f.at(1) == QLatin1String("1");
+                if (f.at(0) == QLatin1String("state")) kind = f.at(1);
+                if (f.at(0) == QLatin1String("newer")) newer = f.at(1);
+                if (f.at(0) == QLatin1String("running")) running = f.at(1);
+                if (f.at(0) == QLatin1String("file")) file = f.at(1);
+                if (f.at(0) == QLatin1String("carry")) carried += QLatin1Char(' ') + f.at(1) + QLatin1Char(';');
+            }
+            if (!kind.isEmpty()) {
+                updBusy_ = true;
+                updAuto_->setChecked(autoOn);
+                updAuto_->setVisible(selfUpdating);
+                updBusy_ = false;
+                QString text = strings_.get(QStringLiteral("expert.update.") + kind);
+                if (kind == QLatin1String("available") || kind == QLatin1String("notice")) text += QLatin1Char(' ') + newer;
+                else if (kind == QLatin1String("ready")) text += QLatin1Char(' ') + file;
+                else if (kind == QLatin1String("installed")) text += QLatin1Char(' ') + newer;
+                else if (kind == QLatin1String("idle")) text += QLatin1Char(' ') + running;
+                if (!carried.isEmpty()) text += QLatin1Char('\n') + strings_.get(QStringLiteral("expert.update.carrying")) + carried;
+                updState_->setText(text);
+                updFetch_->setVisible(kind == QLatin1String("available"));
+                updInstall_->setVisible(kind == QLatin1String("ready"));
+            }
+        }
+        QString trustAnswer;
+        if (!trustWho_->hasFocus() && !trustRelay_->hasFocus() && !trustGateway_->hasFocus() && client_.request({QStringLiteral("trust")}, &trustAnswer)) {
+            const QStringList before = trustWho_->currentData().toStringList();
+            updBusy_ = true;
+            trustWho_->clear();
+            for (const QString &line : trustAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() != 5 || f.at(0) != QLatin1String("contact")) continue;
+                const QString name = f.at(2).isEmpty() ? f.at(1) : f.at(2);
+                trustWho_->addItem(name, QStringList{f.at(1), f.at(3), f.at(4)});
+                if (!before.isEmpty() && before.at(0) == f.at(1)) trustWho_->setCurrentIndex(trustWho_->count() - 1);
+            }
+            const QStringList d = trustWho_->currentData().toStringList();
+            trustRelay_->setChecked(d.size() == 3 && d.at(1) == QLatin1String("1"));
+            trustGateway_->setChecked(d.size() == 3 && d.at(2) == QLatin1String("1"));
+            trustWho_->setEnabled(trustWho_->count() > 0);
+            trustRelay_->setEnabled(trustWho_->count() > 0);
+            trustGateway_->setEnabled(trustWho_->count() > 0);
+            updBusy_ = false;
+        }
+        QString logAnswer;
+        if (client_.request({QStringLiteral("log")}, &logAnswer)) {
+            QStringList lines;
+            for (const QString &line : logAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() == 2 && f.at(0) == QLatin1String("line")) lines.prepend(f.at(1));
+            }
+            const QString text = lines.isEmpty() ? strings_.get(QStringLiteral("expert.log.empty")) : lines.join(QLatin1Char('\n'));
+            if (logView_->toPlainText() != text) logView_->setPlainText(text);
         }
         QString limitsAnswer;
         if (client_.request({QStringLiteral("limits")}, &limitsAnswer) && !limitsEdit_->hasFocus()) {

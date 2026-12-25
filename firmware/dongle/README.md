@@ -29,13 +29,13 @@ One chip by hand (`cd firmware/dongle`): `cargo build --release` for the C3, or 
 
 ## Flash
 
-Plug the board in over USB and start the flasher; it finds the board by itself, asks which chip it is and writes the matching `dongle-<chip>.bin`. The release has one folder per system with `espflash`, the images and the flasher beside them:
+The flasher also installs the [standalone relay](../relay/README.md) (a node on its own); it asks which of the two the board should become.
 
-- **Windows:** double click `flash.cmd` ([tools/flash.cmd](../../tools/flash.cmd)). A menu guides you (install, only look, list chips, quit).
-- **Linux:** `python3 flash.py` ([tools/flash.py](../../tools/flash.py)).
-- **macOS:** install `espflash` yourself, then `python3 flash.py`.
+Plug the board in over USB and start the flasher; it finds the board by itself, asks which chip it is and writes the matching `dongle-<chip>.bin`. The release has one file `indiemesh-esp32-<version>.zip` with the images, the flasher for every system and a `README.txt`.
 
-Before anything is written the flasher shows the chip and the port it found and asks for confirmation (Y, or typing YES in the Python version), because flashing erases the whole board. Chips without an image are refused with a message.
+Start the flasher of your system from the folder of the zip: `indiemesh-flasher.exe` (Windows), `indiemesh-flasher-linux` or `indiemesh-flasher-macos`. It is one small window, no Python and no other tool needed ([tools/flasher](../../tools/flasher)).
+
+The flasher looks for the board by itself, shows the chip and the port it found and writes the image only after you tick that the board may be erased, because flashing erases the whole board. Chips without an image are refused with a message.
 
 ## Limits
 

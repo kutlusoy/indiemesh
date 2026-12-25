@@ -28,6 +28,8 @@ fn payload_round_trips_and_rejects_damage() {
         tcp_port: 47474,
         udp_port: 47475,
         entries: vec![(tcp("8.8.8.8:80"), 3), (udp("[2001:db8::1]:9"), 600)],
+        seen: None,
+        reach: None,
     };
     let bytes = payload.encode();
     assert_eq!(Payload::decode(&bytes), Some(payload));
@@ -43,6 +45,33 @@ fn payload_round_trips_and_rejects_damage() {
     let mut many = vec![0, 1, 0, 2, 17];
     many.extend(std::iter::repeat_n(0, 17 * 9));
     assert!(Payload::decode(&many).is_none());
+}
+
+#[test]
+fn the_address_seen_travels_with_the_payload_and_nothing_trails_it() {
+    for seen in ["93.184.216.34", "2001:db8::7"] {
+        let payload = Payload {
+            tcp_port: 1,
+            udp_port: 2,
+            entries: vec![(tcp("8.8.8.8:80"), 3)],
+            seen: Some(seen.parse().unwrap()),
+            reach: Some(seen.len() > 10),
+        };
+        let bytes = payload.encode();
+        assert_eq!(Payload::decode(&bytes), Some(payload));
+        for cut in 0..bytes.len() {
+            let _ = Payload::decode(&bytes[..cut]);
+        }
+        let mut long = bytes.clone();
+        long.push(0);
+        assert!(Payload::decode(&long).is_none());
+        // Cut inside the address or before the answer: a shorter payload is still a payload only
+        // when the cut falls on a field boundary, so the last octet is the only such cut here.
+        assert!(Payload::decode(&bytes[..bytes.len() - 2]).is_none());
+        let mut twice = bytes.clone();
+        twice.push(0x12);
+        assert!(Payload::decode(&twice).is_none());
+    }
 }
 
 #[test]

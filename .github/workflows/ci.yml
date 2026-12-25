@@ -104,7 +104,7 @@ jobs:
           done
 
   firmware:
-    name: Core (ESP32 dongle firmware)
+    name: Core (ESP32 firmware)
     runs-on: ubuntu-24.04
     timeout-minutes: 20
     steps:
@@ -115,6 +115,9 @@ jobs:
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
           sh -c 'cd firmware/dongle && ./build.sh'
+          sh -c 'cd firmware/relay && ./build.sh'
+          sh -c 'cd tools/flasher && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings'
+          python3 tools/update_keys.py check
 
   fuzz:
     name: Core (fuzz smoke test)

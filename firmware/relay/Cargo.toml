@@ -1,0 +1,36 @@
+[package]
+name = "indiemesh-relay"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+# Not a member of the workspace: it builds for the chip, not for the host.
+[workspace]
+
+[dependencies]
+im-core = { path = "../../crates/im-core" }
+im-session = { path = "../../crates/im-session" }
+im-relay = { path = "../../crates/im-relay" }
+im-update = { path = "../../crates/im-update" }
+esp-hal = { version = "1.3", features = ["unstable"] }
+esp-radio = { version = "1.0.0-rc.0", features = ["wifi", "esp-now", "unstable"] }
+esp-rtos = { version = "0.5", features = ["esp-radio", "esp-alloc"] }
+esp-alloc = "0.12"
+esp-bootloader-esp-idf = { version = "0.7", features = ["unstable-hal"] }
+
+[features]
+default = ["esp32c3"]
+esp32c3 = ["esp-hal/esp32c3", "esp-radio/esp32c3", "esp-rtos/esp32c3", "esp-alloc/esp32c3", "esp-bootloader-esp-idf/esp32c3"]
+esp32c6 = ["esp-hal/esp32c6", "esp-radio/esp32c6", "esp-rtos/esp32c6", "esp-alloc/esp32c6", "esp-bootloader-esp-idf/esp32c6"]
+esp32c2 = ["esp-hal/esp32c2", "esp-radio/esp32c2", "esp-rtos/esp32c2", "esp-alloc/esp32c2", "esp-bootloader-esp-idf/esp32c2"]
+esp32c5 = ["esp-hal/esp32c5", "esp-radio/esp32c5", "esp-rtos/esp32c5", "esp-alloc/esp32c5", "esp-bootloader-esp-idf/esp32c5"]
+esp32c61 = ["esp-hal/esp32c61", "esp-radio/esp32c61", "esp-rtos/esp32c61", "esp-alloc/esp32c61", "esp-bootloader-esp-idf/esp32c61"]
+
+[profile.dev]
+opt-level = 3
+
+[profile.release]
+opt-level = "s"
+lto = "fat"
+codegen-units = 1

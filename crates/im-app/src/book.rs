@@ -324,12 +324,22 @@ pub struct Payload {
     pub tcp_port: u16,
     pub udp_port: u16,
     pub entries: Vec<(Endpoint, u16)>,
+    /// The address the sender sees the receiver at, so that the receiver learns its own public
+    /// address (IM-Routing: endpoints on the air). Only sent when that address is public.
+    pub seen: Option<IpAddr>,
+    /// Whether the sender could open a connection to the listening port of the receiver, at the
+    /// address it sees the receiver at (the answer to the port of an earlier payload).
+    pub reach: Option<bool>,
 }
 
 const T_TCP4: u8 = 1;
 const T_UDP4: u8 = 2;
 const T_TCP6: u8 = 3;
 const T_UDP6: u8 = 4;
+const T_SEEN4: u8 = 0x10;
+const T_SEEN6: u8 = 0x11;
+const T_OPEN: u8 = 0x12;
+const T_CLOSED: u8 = 0x13;
 
 impl Payload {
     pub fn encode(&self) -> Vec<u8> {
@@ -351,6 +361,22 @@ impl Payload {
             }
             out.extend_from_slice(&endpoint.addr.port().to_be_bytes());
             out.extend_from_slice(&age.to_be_bytes());
+        }
+        match self.seen {
+            Some(IpAddr::V4(ip)) => {
+                out.push(T_SEEN4);
+                out.extend_from_slice(&ip.octets());
+            }
+            Some(IpAddr::V6(ip)) => {
+                out.push(T_SEEN6);
+                out.extend_from_slice(&ip.octets());
+            }
+            None => {}
+        }
+        match self.reach {
+            Some(true) => out.push(T_OPEN),
+            Some(false) => out.push(T_CLOSED),
+            None => {}
         }
         out
     }
@@ -390,6 +416,30 @@ impl Payload {
                 age,
             ));
         }
+        let seen = match bytes.get(at) {
+            Some(&T_SEEN4) => {
+                let octets: [u8; 4] = bytes.get(at + 1..at + 5)?.try_into().ok()?;
+                at += 5;
+                Some(IpAddr::V4(Ipv4Addr::from(octets)))
+            }
+            Some(&T_SEEN6) => {
+                let octets: [u8; 16] = bytes.get(at + 1..at + 17)?.try_into().ok()?;
+                at += 17;
+                Some(IpAddr::V6(Ipv6Addr::from(octets)))
+            }
+            _ => None,
+        };
+        let reach = match bytes.get(at) {
+            Some(&T_OPEN) => {
+                at += 1;
+                Some(true)
+            }
+            Some(&T_CLOSED) => {
+                at += 1;
+                Some(false)
+            }
+            _ => None,
+        };
         if at != bytes.len() {
             return None;
         }
@@ -397,6 +447,8 @@ impl Payload {
             tcp_port: u16::from_be_bytes([head[0], head[1]]),
             udp_port: u16::from_be_bytes([head[2], head[3]]),
             entries,
+            seen,
+            reach,
         })
     }
 }

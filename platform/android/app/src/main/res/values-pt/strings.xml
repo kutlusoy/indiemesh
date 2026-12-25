@@ -72,7 +72,7 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_settings_background" formatted="false">Continuar em segundo plano</string>
     <string name="simple_settings_background_failed" formatted="false">Não foi possível alterar o segundo plano. Tente novamente.</string>
     <string name="simple_error_no_node" formatted="false">O IndieMesh não pôde iniciar. Feche outras janelas do IndieMesh e tente novamente.</string>
-    <string name="simple_connect_done" formatted="false">Conectado.</string>
+    <string name="simple_connect_done" formatted="false">Conectado. Mais pessoas serão encontradas.</string>
     <string name="simple_error_connect" formatted="false">Não foi possível alcançar esse endereço. Verifique e tente novamente.</string>
     <string name="simple_bridge_done" formatted="false">Pronto.</string>
     <string name="simple_bridge_failed" formatted="false">Não funcionou. Verifique as palavras e tente novamente.</string>
@@ -86,7 +86,7 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_service_paused_battery" formatted="false">Em pausa para poupar bateria</string>
     <string name="simple_service_counts" formatted="false">Ligados diretamente: {direct} · Alcançáveis: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pausar com bateria fraca</string>
-    <string name="simple_settings_guard_hint" formatted="false">Abaixo de 15 % sem carregar e no modo de poupança. Continua ao carregar.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Abaixo de 15 por cento sem carregador, em poupança de energia e quando o telemóvel aquece muito. Continua ao carregar ou ao arrefecer.</string>
     <string name="simple_tray_open" formatted="false">Abrir IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Sair</string>
     <string name="simple_scan_hint" formatted="false">Aponta a câmara para o código da outra pessoa.</string>
@@ -194,4 +194,48 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_socks_title" formatted="false">Usar a rede como proxy</string>
     <string name="expert_socks_port" formatted="false">Porta do proxy neste dispositivo (0 = desligado)</string>
     <string name="expert_socks_hint" formatted="false">Outros programas usam 127.0.0.1 e esta porta como proxy SOCKS5 (deixe o proxy resolver os nomes). O serviço de uma pessoa é alcançado como serviço.ENDEREÇO.indie, por exemplo mysql.xxxx.indie; uma barra no nome do serviço escreve-se com dois hífenes. Os sites da internet precisam de um node de gateway, que ainda não é encontrado automaticamente.</string>
+    <string name="simple_add_ip_hint" formatted="false">Ou digite o endereço IP público de alguém para entrar num grupo distante, por exemplo outra aldeia: 1.2.3.4 ou 1.2.3.4:47474. Não é guardado como contacto; depois de ligado, mais pessoas são encontradas sozinhas.</string>
+    <string name="simple_settings_battery" formatted="false">Permitir nas definições da bateria</string>
+    <string name="simple_settings_battery_hint" formatted="false">Alguns telemóveis param as aplicações em segundo plano para poupar bateria. Escolha esta aplicação e defina sem restrições para a ligação continuar.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Em pausa: sem Wi-Fi</string>
+    <string name="simple_service_paused_heat" formatted="false">Em pausa: o telemóvel está demasiado quente</string>
+    <string name="simple_settings_wifi" formatted="false">Só com Wi-Fi</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Fica em pausa com dados móveis para não custar nada. Uma rede sem internet, como o hotspot de uma aldeia, continua a contar como Wi-Fi.</string>
+    <string name="simple_settings_awake" formatted="false">Manter o telemóvel acordado como relay</string>
+    <string name="simple_settings_awake_hint" formatted="false">Os outros só chegam a si através deste telemóvel enquanto o processador estiver a funcionar. Gasta bateria. Só com o reencaminhamento ligado.</string>
+    <string name="expert_dyndns_title" formatted="false">DNS dinâmico</string>
+    <string name="expert_dyndns_hint" formatted="false">Um nome que acompanha o endereço IP público variável deste dispositivo, para que outros se liguem (Adicionar contacto: nome ou nome:47474). Use um serviço gratuito como DuckDNS ou dynv6 e cole o seu endereço de atualização, por exemplo https://www.duckdns.org/update?domains=NOME&amp;token=TOKEN. É chamado a cada 10 minutos enquanto a app estiver a funcionar. O router tem de reencaminhar a porta 47474 para este dispositivo. Vazio significa desligado.</string>
+    <string name="expert_dyndns_url" formatted="false">Endereço de atualização (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Última atualização: {time}, aceite.</string>
+    <string name="expert_dyndns_fail" formatted="false">Última atualização: {time}, falhou. Verifique o endereço.</string>
+    <string name="expert_dyndns_none" formatted="false">Ainda sem atualização.</string>
+    <string name="expert_public_title" formatted="false">Endereço no ar</string>
+    <string name="expert_public_hint" formatted="false">Permite que dispositivos distantes encontrem você por rádio quando alguém na rede tem internet. Informe o endereço público deste dispositivo: um endereço IP com porta (por exemplo 93.184.216.34:47474) ou um nome de um serviço de DNS dinâmico (por exemplo home.duckdns.org). O roteador deve encaminhar a porta 47474 para este dispositivo. Qualquer pessoa ao alcance do rádio pode ler este endereço e ver mais ou menos onde você está. Ou digite auto: usa-se o endereço informado por pelo menos dois vizinhos na internet. Vazio significa desligado.</string>
+    <string name="expert_public_field" formatted="false">Endereço IP ou nome</string>
+    <string name="expert_public_invalid" formatted="false">Esse não é um endereço público. Use um endereço IP que alcance a internet, ou um nome, com porta opcional.</string>
+    <string name="expert_public_open" formatted="false">Teste da porta: acessível pela internet.</string>
+    <string name="expert_public_closed" formatted="false">Teste da porta: inacessível. Encaminhe a porta 47474 no roteador.</string>
+    <string name="expert_public_unknown" formatted="false">Teste da porta: ainda não testada.</string>
+    <string name="expert_update_title" formatted="false">Atualizações</string>
+    <string name="expert_update_hint" formatted="false">As atualizações assinadas deste programa chegam de vizinhos da rede. Desligado (padrão): uma versão mais nova só é avisada e você decide. Ligado: ela é baixada e guardada sozinha; o programa não instala nada por conta própria.</string>
+    <string name="expert_update_auto" formatted="false">Baixar atualizações automaticamente</string>
+    <string name="expert_update_off" formatted="false">Esta versão não aceita atualizações.</string>
+    <string name="expert_update_idle" formatted="false">Atualizado.</string>
+    <string name="expert_update_fetching" formatted="false">Baixando uma atualização ...</string>
+    <string name="expert_update_available" formatted="false">Há uma versão mais nova:</string>
+    <string name="expert_update_ready" formatted="false">Uma atualização verificada foi guardada:</string>
+    <string name="expert_update_failed" formatted="false">A atualização falhou. Será tentada de novo.</string>
+    <string name="expert_update_approve" formatted="false">Baixar</string>
+    <string name="expert_update_install" formatted="false">Instalar e reiniciar</string>
+    <string name="expert_update_installed" formatted="false">Instalado. O programa reinicia.</string>
+    <string name="expert_update_notice" formatted="false">Há uma versão mais nova. Obtenha-a na página do projeto:</string>
+    <string name="expert_update_carrying" formatted="false">Levado para dispositivos próximos:</string>
+    <string name="expert_trust_title" formatted="false">O que os contactos podem fazer por si</string>
+    <string name="expert_trust_hint" formatted="false">Só você decide, ninguém é avisado. Um contacto pode sempre enviar-lhe mensagens.</string>
+    <string name="expert_trust_relay" formatted="false">Pode reencaminhar tráfego por mim</string>
+    <string name="expert_trust_gateway" formatted="false">Pode ser a minha porta de acesso à internet</string>
+    <string name="expert_trust_none" formatted="false">Ainda sem contactos.</string>
+    <string name="expert_log_title" formatted="false">Eventos recentes</string>
+    <string name="expert_log_empty" formatted="false">Ainda nada aconteceu.</string>
+    <string name="simple_dyndns_invalid" formatted="false">O endereço de atualização tem de começar por https://</string>
 </resources>

@@ -24,6 +24,8 @@ use std::{
     fs, io,
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket},
     path::{Path, PathBuf},
+    sync::mpsc,
+    thread,
     time::{Duration, Instant},
 };
 
@@ -31,6 +33,22 @@ pub const DEFAULT_PORT: u16 = 47474;
 const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
 const SOCKS: &str = "socks";
+const DYNDNS: &str = "dyndns";
+const PUBLIC_FILE: &str = "public";
+/// How often the own public address is published and the ones heard are taken into the book.
+const LRIP_EVERY: Duration = Duration::from_secs(30);
+/// A name of a dynamic DNS service is looked up this often.
+const RESOLVE_EVERY: Duration = Duration::from_secs(300);
+/// Neighbours that must name the same address before the node takes it as its own.
+const SEEN_AGREE: usize = 2;
+/// A report about the own address counts this long.
+const SEEN_FRESH: Duration = Duration::from_secs(600);
+const SEEN_KEPT: usize = 32;
+/// A neighbour's port is tested at most this often; answers and reports count this long.
+const PROBE_EVERY: Duration = Duration::from_secs(600);
+const REPORT_FRESH: Duration = Duration::from_secs(1_800);
+const PROBE_WAIT: Duration = Duration::from_secs(2);
+const PROBES_AT_ONCE: usize = 4;
 const BOOK_FILE: &str = "book.txt";
 /// A dial blocks the loop until it ends, so beacon dials are short and rare:
 /// one per 8 seconds, each at most a second, so forged beacons cannot hold the node.
@@ -68,14 +86,38 @@ const MAX_EXPOSED: usize = 4;
 
 pub use im_simple::command::{Dialer, NoNet};
 
+/// The start of a peer's address, enough to tell them apart in the log.
+fn short(peer: &im_core::identity::PeerId) -> String {
+    im_app::easy::host_text(&im_core::address::Address::from_peer_id(peer))
+        .chars()
+        .take(10)
+        .collect()
+}
+
 pub struct Net {
     dir: PathBuf,
+    updates: crate::update::Updates,
+    /// The last things that happened, for the expert page (`log`).
+    log: std::collections::VecDeque<String>,
     tcp: TcpListener,
     tcp_port: u16,
     udp_port: u16,
     known: Vec<String>,
     next_known: usize,
     last_redial: Instant,
+    last_lrip: Instant,
+    lrip_every: Duration,
+    resolved: Option<Endpoint>,
+    resolving: Option<mpsc::Receiver<Option<Endpoint>>>,
+    resolved_at: Option<Instant>,
+    /// What neighbours on the internet said they see this node at, and when.
+    seen: Vec<(PeerId, IpAddr, Instant)>,
+    /// Connection tests of neighbours' ports in progress, finished, and what neighbours reported
+    /// about this node's own port.
+    probing: Vec<(PeerId, mpsc::Receiver<bool>)>,
+    probed: Vec<(PeerId, Instant)>,
+    probe_done: Vec<(PeerId, bool, Instant)>,
+    reports: Vec<(PeerId, bool, Instant)>,
     /// Who answered at an endpoint last time, so a contact with a shared secret is dialled under it.
     answered: Vec<(String, PeerId)>,
     beacons: Option<Beacons>,
@@ -173,12 +215,24 @@ impl Net {
         let beacons = Beacons::start(beacon, beacon::RELAY, tcp_port, udp_port, nonce).ok();
         let net = Self {
             dir: dir.to_owned(),
+            updates: crate::update::Updates::new(dir),
+            log: std::collections::VecDeque::new(),
             tcp,
             tcp_port,
             udp_port,
             known,
             next_known: 0,
             last_redial: Instant::now(),
+            last_lrip: Instant::now() - LRIP_EVERY,
+            lrip_every: LRIP_EVERY,
+            resolved: None,
+            resolving: None,
+            resolved_at: None,
+            seen: Vec::new(),
+            probing: Vec::new(),
+            probed: Vec::new(),
+            probe_done: Vec::new(),
+            reports: Vec::new(),
             answered: Vec::new(),
             beacons,
             radio: Radio::new(Box::new(move || radio::find(want_radio.as_deref()))),
@@ -213,6 +267,16 @@ impl Net {
         (self.tcp_port, self.udp_port)
     }
 
+    /// Looks at the trial of a program that an update installed (`Updates::trial_at_start`).
+    pub fn trial_at_start(&mut self) -> bool {
+        self.updates.trial_at_start()
+    }
+
+    /// An update replaced the program: the process has to start again.
+    pub fn take_restart(&mut self) -> bool {
+        self.updates.take_restart()
+    }
+
     pub fn known(&self) -> &[String] {
         &self.known
     }
@@ -232,6 +296,7 @@ impl Net {
         self.beacon_step(app);
         self.radio_step(app);
         self.book_step(app);
+        self.lrip_step(app);
         let alone = app.easy().node().peers().next().is_none();
         if alone && !self.known.is_empty() && self.last_redial.elapsed() >= REDIAL_EVERY {
             self.last_redial = Instant::now();
@@ -264,6 +329,11 @@ impl Net {
         if result.is_err() {
             self.radio.failed(peer);
         }
+    }
+
+    /// Faster timing of long range discovery, for tests.
+    pub fn set_lrip_every(&mut self, every: Duration) {
+        self.lrip_every = every;
     }
 
     /// Faster book timing, for tests.
@@ -339,6 +409,186 @@ impl Net {
         }
     }
 
+    /// The text of the public address this node lists in its service record, empty when none.
+    pub fn public_text(&self) -> String {
+        fs::read_to_string(self.dir.join(PUBLIC_FILE))
+            .map(|t| t.trim().to_owned())
+            .unwrap_or_default()
+    }
+
+    /// The address as it can be listed now: a fixed public IPv4 address as typed, a name as it
+    /// resolved last (the name of a dynamic DNS service follows the changing address).
+    pub fn public_endpoint(&self) -> Option<Endpoint> {
+        match parse_public(&self.public_text())? {
+            Public::Fixed(endpoint) => Some(endpoint),
+            Public::Name(..) => self.resolved,
+            Public::Auto => self.auto_endpoint(),
+        }
+    }
+
+    /// Whether the listening port of this node can be reached from the internet, as the
+    /// neighbours on public addresses found when they tried it: open when one of them got
+    /// through, closed when at least `SEEN_AGREE` different ones did not and none did.
+    pub fn port_state(&self) -> PortState {
+        let fresh = || {
+            self.reports
+                .iter()
+                .filter(|(_, _, at)| at.elapsed() < REPORT_FRESH)
+        };
+        if fresh().any(|(_, open, _)| *open) {
+            PortState::Open
+        } else if fresh().count() >= SEEN_AGREE {
+            PortState::Closed
+        } else {
+            PortState::Unknown
+        }
+    }
+
+    /// Tries a plain connection to the port a neighbour named, at the address the link comes
+    /// from, and keeps the answer to tell the neighbour in the next exchange. Only the address
+    /// of the link is tried, never one the neighbour names, so this cannot aim at a third party.
+    fn probe_port(&mut self, peer: PeerId, addr: SocketAddr, now: Instant) {
+        if addr.port() == 0
+            || self.probing.len() >= PROBES_AT_ONCE
+            || self.probing.iter().any(|(p, _)| *p == peer)
+            || self
+                .probed
+                .iter()
+                .any(|(p, at)| *p == peer && now.duration_since(*at) < PROBE_EVERY)
+        {
+            return;
+        }
+        self.probed.retain(|(p, _)| *p != peer);
+        self.probed.push((peer, now));
+        if self.probed.len() > SEEN_KEPT {
+            self.probed.remove(0);
+        }
+        let (tx, rx) = mpsc::channel();
+        self.probing.push((peer, rx));
+        thread::spawn(move || {
+            let _ = tx.send(probe_open(addr));
+        });
+    }
+
+    /// The own public address as neighbours on the internet report it: the address that at
+    /// least `SEEN_AGREE` different ones named lately, with the listening port. A single report
+    /// is not enough, so one neighbour cannot name an address for this node.
+    pub fn auto_address(&self) -> Option<IpAddr> {
+        let mut best: Option<(IpAddr, usize)> = None;
+        for (_, ip, _) in self
+            .seen
+            .iter()
+            .filter(|(_, _, at)| at.elapsed() < SEEN_FRESH)
+        {
+            let n = self
+                .seen
+                .iter()
+                .filter(|(_, other, t)| other == ip && t.elapsed() < SEEN_FRESH)
+                .count();
+            if n >= SEEN_AGREE && best.is_none_or(|(_, m)| n > m) {
+                best = Some((*ip, n));
+            }
+        }
+        best.map(|(ip, _)| ip)
+    }
+
+    fn auto_endpoint(&self) -> Option<Endpoint> {
+        let ip = self.auto_address()?;
+        im_app::lrip::encode(Endpoint {
+            addr: SocketAddr::new(ip, self.tcp_port),
+            udp: false,
+        })
+        .map(|_| Endpoint {
+            addr: SocketAddr::new(ip, self.tcp_port),
+            udp: false,
+        })
+    }
+
+    /// Sets the public address that others can dial, which is then listed in the service
+    /// record and reaches far nodes over radio: `ip:port` (TCP unless `udp:` leads), or a name
+    /// such as one of a dynamic DNS service, `name.example.org` or `name.example.org:47474`,
+    /// that is looked up every few minutes. `auto` takes the address that neighbours on the internet report. Empty withdraws it. False when
+    /// the text is none of these.
+    pub fn set_public_endpoint(&mut self, text: &str) -> bool {
+        let text = text.trim();
+        self.resolved = None;
+        self.resolving = None;
+        self.resolved_at = None;
+        self.last_lrip = Instant::now() - self.lrip_every;
+        if text.is_empty() {
+            let _ = fs::remove_file(self.dir.join(PUBLIC_FILE));
+            return true;
+        }
+        parse_public(text).is_some()
+            && fs::write(self.dir.join(PUBLIC_FILE), format!("{text}\n")).is_ok()
+    }
+
+    /// Long range discovery (IM-Routing: endpoints on the air): lists the own public address
+    /// in the service record and takes the addresses that far nodes listed into the book,
+    /// where they are dialed like any hint.
+    fn lrip_step(&mut self, app: &mut App) {
+        let mut finished = Vec::new();
+        self.probing.retain(|(peer, rx)| match rx.try_recv() {
+            Ok(open) => {
+                finished.push((*peer, open));
+                false
+            }
+            Err(mpsc::TryRecvError::Empty) => true,
+            Err(mpsc::TryRecvError::Disconnected) => false,
+        });
+        for (peer, open) in finished {
+            self.probe_done.retain(|(p, _, _)| *p != peer);
+            self.probe_done.push((peer, open, Instant::now()));
+        }
+        if let Some(rx) = &self.resolving {
+            match rx.try_recv() {
+                Ok(found) => {
+                    self.resolved = found;
+                    self.resolving = None;
+                    self.last_lrip = Instant::now() - self.lrip_every;
+                }
+                Err(mpsc::TryRecvError::Empty) => {}
+                Err(mpsc::TryRecvError::Disconnected) => self.resolving = None,
+            }
+        }
+        if self.last_lrip.elapsed() < self.lrip_every {
+            return;
+        }
+        self.last_lrip = Instant::now();
+        if let Some(Public::Name(host, port)) = parse_public(&self.public_text()) {
+            let due = self
+                .resolved_at
+                .is_none_or(|t| t.elapsed() >= RESOLVE_EVERY);
+            if due && self.resolving.is_none() {
+                self.resolved_at = Some(Instant::now());
+                let (tx, rx) = mpsc::channel();
+                self.resolving = Some(rx);
+                thread::spawn(move || {
+                    let found = (host.as_str(), port)
+                        .to_socket_addrs()
+                        .ok()
+                        .and_then(|mut it| it.find(|a| a.is_ipv4() && book::is_public(a.ip())));
+                    let _ = tx.send(found.map(|addr| Endpoint { addr, udp: false }));
+                });
+            }
+        }
+        // An address that neighbours found closed is not worth a place in the record.
+        let public = self
+            .public_endpoint()
+            .filter(|_| self.port_state() != PortState::Closed);
+        let node = app.easy_mut().node_mut();
+        let _ = node.offer_endpoint(public);
+        let me = node.peer_id();
+        let now = Instant::now();
+        let mut learned = false;
+        for (peer, endpoint) in node.heard_endpoints() {
+            if peer != me {
+                learned |= self.book.learn(peer, endpoint, false, now);
+            }
+        }
+        self.book_news |= learned;
+    }
+
     /// Shares the address book with neighbours and, with few neighbours,
     /// dials one endpoint from it (IM-Routing: address book).
     fn book_step(&mut self, app: &mut App) {
@@ -368,6 +618,12 @@ impl Net {
                 tcp_port: self.tcp_port,
                 udp_port: self.udp_port,
                 entries: self.book.share(!book::is_public(remote.ip()), now),
+                seen: book::is_public(remote.ip()).then_some(remote.ip()),
+                reach: self
+                    .probe_done
+                    .iter()
+                    .find(|(p, _, at)| p == peer && at.elapsed() < PROBE_EVERY)
+                    .map(|(_, open, _)| *open),
             };
             // Datagram-only links refuse it; that is fine.
             let _ = node.send_peers(*peer, &payload.encode());
@@ -507,6 +763,23 @@ impl Net {
             return;
         };
         let lan = !book::is_public(remote.ip());
+        if let Some(ip) = payload.seen.filter(|ip| !lan && book::is_public(*ip)) {
+            self.seen.retain(|(p, _, _)| *p != peer);
+            self.seen.push((peer, ip, now));
+            if self.seen.len() > SEEN_KEPT {
+                self.seen.remove(0);
+            }
+        }
+        if !lan {
+            if let Some(open) = payload.reach {
+                self.reports.retain(|(p, _, _)| *p != peer);
+                self.reports.push((peer, open, now));
+                if self.reports.len() > SEEN_KEPT {
+                    self.reports.remove(0);
+                }
+            }
+            self.probe_port(peer, SocketAddr::new(remote.ip(), payload.tcp_port), now);
+        }
         let own = [
             SocketAddr::new(remote.ip(), payload.tcp_port),
             SocketAddr::new(remote.ip(), payload.udp_port),
@@ -523,17 +796,50 @@ impl Net {
         }
     }
 
+    fn note_log(&mut self, text: String) {
+        let seconds = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .map_or(0, |d| d.as_secs());
+        let line = format!(
+            "{:02}:{:02}:{:02} {text}",
+            seconds / 3600 % 24,
+            seconds / 60 % 60,
+            seconds % 60
+        );
+        if self.log.len() >= 100 {
+            self.log.pop_front();
+        }
+        self.log.push_back(line);
+    }
+
     /// Moves the bytes of the bridges (`expose` and `dial`). Call it after
     /// every `App::tick` with the events it returned.
     pub fn bridge(&mut self, app: &mut App, events: &[Event]) {
         for event in events {
             match event {
-                Event::Connected(peer) => self.sent_book.retain(|(p, _)| p != peer),
+                Event::PeerClosed(peer) => self.note_log(format!("link closed {}", short(peer))),
+                Event::RoutedFailed(_) => self.note_log("no route to a contact".into()),
+                _ => {}
+            }
+        }
+        let before = self.updates.state();
+        for event in events {
+            match event {
+                Event::Connected(peer) => {
+                    self.note_log(format!("session up {}", short(peer)));
+                    self.sent_book.retain(|(p, _)| p != peer);
+                }
                 Event::Peers { peer, data } => self.learn_from(app, *peer, data),
                 _ => {}
             }
         }
         self.services.poll(app, events);
+        let node = app.easy_mut().node_mut();
+        self.updates.poll(node, events);
+        let after = self.updates.state();
+        if after != before {
+            self.note_log(format!("update {}", self.update_info().state));
+        }
         let node = app.easy_mut().node_mut();
         if let Some(proxy) = &mut self.socks {
             proxy.poll(node, events);
@@ -624,6 +930,124 @@ impl Dialer for Net {
 
     fn socks_port(&self) -> u16 {
         self.socks_port
+    }
+
+    fn dyndns(&self) -> String {
+        fs::read_to_string(self.dir.join(DYNDNS))
+            .map(|t| t.trim().to_owned())
+            .unwrap_or_default()
+    }
+
+    /// The address a client calls now and then so that the provider learns this device's IP address.
+    /// It carries a secret, so only HTTPS is taken. Empty turns the update off.
+    fn set_dyndns(&mut self, _app: &mut App, url: &str) -> Note {
+        if url.is_empty() {
+            let _ = fs::remove_file(self.dir.join(DYNDNS));
+            return Note::success("simple.service.saved");
+        }
+        let rest = url.strip_prefix("https://").unwrap_or_default();
+        if rest.is_empty()
+            || rest.starts_with('/')
+            || url.len() > 400
+            || url.chars().any(char::is_control)
+        {
+            return Note::failure("simple.dyndns.invalid");
+        }
+        match fs::write(self.dir.join(DYNDNS), format!("{url}\n")) {
+            Ok(()) => Note::success("simple.service.saved"),
+            Err(_) => Note::failure("simple.dyndns.invalid"),
+        }
+    }
+
+    fn public_endpoint(&self) -> String {
+        self.public_text()
+    }
+
+    fn public_state(&self) -> &'static str {
+        match self.port_state() {
+            PortState::Unknown => "unknown",
+            PortState::Open => "open",
+            PortState::Closed => "closed",
+        }
+    }
+
+    fn set_public_endpoint(&mut self, _app: &mut App, text: &str) -> Note {
+        if Net::set_public_endpoint(self, text) {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("expert.public.invalid")
+        }
+    }
+
+    fn recent(&self) -> Vec<String> {
+        self.log.iter().cloned().collect()
+    }
+
+    fn update_info(&self) -> im_simple::command::UpdateInfo {
+        use crate::update::{version_text, State};
+        let (state, newer) = match self.updates.state() {
+            State::Off => ("off", String::new()),
+            State::Idle => ("idle", String::new()),
+            State::Fetching => ("fetching", String::new()),
+            State::Available(m) => ("available", version_text(m.version)),
+            State::Notice(m) => ("notice", version_text(m.version)),
+            State::Ready(m) => ("ready", version_text(m.version)),
+            State::Installed(m) => ("installed", version_text(m.version)),
+            State::Failed => ("failed", String::new()),
+        };
+        im_simple::command::UpdateInfo {
+            auto: self.updates.auto(),
+            full: self.updates.full(),
+            state,
+            running: version_text(self.updates.version()),
+            newer,
+            file: self
+                .updates
+                .file()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
+            carried: self
+                .updates
+                .carried()
+                .iter()
+                .map(|m| {
+                    format!(
+                        "{} {}",
+                        crate::update::target_name(m.target),
+                        version_text(m.version)
+                    )
+                })
+                .collect(),
+        }
+    }
+
+    fn set_auto_update(&mut self, _app: &mut App, on: bool) -> Note {
+        self.updates.set_auto(on);
+        Note::success("simple.service.saved")
+    }
+
+    fn install_update(&mut self, _app: &mut App) -> Note {
+        if self.updates.install() {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("simple.bridge.failed")
+        }
+    }
+
+    fn carry_update(&mut self, _app: &mut App, manifest: &str, image: &str) -> Note {
+        if self
+            .updates
+            .carry(std::path::Path::new(manifest), std::path::Path::new(image))
+        {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("simple.bridge.failed")
+        }
+    }
+
+    fn approve_update(&mut self, _app: &mut App) -> Note {
+        self.updates.approve();
+        Note::success("simple.service.saved")
     }
 
     fn set_socks(&mut self, _app: &mut App, port: u16) -> Note {
@@ -732,15 +1156,33 @@ impl Dialer for Net {
     }
 
     fn connect(&mut self, app: &mut App, target: &str) -> Note {
+        // A bare IP address gets the default port.
+        let full;
+        let target = match target.parse::<std::net::IpAddr>() {
+            Ok(ip) => {
+                full = std::net::SocketAddr::new(ip, DEFAULT_PORT).to_string();
+                full.as_str()
+            }
+            // A bare host name, such as a dynamic DNS name.
+            Err(_) if !target.contains(':') && !target.is_empty() => {
+                full = format!("{target}:{DEFAULT_PORT}");
+                full.as_str()
+            }
+            Err(_) => target,
+        };
         match self.dial_endpoint(app, target, HANDSHAKE_TIMEOUT) {
             Ok(_) => {
+                self.note_log(format!("connected to {target}"));
                 self.remember(target);
                 if let Some(endpoint) = endpoint_of(target) {
                     self.verified(endpoint, Instant::now());
                 }
                 Note::success("simple.connect.done")
             }
-            Err(()) => Note::failure("simple.error.connect"),
+            Err(()) => {
+                self.note_log(format!("connect to {target} failed"));
+                Note::failure("simple.error.connect")
+            }
         }
     }
 }
@@ -791,3 +1233,50 @@ fn dial(
 
 #[cfg(test)]
 mod tests;
+
+/// Whether the listening port can be reached from the internet.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum PortState {
+    Unknown,
+    Open,
+    Closed,
+}
+
+fn probe_open(addr: SocketAddr) -> bool {
+    TcpStream::connect_timeout(&addr, PROBE_WAIT).is_ok()
+}
+
+/// What the owner typed as public address.
+enum Public {
+    Fixed(Endpoint),
+    Name(String, u16),
+    /// The address that neighbours on the internet report.
+    Auto,
+}
+
+fn parse_public(text: &str) -> Option<Public> {
+    if text == "auto" {
+        return Some(Public::Auto);
+    }
+    let (udp, rest) = match text.strip_prefix("udp:") {
+        Some(rest) => (true, rest),
+        None => (false, text),
+    };
+    let rest_addr = match rest.parse::<IpAddr>() {
+        Ok(ip) => Some(SocketAddr::new(ip, DEFAULT_PORT)),
+        Err(_) => rest.parse::<SocketAddr>().ok(),
+    };
+    if let Some(addr) = rest_addr {
+        let endpoint = Endpoint { addr, udp };
+        return im_app::lrip::encode(endpoint).map(|_| Public::Fixed(endpoint));
+    }
+    // A name, with or without a port; an IP address without a port is not taken.
+    if udp || !im_simple::command::is_endpoint(text) {
+        return None;
+    }
+    let (host, port) = match text.rsplit_once(':') {
+        Some((h, p)) => (h, p.parse().ok()?),
+        None => (text, DEFAULT_PORT),
+    };
+    Some(Public::Name(host.to_owned(), port))
+}

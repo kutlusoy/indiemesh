@@ -199,6 +199,12 @@ pub enum Event {
         peer: PeerId,
         data: Vec<u8>,
     },
+    /// A direct peer sent a question or answer of the update transport (`send_update`). The
+    /// content is unverified; see `im_update::fetch`.
+    Update {
+        peer: PeerId,
+        data: Vec<u8>,
+    },
 }
 
 /// A verified message of a topic (IM-Applications: programs).
@@ -325,6 +331,10 @@ pub struct Node {
     admission: Admission,
     gate: CookieGate,
     peers: Vec<Peer>,
+    offered: Vec<[u8; crate::SERVICE_LEN]>,
+    endpoint_entry: Option<[u8; crate::SERVICE_LEN]>,
+    /// Topics the node hears whatever `subscribe` is given (the update announcements).
+    kept_topics: Vec<[u8; crate::SERVICE_LEN]>,
     listeners: HashSet<ServiceId>,
     events: VecDeque<Event>,
     routing: Option<Routing>,
@@ -389,6 +399,9 @@ impl Node {
             admission: Admission::default(),
             gate: CookieGate::from_entropy(entropy).map_err(|_| Error::InvalidConfig)?,
             peers: Vec::new(),
+            offered: Vec::new(),
+            endpoint_entry: None,
+            kept_topics: Vec::new(),
             listeners: HashSet::new(),
             events: VecDeque::new(),
             routing: None,
@@ -449,6 +462,13 @@ impl Node {
     pub fn send_peers(&mut self, peer: PeerId, data: &[u8]) -> Result<(), Error> {
         let index = self.index(peer)?;
         self.transmit(index, &Frame::Peers { data })
+    }
+
+    /// Sends a question or answer of the update transport (`im_update::fetch`) to a direct peer;
+    /// the peer sees `Event::Update`. Any link carries it, radio links too (parts are small).
+    pub fn send_update(&mut self, peer: PeerId, data: &[u8]) -> Result<(), Error> {
+        let index = self.index(peer)?;
+        self.transmit(index, &Frame::Update { data })
     }
 
     pub fn listen(&mut self, service: ServiceId) -> Result<(), Error> {
@@ -1435,10 +1455,51 @@ impl Node {
     /// four, published in a signed record that others see with `providers`.
     /// Only hashed identifiers are published. An empty list withdraws them.
     pub fn offer_services(&mut self, services: &[ServiceId]) -> Result<(), Error> {
+        if self.routing.is_none() {
+            return Err(Error::RoutingOff);
+        }
+        self.offered = services.iter().map(|s| *s.as_bytes()).collect();
+        self.publish_services()
+    }
+
+    /// Lists a public address that others can dial, in the service record, so that nodes far
+    /// away over radio learn it (long range discovery). It takes one of the four entries of
+    /// the record, so with it at most three services are published. `None` withdraws it.
+    pub fn offer_endpoint(&mut self, endpoint: Option<crate::book::Endpoint>) -> Result<(), Error> {
+        let entry = match endpoint {
+            Some(e) => Some(crate::lrip::encode(e).ok_or(Error::InvalidConfig)?),
+            None => None,
+        };
+        self.endpoint_entry = entry;
+        self.publish_services()
+    }
+
+    fn publish_services(&mut self) -> Result<(), Error> {
         let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
-        let list: Vec<[u8; crate::SERVICE_LEN]> = services.iter().map(|s| *s.as_bytes()).collect();
+        let room = crate::MAX_SERVICE_ENTRIES - usize::from(self.endpoint_entry.is_some());
+        let mut list: Vec<[u8; crate::SERVICE_LEN]> =
+            self.offered.iter().take(room).copied().collect();
+        list.extend(self.endpoint_entry);
         routing.router.set_services(&list);
         Ok(())
+    }
+
+    /// Public addresses that other identities listed in their service records, each with
+    /// the identity that signed it. They are hints to dial, nothing more.
+    pub fn heard_endpoints(&self) -> Vec<(PeerId, crate::book::Endpoint)> {
+        let Some(routing) = &self.routing else {
+            return Vec::new();
+        };
+        let now = routing.now();
+        routing
+            .router
+            .entries_with_prefix(&crate::lrip::MAGIC, now)
+            .into_iter()
+            .filter_map(|(identity, entry)| {
+                let peer = PeerId::decode(&identity).ok()?;
+                Some((peer, crate::lrip::decode(&entry)?))
+            })
+            .collect()
     }
 
     /// The services this node publishes.
@@ -1448,6 +1509,7 @@ impl Node {
                 .router
                 .services()
                 .iter()
+                .filter(|s| Some(**s) != self.endpoint_entry)
                 .map(|s| ServiceId::from_bytes(*s))
                 .collect()
         })
@@ -1457,9 +1519,33 @@ impl Node {
     /// earlier list. Every node passes topic messages on, subscribed or not.
     pub fn subscribe(&mut self, topics: &[TopicId]) -> Result<(), Error> {
         let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
-        let list: Vec<[u8; crate::SERVICE_LEN]> = topics.iter().map(|t| *t.as_bytes()).collect();
+        let mut list: Vec<[u8; crate::SERVICE_LEN]> =
+            topics.iter().map(|t| *t.as_bytes()).collect();
+        list.extend(
+            self.kept_topics
+                .iter()
+                .filter(|k| !list.contains(k))
+                .copied()
+                .collect::<Vec<_>>(),
+        );
         routing.router.set_topics(&list);
         Ok(())
+    }
+
+    /// Topics that stay heard next to every `subscribe` list, so that a part of the program
+    /// (the update announcements) and the program's own topics do not replace each other.
+    pub fn keep_subscribed(&mut self, topics: &[TopicId]) -> Result<(), Error> {
+        self.kept_topics = topics.iter().map(|t| *t.as_bytes()).collect();
+        let current: Vec<TopicId> = self
+            .routing
+            .as_ref()
+            .ok_or(Error::RoutingOff)?
+            .router
+            .topics()
+            .iter()
+            .map(|t| TopicId::from_bytes(*t))
+            .collect();
+        self.subscribe(&current)
     }
 
     /// Checks messages of subscribed topics before they are delivered and
@@ -1983,7 +2069,7 @@ impl Node {
         let id = |channel| ChannelId { peer, id: channel };
         if !self.peers[index].link.reliable() {
             match &frame {
-                Frame::Datagram { .. } | Frame::Route { .. } => {}
+                Frame::Datagram { .. } | Frame::Route { .. } | Frame::Update { .. } => {}
                 Frame::Open { channel, .. } => {
                     return self.answer(
                         index,
@@ -2132,6 +2218,12 @@ impl Node {
             }
             Frame::Peers { data } => {
                 self.push_event(Event::Peers {
+                    peer,
+                    data: data.to_vec(),
+                });
+            }
+            Frame::Update { data } => {
+                self.push_event(Event::Update {
                     peer,
                     data: data.to_vec(),
                 });

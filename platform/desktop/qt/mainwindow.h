@@ -3,6 +3,7 @@
 #include <QMap>
 #include <QProcess>
 #include <QTimer>
+class QNetworkAccessManager;
 
 #include "controlclient.h"
 #include "strings.h"
@@ -92,7 +93,7 @@ private:
     QListWidget *list_;
     QListWidget *convs_;
     QLineEdit *addAddress_, *addName_, *restoreCode_;
-    QLabel *addError_, *restoreTitle_, *restoreError_;
+    QLabel *addError_, *addIpHint_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
     QLabel *contactName_, *contactAddress_, *contactState_;
     QLineEdit *nickEdit_;
@@ -108,7 +109,26 @@ private:
     QPushButton *limitsSave_, *unlinkButton_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
-    QPushButton *settingsBackup_;
+    QPushButton *settingsBackup_, *dynSave_, *pubSave_;
+    QLabel *pubTitle_, *pubHint_, *pubState_;
+    QLineEdit *pubWhere_;
+    QLabel *updTitle_, *updHint_, *updState_;
+    QCheckBox *updAuto_;
+    QLabel *logTitle_;
+    QPlainTextEdit *logView_;
+    QLabel *trustTitle_, *trustHint_;
+    QComboBox *trustWho_;
+    QCheckBox *trustRelay_, *trustGateway_;
+    QPushButton *updFetch_, *updInstall_;
+    bool updBusy_ = false;
+    QLabel *dynTitle_, *dynHint_, *dynResult_;
+    QLineEdit *dynUrl_;
+    QNetworkAccessManager *dynNet_ = nullptr;
+    QTimer dynTimer_;
+    qint64 dynAt_ = 0;
+    bool dynOk_ = false;
+    void updateDynDns();
+    void showDynResult();
     QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
     QCheckBox *relay_, *bridge_, *background_;
     QPushButton *expert_;

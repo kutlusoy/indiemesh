@@ -72,7 +72,7 @@
     <string name="simple_settings_background" formatted="false">バックグラウンドで動かし続ける</string>
     <string name="simple_settings_background_failed" formatted="false">バックグラウンド設定を変更できませんでした。もう一度お試しください。</string>
     <string name="simple_error_no_node" formatted="false">IndieMeshを起動できませんでした。他のIndieMeshウィンドウを閉じてもう一度お試しください。</string>
-    <string name="simple_connect_done" formatted="false">接続しました。</string>
+    <string name="simple_connect_done" formatted="false">接続しました。ほかの人も見つかります。</string>
     <string name="simple_error_connect" formatted="false">そのアドレスに届きませんでした。確認してもう一度お試しください。</string>
     <string name="simple_bridge_done" formatted="false">完了しました。</string>
     <string name="simple_bridge_failed" formatted="false">うまくいきませんでした。言葉を確認してもう一度お試しください。</string>
@@ -86,7 +86,7 @@
     <string name="simple_service_paused_battery" formatted="false">電池節約のため一時停止中</string>
     <string name="simple_service_counts" formatted="false">直接接続: {direct} · 到達可能: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">電池が少ないときは一時停止</string>
-    <string name="simple_settings_guard_hint" formatted="false">充電していない状態で15％未満、または省電力モードのとき。充電すると再開します。</string>
+    <string name="simple_settings_guard_hint" formatted="false">充電していない状態で15パーセント未満のとき、省電力モードのとき、端末がとても熱いときに一時停止します。充電中や冷えると再開します。</string>
     <string name="simple_tray_open" formatted="false">IndieMesh を開く</string>
     <string name="simple_tray_quit" formatted="false">終了</string>
     <string name="simple_scan_hint" formatted="false">相手のコードにカメラを向けてください。</string>
@@ -194,4 +194,48 @@
     <string name="expert_socks_title" formatted="false">ネットワークをプロキシとして使う</string>
     <string name="expert_socks_port" formatted="false">この端末のプロキシポート（0 = オフ）</string>
     <string name="expert_socks_hint" formatted="false">他のプログラムは 127.0.0.1 とこのポートを SOCKS5 プロキシとして設定します（名前解決はプロキシに任せます）。相手のサービスには サービス名.アドレス.indie（例: mysql.xxxx.indie）で接続します。サービス名のスラッシュはハイフン2つで書きます。インターネットのサイトにはゲートウェイのノードが必要で、まだ自動では見つかりません。</string>
+    <string name="simple_add_ip_hint" formatted="false">または、遠く離れたグループ（たとえば別の村）につながるために、相手の公開IPアドレスを入力します: 1.2.3.4 または 1.2.3.4:47474。連絡先としては保存されません。つながると、ほかの人は自動で見つかります。</string>
+    <string name="simple_settings_battery" formatted="false">バッテリー設定で許可する</string>
+    <string name="simple_settings_battery_hint" formatted="false">一部のスマートフォンは節電のためバックグラウンドのアプリを止めます。このアプリを選び、制限なしに設定すると、接続が続きます。</string>
+    <string name="simple_service_paused_wifi" formatted="false">一時停止：Wi-Fi なし</string>
+    <string name="simple_service_paused_heat" formatted="false">一時停止：端末が熱くなりすぎています</string>
+    <string name="simple_settings_wifi" formatted="false">Wi-Fi のときだけ</string>
+    <string name="simple_settings_wifi_hint" formatted="false">モバイルデータでは一時停止し、料金がかかりません。村のホットスポットのようなインターネットのないネットワークは、引き続き Wi-Fi として扱われます。</string>
+    <string name="simple_settings_awake" formatted="false">中継のため端末を起こしておく</string>
+    <string name="simple_settings_awake_hint" formatted="false">このスマートフォンのプロセッサが動いている間だけ、他の人が経由できます。電池を消費します。中継がオンのときだけ働きます。</string>
+    <string name="expert_dyndns_title" formatted="false">ダイナミック DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">この端末の変わる公開 IP アドレスに追従する名前で、他の人がつながれるようにします（連絡先の追加: 名前 または 名前:47474）。DuckDNS や dynv6 などの無料サービスを選び、その更新アドレス（例: https://www.duckdns.org/update?domains=NAME&amp;token=TOKEN）を貼り付けます。アプリの動作中は10分ごとに呼び出されます。ルーターでポート 47474 をこの端末に転送してください。空欄はオフです。</string>
+    <string name="expert_dyndns_url" formatted="false">更新アドレス (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">最後の更新: {time}、受理されました。</string>
+    <string name="expert_dyndns_fail" formatted="false">最後の更新: {time}、失敗しました。アドレスを確認してください。</string>
+    <string name="expert_dyndns_none" formatted="false">まだ更新していません。</string>
+    <string name="expert_public_title" formatted="false">電波で知らせるアドレス</string>
+    <string name="expert_public_hint" formatted="false">ネットワークの誰かがインターネットにつながったとき、遠く離れた端末が電波であなたを見つけられるようにします。この端末の公開アドレスを入力してください。ポート付きのIPアドレス(例: 93.184.216.34:47474)、またはダイナミックDNSサービスの名前(例: home.duckdns.org)です。ルーターでポート47474をこの端末に転送する必要があります。電波が届く範囲の誰でもこのアドレスを読めるため、おおよその場所が分かります。 または auto と入力すると、インターネット上の隣の端末2台以上が報告したアドレスを使います。空欄はオフです。</string>
+    <string name="expert_public_field" formatted="false">IPアドレスまたは名前</string>
+    <string name="expert_public_invalid" formatted="false">公開アドレスではありません。インターネットに届くIPアドレス、または名前を入力してください。ポートは省略できます。</string>
+    <string name="expert_public_open" formatted="false">ポート確認: インターネットから到達できます。</string>
+    <string name="expert_public_closed" formatted="false">ポート確認: 到達できません。ルーターでポート47474を転送してください。</string>
+    <string name="expert_public_unknown" formatted="false">ポート確認: まだ確認されていません。</string>
+    <string name="expert_update_title" formatted="false">アップデート</string>
+    <string name="expert_update_hint" formatted="false">このプログラムの署名付きアップデートはネットワーク上の近くの端末から届きます。オフ(初期設定):新しいバージョンは通知されるだけで、あなたが決めます。オン:自動で取得して保存します。プログラムが勝手にインストールすることはありません。</string>
+    <string name="expert_update_auto" formatted="false">アップデートを自動で取得する</string>
+    <string name="expert_update_off" formatted="false">このビルドはアップデートを受け付けません。</string>
+    <string name="expert_update_idle" formatted="false">最新です。</string>
+    <string name="expert_update_fetching" formatted="false">アップデートを取得中 ...</string>
+    <string name="expert_update_available" formatted="false">新しいバージョンがあります:</string>
+    <string name="expert_update_ready" formatted="false">検証済みのアップデートを保存しました:</string>
+    <string name="expert_update_failed" formatted="false">アップデートに失敗しました。再試行します。</string>
+    <string name="expert_update_approve" formatted="false">取得する</string>
+    <string name="expert_update_install" formatted="false">インストールして再起動</string>
+    <string name="expert_update_installed" formatted="false">インストールしました。プログラムを再起動します。</string>
+    <string name="expert_update_notice" formatted="false">新しいバージョンがあります。プロジェクトのページから入手してください:</string>
+    <string name="expert_update_carrying" formatted="false">近くの機器へ渡しています:</string>
+    <string name="expert_trust_title" formatted="false">連絡先に許可すること</string>
+    <string name="expert_trust_hint" formatted="false">決めるのはあなただけで、相手には伝わりません。連絡先はいつでもメッセージを送れます。</string>
+    <string name="expert_trust_relay" formatted="false">通信の中継を許可</string>
+    <string name="expert_trust_gateway" formatted="false">インターネットへの出口を許可</string>
+    <string name="expert_trust_none" formatted="false">連絡先はまだありません。</string>
+    <string name="expert_log_title" formatted="false">最近の出来事</string>
+    <string name="expert_log_empty" formatted="false">まだ何もありません。</string>
+    <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

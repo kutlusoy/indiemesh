@@ -72,7 +72,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_settings_background" formatted="false">Op de achtergrond blijven draaien</string>
     <string name="simple_settings_background_failed" formatted="false">De achtergrondinstelling kon niet worden gewijzigd. Probeer opnieuw.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh kon niet starten. Sluit andere IndieMesh-vensters en probeer opnieuw.</string>
-    <string name="simple_connect_done" formatted="false">Verbonden.</string>
+    <string name="simple_connect_done" formatted="false">Verbonden. Er worden meer mensen gevonden.</string>
     <string name="simple_error_connect" formatted="false">Dat adres is niet bereikbaar. Controleer het en probeer opnieuw.</string>
     <string name="simple_bridge_done" formatted="false">Klaar.</string>
     <string name="simple_bridge_failed" formatted="false">Dat lukte niet. Controleer de woorden en probeer opnieuw.</string>
@@ -86,7 +86,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_service_paused_battery" formatted="false">Gepauzeerd om batterij te sparen</string>
     <string name="simple_service_counts" formatted="false">Direct verbonden: {direct} · Bereikbaar: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pauzeren bij lage batterij</string>
-    <string name="simple_settings_guard_hint" formatted="false">Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Onder 15 procent zonder lader, in energiebesparing en als de telefoon heel heet wordt. Gaat door bij opladen of na afkoelen.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh openen</string>
     <string name="simple_tray_quit" formatted="false">Afsluiten</string>
     <string name="simple_scan_hint" formatted="false">Richt de camera op de code van de ander.</string>
@@ -194,4 +194,48 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_socks_title" formatted="false">Het netwerk als proxy gebruiken</string>
     <string name="expert_socks_port" formatted="false">Proxypoort op dit apparaat (0 = uit)</string>
     <string name="expert_socks_hint" formatted="false">Andere programma\'s gebruiken 127.0.0.1 en deze poort als SOCKS5-proxy (laat de proxy namen oplossen). Een dienst van iemand bereik je als dienst.ADRES.indie, bijvoorbeeld mysql.xxxx.indie; een schuine streep in de dienstnaam schrijf je als twee streepjes. Internetsites hebben een gateway-node nodig, die nog niet automatisch wordt gevonden.</string>
+    <string name="simple_add_ip_hint" formatted="false">Of voer het openbare IP-adres van iemand in om je met een verre groep te verbinden, bijvoorbeeld een ander dorp: 1.2.3.4 of 1.2.3.4:47474. Het wordt niet als contact bewaard; na de verbinding worden meer mensen vanzelf gevonden.</string>
+    <string name="simple_settings_battery" formatted="false">Toestaan in de batterij-instellingen</string>
+    <string name="simple_settings_battery_hint" formatted="false">Sommige telefoons stoppen apps op de achtergrond om stroom te besparen. Kies deze app en zet hem op geen beperking, zodat de verbinding blijft werken.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Gepauzeerd: geen wifi</string>
+    <string name="simple_service_paused_heat" formatted="false">Gepauzeerd: de telefoon is te heet</string>
+    <string name="simple_settings_wifi" formatted="false">Alleen via wifi</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Pauzeert op mobiele data, zodat het niets kost. Een netwerk zonder internet, zoals een dorpshotspot, telt nog steeds als wifi.</string>
+    <string name="simple_settings_awake" formatted="false">Telefoon wakker houden als relay</string>
+    <string name="simple_settings_awake_hint" formatted="false">Anderen bereiken je via deze telefoon alleen zolang de processor draait. Kost batterij. Alleen als doorgeven aan staat.</string>
+    <string name="expert_dyndns_title" formatted="false">Dynamische DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">Een naam die het wisselende openbare IP-adres van dit apparaat volgt, zodat anderen kunnen verbinden (Contact toevoegen: naam of naam:47474). Neem een gratis aanbieder zoals DuckDNS of dynv6 en plak het updateadres, bijvoorbeeld https://www.duckdns.org/update?domains=NAAM&amp;token=TOKEN. Het wordt elke 10 minuten aangeroepen zolang de app draait. De router moet poort 47474 doorsturen naar dit apparaat. Leeg betekent uit.</string>
+    <string name="expert_dyndns_url" formatted="false">Updateadres (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Laatste update: {time}, geaccepteerd.</string>
+    <string name="expert_dyndns_fail" formatted="false">Laatste update: {time}, mislukt. Controleer het adres.</string>
+    <string name="expert_dyndns_none" formatted="false">Nog geen update.</string>
+    <string name="expert_public_title" formatted="false">Adres in de ether</string>
+    <string name="expert_public_hint" formatted="false">Zorgt dat verre apparaten je via radio vinden zodra iemand in het netwerk internet heeft. Vul het openbare adres van dit apparaat in: een IP-adres met poort (bijvoorbeeld 93.184.216.34:47474) of een naam van een dynamische DNS-dienst (bijvoorbeeld home.duckdns.org). De router moet poort 47474 naar dit apparaat doorsturen. Iedereen binnen radiobereik kan dit adres lezen en ziet ongeveer waar je bent. Of typ auto: het adres dat minstens twee buren op internet melden wordt gebruikt. Leeg betekent uit.</string>
+    <string name="expert_public_field" formatted="false">IP-adres of naam</string>
+    <string name="expert_public_invalid" formatted="false">Dat is geen openbaar adres. Gebruik een IP-adres dat het internet bereikt, of een naam, met optionele poort.</string>
+    <string name="expert_public_open" formatted="false">Poortcontrole: bereikbaar vanaf internet.</string>
+    <string name="expert_public_closed" formatted="false">Poortcontrole: niet bereikbaar. Stuur poort 47474 door op de router.</string>
+    <string name="expert_public_unknown" formatted="false">Poortcontrole: nog niet getest.</string>
+    <string name="expert_update_title" formatted="false">Updates</string>
+    <string name="expert_update_hint" formatted="false">Ondertekende updates voor dit programma komen van buren in het netwerk. Uit (standaard): een nieuwere versie wordt alleen gemeld en jij beslist. Aan: ze wordt zelf opgehaald en opgeslagen; het programma installeert zelf niets.</string>
+    <string name="expert_update_auto" formatted="false">Updates automatisch ophalen</string>
+    <string name="expert_update_off" formatted="false">Deze versie neemt geen updates aan.</string>
+    <string name="expert_update_idle" formatted="false">Up-to-date.</string>
+    <string name="expert_update_fetching" formatted="false">Update wordt opgehaald ...</string>
+    <string name="expert_update_available" formatted="false">Er is een nieuwere versie:</string>
+    <string name="expert_update_ready" formatted="false">Een gecontroleerde update is opgeslagen:</string>
+    <string name="expert_update_failed" formatted="false">De update is mislukt. Er wordt opnieuw geprobeerd.</string>
+    <string name="expert_update_approve" formatted="false">Ophalen</string>
+    <string name="expert_update_install" formatted="false">Installeren en herstarten</string>
+    <string name="expert_update_installed" formatted="false">Geïnstalleerd. Het programma start opnieuw.</string>
+    <string name="expert_update_notice" formatted="false">Er is een nieuwere versie. Haal ze op de projectpagina:</string>
+    <string name="expert_update_carrying" formatted="false">Wordt doorgegeven aan apparaten in de buurt:</string>
+    <string name="expert_trust_title" formatted="false">Wat contacten voor je mogen doen</string>
+    <string name="expert_trust_hint" formatted="false">Alleen jij beslist, niemand hoort het. Een contact kan je altijd berichten sturen.</string>
+    <string name="expert_trust_relay" formatted="false">Mag verkeer voor mij doorsturen</string>
+    <string name="expert_trust_gateway" formatted="false">Mag mijn toegang tot internet zijn</string>
+    <string name="expert_trust_none" formatted="false">Nog geen contacten.</string>
+    <string name="expert_log_title" formatted="false">Recente gebeurtenissen</string>
+    <string name="expert_log_empty" formatted="false">Nog niets gebeurd.</string>
+    <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
 </resources>

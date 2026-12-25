@@ -2,6 +2,7 @@ package com.kutlusoy.indiemesh;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -407,7 +408,7 @@ public final class SimpleActivity extends Activity {
             held = true;
             host.hold();
         }
-        if (prefs().getBoolean("background", false)) SimpleService.start(this);
+        if (prefs().getBoolean("background", true)) SimpleService.start(this);
         // Without this permission (Android 13 and later) no alert is shown or heard at all.
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -841,7 +842,7 @@ public final class SimpleActivity extends Activity {
                     loud += parse(unreadRow[2]);
                 }
             }
-            if (homeLoud >= 0 && loud > homeLoud && !prefs().getBoolean("background", false)) beep();
+            if (homeLoud >= 0 && loud > homeLoud && !prefs().getBoolean("background", true)) beep();
             homeLoud = loud;
             SimpleHost host = SimpleHost.get();
             pause.setText(t(host.userPaused() ? "simple.service.resume" : "simple.service.pause"));
@@ -1096,6 +1097,7 @@ public final class SimpleActivity extends Activity {
             pendingLink = null;
         }
         EditText name = field(page, t("simple.add.name"), false);
+        hint(page, t("simple.add.ip.hint"));
         LinearLayout nearby = new LinearLayout(this);
         nearby.setOrientation(LinearLayout.VERTICAL);
         text(page, t("simple.add.nearby"));
@@ -1104,16 +1106,25 @@ public final class SimpleActivity extends Activity {
             String a = address.getText().toString().trim();
             String n = name.getText().toString().trim();
             if (a.contains("\t") || n.contains("\t") || a.isEmpty()) return;
-            java.util.Map<String, String> who = new java.util.HashMap<>();
-            who.put("name", n.isEmpty() ? a : n);
-            who.put("address", a);
-            new AlertDialog.Builder(this).setMessage(SimpleText.get(this, "simple.add.confirm", who))
-                .setPositiveButton(t("simple.home.add"), (d, w) ->
-                    ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
+            ask(() -> SimpleHost.get().ask("endpoint", a), kind -> {
+                if (kind != null && "1".equals(kind.field("endpoint"))) {
+                    ask(() -> SimpleHost.get().ask("add", a, ""), answer -> {
                         note(answer);
                         if (answer != null && answer.ok) show(Screen.HOME);
-                    }))
-                .setNegativeButton(t("simple.dialog.back"), null).show();
+                    });
+                    return;
+                }
+                java.util.Map<String, String> who = new java.util.HashMap<>();
+                who.put("name", n.isEmpty() ? a : n);
+                who.put("address", a);
+                new AlertDialog.Builder(this).setMessage(SimpleText.get(this, "simple.add.confirm", who))
+                    .setPositiveButton(t("simple.home.add"), (d, w) ->
+                        ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
+                            note(answer);
+                            if (answer != null && answer.ok) show(Screen.HOME);
+                        }))
+                    .setNegativeButton(t("simple.dialog.back"), null).show();
+            });
         }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
@@ -1779,6 +1790,18 @@ public final class SimpleActivity extends Activity {
         CheckBox bridge = check(network, t("simple.settings.bridge"));
         CheckBox background = check(network, t("simple.settings.background"));
         hint(network, t("simple.settings.background.hint"));
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (power != null && !power.isIgnoringBatteryOptimizations(getPackageName())) {
+            button(network, t("simple.settings.battery"), v -> {
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                } catch (RuntimeException e) {
+                    startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + getPackageName())));
+                }
+            });
+            hint(network, t("simple.settings.battery.hint"));
+        }
         CheckBox guard = check(network, t("simple.settings.guard"));
         hint(network, t("simple.settings.guard.hint"));
         guard.setChecked(prefs().getBoolean("guard", true));
@@ -1786,6 +1809,14 @@ public final class SimpleActivity extends Activity {
             prefs().edit().putBoolean("guard", on).apply();
             if (!on) SimpleHost.get().setBatteryPaused(false);
         });
+        CheckBox wifiOnly = check(network, t("simple.settings.wifi"));
+        hint(network, t("simple.settings.wifi.hint"));
+        wifiOnly.setChecked(prefs().getBoolean("wifi_only", true));
+        wifiOnly.setOnCheckedChangeListener((b, on) -> prefs().edit().putBoolean("wifi_only", on).apply());
+        CheckBox awake = check(network, t("simple.settings.awake"));
+        hint(network, t("simple.settings.awake.hint"));
+        awake.setChecked(prefs().getBoolean("awake", false));
+        awake.setOnCheckedChangeListener((b, on) -> prefs().edit().putBoolean("awake", on).apply());
         LinearLayout profile = section(page);
         text(profile, t("simple.settings.nick"));
         EditText nick = field(profile, t("simple.settings.nick"), false);
@@ -1801,7 +1832,7 @@ public final class SimpleActivity extends Activity {
                 Collections.singletonMap("version", versionName())));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
-        background.setChecked(prefs().getBoolean("background", false));
+        background.setChecked(prefs().getBoolean("background", true));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.SETTINGS) return;
             nick.setText(answer.field("nick"));
@@ -1854,6 +1885,11 @@ public final class SimpleActivity extends Activity {
         });
         servicesSection(page);
         socksSection(page);
+        dyndnsSection(page);
+        publicSection(page);
+        updateSection(page);
+        trustSection(page);
+        logSection(page);
         EditText expose = field(page, t("expert.expose"), false);
         button(page, t("expert.run"), v -> {
             String[] parts = expose.getText().toString().trim().split("\\s+");
@@ -1925,6 +1961,218 @@ public final class SimpleActivity extends Activity {
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());
         });
+    }
+
+    /** The dynamic DNS update address (expert): a name that follows this device's public address. */
+    private void dyndnsSection(LinearLayout page) {
+        title(page, t("expert.dyndns.title"));
+        hint(page, t("expert.dyndns.hint"));
+        EditText url = field(page, t("expert.dyndns.url"), false);
+        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        TextView result = text(page, "");
+        result.setTextColor(muted());
+        long at = prefs().getLong("dyndns_at", 0);
+        if (at == 0) {
+            result.setText(t("expert.dyndns.none"));
+        } else {
+            java.util.Map<String, String> when = java.util.Collections.singletonMap("time",
+                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                            .format(new java.util.Date(at)));
+            result.setText(SimpleText.get(this, prefs().getBoolean("dyndns_ok", false)
+                    ? "expert.dyndns.ok" : "expert.dyndns.fail", when));
+        }
+        style(button(page, t("simple.dialog.save"), v -> {
+            String address = url.getText().toString().trim();
+            ask(() -> {
+                SimpleHost.Answer saved = SimpleHost.get().ask("dyndns-set", address);
+                if (saved != null && saved.ok && !address.isEmpty()) DynDns.update(this);
+                return saved;
+            }, answer -> {
+                note(answer);
+                if (screen == Screen.EXPERT) expert();
+            });
+        }), true);
+        ask(() -> SimpleHost.get().ask("dyndns"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            url.setText(answer.field("dyndns"));
+        });
+    }
+
+    /** The public address that is listed on the air so that far nodes find it (expert). */
+    private void publicSection(LinearLayout page) {
+        title(page, t("expert.public.title"));
+        hint(page, t("expert.public.hint"));
+        EditText where = field(page, t("expert.public.field"), false);
+        where.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        TextView reach = text(page, "");
+        reach.setTextColor(muted());
+        style(button(page, t("simple.dialog.save"), v -> {
+            String address = where.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("public-set", address), this::note);
+        }), true);
+        ask(() -> SimpleHost.get().ask("public"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            where.setText(answer.field("public"));
+            String state = answer.field("state");
+            reach.setText(t("open".equals(state) ? "expert.public.open"
+                    : "closed".equals(state) ? "expert.public.closed" : "expert.public.unknown"));
+        });
+    }
+
+    /** The last events, newest first (expert). */
+    private void logSection(LinearLayout page) {
+        title(page, t("expert.log.title"));
+        TextView lines = text(page, "");
+        lines.setTextColor(muted());
+        lines.setTypeface(android.graphics.Typeface.MONOSPACE);
+        ask(() -> SimpleHost.get().ask("log"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            StringBuilder all = new StringBuilder();
+            for (String[] l : answer.lines) {
+                if (l.length == 2 && "line".equals(l[0])) all.insert(0, l[1] + "\n");
+            }
+            lines.setText(all.length() == 0 ? t("expert.log.empty") : all.toString().trim());
+        });
+    }
+
+    /** What each contact may do for this user besides messages (expert): relay, gateway. */
+    private void trustSection(LinearLayout page) {
+        title(page, t("expert.trust.title"));
+        hint(page, t("expert.trust.hint"));
+        android.widget.Spinner who = new android.widget.Spinner(this);
+        page.addView(who);
+        CheckBox relayBox = check(page, t("expert.trust.relay"));
+        CheckBox gatewayBox = check(page, t("expert.trust.gateway"));
+        java.util.List<String[]> people = new java.util.ArrayList<>();
+        boolean[] busy = {true};
+        Runnable save = () -> {
+            int at = who.getSelectedItemPosition();
+            if (busy[0] || at < 0 || at >= people.size()) return;
+            String[] one = people.get(at);
+            one[2] = relayBox.isChecked() ? "1" : "0";
+            one[3] = gatewayBox.isChecked() ? "1" : "0";
+            ask(() -> SimpleHost.get().ask("trust-set", one[0], one[2], one[3]), this::note);
+        };
+        relayBox.setOnCheckedChangeListener((b, on) -> save.run());
+        gatewayBox.setOnCheckedChangeListener((b, on) -> save.run());
+        who.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
+            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
+                if (position < 0 || position >= people.size()) return;
+                busy[0] = true;
+                relayBox.setChecked("1".equals(people.get(position)[2]));
+                gatewayBox.setChecked("1".equals(people.get(position)[3]));
+                busy[0] = false;
+            }
+            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
+        });
+        ask(() -> SimpleHost.get().ask("trust"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            java.util.List<String> names = new java.util.ArrayList<>();
+            for (String[] l : answer.lines) {
+                if (l.length == 5 && "contact".equals(l[0])) {
+                    people.add(new String[] {l[1], l[2], l[3], l[4]});
+                    names.add(l[2].isEmpty() ? l[1] : l[2]);
+                }
+            }
+            who.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
+            boolean any = !people.isEmpty();
+            who.setEnabled(any);
+            relayBox.setEnabled(any);
+            gatewayBox.setEnabled(any);
+            busy[0] = false;
+            if (any) {
+                busy[0] = true;
+                relayBox.setChecked("1".equals(people.get(0)[2]));
+                gatewayBox.setChecked("1".equals(people.get(0)[3]));
+                busy[0] = false;
+            }
+        });
+    }
+
+    /** Signed updates of this program from neighbours (expert): automatic or reported only. */
+    private void updateSection(LinearLayout page) {
+        title(page, t("expert.update.title"));
+        hint(page, t("expert.update.hint"));
+        CheckBox autoBox = check(page, t("expert.update.auto"));
+        TextView updateState = text(page, "");
+        updateState.setTextColor(muted());
+        Button fetchNow = button(page, t("expert.update.approve"), v ->
+                ask(() -> SimpleHost.get().ask("update-approve"), this::note));
+        style(fetchNow, true);
+        fetchNow.setVisibility(View.GONE);
+        Button installNow = button(page, t("expert.update.install"), v -> {
+            String file = (String) v.getTag();
+            if (file != null && !file.isEmpty()) installPackage(file);
+        });
+        style(installNow, true);
+        installNow.setVisibility(View.GONE);
+        ask(() -> SimpleHost.get().ask("update"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            autoBox.setChecked("1".equals(answer.field("auto")));
+            autoBox.setOnCheckedChangeListener((b, on) ->
+                    ask(() -> SimpleHost.get().ask("update-set", on ? "on" : "off"), this::note));
+            String updateKind = answer.field("state");
+            String line = t("expert.update." + updateKind);
+            boolean selfUpdating = "1".equals(answer.field("full"));
+            autoBox.setVisibility(selfUpdating ? View.VISIBLE : View.GONE);
+            if ("available".equals(updateKind) || "notice".equals(updateKind)) line += " " + answer.field("newer");
+            else if ("ready".equals(updateKind)) line += " " + answer.field("file");
+            else if ("idle".equals(updateKind)) line += " " + answer.field("running");
+            StringBuilder carried = new StringBuilder();
+            for (String[] l : answer.lines) {
+                if (l.length == 2 && "carry".equals(l[0])) carried.append(' ').append(l[1]).append(';');
+            }
+            if (carried.length() > 0) line += "\n" + t("expert.update.carrying") + carried;
+            updateState.setText(line);
+            fetchNow.setVisibility("available".equals(updateKind) ? View.VISIBLE : View.GONE);
+            installNow.setTag(answer.field("file"));
+            installNow.setVisibility("ready".equals(updateKind) ? View.VISIBLE : View.GONE);
+        });
+    }
+
+    private static final String INSTALL_RESULT = "com.kutlusoy.indiemesh.INSTALL_RESULT";
+
+    /** Hands a verified package to the system installer, which asks the owner before it installs. */
+    private void installPackage(String path) {
+        android.content.pm.PackageInstaller installer = getPackageManager().getPackageInstaller();
+        android.content.BroadcastReceiver outcome = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context context, Intent result) {
+                int status = result.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -1);
+                if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Intent confirm = result.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (confirm != null) startActivity(confirm);
+                    return;
+                }
+                try {
+                    unregisterReceiver(this);
+                } catch (IllegalArgumentException ignored) {
+                }
+                if (status != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+                    android.widget.Toast.makeText(SimpleActivity.this, t("simple.bridge.failed"),
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+        };
+        try {
+            int sessionId = installer.createSession(new android.content.pm.PackageInstaller.SessionParams(
+                    android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL));
+            try (android.content.pm.PackageInstaller.Session session = installer.openSession(sessionId);
+                 java.io.InputStream in = new java.io.FileInputStream(path);
+                 java.io.OutputStream out = session.openWrite("indiemesh", 0, -1)) {
+                byte[] buffer = new byte[65536];
+                int count;
+                while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
+                session.fsync(out);
+                registerReceiver(outcome, new android.content.IntentFilter(INSTALL_RESULT),
+                        android.content.Context.RECEIVER_NOT_EXPORTED);
+                PendingIntent done = PendingIntent.getBroadcast(this, sessionId,
+                        new Intent(INSTALL_RESULT).setPackage(getPackageName()),
+                        PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                session.commit(done.getIntentSender());
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            android.widget.Toast.makeText(this, t("simple.bridge.failed"), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     /** The proxy port for other programs (expert). */

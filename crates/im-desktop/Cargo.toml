@@ -13,6 +13,7 @@ im-backup = { path = "../im-backup" }
 im-discovery = { path = "../im-discovery", features = ["beacon"] }
 getrandom = "0.4"
 im-radio = { path = "../im-radio" }
+im-update = { path = "../im-update" }
 serialport = { version = "4.10", default-features = false }
 
 [[bin]]

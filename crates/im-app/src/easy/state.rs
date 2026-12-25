@@ -5,7 +5,7 @@
 use super::{BackupReminder, Easy, EasyError, Limits, Settings, MAX_CONTACTS, MAX_LABEL};
 use im_core::{
     identity::{IdentityKey, PeerId, PEER_ID_LEN, PUBLIC_KEY_LEN},
-    trust::Caps,
+    trust::{Caps, Level},
 };
 
 const MAGIC: [u8; 4] = *b"IMST";
@@ -24,6 +24,8 @@ const PSKS: u8 = b'P';
 const FILES: u8 = b'F';
 /// Marks the optional section after it: muted contacts.
 const MUTED: u8 = b'M';
+/// Marks the optional section after it: what a contact may do beyond messages (relay, gateway).
+const CAPS: u8 = b'C';
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -163,6 +165,20 @@ impl Easy {
                 out.extend_from_slice(peer.as_bytes());
             }
         }
+        let granted: Vec<(PeerId, u8)> = self
+            .trust
+            .entries()
+            .filter(|e| e.level() == Level::Verified && e.caps() != Caps::MESSAGE)
+            .map(|e| (e.peer(), e.caps().bits()))
+            .collect();
+        if !granted.is_empty() {
+            out.push(CAPS);
+            out.extend_from_slice(&(granted.len() as u16).to_be_bytes());
+            for (peer, bits) in granted {
+                out.extend_from_slice(peer.as_bytes());
+                out.push(bits);
+            }
+        }
         out
     }
 
@@ -280,6 +296,23 @@ impl Easy {
                 let id = r.take(PEER_ID_LEN).map_err(s)?;
                 let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
                 easy.muted.insert(peer);
+            }
+        }
+        if r.0.first() == Some(&CAPS) {
+            r.take(1).map_err(s)?;
+            let count = usize::from(r.u16().map_err(s)?);
+            if count > MAX_CONTACTS {
+                return Err(s(StateError::Contact));
+            }
+            for _ in 0..count {
+                let id = r.take(PEER_ID_LEN).map_err(s)?;
+                let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
+                let caps = Caps::from_bits(r.u8().map_err(s)?)
+                    .ok_or_else(|| s(StateError::Contact))?
+                    .union(Caps::MESSAGE);
+                easy.trust
+                    .trust_verified(peer, caps)
+                    .map_err(|_| s(StateError::Contact))?;
             }
         }
         if !r.0.is_empty() {

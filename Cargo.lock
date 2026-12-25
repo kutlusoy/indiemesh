@@ -368,6 +368,7 @@ dependencies = [
  "im-radio",
  "im-route",
  "im-session",
+ "im-update",
  "sha2 0.10.9",
 ]
 
@@ -414,6 +415,7 @@ dependencies = [
  "im-discovery",
  "im-radio",
  "im-simple",
+ "im-update",
  "serialport",
  "windows-service",
 ]
@@ -450,6 +452,20 @@ name = "im-radio"
 version = "0.1.0"
 
 [[package]]
+name = "im-relay"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "im-app",
+ "im-core",
+ "im-radio",
+ "im-route",
+ "im-session",
+ "im-update",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "im-route"
 version = "0.1.0"
 dependencies = [
@@ -481,6 +497,15 @@ dependencies = [
  "rqrr",
  "windows-sys 0.61.2",
  "zeroize",
+]
+
+[[package]]
+name = "im-update"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "im-core",
+ "sha2 0.10.9",
 ]
 
 [[package]]

@@ -72,7 +72,7 @@
     <string name="simple_settings_background" formatted="false">Работать в фоне</string>
     <string name="simple_settings_background_failed" formatted="false">Не удалось изменить фоновый режим. Попробуйте снова.</string>
     <string name="simple_error_no_node" formatted="false">IndieMesh не удалось запустить. Закройте другие окна IndieMesh и попробуйте снова.</string>
-    <string name="simple_connect_done" formatted="false">Подключено.</string>
+    <string name="simple_connect_done" formatted="false">Подключено. Найдутся и другие люди.</string>
     <string name="simple_error_connect" formatted="false">Не удалось связаться с этим адресом. Проверьте его и попробуйте снова.</string>
     <string name="simple_bridge_done" formatted="false">Готово.</string>
     <string name="simple_bridge_failed" formatted="false">Не получилось. Проверьте слова и попробуйте снова.</string>
@@ -86,7 +86,7 @@
     <string name="simple_service_paused_battery" formatted="false">На паузе для экономии заряда</string>
     <string name="simple_service_counts" formatted="false">Напрямую: {direct} · Доступно: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Пауза при низком заряде</string>
-    <string name="simple_settings_guard_hint" formatted="false">Ниже 15 процентов без зарядки и в режиме экономии. При зарядке продолжается.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Ниже 15 процентов без зарядки, в режиме энергосбережения и при сильном нагреве. Продолжается при зарядке или после остывания.</string>
     <string name="simple_tray_open" formatted="false">Открыть IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Выйти</string>
     <string name="simple_scan_hint" formatted="false">Наведите камеру на код другого человека.</string>
@@ -194,4 +194,48 @@
     <string name="expert_socks_title" formatted="false">Использовать сеть как прокси</string>
     <string name="expert_socks_port" formatted="false">Порт прокси на этом устройстве (0 = выкл.)</string>
     <string name="expert_socks_hint" formatted="false">Другие программы используют 127.0.0.1 и этот порт как SOCKS5-прокси (имена пусть разрешает прокси). Служба человека доступна как служба.АДРЕС.indie, например mysql.xxxx.indie; косая черта в имени службы пишется как два дефиса. Для сайтов в интернете нужна нода-шлюз, которая пока не находится автоматически.</string>
+    <string name="simple_add_ip_hint" formatted="false">Или введите публичный IP-адрес кого-нибудь, чтобы присоединиться к далёкой группе, например к другой деревне: 1.2.3.4 или 1.2.3.4:47474. Он не сохраняется как контакт; после подключения остальные люди находятся сами.</string>
+    <string name="simple_settings_battery" formatted="false">Разрешить в настройках батареи</string>
+    <string name="simple_settings_battery_hint" formatted="false">Некоторые телефоны останавливают приложения в фоне, чтобы экономить заряд. Выберите это приложение и поставьте без ограничений, чтобы связь продолжала работать.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Пауза: нет Wi-Fi</string>
+    <string name="simple_service_paused_heat" formatted="false">Пауза: телефон слишком горячий</string>
+    <string name="simple_settings_wifi" formatted="false">Только по Wi-Fi</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Ставится на паузу при мобильных данных, чтобы не тратить деньги. Сеть без интернета, например точка доступа в деревне, по-прежнему считается Wi-Fi.</string>
+    <string name="simple_settings_awake" formatted="false">Не давать телефону засыпать как ретранслятору</string>
+    <string name="simple_settings_awake_hint" formatted="false">Другие могут связаться с вами через этот телефон, только пока работает его процессор. Тратит заряд. Только при включённой ретрансляции.</string>
+    <string name="expert_dyndns_title" formatted="false">Динамический DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">Имя, которое следует за меняющимся публичным IP-адресом этого устройства, чтобы другие могли подключиться (Добавить контакт: имя или имя:47474). Возьмите бесплатный сервис, например DuckDNS или dynv6, и вставьте его адрес обновления, например https://www.duckdns.org/update?domains=ИМЯ&amp;token=TOKEN. Он вызывается каждые 10 минут, пока приложение работает. Роутер должен пробросить порт 47474 на это устройство. Пусто означает выключено.</string>
+    <string name="expert_dyndns_url" formatted="false">Адрес обновления (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Последнее обновление: {time}, принято.</string>
+    <string name="expert_dyndns_fail" formatted="false">Последнее обновление: {time}, не удалось. Проверьте адрес.</string>
+    <string name="expert_dyndns_none" formatted="false">Обновлений пока нет.</string>
+    <string name="expert_public_title" formatted="false">Адрес в эфире</string>
+    <string name="expert_public_hint" formatted="false">Позволяет далёким устройствам найти вас по радио, как только у кого-то в сети появится интернет. Введите публичный адрес этого устройства: IP-адрес с портом (например, 93.184.216.34:47474) или имя службы динамического DNS (например, home.duckdns.org). Роутер должен пробрасывать порт 47474 на это устройство. Любой в зоне радиосвязи может прочитать этот адрес и примерно понять, где вы. Или введите auto: будет использован адрес, о котором сообщили не менее двух соседей в интернете. Пусто значит выключено.</string>
+    <string name="expert_public_field" formatted="false">IP-адрес или имя</string>
+    <string name="expert_public_invalid" formatted="false">Это не публичный адрес. Используйте IP-адрес, доступный из интернета, или имя, порт необязателен.</string>
+    <string name="expert_public_open" formatted="false">Проверка порта: доступен из интернета.</string>
+    <string name="expert_public_closed" formatted="false">Проверка порта: недоступен. Пробросьте порт 47474 на роутере.</string>
+    <string name="expert_public_unknown" formatted="false">Проверка порта: ещё не проверен.</string>
+    <string name="expert_update_title" formatted="false">Обновления</string>
+    <string name="expert_update_hint" formatted="false">Подписанные обновления этой программы приходят от соседей по сети. Выключено (по умолчанию): о новой версии только сообщается, решаете вы. Включено: она загружается и сохраняется сама; программа ничего не устанавливает сама.</string>
+    <string name="expert_update_auto" formatted="false">Загружать обновления автоматически</string>
+    <string name="expert_update_off" formatted="false">Эта сборка не принимает обновления.</string>
+    <string name="expert_update_idle" formatted="false">Установлена последняя версия.</string>
+    <string name="expert_update_fetching" formatted="false">Загрузка обновления ...</string>
+    <string name="expert_update_available" formatted="false">Доступна более новая версия:</string>
+    <string name="expert_update_ready" formatted="false">Проверенное обновление сохранено:</string>
+    <string name="expert_update_failed" formatted="false">Не удалось обновить. Попытка повторится.</string>
+    <string name="expert_update_approve" formatted="false">Загрузить</string>
+    <string name="expert_update_install" formatted="false">Установить и перезапустить</string>
+    <string name="expert_update_installed" formatted="false">Установлено. Программа перезапустится.</string>
+    <string name="expert_update_notice" formatted="false">Доступна более новая версия. Скачайте её на странице проекта:</string>
+    <string name="expert_update_carrying" formatted="false">Передаётся устройствам рядом:</string>
+    <string name="expert_trust_title" formatted="false">Что контакты могут делать для вас</string>
+    <string name="expert_trust_hint" formatted="false">Решаете только вы, никого не уведомляют. Контакт всегда может писать вам.</string>
+    <string name="expert_trust_relay" formatted="false">Может пересылать мой трафик</string>
+    <string name="expert_trust_gateway" formatted="false">Может быть моим шлюзом в интернет</string>
+    <string name="expert_trust_none" formatted="false">Контактов пока нет.</string>
+    <string name="expert_log_title" formatted="false">Последние события</string>
+    <string name="expert_log_empty" formatted="false">Пока ничего не было.</string>
+    <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
 </resources>

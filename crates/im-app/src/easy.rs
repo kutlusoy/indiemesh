@@ -512,6 +512,43 @@ impl Easy {
         Ok(self.trust.unblock(&peer))
     }
 
+    /// What a contact may do for this user besides messages: relay traffic, be an internet
+    /// gateway. A local choice (IM-Identity: trust is a local preference), nobody is told.
+    pub fn contact_caps(&self, text: &str) -> Result<(bool, bool), EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        match self.trust.get(&peer) {
+            Some(e) if e.level() == Level::Verified => Ok((
+                e.caps().contains(Caps::RELAY),
+                e.caps().contains(Caps::GATEWAY),
+            )),
+            _ => Err(EasyError::NotContact),
+        }
+    }
+
+    pub fn set_contact_caps(
+        &mut self,
+        text: &str,
+        relay: bool,
+        gateway: bool,
+    ) -> Result<(), EasyError> {
+        self.contact_caps(text)?;
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        let mut caps = Caps::MESSAGE;
+        if relay {
+            caps = caps.union(Caps::RELAY);
+        }
+        if gateway {
+            caps = caps.union(Caps::GATEWAY);
+        }
+        self.trust.trust_verified(peer, caps)?;
+        self.node.apply_trust(&self.trust, seconds());
+        Ok(())
+    }
+
     /// Silences or restores the alert sound of a contact (the messages still arrive).
     pub fn set_muted(&mut self, text: &str, on: bool) -> Result<(), EasyError> {
         let peer = parse_address(text)

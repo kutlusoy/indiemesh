@@ -17,6 +17,7 @@ sha2 = { version = "=0.10.9", default-features = false }
 
 [dev-dependencies]
 im-backup = { path = "../im-backup" }
+im-update = { path = "../im-update" }
 
 [[example]]
 name = "chat"

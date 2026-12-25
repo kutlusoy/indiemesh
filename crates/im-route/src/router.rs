@@ -401,6 +401,16 @@ impl Router {
         &self.services
     }
 
+    /// Service entries of other identities that start with `prefix` (entries that carry data
+    /// instead of a hashed name, for example an endpoint), with the signer.
+    pub fn entries_with_prefix(
+        &self,
+        prefix: &[u8],
+        now: u64,
+    ) -> Vec<([u8; im_core::identity::PEER_ID_LEN], [u8; SERVICE_LEN])> {
+        self.directory.with_prefix(prefix, now)
+    }
+
     /// Identities that offer `service` and are reachable, nearest first, with
     /// the hops and metric of the best route.
     pub fn providers(&self, service: &[u8; SERVICE_LEN], now: u64) -> Vec<(DestId, u8, u16)> {
