@@ -76,6 +76,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [x] IPADD. Add contact takes a public IP with optional port: one connect attempt, not a contact (owner request); done on Android, Qt and CLI, not seen on a device.
 - [x] BGDEF. Android: "keep running in the background" is on by default, so the status notification shows on every device (owner report: some phones showed none because the switch was off). Open: the battery savers of some makers still stop the service, so a hint or a battery settings shortcut; device test.
 - [x] BATT. Android settings: button to the system battery settings with a hint while the app is restricted (owner request); not seen on a device.
+- [x] WLAN2. Back on Wi-Fi, a link from the local network replaces a session with the same identity that runs over a public address (mobile data); not tested on devices.
 - [x] UI-FIX. Back on the Connections page returns to Home; the chat keeps the newest message in view (keyboard, new message, late pictures) and redraws without a jump; the message list and the links page redraw only when their content changed. Not seen on a device yet.
 - [x] UI-BACK. Inner pages of the Android app have one back bar at the top; the Expert page is divided into tiles with a description each. Several own addresses on the air (up to three typed, two listed).
 - [x] CONNECT2. Several typed-in addresses wait on a list until each answers (expert connect), then the usual address exchange takes over.

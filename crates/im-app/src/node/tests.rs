@@ -298,6 +298,45 @@ fn a_second_link_to_the_same_peer_is_refused() {
     drop(b);
 }
 
+fn second_link() -> TcpLink {
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let server = scope
+            .spawn(|| TcpLink::accept_open(&Admission::default(), right, &key(2), |_| true, WAIT));
+        let link = TcpLink::initiate_open(left, &key(1), None, WAIT).unwrap();
+        server.join().unwrap().unwrap();
+        link
+    })
+}
+
+#[test]
+fn a_local_link_replaces_one_over_a_public_address() {
+    let (mut a, b) = pair();
+    let peer = b.peer_id();
+    let public: SocketAddr = "93.184.216.34:47474".parse().unwrap();
+    let local: SocketAddr = "192.168.1.7:47474".parse().unwrap();
+    a.remotes.insert(peer, public);
+    // From a public address again, or from nowhere known, the second link is refused.
+    for remote in [None, Some(public)] {
+        let link = Link::Tcp(Box::new(second_link()));
+        assert!(matches!(
+            a.add_from(link, None, remote),
+            Err(Error::DuplicatePeer)
+        ));
+    }
+    // From the local network it takes over, and a local session is not replaced again.
+    let link = Link::Tcp(Box::new(second_link()));
+    assert_eq!(a.add_from(link, None, Some(local)).unwrap(), peer);
+    assert_eq!(a.peers().count(), 1);
+    a.remotes.insert(peer, local);
+    let link = Link::Tcp(Box::new(second_link()));
+    assert!(matches!(
+        a.add_from(link, None, Some(local)),
+        Err(Error::DuplicatePeer)
+    ));
+    drop(b);
+}
+
 #[test]
 fn invalid_configuration_is_refused() {
     for config in [
