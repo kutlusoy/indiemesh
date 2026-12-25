@@ -407,7 +407,7 @@ public final class SimpleActivity extends Activity {
             held = true;
             host.hold();
         }
-        if (prefs().getBoolean("background", false)) SimpleService.start(this);
+        if (prefs().getBoolean("background", true)) SimpleService.start(this);
         // Without this permission (Android 13 and later) no alert is shown or heard at all.
         if (android.os.Build.VERSION.SDK_INT >= 33
                 && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
@@ -841,7 +841,7 @@ public final class SimpleActivity extends Activity {
                     loud += parse(unreadRow[2]);
                 }
             }
-            if (homeLoud >= 0 && loud > homeLoud && !prefs().getBoolean("background", false)) beep();
+            if (homeLoud >= 0 && loud > homeLoud && !prefs().getBoolean("background", true)) beep();
             homeLoud = loud;
             SimpleHost host = SimpleHost.get();
             pause.setText(t(host.userPaused() ? "simple.service.resume" : "simple.service.pause"));
@@ -1809,7 +1809,7 @@ public final class SimpleActivity extends Activity {
                 Collections.singletonMap("version", versionName())));
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
-        background.setChecked(prefs().getBoolean("background", false));
+        background.setChecked(prefs().getBoolean("background", true));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.SETTINGS) return;
             nick.setText(answer.field("nick"));
