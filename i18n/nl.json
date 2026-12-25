@@ -55,7 +55,7 @@
   "simple.expert.on": "Aanzetten",
   "simple.expert.cancel": "Annuleren",
   "simple.expert.off": "Expertmodus verlaten",
-  "expert.connect": "Verbinden (host:poort of udp:host:poort)",
+  "expert.connect": "Verbinden (host:poort of udp:host:poort, meerdere met spaties)",
   "expert.expose": "Een programma aanbieden (naam en host:poort)",
   "expert.dial": "Een programma gebruiken (adres, naam en poort)",
   "expert.run": "Uitvoeren",
@@ -241,5 +241,6 @@
   "simple.settings.chatstyle.bubbles": "Ballonnen",
   "simple.settings.chatstyle.lines": "Regels",
   "simple.chat.you": "Jij",
+  "simple.connect.waiting": "Opgeslagen. Het adres blijft op de lijst tot iemand antwoordt.",
   "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen."
 }

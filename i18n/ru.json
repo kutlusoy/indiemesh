@@ -55,7 +55,7 @@
   "simple.expert.on": "Включить",
   "simple.expert.cancel": "Отмена",
   "simple.expert.off": "Выйти из режима эксперта",
-  "expert.connect": "Подключиться (хост:порт или udp:хост:порт)",
+  "expert.connect": "Подключиться (хост:порт или udp:хост:порт, несколько через пробел)",
   "expert.expose": "Предложить программу (имя и хост:порт)",
   "expert.dial": "Использовать программу (адрес, имя и порт)",
   "expert.run": "Выполнить",
@@ -241,5 +241,6 @@
   "simple.settings.chatstyle.bubbles": "Пузыри",
   "simple.settings.chatstyle.lines": "Строки",
   "simple.chat.you": "Вы",
+  "simple.connect.waiting": "Сохранено. Адрес остаётся в списке, пока кто-нибудь не ответит.",
   "simple.dyndns.invalid": "Адрес обновления должен начинаться с https://"
 }

@@ -55,7 +55,7 @@
   "simple.expert.on": "オンにする",
   "simple.expert.cancel": "キャンセル",
   "simple.expert.off": "エキスパートモードを終了",
-  "expert.connect": "接続（ホスト:ポート または udp:ホスト:ポート）",
+  "expert.connect": "接続（ホスト:ポート または udp:ホスト:ポート、複数は空白で区切る）",
   "expert.expose": "プログラムを公開（名前とホスト:ポート）",
   "expert.dial": "プログラムを利用（アドレス、名前、ポート）",
   "expert.run": "実行",
@@ -241,5 +241,6 @@
   "simple.settings.chatstyle.bubbles": "吹き出し",
   "simple.settings.chatstyle.lines": "行",
   "simple.chat.you": "あなた",
+  "simple.connect.waiting": "保存しました。誰かが応答するまで、アドレスは一覧に残ります。",
   "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。"
 }

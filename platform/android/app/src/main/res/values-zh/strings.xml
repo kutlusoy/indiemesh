@@ -59,7 +59,7 @@
     <string name="simple_expert_on" formatted="false">开启</string>
     <string name="simple_expert_cancel" formatted="false">取消</string>
     <string name="simple_expert_off" formatted="false">退出专家模式</string>
-    <string name="expert_connect" formatted="false">连接（主机:端口 或 udp:主机:端口）</string>
+    <string name="expert_connect" formatted="false">连接（主机:端口 或 udp:主机:端口，多个用空格分隔）</string>
     <string name="expert_expose" formatted="false">提供一个程序（名称和 主机:端口）</string>
     <string name="expert_dial" formatted="false">使用一个程序（地址、名称和端口）</string>
     <string name="expert_run" formatted="false">运行</string>
@@ -245,5 +245,6 @@
     <string name="simple_settings_chatstyle_bubbles" formatted="false">气泡</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">行</string>
     <string name="simple_chat_you" formatted="false">你</string>
+    <string name="simple_connect_waiting" formatted="false">已保存。在有人应答之前，该地址会保留在列表中。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
 </resources>

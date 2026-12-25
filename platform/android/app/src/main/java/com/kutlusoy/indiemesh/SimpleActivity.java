@@ -1941,7 +1941,7 @@ public final class SimpleActivity extends Activity {
         });
         CheckBox wifiOnly = check(network, t("simple.settings.wifi"));
         hint(network, t("simple.settings.wifi.hint"));
-        wifiOnly.setChecked(prefs().getBoolean("wifi_only", true));
+        wifiOnly.setChecked(prefs().getBoolean("wifi_only", false));
         wifiOnly.setOnCheckedChangeListener((b, on) -> prefs().edit().putBoolean("wifi_only", on).apply());
         CheckBox awake = check(network, t("simple.settings.awake"));
         hint(network, t("simple.settings.awake.hint"));

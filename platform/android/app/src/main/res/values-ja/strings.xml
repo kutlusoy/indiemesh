@@ -59,7 +59,7 @@
     <string name="simple_expert_on" formatted="false">オンにする</string>
     <string name="simple_expert_cancel" formatted="false">キャンセル</string>
     <string name="simple_expert_off" formatted="false">エキスパートモードを終了</string>
-    <string name="expert_connect" formatted="false">接続（ホスト:ポート または udp:ホスト:ポート）</string>
+    <string name="expert_connect" formatted="false">接続（ホスト:ポート または udp:ホスト:ポート、複数は空白で区切る）</string>
     <string name="expert_expose" formatted="false">プログラムを公開（名前とホスト:ポート）</string>
     <string name="expert_dial" formatted="false">プログラムを利用（アドレス、名前、ポート）</string>
     <string name="expert_run" formatted="false">実行</string>
@@ -245,5 +245,6 @@
     <string name="simple_settings_chatstyle_bubbles" formatted="false">吹き出し</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">行</string>
     <string name="simple_chat_you" formatted="false">あなた</string>
+    <string name="simple_connect_waiting" formatted="false">保存しました。誰かが応答するまで、アドレスは一覧に残ります。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

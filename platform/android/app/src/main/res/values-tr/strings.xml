@@ -59,7 +59,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_expert_on" formatted="false">Aç</string>
     <string name="simple_expert_cancel" formatted="false">İptal</string>
     <string name="simple_expert_off" formatted="false">Uzman modundan çık</string>
-    <string name="expert_connect" formatted="false">Bağlan (ana makine:port veya udp:ana makine:port)</string>
+    <string name="expert_connect" formatted="false">Bağlan (ana makine:port veya udp:ana makine:port, birden fazla boşlukla)</string>
     <string name="expert_expose" formatted="false">Bir program sun (ad ve ana makine:port)</string>
     <string name="expert_dial" formatted="false">Bir program kullan (adres, ad ve port)</string>
     <string name="expert_run" formatted="false">Çalıştır</string>
@@ -245,5 +245,6 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_settings_chatstyle_bubbles" formatted="false">Balonlar</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Satırlar</string>
     <string name="simple_chat_you" formatted="false">Sen</string>
+    <string name="simple_connect_waiting" formatted="false">Kaydedildi. Adres, biri yanıt verene kadar listede kalır.</string>
     <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
 </resources>

@@ -59,7 +59,7 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_expert_on" formatted="false">Activar</string>
     <string name="simple_expert_cancel" formatted="false">Cancelar</string>
     <string name="simple_expert_off" formatted="false">Salir del modo experto</string>
-    <string name="expert_connect" formatted="false">Conectar (host:puerto o udp:host:puerto)</string>
+    <string name="expert_connect" formatted="false">Conectar (host:puerto o udp:host:puerto, varios separados por espacios)</string>
     <string name="expert_expose" formatted="false">Ofrecer un programa (nombre y host:puerto)</string>
     <string name="expert_dial" formatted="false">Usar un programa (dirección, nombre y puerto)</string>
     <string name="expert_run" formatted="false">Ejecutar</string>
@@ -245,5 +245,6 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_settings_chatstyle_bubbles" formatted="false">Burbujas</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Líneas</string>
     <string name="simple_chat_you" formatted="false">Tú</string>
+    <string name="simple_connect_waiting" formatted="false">Guardado. La dirección queda en la lista hasta que alguien responda.</string>
     <string name="simple_dyndns_invalid" formatted="false">La dirección de actualización debe empezar por https://</string>
 </resources>

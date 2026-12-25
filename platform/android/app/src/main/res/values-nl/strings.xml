@@ -59,7 +59,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_expert_on" formatted="false">Aanzetten</string>
     <string name="simple_expert_cancel" formatted="false">Annuleren</string>
     <string name="simple_expert_off" formatted="false">Expertmodus verlaten</string>
-    <string name="expert_connect" formatted="false">Verbinden (host:poort of udp:host:poort)</string>
+    <string name="expert_connect" formatted="false">Verbinden (host:poort of udp:host:poort, meerdere met spaties)</string>
     <string name="expert_expose" formatted="false">Een programma aanbieden (naam en host:poort)</string>
     <string name="expert_dial" formatted="false">Een programma gebruiken (adres, naam en poort)</string>
     <string name="expert_run" formatted="false">Uitvoeren</string>
@@ -245,5 +245,6 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_settings_chatstyle_bubbles" formatted="false">Ballonnen</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Regels</string>
     <string name="simple_chat_you" formatted="false">Jij</string>
+    <string name="simple_connect_waiting" formatted="false">Opgeslagen. Het adres blijft op de lijst tot iemand antwoordt.</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
 </resources>

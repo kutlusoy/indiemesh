@@ -55,7 +55,7 @@
   "simple.expert.on": "Aç",
   "simple.expert.cancel": "İptal",
   "simple.expert.off": "Uzman modundan çık",
-  "expert.connect": "Bağlan (ana makine:port veya udp:ana makine:port)",
+  "expert.connect": "Bağlan (ana makine:port veya udp:ana makine:port, birden fazla boşlukla)",
   "expert.expose": "Bir program sun (ad ve ana makine:port)",
   "expert.dial": "Bir program kullan (adres, ad ve port)",
   "expert.run": "Çalıştır",
@@ -241,5 +241,6 @@
   "simple.settings.chatstyle.bubbles": "Balonlar",
   "simple.settings.chatstyle.lines": "Satırlar",
   "simple.chat.you": "Sen",
+  "simple.connect.waiting": "Kaydedildi. Adres, biri yanıt verene kadar listede kalır.",
   "simple.dyndns.invalid": "Güncelleme adresi https:// ile başlamalıdır."
 }

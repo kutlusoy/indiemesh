@@ -55,7 +55,7 @@
   "simple.expert.on": "Turn on",
   "simple.expert.cancel": "Cancel",
   "simple.expert.off": "Leave expert mode",
-  "expert.connect": "Connect (host:port or udp:host:port)",
+  "expert.connect": "Connect (host:port or udp:host:port, several separated by blanks)",
   "expert.expose": "Offer a program (name and host:port)",
   "expert.dial": "Use a program (address, name and port)",
   "expert.run": "Run",
@@ -241,5 +241,6 @@
   "simple.settings.chatstyle.bubbles": "Bubbles",
   "simple.settings.chatstyle.lines": "Lines",
   "simple.chat.you": "You",
+  "simple.connect.waiting": "Saved. The address stays on the list until somebody answers.",
   "simple.dyndns.invalid": "The update address must start with https://"
 }

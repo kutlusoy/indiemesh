@@ -32,6 +32,10 @@ use std::{
 pub const DEFAULT_PORT: u16 = 47474;
 const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
+/// Addresses that were typed in and did not answer yet; each stays until it does.
+const WAITING: &str = "waiting.txt";
+const MAX_WAITING: usize = 8;
+const WAIT_EVERY: Duration = Duration::from_secs(20);
 const SOCKS: &str = "socks";
 const DYNDNS: &str = "dyndns";
 const PUBLIC_FILE: &str = "public";
@@ -104,6 +108,9 @@ pub struct Net {
     udp_port: u16,
     known: Vec<String>,
     next_known: usize,
+    waiting: Vec<String>,
+    next_wait: usize,
+    last_wait: Instant,
     last_redial: Instant,
     last_lrip: Instant,
     lrip_every: Duration,
@@ -208,6 +215,14 @@ impl Net {
             .take(MAX_KNOWN)
             .map(str::to_owned)
             .collect();
+        let waiting = fs::read_to_string(dir.join(WAITING))
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .take(MAX_WAITING)
+            .map(str::to_owned)
+            .collect();
         let want_radio = read_text(dir, "radio");
         let mut nonce = [0u8; 4];
         getrandom::fill(&mut nonce).map_err(io::Error::other)?;
@@ -222,6 +237,9 @@ impl Net {
             udp_port,
             known,
             next_known: 0,
+            waiting,
+            next_wait: 0,
+            last_wait: Instant::now(),
             last_redial: Instant::now(),
             last_lrip: Instant::now() - LRIP_EVERY,
             lrip_every: LRIP_EVERY,
@@ -304,7 +322,32 @@ impl Net {
             self.next_known += 1;
             let _ = self.dial_endpoint(app, &target, HANDSHAKE_TIMEOUT);
         }
+        if !self.waiting.is_empty() && self.last_wait.elapsed() >= WAIT_EVERY {
+            self.last_wait = Instant::now();
+            let target = self.waiting[self.next_wait % self.waiting.len()].clone();
+            self.next_wait += 1;
+            if self.dial_endpoint(app, &target, HANDSHAKE_TIMEOUT).is_ok() {
+                self.reached(&target);
+            }
+        }
         app.save_secrets();
+    }
+
+    /// A typed-in address answered: it is remembered and leaves the waiting list.
+    fn reached(&mut self, target: &str) {
+        self.note_log(format!("connected to {target}"));
+        self.remember(target);
+        if let Some(endpoint) = endpoint_of(target) {
+            self.verified(endpoint, Instant::now());
+        }
+        if self.waiting.iter().any(|w| w == target) {
+            self.waiting.retain(|w| w != target);
+            self.save_waiting();
+        }
+    }
+
+    fn save_waiting(&self) {
+        let _ = fs::write(self.dir.join(WAITING), self.waiting.join("\n") + "\n");
     }
 
     /// Replaces the way a dongle is found (tests).
@@ -884,14 +927,23 @@ impl Net {
 
 impl Dialer for Net {
     fn links(&self) -> Vec<String> {
-        self.known.clone()
+        let mut all = self.waiting.clone();
+        all.extend(
+            self.known
+                .iter()
+                .filter(|k| !self.waiting.contains(k))
+                .cloned(),
+        );
+        all
     }
 
     fn unlink(&mut self, target: &str) -> bool {
-        let before = self.known.len();
+        let before = self.known.len() + self.waiting.len();
         self.known.retain(|k| k != target);
+        self.waiting.retain(|k| k != target);
         let _ = fs::write(self.dir.join(KNOWN), self.known.join("\n") + "\n");
-        self.known.len() < before
+        self.save_waiting();
+        self.known.len() + self.waiting.len() < before
     }
 
     fn nearby(&self, app: &App) -> Vec<(String, String)> {
@@ -1155,36 +1207,51 @@ impl Dialer for Net {
         }
     }
 
+    /// Several addresses may be given, separated by blanks or commas. Those that do not answer
+    /// stay on the waiting list and are tried again until they do.
     fn connect(&mut self, app: &mut App, target: &str) -> Note {
-        // A bare IP address gets the default port.
-        let full;
-        let target = match target.parse::<std::net::IpAddr>() {
-            Ok(ip) => {
-                full = std::net::SocketAddr::new(ip, DEFAULT_PORT).to_string();
-                full.as_str()
-            }
-            // A bare host name, such as a dynamic DNS name.
-            Err(_) if !target.contains(':') && !target.is_empty() => {
-                full = format!("{target}:{DEFAULT_PORT}");
-                full.as_str()
-            }
-            Err(_) => target,
-        };
-        match self.dial_endpoint(app, target, HANDSHAKE_TIMEOUT) {
-            Ok(_) => {
-                self.note_log(format!("connected to {target}"));
-                self.remember(target);
-                if let Some(endpoint) = endpoint_of(target) {
-                    self.verified(endpoint, Instant::now());
+        let targets: Vec<String> = target
+            .split(|c: char| c.is_whitespace() || c == ',')
+            .filter(|t| !t.is_empty())
+            .filter_map(full_target)
+            .take(MAX_WAITING)
+            .collect();
+        if targets.is_empty() {
+            return Note::failure("simple.error.connect");
+        }
+        let mut reached = false;
+        for target in targets {
+            if self.dial_endpoint(app, &target, HANDSHAKE_TIMEOUT).is_ok() {
+                self.reached(&target);
+                reached = true;
+            } else {
+                self.note_log(format!("connect to {target} failed, will keep trying"));
+                if !self.waiting.contains(&target) {
+                    self.waiting.push(target);
+                    self.waiting.truncate(MAX_WAITING);
+                    self.save_waiting();
                 }
-                Note::success("simple.connect.done")
-            }
-            Err(()) => {
-                self.note_log(format!("connect to {target} failed"));
-                Note::failure("simple.error.connect")
             }
         }
+        if reached {
+            Note::success("simple.connect.done")
+        } else {
+            Note::success("simple.connect.waiting")
+        }
     }
+}
+
+/// A bare IP address or host name gets the default port; `None` for what is no address.
+fn full_target(target: &str) -> Option<String> {
+    let bare = target.strip_prefix("udp:").unwrap_or(target);
+    if !im_simple::command::is_endpoint(bare) {
+        return None;
+    }
+    Some(match target.parse::<std::net::IpAddr>() {
+        Ok(ip) => std::net::SocketAddr::new(ip, DEFAULT_PORT).to_string(),
+        Err(_) if !target.contains(':') => format!("{target}:{DEFAULT_PORT}"),
+        Err(_) => target.to_owned(),
+    })
 }
 
 fn endpoint_of(target: &str) -> Option<Endpoint> {

@@ -55,7 +55,7 @@
   "simple.expert.on": "开启",
   "simple.expert.cancel": "取消",
   "simple.expert.off": "退出专家模式",
-  "expert.connect": "连接（主机:端口 或 udp:主机:端口）",
+  "expert.connect": "连接（主机:端口 或 udp:主机:端口，多个用空格分隔）",
   "expert.expose": "提供一个程序（名称和 主机:端口）",
   "expert.dial": "使用一个程序（地址、名称和端口）",
   "expert.run": "运行",
@@ -241,5 +241,6 @@
   "simple.settings.chatstyle.bubbles": "气泡",
   "simple.settings.chatstyle.lines": "行",
   "simple.chat.you": "你",
+  "simple.connect.waiting": "已保存。在有人应答之前，该地址会保留在列表中。",
   "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
 }

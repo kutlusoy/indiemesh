@@ -102,12 +102,24 @@ fn ports_are_kept_between_starts_and_bad_targets_fail() {
     let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
     let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
     assert_eq!(net.ports(), first);
-    for bad in ["", "nonsense", "127.0.0.1:1", "a b:5", "udp:127.0.0.1:1x"] {
+    for bad in ["", "nonsense", "a b:5", "udp:127.0.0.1:1x"] {
         let note = net.connect(&mut app, bad);
         assert!(!note.ok, "{bad}");
         assert_eq!(note.key, "simple.error.connect");
     }
     assert!(net.known().is_empty());
+    // Addresses that do not answer wait on the list, also after a restart, until removed.
+    let note = net.connect(&mut app, "127.0.0.1:1, 127.0.0.1:2");
+    assert!(note.ok && note.key == "simple.connect.waiting");
+    assert_eq!(net.links(), ["127.0.0.1:1", "127.0.0.1:2"]);
+    assert!(net.known().is_empty());
+    drop(net);
+    drop(app);
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    assert_eq!(net.links().len(), 2);
+    assert!(net.unlink("127.0.0.1:1") && net.unlink("127.0.0.1:2"));
+    assert!(net.links().is_empty());
     let _ = fs::remove_dir_all(d);
 }
 

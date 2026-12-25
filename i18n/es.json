@@ -55,7 +55,7 @@
   "simple.expert.on": "Activar",
   "simple.expert.cancel": "Cancelar",
   "simple.expert.off": "Salir del modo experto",
-  "expert.connect": "Conectar (host:puerto o udp:host:puerto)",
+  "expert.connect": "Conectar (host:puerto o udp:host:puerto, varios separados por espacios)",
   "expert.expose": "Ofrecer un programa (nombre y host:puerto)",
   "expert.dial": "Usar un programa (dirección, nombre y puerto)",
   "expert.run": "Ejecutar",
@@ -241,5 +241,6 @@
   "simple.settings.chatstyle.bubbles": "Burbujas",
   "simple.settings.chatstyle.lines": "Líneas",
   "simple.chat.you": "Tú",
+  "simple.connect.waiting": "Guardado. La dirección queda en la lista hasta que alguien responda.",
   "simple.dyndns.invalid": "La dirección de actualización debe empezar por https://"
 }

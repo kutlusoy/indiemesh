@@ -59,7 +59,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_expert_on" formatted="false">Activer</string>
     <string name="simple_expert_cancel" formatted="false">Annuler</string>
     <string name="simple_expert_off" formatted="false">Quitter le mode expert</string>
-    <string name="expert_connect" formatted="false">Connecter (hôte:port ou udp:hôte:port)</string>
+    <string name="expert_connect" formatted="false">Connecter (hôte:port ou udp:hôte:port, plusieurs séparés par des espaces)</string>
     <string name="expert_expose" formatted="false">Proposer un programme (nom et hôte:port)</string>
     <string name="expert_dial" formatted="false">Utiliser un programme (adresse, nom et port)</string>
     <string name="expert_run" formatted="false">Exécuter</string>
@@ -245,5 +245,6 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_settings_chatstyle_bubbles" formatted="false">Bulles</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Lignes</string>
     <string name="simple_chat_you" formatted="false">Toi</string>
+    <string name="simple_connect_waiting" formatted="false">Enregistré. L\'adresse reste dans la liste jusqu\'à ce que quelqu\'un réponde.</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'adresse de mise à jour doit commencer par https://</string>
 </resources>

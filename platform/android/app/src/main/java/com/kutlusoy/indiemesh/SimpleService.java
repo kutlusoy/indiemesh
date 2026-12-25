@@ -107,7 +107,7 @@ public final class SimpleService extends Service {
     private synchronized void guard() {
         SimpleHost host = SimpleHost.get();
         android.content.SharedPreferences prefs = getSharedPreferences("simple", MODE_PRIVATE);
-        boolean wifiOnly = prefs.getBoolean("wifi_only", true) && onMobileData();
+        boolean wifiOnly = prefs.getBoolean("wifi_only", false) && onMobileData();
         if (wifiOnly) {
             why = "simple.service.paused_wifi";
             host.setBatteryPaused(true);
