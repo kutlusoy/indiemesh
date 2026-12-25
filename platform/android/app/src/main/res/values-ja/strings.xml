@@ -191,4 +191,7 @@
     <string name="expert_svc_on" formatted="false">オンにする</string>
     <string name="expert_svc_off" formatted="false">オフにする</string>
     <string name="expert_svc_remove" formatted="false">削除</string>
+    <string name="expert_socks_title" formatted="false">ネットワークをプロキシとして使う</string>
+    <string name="expert_socks_port" formatted="false">この端末のプロキシポート（0 = オフ）</string>
+    <string name="expert_socks_hint" formatted="false">他のプログラムは 127.0.0.1 とこのポートを SOCKS5 プロキシとして設定します（名前解決はプロキシに任せます）。相手のサービスには サービス名.アドレス.indie（例: mysql.xxxx.indie）で接続します。サービス名のスラッシュはハイフン2つで書きます。インターネットのサイトにはゲートウェイのノードが必要で、まだ自動では見つかりません。</string>
 </resources>

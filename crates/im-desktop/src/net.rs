@@ -11,6 +11,7 @@ use crate::{
 use im_app::{
     book::{self, Book, Endpoint, Payload},
     bridge::{Config as BridgeConfig, Dial},
+    socks::{Config as SocksConfig, Proxy},
     Event, Node,
 };
 use im_core::{
@@ -29,6 +30,7 @@ use std::{
 pub const DEFAULT_PORT: u16 = 47474;
 const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
+const SOCKS: &str = "socks";
 const BOOK_FILE: &str = "book.txt";
 /// A dial blocks the loop until it ends, so beacon dials are short and rare:
 /// one per 8 seconds, each at most a second, so forged beacons cannot hold the node.
@@ -82,6 +84,8 @@ pub struct Net {
     heard: Vec<(SocketAddr, Instant, Instant, bool)>,
     last_beacon_dial: Instant,
     services: Services,
+    socks: Option<Proxy>,
+    socks_port: u16,
     dialed: Vec<(Dial, Instant)>,
     book: Book,
     /// When each neighbour was last sent the book, and last sent one.
@@ -181,6 +185,8 @@ impl Net {
             heard: Vec::new(),
             last_beacon_dial: Instant::now() - BEACON_DIAL_EVERY,
             services: Services::load(dir),
+            socks: None,
+            socks_port: 0,
             dialed: Vec::new(),
             book: Book::default(),
             sent_book: Vec::new(),
@@ -197,6 +203,9 @@ impl Net {
         };
         let mut net = net;
         net.load_book();
+        if let Some(port) = read_text(dir, SOCKS).and_then(|t| t.trim().parse::<u16>().ok()) {
+            let _ = net.bind_socks(port);
+        }
         Ok(net)
     }
 
@@ -526,6 +535,9 @@ impl Net {
         }
         self.services.poll(app, events);
         let node = app.easy_mut().node_mut();
+        if let Some(proxy) = &mut self.socks {
+            proxy.poll(node, events);
+        }
         for (dial, tried) in &mut self.dialed {
             // A person who is not a direct peer is reached over the mesh.
             let peer = dial.peer();
@@ -535,6 +547,23 @@ impl Net {
             }
             dial.poll(node, events);
         }
+    }
+
+    /// Starts, moves or stops the SOCKS5 proxy on a loopback port (0 stops it).
+    fn bind_socks(&mut self, port: u16) -> io::Result<()> {
+        self.socks = None;
+        self.socks_port = 0;
+        if port != 0 {
+            let address = SocketAddr::from(([127, 0, 0, 1], port));
+            self.socks = Some(Proxy::bind(address, SocksConfig::default()).map_err(
+                |e| match e {
+                    im_app::socks::BindError::Io(e) => e,
+                    im_app::socks::BindError::NotLoopback => io::Error::other("not loopback"),
+                },
+            )?);
+            self.socks_port = port;
+        }
+        Ok(())
     }
 
     fn remember(&mut self, target: &str) {
@@ -590,6 +619,20 @@ impl Dialer for Net {
                 Note::success("simple.bridge.done")
             }
             Err(problem) => Note::failure(problem.key()),
+        }
+    }
+
+    fn socks_port(&self) -> u16 {
+        self.socks_port
+    }
+
+    fn set_socks(&mut self, _app: &mut App, port: u16) -> Note {
+        match self.bind_socks(port) {
+            Ok(()) => {
+                let _ = fs::write(self.dir.join(SOCKS), format!("{port}\n"));
+                Note::success("simple.service.saved")
+            }
+            Err(_) => Note::failure("simple.bridge.failed"),
         }
     }
 

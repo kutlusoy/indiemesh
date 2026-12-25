@@ -349,3 +349,26 @@ fn socks_parsing_survives_random_and_corrupted_input() {
         let _ = parse_greeting(&request);
     }
 }
+
+#[test]
+fn a_mesh_host_name_names_a_person_and_a_service() {
+    let identity = im_core::identity::IdentityKey::from_seed(&[7; 32]).unwrap();
+    let peer = identity.peer_id().unwrap();
+    let host = im_app_host(&peer);
+    let (found, service) = mesh_target(&format!("db--1.{host}")).unwrap();
+    assert_eq!(found, peer);
+    assert_eq!(service, ServiceId::from_name("db/1"));
+    assert_eq!(
+        mesh_target(&format!("mysql.{host}")).unwrap().1,
+        ServiceId::from_name("mysql")
+    );
+    // No service, no address, a bad address, an empty name.
+    assert!(mesh_target(&host).is_none());
+    assert!(mesh_target("mysql.nobody.indie").is_none());
+    assert!(mesh_target(&format!(".{host}")).is_none());
+    assert!(mesh_target("example.com").is_none());
+}
+
+fn im_app_host(peer: &PeerId) -> String {
+    crate::easy::host_text(&im_core::address::Address::from_peer_id(peer))
+}

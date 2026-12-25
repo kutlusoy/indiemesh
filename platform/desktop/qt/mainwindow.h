@@ -117,7 +117,9 @@ private:
     QListWidget *svcList_;
     QLineEdit *svcName_, *svcHost_, *svcPort_, *svcMesh_;
     QComboBox *svcAccess_;
-    QPushButton *svcSave_, *svcToggle_, *svcRemove_, *svcNew_;
+    QPushButton *svcSave_, *svcToggle_, *svcRemove_, *svcNew_, *socksSave_;
+    QLabel *socksTitle_, *socksHint_;
+    QLineEdit *socksPort_;
     QString svcEditing_, svcSnapshot_;
     void refreshServices();
     QLabel *nearbyTitle_, *addTitle_;

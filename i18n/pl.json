@@ -186,5 +186,8 @@
   "expert.svc.everyone": "Wszyscy",
   "expert.svc.on": "Włącz",
   "expert.svc.off": "Wyłącz",
-  "expert.svc.remove": "Usuń"
+  "expert.svc.remove": "Usuń",
+  "expert.socks.title": "Użyj sieci jako proxy",
+  "expert.socks.port": "Port proxy na tym urządzeniu (0 = wyłączony)",
+  "expert.socks.hint": "Inne programy używają 127.0.0.1 i tego portu jako proxy SOCKS5 (niech proxy rozwiązuje nazwy). Usługa osoby jest dostępna jako usługa.ADRES.indie, na przykład mysql.xxxx.indie; ukośnik w nazwie usługi zapisuje się jako dwa myślniki. Strony internetowe wymagają node'a bramy, którego jeszcze nie znajduje się automatycznie."
 }

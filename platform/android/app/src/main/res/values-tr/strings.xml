@@ -191,4 +191,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_svc_on" formatted="false">Aç</string>
     <string name="expert_svc_off" formatted="false">Kapat</string>
     <string name="expert_svc_remove" formatted="false">Kaldır</string>
+    <string name="expert_socks_title" formatted="false">Ağı vekil sunucu olarak kullan</string>
+    <string name="expert_socks_port" formatted="false">Bu cihazdaki vekil sunucu bağlantı noktası (0 = kapalı)</string>
+    <string name="expert_socks_hint" formatted="false">Diğer programlar 127.0.0.1 ve bu bağlantı noktasını SOCKS5 vekil sunucusu olarak kullanır (adları vekil çözsün). Bir kişinin hizmetine hizmet.ADRES.indie olarak ulaşılır, örneğin mysql.xxxx.indie; hizmet adındaki eğik çizgi iki tire olarak yazılır. İnternet siteleri için henüz otomatik bulunmayan bir ağ geçidi node\'u gerekir.</string>
 </resources>

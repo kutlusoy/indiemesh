@@ -186,5 +186,8 @@
   "expert.svc.everyone": "全員",
   "expert.svc.on": "オンにする",
   "expert.svc.off": "オフにする",
-  "expert.svc.remove": "削除"
+  "expert.svc.remove": "削除",
+  "expert.socks.title": "ネットワークをプロキシとして使う",
+  "expert.socks.port": "この端末のプロキシポート（0 = オフ）",
+  "expert.socks.hint": "他のプログラムは 127.0.0.1 とこのポートを SOCKS5 プロキシとして設定します（名前解決はプロキシに任せます）。相手のサービスには サービス名.アドレス.indie（例: mysql.xxxx.indie）で接続します。サービス名のスラッシュはハイフン2つで書きます。インターネットのサイトにはゲートウェイのノードが必要で、まだ自動では見つかりません。"
 }

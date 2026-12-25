@@ -6,9 +6,10 @@
 //! supported; the listener is bound to loopback unless the caller allows
 //! otherwise, because the proxy has no authentication of its own.
 
+use crate::bridge::Handover;
 use crate::gateway::{Status, Target, Tunnel};
-use crate::{Error, Event, Node};
-use im_core::identity::PeerId;
+use crate::{ChannelId, Error, Event, Mode, Node, Reason, ServiceId};
+use im_core::{address::parse_host, identity::PeerId};
 use std::{
     io::{self, Read, Write},
     net::{Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpListener, TcpStream},
@@ -20,6 +21,7 @@ const NO_AUTH: u8 = 0;
 const NO_ACCEPTABLE: u8 = 0xFF;
 const BUFFER: usize = 64 * 1024;
 const CHUNK: usize = 16 * 1024;
+const MESH_REDIAL: Duration = Duration::from_secs(5);
 
 /// SOCKS5 reply codes (RFC 1928 section 6).
 mod reply {
@@ -84,8 +86,18 @@ enum Phase {
     /// The gateway has the request; its answer is pending.
     Waiting(Box<Tunnel>),
     Relay(Box<Relay>),
+    /// A service of a person on the mesh (`service.ADDRESS.indie`): the session comes up, a
+    /// channel is opened, and the answer to the program waits for the other side.
+    Mesh(Box<Mesh>),
     /// A final reply is being written; the connection closes afterwards.
     Closing,
+}
+
+struct Mesh {
+    peer: PeerId,
+    service: ServiceId,
+    channel: Option<ChannelId>,
+    tried: Option<Instant>,
 }
 
 struct Relay {
@@ -112,6 +124,9 @@ pub struct Proxy {
     gateway: Option<PeerId>,
     conns: Vec<Conn>,
     stats: Stats,
+    handover: Handover,
+    opened: Vec<ChannelId>,
+    refused: Vec<(ChannelId, Reason)>,
 }
 
 impl Proxy {
@@ -127,6 +142,9 @@ impl Proxy {
             gateway: None,
             conns: Vec::new(),
             stats: Stats::default(),
+            handover: Handover::new(Duration::from_secs(600)),
+            opened: Vec::new(),
+            refused: Vec::new(),
         })
     }
 
@@ -151,13 +169,17 @@ impl Proxy {
     /// Accepts connections and moves data. Call it after every `Node::poll`.
     /// It never blocks.
     pub fn poll(&mut self, node: &mut Node, events: &[Event]) {
+        self.opened.clear();
+        self.refused.clear();
         for event in events {
-            if let Event::PeerClosed(peer) = event {
-                if self.gateway == Some(*peer) {
-                    self.gateway = None;
-                }
+            match event {
+                Event::PeerClosed(peer) if self.gateway == Some(*peer) => self.gateway = None,
+                Event::Accepted(channel) => self.opened.push(*channel),
+                Event::Rejected(channel, reason) => self.refused.push((*channel, *reason)),
+                _ => {}
             }
         }
+        self.handover.poll(node, events);
         self.accept();
         let mut index = 0;
         while index < self.conns.len() {
@@ -170,6 +192,11 @@ impl Proxy {
                 }
                 if let Phase::Relay(relay) = &conn.phase {
                     let _ = node.reset(relay.tunnel.channel());
+                }
+                if let Phase::Mesh(mesh) = &conn.phase {
+                    if let Some(channel) = mesh.channel {
+                        let _ = node.reset(channel);
+                    }
                 }
             }
         }
@@ -307,6 +334,58 @@ impl Proxy {
                     Err(()) => false,
                 }
             }
+            Phase::Mesh(mesh) => {
+                if conn.started.elapsed() > setup_timeout {
+                    self.stats.failed += 1;
+                    fail(conn, reply::HOST_UNREACHABLE);
+                    return flush(conn).is_ok();
+                }
+                let Some(channel) = mesh.channel else {
+                    if node.peers().any(|p| p == mesh.peer) {
+                        match node.open(mesh.peer, mesh.service, Mode::Stream) {
+                            Ok(channel) => mesh.channel = Some(channel),
+                            Err(_) => {
+                                self.stats.failed += 1;
+                                fail(conn, reply::HOST_UNREACHABLE);
+                            }
+                        }
+                    } else if mesh.tried.is_none_or(|t| t.elapsed() >= MESH_REDIAL) {
+                        mesh.tried = Some(Instant::now());
+                        let _ = node.connect_routed(Node::dest_of(&mesh.peer), Some(mesh.peer));
+                    }
+                    return flush(conn).is_ok();
+                };
+                if let Some((_, reason)) = self.refused.iter().find(|(c, _)| *c == channel) {
+                    self.stats.failed += 1;
+                    fail(
+                        conn,
+                        match reason {
+                            Reason::Refused => reply::NOT_ALLOWED,
+                            Reason::Busy => reply::FAILURE,
+                            Reason::NoService => reply::HOST_UNREACHABLE,
+                        },
+                    );
+                    return flush(conn).is_ok();
+                }
+                if !self.opened.contains(&channel) {
+                    return true;
+                }
+                conn.output.extend_from_slice(&answer(reply::OK));
+                let stream = conn.stream.try_clone();
+                match (flush(conn), stream, conn.output.is_empty()) {
+                    (Ok(()), Ok(stream), true) => {
+                        self.stats.connected += 1;
+                        self.handover.adopt(channel, stream);
+                        conn.phase = Phase::Closing;
+                        false
+                    }
+                    _ => {
+                        let _ = node.reset(channel);
+                        conn.phase = Phase::Closing;
+                        false
+                    }
+                }
+            }
             Phase::Closing => !conn.output.is_empty(),
         }
     }
@@ -321,6 +400,25 @@ impl Proxy {
                 return;
             }
         };
+        if let Target::Host(host, _) = &target {
+            if host.ends_with(".indie") {
+                match mesh_target(host) {
+                    Some((peer, service)) => {
+                        conn.phase = Phase::Mesh(Box::new(Mesh {
+                            peer,
+                            service,
+                            channel: None,
+                            tried: None,
+                        }));
+                    }
+                    None => {
+                        self.stats.failed += 1;
+                        fail(conn, reply::ADDRESS_NOT_SUPPORTED);
+                    }
+                }
+                return;
+            }
+        }
         let Some(gateway) = gateway else {
             self.stats.failed += 1;
             fail(conn, reply::NETWORK_UNREACHABLE);
@@ -340,6 +438,23 @@ impl Proxy {
             }
         }
     }
+}
+
+/// `service.ADDRESS.indie`: the person and the name of the service on the mesh (a double
+/// hyphen stands for a slash, so `db--1` is `db/1`). The port the program asks for is ignored.
+fn mesh_target(host: &str) -> Option<(PeerId, ServiceId)> {
+    let rest = host.strip_suffix(".indie")?;
+    let (service, address) = rest.rsplit_once('.')?;
+    let name = service.replace("--", "/");
+    if name.is_empty() || name.len() > 64 {
+        return None;
+    }
+    let peer = parse_host(format!("{address}.indie").as_bytes())
+        .ok()?
+        .address
+        .to_peer_id()
+        .ok()?;
+    Some((peer, ServiceId::from_name(&name)))
 }
 
 enum Request {

@@ -186,5 +186,8 @@
   "expert.svc.everyone": "Tout le monde",
   "expert.svc.on": "Activer",
   "expert.svc.off": "Désactiver",
-  "expert.svc.remove": "Retirer"
+  "expert.svc.remove": "Retirer",
+  "expert.socks.title": "Utiliser le réseau comme proxy",
+  "expert.socks.port": "Port du proxy sur cet appareil (0 = désactivé)",
+  "expert.socks.hint": "D'autres programmes utilisent 127.0.0.1 et ce port comme proxy SOCKS5 (laissez le proxy résoudre les noms). Le service d'une personne s'atteint comme service.ADRESSE.indie, par exemple mysql.xxxx.indie ; une barre oblique dans le nom du service s'écrit avec deux traits d'union. Les sites internet demandent un node passerelle, pas encore trouvé automatiquement."
 }

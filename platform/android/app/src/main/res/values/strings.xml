@@ -191,4 +191,7 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_svc_on" formatted="false">Turn on</string>
     <string name="expert_svc_off" formatted="false">Turn off</string>
     <string name="expert_svc_remove" formatted="false">Remove</string>
+    <string name="expert_socks_title" formatted="false">Use the network as a proxy</string>
+    <string name="expert_socks_port" formatted="false">Proxy port on this device (0 = off)</string>
+    <string name="expert_socks_hint" formatted="false">Other programs use 127.0.0.1 and this port as a SOCKS5 proxy (let the proxy resolve names). A service of a person is reached as service.ADDRESS.indie, for example mysql.xxxx.indie; a slash in the service name is written as two hyphens. Internet sites need a gateway node, which is not found automatically yet.</string>
 </resources>

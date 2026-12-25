@@ -177,6 +177,45 @@ fn forget(pipes: &mut Vec<Pipe>, channel: ChannelId) {
     pipes.retain(|p| p.channel != channel);
 }
 
+/// Streams that another front end (the SOCKS proxy) opened a channel for and hands over.
+pub struct Handover {
+    idle: Duration,
+    pipes: Vec<Pipe>,
+    stats: Stats,
+}
+
+impl Handover {
+    pub fn new(idle: Duration) -> Self {
+        Self {
+            idle,
+            pipes: Vec::new(),
+            stats: Stats::default(),
+        }
+    }
+
+    pub fn connections(&self) -> usize {
+        self.pipes.len()
+    }
+
+    /// Relays `stream` (non blocking) over the accepted `channel` from now on.
+    pub fn adopt(&mut self, channel: ChannelId, stream: TcpStream) {
+        self.pipes.push(Pipe::new(channel, stream));
+    }
+
+    pub fn poll(&mut self, node: &mut Node, events: &[Event]) {
+        for event in events {
+            match event {
+                Event::Reset(channel) | Event::Rejected(channel, _) => {
+                    forget(&mut self.pipes, *channel)
+                }
+                Event::PeerClosed(peer) => self.pipes.retain(|p| p.channel.peer() != *peer),
+                _ => {}
+            }
+        }
+        drive(&mut self.pipes, node, self.idle, &mut self.stats);
+    }
+}
+
 /// Offers a local TCP service to the mesh.
 pub struct Expose {
     service: ServiceId,

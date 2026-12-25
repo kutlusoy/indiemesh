@@ -191,4 +191,7 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_svc_on" formatted="false">Activar</string>
     <string name="expert_svc_off" formatted="false">Desactivar</string>
     <string name="expert_svc_remove" formatted="false">Quitar</string>
+    <string name="expert_socks_title" formatted="false">Usar la red como proxy</string>
+    <string name="expert_socks_port" formatted="false">Puerto del proxy en este dispositivo (0 = apagado)</string>
+    <string name="expert_socks_hint" formatted="false">Otros programas usan 127.0.0.1 y este puerto como proxy SOCKS5 (que el proxy resuelva los nombres). Un servicio de una persona se alcanza como servicio.DIRECCIÓN.indie, por ejemplo mysql.xxxx.indie; una barra en el nombre del servicio se escribe como dos guiones. Los sitios de internet necesitan un node de pasarela, que aún no se encuentra automáticamente.</string>
 </resources>

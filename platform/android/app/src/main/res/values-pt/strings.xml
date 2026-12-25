@@ -191,4 +191,7 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_svc_on" formatted="false">Ativar</string>
     <string name="expert_svc_off" formatted="false">Desativar</string>
     <string name="expert_svc_remove" formatted="false">Remover</string>
+    <string name="expert_socks_title" formatted="false">Usar a rede como proxy</string>
+    <string name="expert_socks_port" formatted="false">Porta do proxy neste dispositivo (0 = desligado)</string>
+    <string name="expert_socks_hint" formatted="false">Outros programas usam 127.0.0.1 e esta porta como proxy SOCKS5 (deixe o proxy resolver os nomes). O serviço de uma pessoa é alcançado como serviço.ENDEREÇO.indie, por exemplo mysql.xxxx.indie; uma barra no nome do serviço escreve-se com dois hífenes. Os sites da internet precisam de um node de gateway, que ainda não é encontrado automaticamente.</string>
 </resources>

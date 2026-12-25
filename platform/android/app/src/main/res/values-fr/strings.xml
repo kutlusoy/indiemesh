@@ -191,4 +191,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_svc_on" formatted="false">Activer</string>
     <string name="expert_svc_off" formatted="false">Désactiver</string>
     <string name="expert_svc_remove" formatted="false">Retirer</string>
+    <string name="expert_socks_title" formatted="false">Utiliser le réseau comme proxy</string>
+    <string name="expert_socks_port" formatted="false">Port du proxy sur cet appareil (0 = désactivé)</string>
+    <string name="expert_socks_hint" formatted="false">D\'autres programmes utilisent 127.0.0.1 et ce port comme proxy SOCKS5 (laissez le proxy résoudre les noms). Le service d\'une personne s\'atteint comme service.ADRESSE.indie, par exemple mysql.xxxx.indie ; une barre oblique dans le nom du service s\'écrit avec deux traits d\'union. Les sites internet demandent un node passerelle, pas encore trouvé automatiquement.</string>
 </resources>

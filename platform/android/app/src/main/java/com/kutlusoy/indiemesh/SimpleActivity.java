@@ -1841,6 +1841,7 @@ public final class SimpleActivity extends Activity {
             ask(() -> SimpleHost.get().ask("connect", target), this::note);
         });
         servicesSection(page);
+        socksSection(page);
         EditText expose = field(page, t("expert.expose"), false);
         button(page, t("expert.run"), v -> {
             String[] parts = expose.getText().toString().trim().split("\\s+");
@@ -1911,6 +1912,22 @@ public final class SimpleActivity extends Activity {
             }
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());
+        });
+    }
+
+    /** The proxy port for other programs (expert). */
+    private void socksSection(LinearLayout page) {
+        title(page, t("expert.socks.title"));
+        hint(page, t("expert.socks.hint"));
+        EditText port = field(page, t("expert.socks.port"), false);
+        port.setInputType(InputType.TYPE_CLASS_NUMBER);
+        style(button(page, t("simple.dialog.save"), v -> {
+            String number = port.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("socks-set", number.isEmpty() ? "0" : number), this::note);
+        }), true);
+        ask(() -> SimpleHost.get().ask("socks"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            port.setText(answer.field("socks"));
         });
     }
 

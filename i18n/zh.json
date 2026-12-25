@@ -186,5 +186,8 @@
   "expert.svc.everyone": "所有人",
   "expert.svc.on": "开启",
   "expert.svc.off": "关闭",
-  "expert.svc.remove": "移除"
+  "expert.svc.remove": "移除",
+  "expert.socks.title": "将网络用作代理",
+  "expert.socks.port": "本设备上的代理端口（0 = 关闭）",
+  "expert.socks.hint": "其他程序将 127.0.0.1 和此端口设为 SOCKS5 代理（让代理解析名称）。他人的服务可通过 服务名.地址.indie 访问，例如 mysql.xxxx.indie；服务名中的斜杠写成两个连字符。互联网网站需要网关节点，目前尚不能自动找到。"
 }

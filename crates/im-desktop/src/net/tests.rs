@@ -525,3 +525,77 @@ fn a_service_for_contacts_serves_only_contacts_and_follows_the_list() {
     let _ = fs::remove_dir_all(da);
     let _ = fs::remove_dir_all(db);
 }
+
+#[test]
+fn a_program_reaches_a_service_of_another_node_through_the_socks_proxy() {
+    use std::io::{Read, Write};
+    let (da, db) = (dir("socks-a"), dir("socks-b"));
+    let target = echo();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let (tx, rx) = mpsc::channel();
+    let dir_a = da.clone();
+    let server = thread::spawn(move || {
+        let mut a = App::open(Store::open(&dir_a).unwrap(), Lang::En).unwrap();
+        let mut na = Net::start(&dir_a, &mut a, LOCAL, None).unwrap();
+        assert!(na.expose(&mut a, "test/echo/1", &target.to_string()).ok);
+        tx.send((na.ports().0, a.home().my_address)).unwrap();
+        while !flag.load(Ordering::Relaxed) {
+            let events = a.tick(Duration::from_millis(2));
+            na.step(&mut a);
+            na.bridge(&mut a, &events);
+        }
+    });
+    let (tcp, address) = rx.recv().unwrap();
+    let mut b = App::open(Store::open(&db).unwrap(), Lang::En).unwrap();
+    let mut nb = Net::start(&db, &mut b, LOCAL, None).unwrap();
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    assert!(nb.set_socks(&mut b, port).ok);
+    assert_eq!(nb.socks_port(), port);
+    assert!(nb.connect(&mut b, &format!("127.0.0.1:{tcp}")).ok);
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    stream.set_nonblocking(true).unwrap();
+    let host = format!("test--echo--1.{address}");
+    let mut hello = vec![5, 1, 0];
+    hello.extend_from_slice(&[5, 1, 0, 3, host.len() as u8]);
+    hello.extend_from_slice(host.as_bytes());
+    hello.extend_from_slice(&[0, 80]);
+    let data: Vec<u8> = (0..30_000u32).map(|i| (i % 251) as u8).collect();
+    let mut out = hello;
+    let mut sent = 0;
+    let mut got = Vec::new();
+    let end = Instant::now() + Duration::from_secs(20);
+    let mut buf = [0; 8192];
+    while got.len() < 12 + data.len() && Instant::now() < end {
+        // The program waits for the reply of the proxy before it sends its own bytes.
+        if sent < out.len() {
+            if let Ok(n) = stream.write(&out[sent..]) {
+                sent += n;
+            }
+        } else if got.len() >= 12 && out.len() < 13 + data.len() {
+            out.extend_from_slice(&data);
+        }
+        if let Ok(n) = stream.read(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        let events = b.tick(Duration::from_millis(2));
+        nb.step(&mut b);
+        nb.bridge(&mut b, &events);
+    }
+    stop.store(true, Ordering::Relaxed);
+    server.join().unwrap();
+    assert_eq!(&got[..2], &[5, 0], "method answer");
+    assert_eq!(&got[2..4], &[5, 0], "request answer");
+    assert!(
+        got[12..] == data[..],
+        "got {} of {}",
+        got.len() - 12,
+        data.len()
+    );
+    assert!(nb.set_socks(&mut b, 0).ok);
+    assert_eq!(nb.socks_port(), 0);
+    let _ = fs::remove_dir_all(da);
+    let _ = fs::remove_dir_all(db);
+}

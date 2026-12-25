@@ -191,4 +191,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_svc_on" formatted="false">Inschakelen</string>
     <string name="expert_svc_off" formatted="false">Uitschakelen</string>
     <string name="expert_svc_remove" formatted="false">Verwijderen</string>
+    <string name="expert_socks_title" formatted="false">Het netwerk als proxy gebruiken</string>
+    <string name="expert_socks_port" formatted="false">Proxypoort op dit apparaat (0 = uit)</string>
+    <string name="expert_socks_hint" formatted="false">Andere programma\'s gebruiken 127.0.0.1 en deze poort als SOCKS5-proxy (laat de proxy namen oplossen). Een dienst van iemand bereik je als dienst.ADRES.indie, bijvoorbeeld mysql.xxxx.indie; een schuine streep in de dienstnaam schrijf je als twee streepjes. Internetsites hebben een gateway-node nodig, die nog niet automatisch wordt gevonden.</string>
 </resources>

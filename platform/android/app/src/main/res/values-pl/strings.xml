@@ -191,4 +191,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_svc_on" formatted="false">Włącz</string>
     <string name="expert_svc_off" formatted="false">Wyłącz</string>
     <string name="expert_svc_remove" formatted="false">Usuń</string>
+    <string name="expert_socks_title" formatted="false">Użyj sieci jako proxy</string>
+    <string name="expert_socks_port" formatted="false">Port proxy na tym urządzeniu (0 = wyłączony)</string>
+    <string name="expert_socks_hint" formatted="false">Inne programy używają 127.0.0.1 i tego portu jako proxy SOCKS5 (niech proxy rozwiązuje nazwy). Usługa osoby jest dostępna jako usługa.ADRES.indie, na przykład mysql.xxxx.indie; ukośnik w nazwie usługi zapisuje się jako dwa myślniki. Strony internetowe wymagają node\'a bramy, którego jeszcze nie znajduje się automatycznie.</string>
 </resources>

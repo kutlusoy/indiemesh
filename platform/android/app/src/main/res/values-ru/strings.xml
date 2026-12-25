@@ -191,4 +191,7 @@
     <string name="expert_svc_on" formatted="false">Включить</string>
     <string name="expert_svc_off" formatted="false">Выключить</string>
     <string name="expert_svc_remove" formatted="false">Удалить</string>
+    <string name="expert_socks_title" formatted="false">Использовать сеть как прокси</string>
+    <string name="expert_socks_port" formatted="false">Порт прокси на этом устройстве (0 = выкл.)</string>
+    <string name="expert_socks_hint" formatted="false">Другие программы используют 127.0.0.1 и этот порт как SOCKS5-прокси (имена пусть разрешает прокси). Служба человека доступна как служба.АДРЕС.indie, например mysql.xxxx.indie; косая черта в имени службы пишется как два дефиса. Для сайтов в интернете нужна нода-шлюз, которая пока не находится автоматически.</string>
 </resources>

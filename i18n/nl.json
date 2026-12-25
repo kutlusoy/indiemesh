@@ -186,5 +186,8 @@
   "expert.svc.everyone": "Iedereen",
   "expert.svc.on": "Inschakelen",
   "expert.svc.off": "Uitschakelen",
-  "expert.svc.remove": "Verwijderen"
+  "expert.svc.remove": "Verwijderen",
+  "expert.socks.title": "Het netwerk als proxy gebruiken",
+  "expert.socks.port": "Proxypoort op dit apparaat (0 = uit)",
+  "expert.socks.hint": "Andere programma's gebruiken 127.0.0.1 en deze poort als SOCKS5-proxy (laat de proxy namen oplossen). Een dienst van iemand bereik je als dienst.ADRES.indie, bijvoorbeeld mysql.xxxx.indie; een schuine streep in de dienstnaam schrijf je als twee streepjes. Internetsites hebben een gateway-node nodig, die nog niet automatisch wordt gevonden."
 }

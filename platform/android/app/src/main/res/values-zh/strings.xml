@@ -191,4 +191,7 @@
     <string name="expert_svc_on" formatted="false">开启</string>
     <string name="expert_svc_off" formatted="false">关闭</string>
     <string name="expert_svc_remove" formatted="false">移除</string>
+    <string name="expert_socks_title" formatted="false">将网络用作代理</string>
+    <string name="expert_socks_port" formatted="false">本设备上的代理端口（0 = 关闭）</string>
+    <string name="expert_socks_hint" formatted="false">其他程序将 127.0.0.1 和此端口设为 SOCKS5 代理（让代理解析名称）。他人的服务可通过 服务名.地址.indie 访问，例如 mysql.xxxx.indie；服务名中的斜杠写成两个连字符。互联网网站需要网关节点，目前尚不能自动找到。</string>
 </resources>

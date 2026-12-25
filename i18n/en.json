@@ -186,5 +186,8 @@
   "expert.svc.everyone": "Everybody",
   "expert.svc.on": "Turn on",
   "expert.svc.off": "Turn off",
-  "expert.svc.remove": "Remove"
+  "expert.svc.remove": "Remove",
+  "expert.socks.title": "Use the network as a proxy",
+  "expert.socks.port": "Proxy port on this device (0 = off)",
+  "expert.socks.hint": "Other programs use 127.0.0.1 and this port as a SOCKS5 proxy (let the proxy resolve names). A service of a person is reached as service.ADDRESS.indie, for example mysql.xxxx.indie; a slash in the service name is written as two hyphens. Internet sites need a gateway node, which is not found automatically yet."
 }

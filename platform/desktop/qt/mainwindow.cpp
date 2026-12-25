@@ -678,9 +678,19 @@ QWidget *MainWindow::buildSettings() {
     svcToggle_ = new QPushButton;
     svcRemove_ = new QPushButton;
     svcNew_ = new QPushButton;
+    socksTitle_ = label(true);
+    socksHint_ = label();
+    socksPort_ = new QLineEdit;
+    socksSave_ = new QPushButton;
+    connect(socksSave_, &QPushButton::clicked, this, [this] {
+        QString a;
+        const QString port = socksPort_->text().trimmed().isEmpty() ? QStringLiteral("0") : socksPort_->text().trimmed();
+        if (client_.request({QStringLiteral("socks-set"), port}, &a)) notify(ControlClient::parseNote(a));
+    });
     for (QWidget *w : {static_cast<QWidget *>(svcTitle_), static_cast<QWidget *>(svcHint_), static_cast<QWidget *>(svcList_), static_cast<QWidget *>(svcToggle_), static_cast<QWidget *>(svcRemove_),
                        static_cast<QWidget *>(svcNew_), static_cast<QWidget *>(svcName_), static_cast<QWidget *>(svcHost_), static_cast<QWidget *>(svcPort_), static_cast<QWidget *>(svcMesh_),
-                       static_cast<QWidget *>(svcAccess_), static_cast<QWidget *>(svcSave_)})
+                       static_cast<QWidget *>(svcAccess_), static_cast<QWidget *>(svcSave_), static_cast<QWidget *>(socksTitle_), static_cast<QWidget *>(socksHint_),
+                       static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_)})
         svcLayout->addWidget(w);
     svcHost_->setText(QStringLiteral("127.0.0.1"));
     svcSave_->setProperty("primary", true);
@@ -869,6 +879,10 @@ void MainWindow::applyTexts() {
     expert_->setText(t(expertOn_ ? "simple.expert.off" : "simple.settings.expert"));
     expert_->setToolTip(t("simple.settings.expert.hint"));
     svcTitle_->setText(t("expert.svc.title"));
+    socksTitle_->setText(t("expert.socks.title"));
+    socksHint_->setText(t("expert.socks.hint"));
+    socksPort_->setPlaceholderText(t("expert.socks.port"));
+    socksSave_->setText(t("simple.dialog.save"));
     svcHint_->setText(t("expert.svc.hint"));
     svcName_->setPlaceholderText(t("expert.svc.name"));
     svcHost_->setPlaceholderText(t("expert.svc.host"));
@@ -971,6 +985,13 @@ void MainWindow::refresh() {
     svcPanel_->setVisible(home.expert);
     if (home.expert && current() == SettingsPage) {
         refreshServices();
+        QString socksAnswer;
+        if (!socksPort_->hasFocus() && client_.request({QStringLiteral("socks")}, &socksAnswer)) {
+            for (const QString &line : socksAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() == 2 && f.at(0) == QLatin1String("socks")) socksPort_->setText(f.at(1));
+            }
+        }
         QString limitsAnswer;
         if (client_.request({QStringLiteral("limits")}, &limitsAnswer) && !limitsEdit_->hasFocus()) {
             QStringList now, def;

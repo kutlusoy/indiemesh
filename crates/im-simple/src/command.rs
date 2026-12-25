@@ -28,6 +28,13 @@ pub trait Dialer {
     fn dial(&mut self, _app: &mut App, _address: &str, _name: &str, _port: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
+    /// The loopback port of the SOCKS5 proxy, 0 when it is off.
+    fn socks_port(&self) -> u16 {
+        0
+    }
+    fn set_socks(&mut self, _app: &mut App, _port: u16) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
     /// The saved list of offered services.
     fn services(&self) -> Vec<Service> {
         Vec::new()
@@ -85,6 +92,11 @@ pub fn run(
         ("connect", [target]) => note(&net.connect(app, target)),
         ("expose", [name, target]) => note(&net.expose(app, name, target)),
         ("dial", [address, name, port]) => note(&net.dial(app, address, name, port)),
+        ("socks", []) => format!("ok\nsocks\t{}\n", net.socks_port()),
+        ("socks-set", [port]) => match port.parse::<u16>() {
+            Ok(port) => note(&net.set_socks(app, port)),
+            Err(_) => err("simple.service.invalid"),
+        },
         ("services", []) => {
             let mut out = String::from("ok\n");
             for s in net.services() {
