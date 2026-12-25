@@ -1,6 +1,6 @@
 //! The settings of a board, kept in its flash so that they can be chosen when the board is
 //! flashed, without building the firmware again (IM-Radio: standalone relay). One record of
-//! 308 octets in the third sector of the NVS partition, written by `tools/relay_config.py` from
+//! 308 octets in the third sector of the NVS partition, written by the flasher (`tools/flasher`) from
 //! a text file; the firmware falls back to the build settings when there is none or it is
 //! damaged.
 
@@ -208,8 +208,8 @@ mod tests {
 
     #[test]
     fn the_record_matches_the_tool_that_writes_it() {
-        // tools/relay_config.py must produce exactly these octets for tools/relay.conf.example's
-        // sample values (the same case in tools/relay_config.py --self-test).
+        // tools/flasher must produce exactly these octets for tools/relay.conf.example's
+        // sample values (the same case in tools/flasher/src/conf.rs).
         let bytes = sample().encode();
         assert_eq!(
             &bytes[..16],

@@ -1,0 +1,22 @@
+[package]
+name = "indiemesh-flasher"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+description = "Flashes an IndieMesh ESP32 board over USB: one small window, no Python"
+
+[workspace]
+
+[dependencies]
+im-relay = { path = "../../crates/im-relay" }
+espflash = { version = "4.7.0", default-features = false, features = ["serialport"] }
+serialport = { version = "4", default-features = false }
+eframe = { version = "0.38", default-features = false, features = ["glow", "default_fonts", "x11"] }
+
+[profile.release]
+opt-level = "s"
+lto = true
+codegen-units = 1
+strip = true
+panic = "abort"

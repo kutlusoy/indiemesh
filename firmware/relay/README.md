@@ -13,7 +13,7 @@ Firmware for a board that is a node of IndieMesh by itself: no PC or phone neede
 
 ## Settings
 
-The settings are chosen when the board is flashed, without building: copy [tools/relay.conf.example](../../tools/relay.conf.example) (every setting, with its default and a comment), change what you need and give it to the flasher: `python3 flash.py --mode standalone --config relay.conf`. It writes a 308 octet record (`tools/relay_config.py`) into the third sector of the NVS partition, which the firmware reads at every start; a missing or damaged record means the build settings below. The same file with `mode = antenna` flashes the dongle firmware instead ([dongle](../dongle/README.md)), which has no settings.
+The settings are chosen when the board is flashed, without building: copy [tools/relay.conf.example](../../tools/relay.conf.example) (every setting, with its default and a comment), change what you need and put it as `relay.conf` beside the flasher program, which writes it after the firmware. It writes a 308 octet record (`tools/flasher`) into the third sector of the NVS partition, which the firmware reads at every start; a missing or damaged record means the build settings below. The same file with `mode = antenna` makes the flasher start with the antenna choice, which flashes the dongle firmware instead ([dongle](../dongle/README.md)), which has no settings.
 
 ### Build settings (defaults when the board holds no record)
 

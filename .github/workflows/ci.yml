@@ -116,7 +116,7 @@ jobs:
           rustup default ${{ env.RUST_VERSION }}
           sh -c 'cd firmware/dongle && ./build.sh'
           sh -c 'cd firmware/relay && ./build.sh'
-          python3 tools/relay_config.py --self-test
+          sh -c 'cd tools/flasher && cargo test --locked && cargo clippy --locked --all-targets -- -D warnings'
           python3 tools/update_keys.py check
 
   fuzz:

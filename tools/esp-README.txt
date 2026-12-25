@@ -15,22 +15,20 @@ Supported chips: ESP32-C2, C3, C5, C6, C61 (the flasher finds out which one is p
 What is in this folder
 ----------------------
 
-  README.txt                 this file
-  flash.cmd                  the flasher for Windows (double click)
-  flash.py                   the flasher for Linux and macOS (python3 flash.py)
-  espflash/                  the program that talks to the board
-      windows-x86_64/espflash.exe
-      linux-x86_64/espflash
-  images/                    the firmware, one file per chip and kind
-      relay-<chip>.bin       STANDALONE firmware (4 MB, complete)
-      dongle-<chip>.bin      ANTENNA firmware (2 MB, complete)
-  update/                    the plain program files that updates are signed over
-      relay-<chip>.app.bin   (not for flashing; you can ignore this folder)
-  relay.conf.example         every setting of a standalone board, with its default
-  relay_config.py            turns relay.conf into the settings record (needs Python 3)
+  README.txt                      this file
+  indiemesh-flasher.exe           the flasher for Windows
+  indiemesh-flasher-linux         the flasher for Linux
+  indiemesh-flasher-macos         the flasher for macOS (Apple silicon)
+  images/                         the firmware, one file per chip and kind
+      relay-<chip>.bin            STANDALONE firmware (4 MB, complete)
+      dongle-<chip>.bin           ANTENNA firmware (2 MB, complete)
+  update/                         the plain program files that updates are signed over
+      relay-<chip>.app.bin        (not for flashing; you can ignore this folder)
+  relay.conf.example              every setting of a standalone board, with its default
   LICENSE
 
-Keep the folders as they are: the flasher looks for espflash/ and images/ beside itself.
+Nothing else is needed: no Python, no extra tool. Keep the folders as they are: the flasher
+looks for images/ (and for relay.conf) beside itself.
 
 
 Flashing, step by step
@@ -39,18 +37,17 @@ Flashing, step by step
 1. Plug the board in with a USB cable that carries data (some cables only charge).
    If the board is not found, hold its BOOT button while plugging it in.
 
-2. Windows:  double click flash.cmd, choose 1, then A (standalone) or B (antenna).
-   Linux:    python3 flash.py
-   macOS:    install espflash first (cargo install espflash --locked, or download it from
-             https://github.com/esp-rs/espflash/releases), then python3 flash.py
+2. Start the flasher of your system (double click it; on Linux and macOS you may have to make it
+   runnable first: chmod +x indiemesh-flasher-linux). On Windows, if Windows asks, choose
+   "More info" and "Run anyway": the program is not signed by a publisher.
 
-3. The flasher shows the chip it found and asks for confirmation. Type YES (Windows: press Y).
-   This ERASES everything on the board. Nothing is written before you confirm.
+3. Choose what the board should become: Standalone node or Antenna. The window shows the board
+   it found (chip, flash size, port). If it does not, plug it in again and press "Search again".
 
-4. Wait until it says Done. The board restarts as a standalone node or as an antenna.
+4. Tick the box (flashing ERASES everything on the board) and press "Flash the board".
 
-Options for flash.py: --mode standalone|antenna, --port <serial port>, --config relay.conf,
---dir <folder with the images>.
+5. Wait until it says Done. The board restarts as a standalone node or as an antenna.
+   Several boards: unplug the finished one, plug in the next, press "Search again".
 
 
 Settings of a standalone board (optional)
@@ -59,13 +56,13 @@ Settings of a standalone board (optional)
 A standalone board works with its defaults. To change something (neighbours, beacon interval,
 status light pin, automatic updates, update keys, a fixed identity ...):
 
-1. Copy relay.conf.example to relay.conf (same folder as the flasher).
+1. Copy relay.conf.example to relay.conf in the same folder as the flasher.
 2. Open relay.conf in a text editor, remove the # in front of a line to set it, save.
-3. Flash as above. Linux and macOS: python3 flash.py --config relay.conf
-   Windows: flash.cmd uses relay.conf by itself when it lies beside it (Python 3 must be installed).
+3. Start the flasher. It says "relay.conf is written to the board", or names the mistake.
 
 The settings are written to the board after the firmware. Flash again with another relay.conf to
-change them. Every setting is explained in relay.conf.example.
+change them. Every setting is explained in relay.conf.example. A line "mode = antenna" makes the
+flasher start with the Antenna choice.
 
 
 The status light of a standalone board
@@ -91,11 +88,12 @@ If something goes wrong
 -----------------------
 
   "No board found"          Use another cable or USB port; hold BOOT while plugging in.
-  "needs 4 MB"              This board has 2 MB of flash: use it as an antenna.
+  "needs 4 MB"              This board has 2 MB of flash: choose Antenna.
   "no firmware for <chip>"  The chip is not supported yet.
   Writing failed            Unplug, plug in again, retry. On Linux you may need to be in the
                             group that owns the serial port (dialout or uucp).
-  Anything else             Run the flasher from a terminal to see the full messages.
+  Windows: no COM port      Install the USB driver of the board (CP210x or CH340) if the board
+                            does not show up as a COM port in the device manager.
 
 Check the download: SHA256SUMS in the release lists the hash of this file.
 More: https://github.com/kutlusoy/indiemesh (doc/IM-Radio.md, firmware/relay/README.md)

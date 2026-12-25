@@ -229,57 +229,66 @@ jobs:
       max-parallel: 1
       matrix:
         include:
-          - { name: linux, os: ubuntu-24.04, exe: espflash, flash: flash.py }
-          - { name: windows, os: windows-2025, exe: espflash.exe, flash: flash.cmd }
-    env:
-      IM_UPDATE_KEYS: ${{ needs.prepare.outputs.update_keys }}
-      IM_UPDATE_THRESHOLD: ${{ needs.prepare.outputs.update_threshold }}
+          - { name: linux, os: ubuntu-24.04, flasher: indiemesh-flasher-linux }
+          - { name: windows, os: windows-2025, flasher: indiemesh-flasher.exe }
+          - { name: macos, os: macos-15, flasher: indiemesh-flasher-macos }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Install Rust and the flash tool
+      - name: Install Rust
         shell: bash
         run: |
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
-          cargo install espflash --version 4.7.0 --locked --root "$RUNNER_TEMP/espflash"
+      - name: Build the flasher
+        shell: bash
+        run: |
+          cargo build --release --locked --manifest-path tools/flasher/Cargo.toml
+          bin=tools/flasher/target/release/indiemesh-flasher
+          [ -f "$bin.exe" ] && bin="$bin.exe"
+          mkdir -p flasher-out
+          cp "$bin" "flasher-out/${{ matrix.flasher }}"
       - name: Build the images and the package (Linux, in the fixed folder)
         if: matrix.name == 'linux'
         shell: bash
         run: |
           # The same source gives the same bytes only from the same folder (tools/reproduce.sh).
+          cargo install espflash --version 4.7.0 --locked --root "$RUNNER_TEMP/espflash"
           name="indiemesh-esp32-${{ needs.prepare.outputs.version }}"
           sudo mkdir -p /build/indiemesh && sudo chown -R "$USER" /build
           git archive HEAD | tar -x -C /build/indiemesh
           tool="$RUNNER_TEMP/espflash/bin/espflash"
           out="$PWD/dist/$name"
-          mkdir -p "$out/images" "$out/update" "$out/espflash/linux-x86_64" "$PWD/built"
+          mkdir -p "$out/images" "$out/update" "$PWD/built"
           (cd /build/indiemesh/firmware/dongle && ESPFLASH="$tool" OUT="$GITHUB_WORKSPACE/built" ./build.sh)
           (cd /build/indiemesh/firmware/relay && ESPFLASH="$tool" OUT="$GITHUB_WORKSPACE/built" ./build.sh)
           mv built/*.app.bin "$out/update/"
           mv built/*.bin "$out/images/"
-          cp "$tool" "$out/espflash/linux-x86_64/espflash"
-          cp tools/flash.py tools/flash.cmd tools/relay_config.py tools/relay.conf.example LICENSE "$out/"
+          cp flasher-out/indiemesh-flasher-linux "$out/"
+          cp tools/relay.conf.example LICENSE "$out/"
           cp tools/esp-README.txt "$out/README.txt"
           cd dist && zip -qr "$name.zip" "$name"
           echo "ASSET=dist/$name.zip" >> "$GITHUB_ENV"
-      - name: Add the Windows program of the flash tool to the package (Windows)
-        if: matrix.name == 'windows'
+      - name: Add the flasher of this system to the package (Windows, macOS)
+        if: matrix.name != 'linux'
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
-          # One file for everybody: the package of the Linux run gets the Windows espflash.
+          # One file for everybody: the package of the Linux run gets the flasher of every system.
           name="indiemesh-esp32-${{ needs.prepare.outputs.version }}"
           mkdir -p dist
           gh release download "${{ needs.prepare.outputs.tag }}" --repo "${{ github.repository }}" --pattern "$name.zip" --dir dist
-          python - "dist/$name.zip" "$name" "$RUNNER_TEMP/espflash/bin/espflash.exe" <<'EOF'
+          python3 - "dist/$name.zip" "$name/${{ matrix.flasher }}" "flasher-out/${{ matrix.flasher }}" <<'PY'
           import sys, zipfile
-          path, name, exe = sys.argv[1:]
+          path, inside, source = sys.argv[1:]
           with zipfile.ZipFile(path, "a", zipfile.ZIP_DEFLATED) as z:
-              z.write(exe, f"{name}/espflash/windows-x86_64/espflash.exe")
-          EOF
+              info = zipfile.ZipInfo(inside)
+              info.external_attr = 0o755 << 16
+              info.compress_type = zipfile.ZIP_DEFLATED
+              z.writestr(info, open(source, "rb").read())
+          PY
           echo "ASSET=dist/$name.zip" >> "$GITHUB_ENV"
       - name: Attach to the draft release
         shell: bash

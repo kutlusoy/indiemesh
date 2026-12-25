@@ -1,6 +1,6 @@
 # IndieMesh ESP32 board settings. Copy this file to relay.conf, change what you need and hand it
-# to the flasher (flash.py --config relay.conf) or turn it into a record yourself
-# (python3 relay_config.py relay.conf). Lines starting with # and empty lines are ignored.
+# beside the flasher program (it writes the settings after the firmware). Lines starting with #
+# and empty lines are ignored.
 # Every setting is shown with its default; leave a line out to keep the default.
 
 # What the board is.
