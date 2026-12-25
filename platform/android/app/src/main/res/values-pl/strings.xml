@@ -228,5 +228,6 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_update_approve" formatted="false">Pobierz</string>
     <string name="expert_update_install" formatted="false">Zainstaluj i uruchom ponownie</string>
     <string name="expert_update_installed" formatted="false">Zainstalowano. Program uruchomi się ponownie.</string>
+    <string name="expert_update_notice" formatted="false">Dostępna jest nowsza wersja. Pobierz ją ze strony projektu:</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
 </resources>

@@ -54,10 +54,18 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       base: ${{ steps.meta.outputs.base }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
+      update_keys: ${{ steps.keys.outputs.update_keys }}
+      update_threshold: ${{ steps.keys.outputs.update_threshold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
+      - name: Read the update keys
+        id: keys
+        shell: bash
+        run: |
+          python3 tools/update_keys.py check
+          python3 tools/update_keys.py env | sed -e 's/^IM_UPDATE_KEYS=/update_keys=/' -e 's/^IM_UPDATE_THRESHOLD=/update_threshold=/' >> "$GITHUB_OUTPUT"
       - name: Read the version from the tag
         id: meta
         shell: bash
@@ -167,6 +175,9 @@ jobs:
           - { name: linux-armv7, os: ubuntu-24.04, target: armv7-unknown-linux-musleabihf }
           - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin }
           - { name: macos-x86_64, os: macos-15-intel, target: x86_64-apple-darwin }
+    env:
+      IM_UPDATE_KEYS: ${{ needs.prepare.outputs.update_keys }}
+      IM_UPDATE_THRESHOLD: ${{ needs.prepare.outputs.update_threshold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -220,6 +231,9 @@ jobs:
         include:
           - { name: linux, os: ubuntu-24.04, exe: espflash, flash: flash.py }
           - { name: windows, os: windows-2025, exe: espflash.exe, flash: flash.cmd }
+    env:
+      IM_UPDATE_KEYS: ${{ needs.prepare.outputs.update_keys }}
+      IM_UPDATE_THRESHOLD: ${{ needs.prepare.outputs.update_threshold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -230,14 +244,34 @@ jobs:
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal --target riscv32imc-unknown-none-elf --target riscv32imac-unknown-none-elf
           rustup default ${{ env.RUST_VERSION }}
           cargo install espflash --version 4.7.0 --locked --root "$RUNNER_TEMP/espflash"
-      - name: Build and package
+      - name: Build the images (Linux, in the fixed folder)
+        if: matrix.name == 'linux'
+        shell: bash
+        run: |
+          # The same source gives the same bytes only from the same folder (tools/reproduce.sh).
+          name="indiemesh-esp32-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
+          sudo mkdir -p /build/indiemesh && sudo chown -R "$USER" /build
+          git archive HEAD | tar -x -C /build/indiemesh
+          mkdir -p "$PWD/dist/$name"
+          tool="$RUNNER_TEMP/espflash/bin/${{ matrix.exe }}"
+          (cd /build/indiemesh && ESPFLASH="$tool" OUT="$GITHUB_WORKSPACE/dist/$name" firmware/dongle/build.sh && ESPFLASH="$tool" OUT="$GITHUB_WORKSPACE/dist/$name" firmware/relay/build.sh)
+      - name: Take the images of the Linux build (Windows)
+        if: matrix.name == 'windows'
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          # The images are the ones built on Linux, byte for byte, so that they can be checked.
+          name="indiemesh-esp32-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
+          mkdir -p "$PWD/dist/$name" fromlinux
+          gh release download "${{ needs.prepare.outputs.tag }}" --repo "${{ github.repository }}" --pattern "indiemesh-esp32-*-linux.tar.gz" --dir fromlinux
+          tar -xzf fromlinux/*.tar.gz -C fromlinux
+          cp fromlinux/indiemesh-esp32-*-linux/*.bin "dist/$name/"
+      - name: Package
         shell: bash
         run: |
           name="indiemesh-esp32-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
-          mkdir -p "dist/$name"
           tool="$RUNNER_TEMP/espflash/bin/${{ matrix.exe }}"
-          ESPFLASH="$tool" OUT="$PWD/dist/$name" firmware/dongle/build.sh
-          ESPFLASH="$tool" OUT="$PWD/dist/$name" firmware/relay/build.sh
           cp "$tool" "tools/${{ matrix.flash }}" tools/relay_config.py tools/relay.conf.example LICENSE "dist/$name/"
           cd dist
           if [ "${{ matrix.name }}" = windows ]; then
@@ -268,6 +302,9 @@ jobs:
           - { name: linux-x86_64, os: ubuntu-24.04 }
           - { name: linux-arm64, os: ubuntu-24.04-arm }
           - { name: windows-x86_64, os: windows-2025 }
+    env:
+      IM_UPDATE_KEYS: ${{ needs.prepare.outputs.update_keys }}
+      IM_UPDATE_THRESHOLD: ${{ needs.prepare.outputs.update_threshold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -350,6 +387,9 @@ jobs:
     environment: android-release
     outputs:
       key: ${{ steps.sign.outputs.key }}
+    env:
+      IM_UPDATE_KEYS: ${{ needs.prepare.outputs.update_keys }}
+      IM_UPDATE_THRESHOLD: ${{ needs.prepare.outputs.update_threshold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

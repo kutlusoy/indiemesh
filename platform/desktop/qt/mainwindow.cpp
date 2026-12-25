@@ -1128,11 +1128,12 @@ void MainWindow::refresh() {
         QString updAnswer;
         if (client_.request({QStringLiteral("update")}, &updAnswer)) {
             QString kind, newer, running, file;
-            bool autoOn = false;
+            bool autoOn = false, selfUpdating = true;
             for (const QString &line : updAnswer.split(QLatin1Char('\n'))) {
                 const QStringList f = line.split(QLatin1Char('\t'));
                 if (f.size() != 2) continue;
                 if (f.at(0) == QLatin1String("auto")) autoOn = f.at(1) == QLatin1String("1");
+                if (f.at(0) == QLatin1String("full")) selfUpdating = f.at(1) == QLatin1String("1");
                 if (f.at(0) == QLatin1String("state")) kind = f.at(1);
                 if (f.at(0) == QLatin1String("newer")) newer = f.at(1);
                 if (f.at(0) == QLatin1String("running")) running = f.at(1);
@@ -1141,9 +1142,10 @@ void MainWindow::refresh() {
             if (!kind.isEmpty()) {
                 updBusy_ = true;
                 updAuto_->setChecked(autoOn);
+                updAuto_->setVisible(selfUpdating);
                 updBusy_ = false;
                 QString text = strings_.get(QStringLiteral("expert.update.") + kind);
-                if (kind == QLatin1String("available")) text += QLatin1Char(' ') + newer;
+                if (kind == QLatin1String("available") || kind == QLatin1String("notice")) text += QLatin1Char(' ') + newer;
                 else if (kind == QLatin1String("ready")) text += QLatin1Char(' ') + file;
                 else if (kind == QLatin1String("installed")) text += QLatin1Char(' ') + newer;
                 else if (kind == QLatin1String("idle")) text += QLatin1Char(' ') + running;

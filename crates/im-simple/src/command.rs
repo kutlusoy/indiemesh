@@ -46,7 +46,9 @@ pub fn is_endpoint(text: &str) -> bool {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UpdateInfo {
     pub auto: bool,
-    /// `off` (this build takes no updates), `idle`, `fetching`, `available`, `ready`, `installed` or `failed`.
+    /// Whether this system takes images over the air; false: only the reminder (`notice`).
+    pub full: bool,
+    /// `off` (this build takes no updates), `idle`, `fetching`, `available`, `notice`, `ready`, `installed` or `failed`.
     pub state: &'static str,
     pub running: String,
     pub newer: String,
@@ -180,8 +182,9 @@ pub fn run(
         ("update", []) => {
             let u = net.update_info();
             format!(
-                "ok\nauto\t{}\nstate\t{}\nrunning\t{}\nnewer\t{}\nfile\t{}\n",
+                "ok\nauto\t{}\nfull\t{}\nstate\t{}\nrunning\t{}\nnewer\t{}\nfile\t{}\n",
                 u8::from(u.auto),
+                u8::from(u.full),
                 u.state,
                 u.running,
                 u.newer,
@@ -709,7 +712,7 @@ mod tests {
         );
         assert_eq!(
             ask("update", &[], &mut quit),
-            "ok\nauto\t0\nstate\toff\nrunning\t\nnewer\t\nfile\t\n"
+            "ok\nauto\t0\nfull\t0\nstate\toff\nrunning\t\nnewer\t\nfile\t\n"
         );
         assert_eq!(ask("nick", &["Ali"], &mut quit), "ok\tsimple.done\n");
         let home = ask("home", &[], &mut quit);

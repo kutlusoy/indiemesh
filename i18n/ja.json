@@ -224,5 +224,6 @@
   "expert.update.approve": "取得する",
   "expert.update.install": "インストールして再起動",
   "expert.update.installed": "インストールしました。プログラムを再起動します。",
+  "expert.update.notice": "新しいバージョンがあります。プロジェクトのページから入手してください:",
   "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。"
 }

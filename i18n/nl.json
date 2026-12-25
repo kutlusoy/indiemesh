@@ -224,5 +224,6 @@
   "expert.update.approve": "Ophalen",
   "expert.update.install": "Installeren en herstarten",
   "expert.update.installed": "Geïnstalleerd. Het programma start opnieuw.",
+  "expert.update.notice": "Er is een nieuwere versie. Haal ze op de projectpagina:",
   "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen."
 }

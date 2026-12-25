@@ -943,12 +943,14 @@ impl Dialer for Net {
             State::Idle => ("idle", String::new()),
             State::Fetching => ("fetching", String::new()),
             State::Available(m) => ("available", version_text(m.version)),
+            State::Notice(m) => ("notice", version_text(m.version)),
             State::Ready(m) => ("ready", version_text(m.version)),
             State::Installed(m) => ("installed", version_text(m.version)),
             State::Failed => ("failed", String::new()),
         };
         im_simple::command::UpdateInfo {
             auto: self.updates.auto(),
+            full: self.updates.full(),
             state,
             running: version_text(self.updates.version()),
             newer,

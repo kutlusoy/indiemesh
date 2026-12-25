@@ -2041,7 +2041,9 @@ public final class SimpleActivity extends Activity {
                     ask(() -> SimpleHost.get().ask("update-set", on ? "on" : "off"), this::note));
             String updateKind = answer.field("state");
             String line = t("expert.update." + updateKind);
-            if ("available".equals(updateKind)) line += " " + answer.field("newer");
+            boolean selfUpdating = "1".equals(answer.field("full"));
+            autoBox.setVisibility(selfUpdating ? View.VISIBLE : View.GONE);
+            if ("available".equals(updateKind) || "notice".equals(updateKind)) line += " " + answer.field("newer");
             else if ("ready".equals(updateKind)) line += " " + answer.field("file");
             else if ("idle".equals(updateKind)) line += " " + answer.field("running");
             updateState.setText(line);

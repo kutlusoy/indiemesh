@@ -228,5 +228,6 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_update_approve" formatted="false">Fetch it</string>
     <string name="expert_update_install" formatted="false">Install and restart</string>
     <string name="expert_update_installed" formatted="false">Installed. The program restarts.</string>
+    <string name="expert_update_notice" formatted="false">A newer version is available. Get it from the project page:</string>
     <string name="simple_dyndns_invalid" formatted="false">The update address must start with https://</string>
 </resources>

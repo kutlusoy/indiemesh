@@ -4,6 +4,14 @@
 # OUT/relay-<chip>.app.bin (what an update signs).
 set -euo pipefail
 cd "$(dirname "$0")"
+# The same source gives the same bytes wherever it is built: paths of the checkout, of the cargo
+# registry and of the toolchain are replaced, and the folder is part of the build, so the official
+# images are built in /build/indiemesh (tools/reproduce.sh builds twice there and compares).
+here="$(pwd -P)"
+cargo_home="${CARGO_HOME:-$HOME/.cargo}"
+sysroot="$(rustc --print sysroot)"
+export RUSTFLAGS="-C link-arg=-Tlinkall.x --remap-path-prefix=$here=/src --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$sysroot=/rustc"
+export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}"
 chips="esp32c2:riscv32imc esp32c3:riscv32imc esp32c5:riscv32imac esp32c6:riscv32imac esp32c61:riscv32imac"
 for entry in $chips; do
   chip="${entry%%:*}"

@@ -228,5 +228,6 @@
     <string name="expert_update_approve" formatted="false">Загрузить</string>
     <string name="expert_update_install" formatted="false">Установить и перезапустить</string>
     <string name="expert_update_installed" formatted="false">Установлено. Программа перезапустится.</string>
+    <string name="expert_update_notice" formatted="false">Доступна более новая версия. Скачайте её на странице проекта:</string>
     <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
 </resources>

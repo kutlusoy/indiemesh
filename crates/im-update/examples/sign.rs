@@ -2,11 +2,13 @@
 //!
 //!   cargo run -p im-update --example sign -- keygen
 //!   cargo run -p im-update --example sign -- test-key N        (N = 1, 2 or 3: the public TEST keys)
-//!   cargo run -p im-update --example sign -- sign IMAGE VERSION TARGET BOARD OUT SEEDHEX [SEEDHEX ...]
+//!   cargo run -p im-update --example sign -- sign IMAGE VERSION TARGET BOARD OUT INDEX:SEEDHEX [INDEX:SEEDHEX ...]
+//!   cargo run -p im-update --example sign -- cosign MANIFEST INDEX:SEEDHEX
 //!   cargo run -p im-update --example sign -- check MANIFEST KEYHEX[,KEYHEX...] THRESHOLD
 //!
-//! `sign` writes OUT (the manifest with one signature per seed, the key index being the position
-//! of the seed on the command line) and OUT.list (the chunk hashes). TARGET is the name of a
+//! `sign` writes OUT (the manifest with one signature per seed; INDEX is the position of the holder's
+//! key in update-keys.txt) and OUT.list (the chunk hashes). Holders who are not at one machine pass
+//! the manifest on: each runs `cosign` with their own seed, which adds one signature (at most three). TARGET is the name of a
 //! chip or system (esp32c3, esp32c6, linux-x86_64, android, ...). The seeds of real release keys
 //! are kept offline, one per person; the test keys are public and sign nothing that matters.
 
@@ -60,6 +62,18 @@ fn public(key: &IdentityKey) -> String {
         .public_key())
 }
 
+/// `INDEX:SEEDHEX`: the holder's position in update-keys.txt and their seed.
+fn pair_of(pair: &str) -> (u8, IdentityKey) {
+    let (index, seed) = pair
+        .split_once(':')
+        .unwrap_or_else(|| fail("INDEX:SEEDHEX"));
+    let index: u8 = index.parse().unwrap_or_else(|_| fail("INDEX: 0 to 7"));
+    if usize::from(index) >= im_update::MAX_KEYS {
+        fail("INDEX: 0 to 7");
+    }
+    (index, key(&unhex(seed)))
+}
+
 fn main() {
     let args: Vec<String> = env::args().skip(1).collect();
     match args
@@ -87,6 +101,20 @@ fn main() {
             );
             println!("public {}", public(&key(&seed)));
         }
+        ["cosign", manifest, pair] => {
+            let bytes = fs::read(manifest).unwrap_or_else(|e| fail(&format!("{manifest}: {e}")));
+            let (m, mut signatures) = decode(&bytes).unwrap_or_else(|_| fail("not a manifest"));
+            let (index, signer) = pair_of(pair);
+            if signatures.iter().any(|(i, _)| *i == index)
+                || signatures.len() >= im_update::MAX_SIGNATURES
+            {
+                fail("this index signed already, or the manifest has all its signatures");
+            }
+            signatures.push((index, signer.sign(&m.signed_bytes())));
+            signatures.sort_by_key(|(i, _)| *i);
+            fs::write(manifest, encode(&m, &signatures)).unwrap_or_else(|e| fail(&e.to_string()));
+            println!("{manifest}: {} signatures", signatures.len());
+        }
         ["sign", image, version, target, board, out, seeds @ ..] if !seeds.is_empty() => {
             let bytes = fs::read(image).unwrap_or_else(|e| fail(&format!("{image}: {e}")));
             let target = TARGETS
@@ -100,12 +128,15 @@ fn main() {
             let board: u16 = board.parse().unwrap_or_else(|_| fail("board: 0 to 65535"));
             let (manifest, list) = Manifest::for_image(&bytes, version, target, board)
                 .unwrap_or_else(|| fail("the image is empty or larger than 64 MiB"));
-            let signatures: Vec<_> = seeds
+            let mut signatures: Vec<_> = seeds
                 .iter()
-                .enumerate()
                 .take(im_update::MAX_SIGNATURES)
-                .map(|(i, seed)| (i as u8, key(&unhex(seed)).sign(&manifest.signed_bytes())))
+                .map(|pair| {
+                    let (index, signer) = pair_of(pair);
+                    (index, signer.sign(&manifest.signed_bytes()))
+                })
                 .collect();
+            signatures.sort_by_key(|(i, _)| *i);
             fs::write(out, encode(&manifest, &signatures)).unwrap_or_else(|e| fail(&e.to_string()));
             fs::write(format!("{out}.list"), list).unwrap_or_else(|e| fail(&e.to_string()));
             println!(

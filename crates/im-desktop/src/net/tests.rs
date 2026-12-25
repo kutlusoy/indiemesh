@@ -933,3 +933,34 @@ fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_
     assert!(!d.join("update-trial").exists());
     let _ = fs::remove_dir_all(d);
 }
+
+/// Windows, macOS and Android only get the reminder; boards and Linux take the image.
+#[test]
+fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
+    use crate::update::{autonomous, State, Updates};
+    use im_update::{Manifest, ANDROID, ESP32C3, LINUX_AARCH64, MACOS_AARCH64, WINDOWS_X86_64};
+    for target in [ESP32C3, LINUX_AARCH64] {
+        assert!(autonomous(target));
+    }
+    for target in [WINDOWS_X86_64, MACOS_AARCH64, ANDROID, 0] {
+        assert!(!autonomous(target));
+    }
+    let d = dir("upd-notice");
+    fs::create_dir_all(&d).unwrap();
+    let (m, _) = Manifest::for_image(&[7; 100], 20_000, WINDOWS_X86_64, 0).unwrap();
+    let mut u = Updates::with(&d, vec![[1; 32]], 1, 100, WINDOWS_X86_64);
+    u.set_auto(true);
+    u.offer(m);
+    assert_eq!(u.state(), State::Notice(m));
+    assert!(!u.full());
+    u.approve();
+    assert_eq!(
+        u.state(),
+        State::Notice(m),
+        "nothing goes on after the reminder"
+    );
+    let mut l = Updates::with(&d, vec![[1; 32]], 1, 100, LINUX_AARCH64);
+    l.offer(m);
+    assert_eq!(l.state(), State::Available(m));
+    let _ = fs::remove_dir_all(d);
+}

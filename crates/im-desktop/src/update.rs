@@ -42,6 +42,8 @@ pub enum State {
     Fetching,
     /// Valid and newer, auto update is off: waiting for the owner.
     Available(Manifest),
+    /// Valid and newer, but this kind of system takes no image over the air: only the reminder.
+    Notice(Manifest),
     /// The verified file is kept (`Updates::file`).
     Ready(Manifest),
     /// The program was replaced; the new one starts on the next start of the process.
@@ -51,6 +53,8 @@ pub enum State {
 
 pub struct Updates {
     dir: PathBuf,
+    /// Whether this kind of system fetches and installs images itself (see `autonomous`).
+    full: bool,
     auto: bool,
     keys: &'static [[u8; 32]],
     threshold: usize,
@@ -92,6 +96,18 @@ pub fn version_text(number: u32) -> String {
         number / 10_000,
         number / 100 % 100,
         number % 100
+    )
+}
+
+/// The systems that run on their own, boards and the program on Linux (routers, Raspberry Pi,
+/// servers), take an image over the air. Windows, macOS and Android only get the reminder that a
+/// newer version exists: they are looked after by a person, and the network carries no image for
+/// them.
+pub fn autonomous(target: u8) -> bool {
+    matches!(
+        target,
+        im_update::ESP32C2
+            ..=im_update::ESP32C61 | im_update::LINUX_X86_64 | im_update::LINUX_AARCH64
     )
 }
 
@@ -168,6 +184,7 @@ impl Updates {
         let auto = fs::read_to_string(dir.join(SETTING)).is_ok_and(|t| t.trim() == "auto");
         Self {
             dir: dir.to_path_buf(),
+            full: autonomous(target),
             auto,
             keys: Box::leak(keys.into_boxed_slice()),
             threshold,
@@ -188,6 +205,11 @@ impl Updates {
             announce_at: None,
             repeats: 0,
         }
+    }
+
+    /// Whether this system takes images over the air (false: reminder only).
+    pub fn full(&self) -> bool {
+        self.full
     }
 
     pub fn auto(&self) -> bool {
@@ -319,7 +341,7 @@ impl Updates {
 
     fn policy(&self) -> Policy<'static> {
         Policy {
-            auto_update: self.auto,
+            auto_update: self.auto && self.full,
             version: self.version,
             min_version: fs::read_to_string(self.dir.join(FLOOR))
                 .ok()
@@ -416,11 +438,23 @@ impl Updates {
                 }
                 match progress {
                     Progress::More => {}
-                    Progress::Available(m) => self.state = State::Available(m),
+                    Progress::Available(m) => self.available(m),
                     Progress::Complete(m) => self.finish(m),
                 }
             }
             Err(_) => self.miss(),
+        }
+    }
+
+    /// A signed newer image exists. An autonomous system waits for the owner (or goes on by
+    /// itself with auto update); the others keep the reminder and fetch nothing more.
+    fn available(&mut self, manifest: Manifest) {
+        if self.full {
+            self.state = State::Available(manifest);
+        } else {
+            self.client = None;
+            self.pending = None;
+            self.state = State::Notice(manifest);
         }
     }
 
@@ -520,5 +554,14 @@ pub fn restart() {
         if std::process::Command::new(exe).args(args).spawn().is_ok() {
             std::process::exit(0);
         }
+    }
+}
+
+#[cfg(test)]
+impl Updates {
+    /// A signed manifest arrived (tests).
+    pub(crate) fn offer(&mut self, manifest: Manifest) {
+        self.client = Some(Client::new(self.policy()));
+        self.available(manifest);
     }
 }

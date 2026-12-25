@@ -228,5 +228,6 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_update_approve" formatted="false">Al</string>
     <string name="expert_update_install" formatted="false">Kur ve yeniden başlat</string>
     <string name="expert_update_installed" formatted="false">Kuruldu. Program yeniden başlıyor.</string>
+    <string name="expert_update_notice" formatted="false">Daha yeni bir sürüm var. Proje sayfasından edinin:</string>
     <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
 </resources>

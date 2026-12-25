@@ -117,6 +117,7 @@ jobs:
           sh -c 'cd firmware/dongle && ./build.sh'
           sh -c 'cd firmware/relay && ./build.sh'
           python3 tools/relay_config.py --self-test
+          python3 tools/update_keys.py check
 
   fuzz:
     name: Core (fuzz smoke test)

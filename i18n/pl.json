@@ -224,5 +224,6 @@
   "expert.update.approve": "Pobierz",
   "expert.update.install": "Zainstaluj i uruchom ponownie",
   "expert.update.installed": "Zainstalowano. Program uruchomi się ponownie.",
+  "expert.update.notice": "Dostępna jest nowsza wersja. Pobierz ją ze strony projektu:",
   "simple.dyndns.invalid": "Adres aktualizacji musi zaczynać się od https://"
 }
