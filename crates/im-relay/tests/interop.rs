@@ -181,11 +181,24 @@ fn with_auto_update_off_a_relay_only_reports_the_image() {
     assert!(written.is_empty());
 }
 
+/// A neighbour that holds nothing answers that it lacks the image; the relay goes on to the
+/// neighbour that has it instead of waiting for the silent one.
+#[test]
+fn a_relay_skips_a_neighbour_that_lacks_the_image() {
+    let (status, written) = fetch_with(true, true);
+    assert!(matches!(status, Status::Ready(_)));
+    assert_eq!(written.len(), 20_000);
+}
+
 fn fetch(auto: bool) -> (Status, Vec<u8>) {
+    fetch_with(auto, false)
+}
+
+fn fetch_with(auto: bool, decoy: bool) -> (Status, Vec<u8>) {
     use im_app::{Event, TopicId};
     use im_update::{
         announce::{topic, Announcement},
-        fetch::{Get, Held},
+        fetch::{Get, Held, Reply},
         Manifest, Policy, ESP32C3,
     };
     let signers = [key(11), key(12), key(13)];
@@ -242,9 +255,21 @@ fn fetch(auto: bool) -> (Status, Vec<u8>) {
     });
     join(&mut a, dongle(&air), &key(1), &key(3));
     a.enable_routing(fast()).unwrap();
+    let mut other = Node::new(key(2), Config::default()).unwrap();
+    if decoy {
+        join(&mut other, dongle(&air), &key(2), &key(3));
+        other.enable_routing(fast()).unwrap();
+    }
     let end = Instant::now() + Duration::from_secs(60);
     let mut last = Instant::now() - Duration::from_secs(1);
     while Instant::now() < end && done.lock().unwrap().0 == Status::Idle && !handle.is_finished() {
+        for event in other.poll(Duration::from_millis(1)) {
+            if let Event::Update { peer, data } = event {
+                if let Some(get) = Get::decode(&data) {
+                    let _ = other.send_update(peer, &Reply::Missing(get).encode());
+                }
+            }
+        }
         if last.elapsed() > Duration::from_millis(500) {
             last = Instant::now();
             let _ = a.publish(TopicId::from_bytes(topic(ESP32C3)), &announcement.encode());

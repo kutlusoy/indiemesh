@@ -508,6 +508,33 @@ impl<'a> Client<'a> {
         })
     }
 
+    /// Up to `n` questions in a row for the object that is being fetched, the one `request`
+    /// gives first: a link with delay does not wait for every part. Answers are taken in order
+    /// (`on_reply` drops the others), so a lost part costs one wait and the window is asked
+    /// again. The manifest is short and its size is not known before its first part: one question.
+    pub fn window(&self, n: usize) -> Vec<Get> {
+        let Some(first) = self.request() else {
+            return Vec::new();
+        };
+        let total = match &self.phase {
+            Phase::List { manifest, .. } => Some(manifest.chunks() * 32),
+            Phase::Chunks { download, .. } => {
+                download.wanted().map(|index| download.chunk_len(index))
+            }
+            _ => None,
+        };
+        let parts = total.map_or(usize::from(first.part) + 1, |t| t.div_ceil(PART));
+        let last = parts.min(usize::from(first.part) + n.max(1));
+        (usize::from(first.part)..last)
+            .filter_map(|part| {
+                Some(Get {
+                    part: u16::try_from(part).ok()?,
+                    ..first
+                })
+            })
+            .collect()
+    }
+
     /// The owner confirmed the image that `Progress::Available` announced.
     pub fn approve(&mut self) {
         if let Phase::Waiting(manifest) = &self.phase {
@@ -541,8 +568,14 @@ impl<'a> Client<'a> {
         if *kind != asked.kind || *index != asked.index || *part != asked.part {
             return Err(Error::Malformed);
         }
-        if Some(*asked) != self.request() {
+        let next = self.request().ok_or(Error::Malformed)?;
+        if asked.kind != next.kind || asked.index != next.index || asked.image != next.image {
             return Err(Error::Malformed);
+        }
+        // An answer to a question of the window that is not the next part (it came early, or
+        // twice) is dropped; the part that is missing is asked for again after a wait.
+        if asked.part != next.part {
+            return Ok(Progress::More);
         }
         let total = *total as usize;
         let offset = usize::from(*part) * PART;

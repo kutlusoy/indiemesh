@@ -28,6 +28,8 @@ const FLOOR: &str = "update-floor";
 /// How long a new program must run before it counts as good.
 const CONFIRM: Duration = Duration::from_secs(120);
 const ASK: Duration = Duration::from_secs(3);
+/// Parts asked for in a row (a session over several hops has a long round trip).
+const WINDOW: usize = 8;
 /// How long a session over the mesh to a far holder may take before the neighbours are asked.
 const FAR: Duration = Duration::from_secs(40);
 /// Questions to the holder before the other neighbours are tried as well.
@@ -69,7 +71,7 @@ pub struct Updates {
     version: u32,
     target: u8,
     client: Option<Client<'static>>,
-    pending: Option<(Get, Instant)>,
+    pending: Vec<(Get, Instant)>,
     turn: usize,
     misses: u32,
     image: Vec<u8>,
@@ -226,7 +228,7 @@ impl Updates {
             version,
             target,
             client: None,
-            pending: None,
+            pending: Vec::new(),
             turn: 0,
             misses: 0,
             image: Vec::new(),
@@ -596,7 +598,7 @@ impl Updates {
             return;
         };
         if self.state == State::Idle && a.worth_asking(&self.policy()) {
-            self.pending = None;
+            self.pending.clear();
             self.misses = 0;
             self.image.clear();
             self.holder = Some(publisher);
@@ -666,10 +668,22 @@ impl Updates {
             }
             return;
         }
-        let (Some((get, _)), Some(reply)) = (self.pending, Reply::decode(data)) else {
+        let Some(reply) = Reply::decode(data) else {
             return;
         };
-        self.pending = None;
+        let at = match &reply {
+            Reply::Data {
+                kind, index, part, ..
+            } => self
+                .pending
+                .iter()
+                .position(|(g, _)| g.kind == *kind && g.index == *index && g.part == *part),
+            Reply::Missing(asked) => self.pending.iter().position(|(g, _)| g == asked),
+        };
+        let Some(at) = at else {
+            return;
+        };
+        let (get, _) = self.pending.remove(at);
         let Some(client) = self.client.as_mut() else {
             return;
         };
@@ -690,7 +704,10 @@ impl Updates {
                     Progress::Complete(m) => self.finish(m),
                 }
             }
-            Err(_) => self.miss(),
+            Err(_) => {
+                self.pending.clear();
+                self.miss();
+            }
         }
     }
 
@@ -701,7 +718,7 @@ impl Updates {
             self.state = State::Available(manifest);
         } else {
             self.client = None;
-            self.pending = None;
+            self.pending.clear();
             self.state = State::Notice(manifest);
         }
     }
@@ -717,19 +734,28 @@ impl Updates {
     }
 
     fn ask(&mut self, node: &mut Node) {
-        if let Some((_, at)) = self.pending {
+        if let Some((_, at)) = self.pending.first() {
             if at.elapsed() < ASK {
-                return;
-            }
-            self.pending = None;
-            self.miss();
-            if self.state != State::Fetching {
-                return;
+                // The window is topped up while answers come in.
+                if self.pending.len() >= WINDOW {
+                    return;
+                }
+            } else {
+                self.pending.clear();
+                self.miss();
+                if self.state != State::Fetching {
+                    return;
+                }
             }
         }
-        let Some(get) = self.client.as_ref().and_then(Client::request) else {
+        let window = self
+            .client
+            .as_ref()
+            .map(|c| c.window(WINDOW))
+            .unwrap_or_default();
+        if window.is_empty() {
             return;
-        };
+        }
         let peers: Vec<PeerId> = node.peers().collect();
         // The holder first. A holder that is not a neighbour is reached over the mesh: a session
         // is opened to it (the routes are there, the announcement came the same way) and closed
@@ -762,8 +788,14 @@ impl Updates {
         let Some(target) = target else {
             return;
         };
-        if node.send_update(target, &get.encode()).is_ok() {
-            self.pending = Some((get, Instant::now()));
+        for get in window {
+            if self.pending.iter().any(|(g, _)| *g == get) {
+                continue;
+            }
+            if node.send_update(target, &get.encode()).is_err() {
+                break;
+            }
+            self.pending.push((get, Instant::now()));
         }
     }
 
@@ -904,7 +936,7 @@ mod tests {
         // Answer by hand until two chunks are in and kept, then "crash".
         while first.image.len() < im_update::CHUNK * 2 {
             let get = first.client.as_ref().unwrap().request().unwrap();
-            first.pending = Some((get, Instant::now()));
+            first.pending = vec![(get, Instant::now())];
             let reply = server.serve(&get);
             let client = first.client.as_mut().unwrap();
             client.on_reply(&get, &reply).unwrap();
