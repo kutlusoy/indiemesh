@@ -515,3 +515,47 @@ mod announce_tests {
         assert_eq!(topic(ESP32C3), topic(ESP32C3));
     }
 }
+
+#[test]
+fn an_image_in_flash_is_served_like_one_in_memory() {
+    use crate::fetch::{serve_stored, Get, Held, Kind, PART};
+    let image: Vec<u8> = (0..20_000u32).map(|i| (i * 13 + 5) as u8).collect();
+    let (m, list) = Manifest::for_image(&image, 7, ESP32C3, 0).unwrap();
+    let bytes = encode(&m, &[(0, [3u8; 64])]);
+    let held = Held::new(bytes.clone(), list.clone(), image.clone()).unwrap();
+    let mut read = |offset: u32, out: &mut [u8]| {
+        let from = offset as usize;
+        match image.get(from..from + out.len()) {
+            Some(src) => {
+                out.copy_from_slice(src);
+                true
+            }
+            None => false,
+        }
+    };
+    let mut asked = 0;
+    let mut check = |kind: Kind, image_field: [u8; 32], index: u16, parts: usize| {
+        for part in 0..parts as u16 {
+            let get = Get {
+                kind,
+                image: image_field,
+                index,
+                part,
+            };
+            assert_eq!(
+                serve_stored(&bytes, &get, &mut read),
+                held.serve(&get),
+                "{kind:?} {index} {part}"
+            );
+            asked += 1;
+        }
+    };
+    check(Kind::Manifest, [0; 32], 0, 3);
+    check(Kind::List, m.image_hash, 0, list.len().div_ceil(PART) + 1);
+    // The last chunk is short; one past the end and a wrong image are missing.
+    for index in 0..6 {
+        check(Kind::Chunk, m.image_hash, index, 33);
+    }
+    check(Kind::Chunk, [9; 32], 0, 1);
+    assert!(asked > 150);
+}

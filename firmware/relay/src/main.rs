@@ -29,6 +29,7 @@ use esp_radio::{
 };
 use im_core::identity::IdentityKey;
 use im_relay::{
+    kept,
     store::{self, Flash, SECTOR},
     trial::{self, Slot as TrialSlot, Start},
     update::{Sink, Status, Updater},
@@ -168,33 +169,88 @@ fn ban(storage: &mut esp_bootloader_esp_idf::partitions::FlashStorage<'_>, versi
     });
 }
 
-/// The other app partition of the OTA layout: each chunk is written to its place after its
-/// sector was erased; `activate` selects it for the next start.
-struct Slot<'u, 'a, 'd> {
-    ota: &'u mut OtaUpdater<'a, 'd>,
+/// The two app partitions of the OTA layout. Each chunk of a new image is written to its place in
+/// the other one after its sector was erased; `activate` selects it for the next start. The
+/// running one is read to serve the image on, and the manifest that came with it is kept in the
+/// fifth sector of the NVS partition.
+struct Slot<'u, 'd> {
+    storage: &'u mut esp_bootloader_esp_idf::partitions::FlashStorage<'d>,
+    table: [u8; PARTITION_TABLE_MAX_LEN],
 }
 
-impl Sink for Slot<'_, '_, '_> {
+impl<'u, 'd> Slot<'u, 'd> {
+    fn new(storage: &'u mut esp_bootloader_esp_idf::partitions::FlashStorage<'d>) -> Self {
+        Self {
+            storage,
+            table: [0; PARTITION_TABLE_MAX_LEN],
+        }
+    }
+
+    fn ota(&mut self) -> Option<OtaUpdater<'_, 'd>> {
+        OtaUpdater::new(&mut *self.storage, &mut self.table).ok()
+    }
+
+    /// Selects the new slot as a trial: its first start has to be confirmed.
+    fn activate(&mut self) -> bool {
+        self.ota().is_some_and(|mut ota| {
+            ota.activate_next_partition().is_ok()
+                && ota.set_current_ota_state(OtaImageState::New).is_ok()
+        })
+    }
+
+    /// The image that runs has proved itself.
+    fn confirm(&mut self) {
+        if let Some(mut ota) = self.ota() {
+            let _ = ota.set_current_ota_state(OtaImageState::Valid);
+        }
+    }
+}
+
+impl Sink for Slot<'_, '_> {
     fn write(&mut self, offset: u32, data: &[u8]) -> bool {
-        let Ok((mut region, _)) = self.ota.next_partition() else {
+        let Some(mut ota) = self.ota() else {
+            return false;
+        };
+        let Ok((mut region, _)) = ota.next_partition() else {
             return false;
         };
         let mut padded = data.to_vec();
         padded.resize(data.len().next_multiple_of(4), 0xFF);
         region.erase(offset, offset + SECTOR).is_ok() && region.write(offset, &padded).is_ok()
     }
-}
 
-impl Slot<'_, '_, '_> {
-    /// Selects the new slot as a trial: its first start has to be confirmed.
-    fn activate(&mut self) -> bool {
-        self.ota.activate_next_partition().is_ok()
-            && self.ota.set_current_ota_state(OtaImageState::New).is_ok()
+    fn keep(&mut self, manifest: &[u8]) {
+        if let Some(record) = kept::encode(manifest) {
+            with_nvs(self.storage, |nvs| {
+                nvs.erase(4 * SECTOR) && nvs.write(4 * SECTOR, &record)
+            });
+        }
     }
 
-    /// The image that runs has proved itself.
-    fn confirm(&mut self) {
-        let _ = self.ota.set_current_ota_state(OtaImageState::Valid);
+    fn kept(&mut self) -> Option<Vec<u8>> {
+        with_nvs(self.storage, |nvs| {
+            let mut raw = [0u8; kept::LEN];
+            nvs.read(4 * SECTOR, &mut raw)
+                .then(|| kept::decode(&raw))
+                .flatten()
+        })
+        .flatten()
+    }
+
+    fn read_running(&mut self, offset: u32, out: &mut [u8]) -> bool {
+        let Some(running) = self.ota().and_then(|mut ota| ota.selected_partition().ok()) else {
+            return false;
+        };
+        let Ok(table) = read_partition_table(&mut *self.storage, &mut self.table) else {
+            return false;
+        };
+        let Ok(Some(entry)) = table.find_partition(PartitionType::App(running)) else {
+            return false;
+        };
+        let Ok(mut region) = entry.as_flash_region(&mut *self.storage) else {
+            return false;
+        };
+        region.read(offset, out).is_ok()
     }
 }
 
@@ -269,24 +325,24 @@ fn main() -> ! {
     .expect("relay");
 
     // Updates need the layout with two app partitions and the OTA data (tools/partitions.csv).
-    let mut ota = OtaUpdater::new(&mut storage, &mut table).ok();
-    let slot_size = ota
-        .as_mut()
-        .and_then(|o| o.next_partition().ok())
-        .map_or(0, |(region, _)| region.partition_size() as u32);
+    let slot_size = OtaUpdater::new(&mut storage, &mut table)
+        .ok()
+        .and_then(|mut o| {
+            o.next_partition()
+                .ok()
+                .map(|(r, _)| r.partition_size() as u32)
+        });
     let policy = Policy {
         auto_update: record.auto_update,
         version: config::update::VERSION,
         min_version: floor,
         target: config::update::TARGET,
         board: config::update::BOARD,
-        slot_size,
+        slot_size: slot_size.unwrap_or(0),
         keys: &record.keys,
         threshold: usize::from(record.threshold),
     };
-    let mut updater = ota
-        .as_mut()
-        .map(|ota| Updater::new(&mut relay, policy, Slot { ota }));
+    let mut updater = slot_size.map(|_| Updater::new(&mut relay, policy, Slot::new(&mut storage)));
     let mut activated = false;
 
     // The pin is the board's; a wrong number panics here rather than driving something else.

@@ -5,19 +5,37 @@
 //! exists; the owner decides (`approve`).
 
 use crate::{Radio, Relay};
+use alloc::vec::Vec;
 use im_update::announce::{topic, Announcement};
-use im_update::fetch::{Client, Get, Progress, Reply};
+use im_update::fetch::{serve_stored, Client, Get, Progress, Reply};
 use im_update::{Manifest, Policy};
 
 /// The new image slot of the board.
 pub trait Sink {
     /// Writes the next octets of the image at `offset`; false stops the update.
     fn write(&mut self, offset: u32, data: &[u8]) -> bool;
+
+    /// Keeps the signed manifest of a finished image, so that the board can serve the image on
+    /// once it runs. Boards that cannot keep it do not serve.
+    fn keep(&mut self, _manifest: &[u8]) {}
+
+    /// The manifest kept by `keep`.
+    fn kept(&mut self) -> Option<Vec<u8>> {
+        None
+    }
+
+    /// Reads the image that runs now (the slot that was written by an earlier update).
+    fn read_running(&mut self, _offset: u32, _out: &mut [u8]) -> bool {
+        false
+    }
 }
 
 const ASK_MS: u64 = 3_000;
 const RETRIES: u32 = 30;
 const PAUSE_MS: u64 = 60_000;
+/// The running image is announced this often, and again soon after a new neighbour appeared.
+const ANNOUNCE_MS: u64 = 300_000;
+const ANNOUNCE_SOON_MS: u64 = 8_000;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Status {
@@ -43,12 +61,25 @@ pub struct Updater<'a, S: Sink> {
     written: u32,
     status: Status,
     pause_until: u64,
+    /// The signed manifest of the running image, when it came by an update: the board serves it.
+    kept: Option<Vec<u8>>,
+    announce_at: u64,
+    neighbours: usize,
 }
 
 impl<'a, S: Sink> Updater<'a, S> {
-    pub fn new<R: Radio>(relay: &mut Relay<R>, policy: Policy<'a>, sink: S) -> Self {
+    pub fn new<R: Radio>(relay: &mut Relay<R>, policy: Policy<'a>, mut sink: S) -> Self {
         relay.subscribe(&[topic(policy.target)]);
+        // Only the manifest of the image that runs is of use: after a rollback an older image
+        // runs and the kept manifest is of another one.
+        let kept = sink.kept().filter(|bytes| {
+            im_update::decode(bytes)
+                .is_ok_and(|(m, _)| m.version == policy.version && m.target == policy.target)
+        });
         Self {
+            kept,
+            announce_at: ANNOUNCE_SOON_MS,
+            neighbours: 0,
             policy,
             sink,
             client: None,
@@ -95,8 +126,16 @@ impl<'a, S: Sink> Updater<'a, S> {
                 self.status = Status::Fetching;
             }
         }
-        while let Some((_, data)) = relay.take_update() {
-            if let (Some((get, _)), Some(reply)) = (self.pending, Reply::decode(&data)) {
+        self.offer(relay, now_ms);
+        while let Some((peer, data)) = relay.take_update() {
+            if let Some(get) = Get::decode(&data) {
+                if let Some(manifest) = &self.kept {
+                    let sink = &mut self.sink;
+                    let reply =
+                        serve_stored(manifest, &get, &mut |at, out| sink.read_running(at, out));
+                    relay.send_update(peer, &reply.encode());
+                }
+            } else if let (Some((get, _)), Some(reply)) = (self.pending, Reply::decode(&data)) {
                 self.pending = None;
                 self.answer(&get, &reply, now_ms);
             }
@@ -127,6 +166,32 @@ impl<'a, S: Sink> Updater<'a, S> {
         }
     }
 
+    /// The running image is announced so that boards and programs near it hear that it exists.
+    fn offer<R: Radio>(&mut self, relay: &mut Relay<R>, now_ms: u64) {
+        let Some((m, _)) = self.kept.as_deref().and_then(|b| im_update::decode(b).ok()) else {
+            return;
+        };
+        let near = relay.neighbours();
+        if near > self.neighbours {
+            self.announce_at = self.announce_at.min(now_ms + ANNOUNCE_SOON_MS);
+        }
+        self.neighbours = near;
+        if now_ms >= self.announce_at {
+            let a = Announcement {
+                version: m.version,
+                target: m.target,
+                board: m.board,
+                image: m.image_hash,
+            };
+            self.announce_at = now_ms
+                + if relay.publish(topic(m.target), &a.encode()) {
+                    ANNOUNCE_MS
+                } else {
+                    ANNOUNCE_SOON_MS
+                };
+        }
+    }
+
     fn answer(&mut self, get: &Get, reply: &Reply, now_ms: u64) {
         let Some(client) = self.client.as_mut() else {
             return;
@@ -143,7 +208,10 @@ impl<'a, S: Sink> Updater<'a, S> {
                 match progress {
                     Progress::More => {}
                     Progress::Available(m) => self.status = Status::Available(m),
-                    Progress::Complete(m) => self.status = Status::Ready(m),
+                    Progress::Complete(m) => {
+                        self.sink.keep(client.manifest_bytes());
+                        self.status = Status::Ready(m);
+                    }
                 }
             }
             // A neighbour that answers wrongly is not asked again straight away.

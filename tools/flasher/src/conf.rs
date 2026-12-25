@@ -97,7 +97,7 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
         auto_update: yes("auto_update", &get("auto_update", "no"))?,
         led_active_low: yes("led_active_low", &get("led_active_low", "yes"))?,
         led_pin: number("led_pin", &get("led_pin", "8"), 0, 255)? as u8,
-        neighbours: number("neighbours", &get("neighbours", "4"), 1, 16)? as u8,
+        neighbours: number("neighbours", &get("neighbours", "12"), 1, 16)? as u8,
         verify_per_second: number("verify_per_second", &get("verify_per_second", "5"), 1, 100)?
             as u8,
         beacon_ms: number("beacon_ms", &get("beacon_ms", "3000"), 500, 600_000)?,

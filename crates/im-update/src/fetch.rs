@@ -199,6 +199,79 @@ impl Held {
     }
 }
 
+/// Serves an image that stays in the device's own flash: only the signed manifest is in memory,
+/// `read(offset, out)` reads the image, and the hash list is computed from the chunks when a
+/// part of it is asked for. Nothing is trusted here either: the answers of a damaged image are
+/// refused by whoever asks.
+pub fn serve_stored(
+    manifest: &[u8],
+    get: &Get,
+    read: &mut dyn FnMut(u32, &mut [u8]) -> bool,
+) -> Reply {
+    use sha2::{Digest, Sha256};
+    let missing = Reply::Missing(*get);
+    let Ok((m, _)) = decode(manifest) else {
+        return missing;
+    };
+    let start = usize::from(get.part) * PART;
+    let (total, bytes) = match get.kind {
+        Kind::Manifest if get.image[0] == 0 || get.image[0] == m.target => (
+            manifest.len(),
+            manifest
+                .get(start..manifest.len().min(start + PART))
+                .map(<[u8]>::to_vec),
+        ),
+        Kind::List if get.image == m.image_hash => {
+            let total = m.chunks() * 32;
+            let mut out = Vec::new();
+            let mut at = start;
+            while at < total.min(start + PART) {
+                let chunk = at / 32;
+                let from = chunk * CHUNK;
+                let len = CHUNK.min(m.size as usize - from);
+                let mut hash = Sha256::new();
+                let mut buf = [0u8; 256];
+                let mut done = 0;
+                while done < len {
+                    let n = buf.len().min(len - done);
+                    if !read((from + done) as u32, &mut buf[..n]) {
+                        return missing;
+                    }
+                    hash.update(&buf[..n]);
+                    done += n;
+                }
+                out.extend_from_slice(&hash.finalize());
+                at += 32;
+            }
+            (total, (start < total).then_some(out))
+        }
+        Kind::Chunk if get.image == m.image_hash => {
+            let from = usize::from(get.index) * CHUNK;
+            let len = if from < m.size as usize {
+                CHUNK.min(m.size as usize - from)
+            } else {
+                0
+            };
+            let n = PART.min(len.saturating_sub(start));
+            let mut out = alloc::vec![0u8; n];
+            let ok = n > 0 && read((from + start) as u32, &mut out);
+            (len, ok.then_some(out))
+        }
+        _ => (0, None),
+    };
+    let Some(bytes) = bytes.filter(|b| !b.is_empty()) else {
+        return missing;
+    };
+    Reply::Data {
+        kind: get.kind,
+        image: m.image_hash,
+        index: get.index,
+        part: get.part,
+        total: total as u32,
+        bytes,
+    }
+}
+
 /// Everything a device holds for the neighbours: its own image and the images of other kinds of
 /// device that it only carries (a PC that brings an ESP32 image to boards nearby).
 #[derive(Default)]

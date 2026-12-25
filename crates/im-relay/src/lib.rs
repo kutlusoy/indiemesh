@@ -11,6 +11,7 @@
 extern crate alloc;
 
 pub mod config;
+pub mod kept;
 pub mod store;
 pub mod trial;
 pub mod update;
@@ -82,7 +83,7 @@ pub struct Settings {
 }
 
 impl Settings {
-    /// The lite limits: four neighbours, 256 destinations, 32 service records.
+    /// The lite limits: four neighbours for the router tables (a board sets its own with the record), 256 destinations, 32 service records.
     pub fn lite() -> Self {
         Self {
             relay: true,
@@ -427,6 +428,11 @@ impl<R: Radio> Relay<R> {
     /// The payload of a verified message on a subscribed topic, oldest first.
     pub fn take_topic(&mut self) -> Option<Vec<u8>> {
         self.topics.pop_front()
+    }
+
+    /// Signs and sends a message on a topic to the neighbours; false when none took it.
+    pub fn publish(&mut self, topic: [u8; 16], payload: &[u8]) -> bool {
+        self.router.publish(&self.identity, topic, payload).is_ok()
     }
 
     /// A question or answer of the update transport that a neighbour sent, oldest first.

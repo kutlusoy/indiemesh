@@ -63,7 +63,7 @@ pub fn record() -> im_relay::config::Record {
         auto_update: update::AUTO,
         led_active_low: LED_ACTIVE_LOW,
         led_pin: LED_PIN,
-        neighbours: number(option_env!("IM_NEIGHBOURS"), 4).clamp(1, 16) as u8,
+        neighbours: number(option_env!("IM_NEIGHBOURS"), 12).clamp(1, 16) as u8,
         verify_per_second: number(option_env!("IM_VERIFY_PER_SECOND"), 5).clamp(1, 100) as u8,
         beacon_ms: number(option_env!("IM_BEACON_MS"), 3_000).clamp(500, 600_000) as u32,
         threshold: update::THRESHOLD as u8,

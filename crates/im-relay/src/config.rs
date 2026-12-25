@@ -47,7 +47,7 @@ impl Default for Record {
             auto_update: false,
             led_active_low: true,
             led_pin: 8,
-            neighbours: 4,
+            neighbours: 12,
             verify_per_second: 5,
             beacon_ms: 3_000,
             threshold: 2,

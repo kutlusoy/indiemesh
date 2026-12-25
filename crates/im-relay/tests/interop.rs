@@ -331,6 +331,140 @@ fn a_relay_ignores_announcements_that_are_not_for_it() {
     assert_eq!(state.lock().unwrap().1, Status::Idle);
 }
 
+/// A board that runs an image it got by an update serves it on: a node asks it part by part,
+/// checks everything and ends with the whole image; the board announces the image on its own.
+#[test]
+fn a_board_serves_the_image_it_runs_and_announces_it() {
+    use im_app::{Event, TopicId};
+    use im_update::{
+        announce::{topic, Announcement},
+        fetch::{Client, Progress, Reply},
+        Manifest, Policy, ESP32C3,
+    };
+    let signers = [key(11), key(12)];
+    let image: Vec<u8> = (0..20_000u32).map(|i| (i * 17 + 9) as u8).collect();
+    let (m, _) = Manifest::for_image(&image, 9, ESP32C3, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let manifest = im_update::encode(&m, &sigs);
+    let keys: &'static [[u8; 32]] = Box::leak(
+        signers
+            .iter()
+            .map(|k| k.peer_id().unwrap().public_key())
+            .collect::<Vec<_>>()
+            .into_boxed_slice(),
+    );
+    let on_board = Policy {
+        auto_update: false,
+        version: 9,
+        min_version: 0,
+        target: ESP32C3,
+        board: 0,
+        slot_size: 1 << 20,
+        keys,
+        threshold: 2,
+    };
+    let air = Medium::default();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let relay_port = Port(dongle(&air));
+    let running = image.clone();
+    let kept = manifest.clone();
+    let handle = thread::spawn(move || {
+        let mut relay = Relay::new(key(3), settings(), relay_port, entropy, 1 << 18).unwrap();
+        let sink = Running {
+            image: running,
+            kept,
+        };
+        let mut updater = Updater::new(&mut relay, on_board, sink);
+        let start = Instant::now();
+        while !flag.load(Ordering::Relaxed) {
+            let now = start.elapsed().as_millis() as u64;
+            relay.poll(now);
+            updater.step(&mut relay, now);
+            thread::sleep(Duration::from_millis(1));
+        }
+    });
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    join(&mut a, dongle(&air), &key(1), &key(3));
+    a.enable_routing(fast()).unwrap();
+    a.keep_subscribed(&[TopicId::from_bytes(topic(ESP32C3))]);
+    let board = key(3).peer_id().unwrap();
+    // The node is older (version 1) and takes the image by itself.
+    let policy = Policy {
+        auto_update: true,
+        version: 1,
+        ..on_board
+    };
+    let mut client = Client::new(policy);
+    let mut pending = None;
+    let mut sent = Instant::now() - Duration::from_secs(1);
+    let mut heard = false;
+    let mut image_back = Vec::new();
+    let end = Instant::now() + Duration::from_secs(60);
+    let mut complete = false;
+    while Instant::now() < end && !(complete && heard) {
+        if pending.is_none() || sent.elapsed() > Duration::from_secs(2) {
+            if let Some(get) = client.request() {
+                let _ = a.send_update(board, &get.encode());
+                pending = Some(get);
+                sent = Instant::now();
+            }
+        }
+        for event in a.poll(Duration::from_millis(1)) {
+            match event {
+                Event::Update { data, .. } => {
+                    if let (Some(get), Some(reply)) = (pending, Reply::decode(&data)) {
+                        pending = None;
+                        if let Ok(progress) = client.on_reply(&get, &reply) {
+                            if let Some(chunk) = client.take_chunk() {
+                                image_back.extend_from_slice(&chunk);
+                            }
+                            complete |= matches!(progress, Progress::Complete(_));
+                        }
+                    }
+                }
+                Event::Topic(t) => {
+                    let a = Announcement::decode(&t.payload).unwrap();
+                    heard |= a.version == 9 && a.image == m.image_hash;
+                }
+                _ => {}
+            }
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    handle.join().unwrap();
+    assert!(complete, "the image did not arrive");
+    assert_eq!(image_back, image);
+    assert!(heard, "no announcement from the board");
+}
+
+/// A board whose running image came by an update: the kept manifest and the slot it runs from.
+struct Running {
+    image: Vec<u8>,
+    kept: Vec<u8>,
+}
+
+impl Sink for Running {
+    fn write(&mut self, _: u32, _: &[u8]) -> bool {
+        false
+    }
+    fn kept(&mut self) -> Option<Vec<u8>> {
+        Some(self.kept.clone())
+    }
+    fn read_running(&mut self, offset: u32, out: &mut [u8]) -> bool {
+        let from = offset as usize;
+        match self.image.get(from..from + out.len()) {
+            Some(src) => {
+                out.copy_from_slice(src);
+                true
+            }
+            None => false,
+        }
+    }
+}
+
 struct Slot(Vec<u8>);
 
 impl Sink for Slot {

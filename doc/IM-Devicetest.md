@@ -72,6 +72,7 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] Flash a board as standalone node, then as antenna; after it a PC with the desktop program finds the antenna. With a `relay.conf` beside the flasher (for example `neighbours = 6`) the window says the settings are written; a mistake in the file is named and nothing is written.
 - [ ] Two standalone boards 1 to 10 m apart: the status light changes from "no neighbour" to "neighbour"; a third board between them lights "relaying".
 - [ ] Updates over the air: with the release keys pinned, give a PC the signed manifest and image of the board kind (`update-carry`); a board nearby takes the update (auto update on in `relay.conf`), restarts on the new image and the light shows it is running; pulling the power during the transfer does not break the board (it starts the old image).
+- [ ] Spreading: with two boards, only the first one in reach of the PC, the second one gets the update from the first one a few minutes after the first one restarted on the new image (it announces every 5 minutes and when a neighbour appears).
 - [ ] Measure and write down: free heap with 4 and with 8 neighbours, the time of one signature check, the current of a board that only listens (the numbers decide the default neighbour limit).
 
 ## 9. Report

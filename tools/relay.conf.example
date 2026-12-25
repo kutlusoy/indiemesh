@@ -12,10 +12,9 @@ mode = standalone
 # Forward announcements and data for others. no: the board only joins and announces itself.
 relay = yes
 
-# Radio neighbours the board links with, 1 to 16 (the default 4 is careful: more neighbours
-# need more memory and more signature checks; raise it when the board has room, and watch
-# that it does not restart).
-neighbours = 4
+# Radio neighbours the board links with, 1 to 16 (the default is 12: more neighbours
+# need more memory and more signature checks; lower it if the board restarts by itself).
+neighbours = 12
 
 # Beacon interval in milliseconds, 500 to 600000. Longer saves power and airtime.
 beacon_ms = 3000
