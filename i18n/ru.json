@@ -24,6 +24,7 @@
   "simple.add.scan": "Сканировать код",
   "simple.add.picture": "QR-код из картинки",
   "simple.scan.none": "В картинке нет QR-кода.",
+  "simple.scan.paste": "Вставить из буфера",
   "simple.room.qr": "Показать QR-код",
   "simple.add.nearby": "Люди рядом",
   "simple.add.paste": "Вставить адрес",

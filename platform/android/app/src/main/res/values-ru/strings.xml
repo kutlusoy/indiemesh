@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">Сканировать код</string>
     <string name="simple_add_picture" formatted="false">QR-код из картинки</string>
     <string name="simple_scan_none" formatted="false">В картинке нет QR-кода.</string>
+    <string name="simple_scan_paste" formatted="false">Вставить из буфера</string>
     <string name="simple_room_qr" formatted="false">Показать QR-код</string>
     <string name="simple_add_nearby" formatted="false">Люди рядом</string>
     <string name="simple_add_paste" formatted="false">Вставить адрес</string>

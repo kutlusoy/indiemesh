@@ -81,7 +81,7 @@ fn state(side: &Side, id: &FileId) -> State {
 fn a_picture_arrives_without_a_tap_and_matches() {
     let (mut a, mut b, pa, pb) = pair("pic");
     let (path, data) = source("pic-src", 100_000);
-    let id = a.files.send(pb, "photo.jpg", &path).unwrap();
+    let id = a.files.send(pb, "photo.jpg", &path, 1).unwrap();
     assert!(run(&mut a, &mut b, 1, 3000, |a, _| state(a, &id) == State::Done));
     assert_eq!(fs::read(b.files.stored_path(&id).unwrap()).unwrap(), data);
     let got = b.files.list(&pa);
@@ -96,7 +96,7 @@ fn a_picture_arrives_without_a_tap_and_matches() {
 fn another_file_waits_for_a_tap() {
     let (mut a, mut b, pa, pb) = pair("tap");
     let (path, data) = source("tap-src", 20_000);
-    let id = a.files.send(pb, "notes.txt", &path).unwrap();
+    let id = a.files.send(pb, "notes.txt", &path, 1).unwrap();
     run(&mut a, &mut b, 1, 300, |_, b| b.files.info(&id).is_some());
     assert_eq!(state(&b, &id), State::Offered);
     assert!(!run(&mut a, &mut b, 400, 200, |a, _| state(a, &id)
@@ -113,7 +113,7 @@ fn another_file_waits_for_a_tap() {
 fn a_refused_file_is_not_kept() {
     let (mut a, mut b, _, pb) = pair("no");
     let (path, _) = source("no-src", 5_000);
-    let id = a.files.send(pb, "x.bin", &path).unwrap();
+    let id = a.files.send(pb, "x.bin", &path, 1).unwrap();
     run(&mut a, &mut b, 1, 300, |_, b| b.files.info(&id).is_some());
     b.files.refuse(&id).unwrap();
     assert!(run(&mut a, &mut b, 400, 500, |a, _| state(a, &id)
@@ -126,7 +126,7 @@ fn a_stranger_gets_no_file() {
     let (mut a, mut b, pa, pb) = pair("stranger");
     b.trust = TrustStore::new(b.node.peer_id());
     let (path, _) = source("stranger-src", 5_000);
-    let id = a.files.send(pb, "x.png", &path).unwrap();
+    let id = a.files.send(pb, "x.png", &path, 1).unwrap();
     run(&mut a, &mut b, 1, 300, |_, _| false);
     assert!(b.files.list(&pa).is_empty());
     assert_ne!(state(&a, &id), State::Done);
@@ -136,7 +136,7 @@ fn a_stranger_gets_no_file() {
 fn an_interrupted_transfer_resumes() {
     let (mut a, mut b, _, pb) = pair("resume");
     let (path, data) = source("resume-src", 300_000);
-    let id = a.files.send(pb, "big.png", &path).unwrap();
+    let id = a.files.send(pb, "big.png", &path, 1).unwrap();
     run(&mut a, &mut b, 1, 3000, |_, b| {
         b.files.info(&id).is_some_and(|i| i.done > 20_000)
     });
@@ -179,11 +179,43 @@ fn limits_are_kept() {
     let (mut a, _, _, pb) = pair("limit");
     let empty = dir("limit-empty");
     fs::write(&empty, b"").unwrap();
-    assert_eq!(a.files.send(pb, "e", &empty), Err(FileError::InvalidSize));
+    assert_eq!(
+        a.files.send(pb, "e", &empty, 1),
+        Err(FileError::InvalidSize)
+    );
     let (path, _) = source("limit-src", 10);
-    assert_eq!(a.files.send(pb, "a/b", &path), Err(FileError::InvalidName));
+    assert_eq!(
+        a.files.send(pb, "a/b", &path, 1),
+        Err(FileError::InvalidName)
+    );
     for _ in 0..MAX_ACTIVE {
-        a.files.send(pb, "f.bin", &path).unwrap();
+        a.files.send(pb, "f.bin", &path, 1).unwrap();
     }
-    assert_eq!(a.files.send(pb, "f.bin", &path), Err(FileError::TooMany));
+    assert_eq!(a.files.send(pb, "f.bin", &path, 1), Err(FileError::TooMany));
+}
+
+#[test]
+fn a_list_saved_without_times_is_still_read() {
+    let (mut a, _, _, pb) = pair("v1");
+    let (path, _) = source("v1-src", 50);
+    let id = a.files.send(pb, "a.txt", &path, 7_000).unwrap();
+    let v2 = a.files.save();
+    assert_eq!(a.files.info(&id).unwrap().time_ms, 7_000);
+    let mut b = Files::new(dir("v1-b")).unwrap();
+    b.restore(&v2).unwrap();
+    // The same item as the old format wrote it: no time after the done octet.
+    let mut v1 = vec![1u8, 0, 1];
+    v1.extend_from_slice(pb.as_bytes());
+    v1.extend_from_slice(&id);
+    v1.extend_from_slice(&[1, 0]);
+    v1.extend_from_slice(&50u32.to_be_bytes());
+    v1.extend_from_slice(&[0; 32]);
+    v1.push(5);
+    v1.extend_from_slice(b"a.txt");
+    let mut old = Files::new(a.files.dir.clone()).unwrap();
+    old.restore(&v1).unwrap();
+    let info = old.info(&id).unwrap();
+    assert_eq!((info.name.as_str(), info.state), ("a.txt", State::Waiting));
+    assert!(info.time_ms > 0);
+    assert!(old.restore(&v1[..v1.len() - 1]).is_err());
 }

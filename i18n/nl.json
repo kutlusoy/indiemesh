@@ -24,6 +24,7 @@
   "simple.add.scan": "Code scannen",
   "simple.add.picture": "QR-code uit een afbeelding",
   "simple.scan.none": "Geen QR-code gevonden in die afbeelding.",
+  "simple.scan.paste": "Plakken van klembord",
   "simple.room.qr": "Als QR-code tonen",
   "simple.add.nearby": "Mensen in de buurt",
   "simple.add.paste": "Adres plakken",

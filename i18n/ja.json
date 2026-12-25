@@ -24,6 +24,7 @@
   "simple.add.scan": "コードをスキャン",
   "simple.add.picture": "画像からQRコードを読む",
   "simple.scan.none": "この画像にはQRコードがありませんでした。",
+  "simple.scan.paste": "クリップボードから貼り付け",
   "simple.room.qr": "QRコードで表示",
   "simple.add.nearby": "近くの人",
   "simple.add.paste": "アドレスを貼り付け",

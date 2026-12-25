@@ -752,11 +752,8 @@ impl Easy {
     /// Turns on files in chat; they are kept in `dir`.
     pub fn set_file_dir(&mut self, dir: std::path::PathBuf) -> Result<(), EasyError> {
         let mut files = Files::new(dir).map_err(|_| EasyError::File(file::FileError::Io))?;
-        if !self.saved_files.is_empty() {
-            files
-                .restore(&std::mem::take(&mut self.saved_files))
-                .map_err(EasyError::File)?;
-        }
+        // A list that cannot be read is dropped; the files stay in the folder.
+        let _ = files.restore(&std::mem::take(&mut self.saved_files));
         self.files = Some(files);
         Ok(())
     }
@@ -786,7 +783,7 @@ impl Easy {
         }
         let id = self
             .files_mut()?
-            .send(peer, name, path)
+            .send(peer, name, path, seconds().saturating_mul(1000))
             .map_err(EasyError::File)?;
         Ok(file::id_text(&id))
     }

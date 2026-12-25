@@ -24,6 +24,7 @@
   "simple.add.scan": "Scan a code",
   "simple.add.picture": "QR code from a picture",
   "simple.scan.none": "No QR code found in that picture.",
+  "simple.scan.paste": "Paste from clipboard",
   "simple.room.qr": "Show as QR code",
   "simple.add.nearby": "People nearby",
   "simple.add.paste": "Paste an address",

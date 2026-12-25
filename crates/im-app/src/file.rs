@@ -31,6 +31,8 @@ pub const MAX_ACTIVE: usize = 8;
 pub const MAX_STORE: u64 = 256 << 20;
 pub const MAX_NAME: usize = 64;
 const VERSION: u8 = 1;
+/// The saved list: version 2 adds the time of each transfer; version 1 is still read.
+const LIST_VERSION: u8 = 2;
 pub const OFFER: u8 = 1;
 pub const ACCEPT: u8 = 2;
 pub const REFUSE: u8 = 3;
@@ -94,6 +96,8 @@ pub struct Info {
     pub state: State,
     /// Octets moved so far.
     pub done: u32,
+    /// When it was sent or offered, in milliseconds on this device's clock.
+    pub time_ms: u64,
 }
 
 enum Stage {
@@ -220,6 +224,15 @@ pub fn decode_reply(bytes: &[u8]) -> Option<(u8, FileId, u32)> {
     ))
 }
 
+/// The change time of a file in milliseconds, for entries saved before they carried a time.
+fn modified_ms(path: &Path) -> u64 {
+    fs::metadata(path)
+        .and_then(|m| m.modified())
+        .ok()
+        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+        .map_or(0, |d| d.as_millis() as u64)
+}
+
 fn hash_file(path: &Path) -> io::Result<[u8; 32]> {
     let mut file = File::open(path)?;
     let mut hasher = Sha256::new();
@@ -298,7 +311,7 @@ impl Files {
 
     /// The list of transfers, to keep with the other state. The files stay in the directory.
     pub fn save(&self) -> Vec<u8> {
-        let mut out = vec![VERSION];
+        let mut out = vec![LIST_VERSION];
         let kept: Vec<&Item> = self
             .items
             .iter()
@@ -310,6 +323,7 @@ impl Files {
             out.extend_from_slice(&item.info.id);
             out.push(u8::from(item.info.outgoing) | (u8::from(item.accepted) << 1));
             out.push(u8::from(item.info.state == State::Done));
+            out.extend_from_slice(&item.info.time_ms.to_be_bytes());
             out.extend_from_slice(&item.info.size.to_be_bytes());
             out.extend_from_slice(&item.hash);
             out.push(item.info.name.len() as u8);
@@ -330,7 +344,8 @@ impl Files {
             r = rest;
             Ok(head)
         };
-        if take(1)? != [VERSION] {
+        let version = take(1)?[0];
+        if version != 1 && version != LIST_VERSION {
             return Err(FileError::Io);
         }
         let count = usize::from(u16::from_be_bytes(take(2)?.try_into().expect("two")));
@@ -341,6 +356,11 @@ impl Files {
             let id: FileId = take(8)?.try_into().expect("eight");
             let flags = take(1)?[0];
             let done = take(1)?[0] == 1;
+            let saved_ms = if version >= 2 {
+                u64::from_be_bytes(take(8)?.try_into().expect("eight"))
+            } else {
+                0
+            };
             let size = u32::from_be_bytes(take(4)?.try_into().expect("four"));
             let hash: [u8; 32] = take(32)?.try_into().expect("32");
             let length = usize::from(take(1)?[0]);
@@ -372,6 +392,11 @@ impl Files {
                     size,
                     state,
                     done: moved,
+                    time_ms: if saved_ms > 0 {
+                        saved_ms
+                    } else {
+                        modified_ms(&self.path(&id))
+                    },
                 },
                 hash,
                 channel: None,
@@ -412,7 +437,13 @@ impl Files {
     }
 
     /// Queues the file at `source` for `peer` under the display name `name`.
-    pub fn send(&mut self, peer: PeerId, name: &str, source: &Path) -> Result<FileId, FileError> {
+    pub fn send(
+        &mut self,
+        peer: PeerId,
+        name: &str,
+        source: &Path,
+        now_ms: u64,
+    ) -> Result<FileId, FileError> {
         if !valid_name(name) {
             return Err(FileError::InvalidName);
         }
@@ -445,6 +476,7 @@ impl Files {
                 size: size as u32,
                 state: State::Waiting,
                 done: 0,
+                time_ms: now_ms,
             },
             hash,
             channel: None,
@@ -574,7 +606,7 @@ impl Files {
                 _ => {}
             }
         }
-        self.read_heads(node, trust);
+        self.read_heads(node, trust, now_ms);
         let connected: Vec<PeerId> = node.peers().collect();
         for index in 0..self.items.len() {
             self.drive(node, index, &connected, now_ms);
@@ -617,7 +649,7 @@ impl Files {
     }
 
     /// Reads the first octets of channels that opened and decides on their OFFER.
-    fn read_heads<const N: usize>(&mut self, node: &mut Node, trust: &TrustStore<N>) {
+    fn read_heads<const N: usize>(&mut self, node: &mut Node, trust: &TrustStore<N>, now_ms: u64) {
         let channels: Vec<ChannelId> = self.heads.keys().copied().collect();
         let mut buffer = [0u8; 256];
         for channel in channels {
@@ -645,7 +677,7 @@ impl Files {
                 let rest = head.split_off(len);
                 match decode_offer(&head) {
                     Some(offer) if allowed(trust, &peer) => {
-                        self.offered(node, channel, offer, rest);
+                        self.offered(node, channel, offer, rest, now_ms);
                     }
                     _ => {
                         let _ = node.reset(channel);
@@ -665,6 +697,7 @@ impl Files {
         channel: ChannelId,
         offer: (FileId, u32, [u8; 32], String),
         rest: Vec<u8>,
+        now_ms: u64,
     ) {
         let peer = channel.peer();
         let (id, size, hash, name) = offer;
@@ -705,6 +738,7 @@ impl Files {
                 size,
                 state: State::Offered,
                 done: 0,
+                time_ms: now_ms,
             },
             hash,
             channel: Some(channel),

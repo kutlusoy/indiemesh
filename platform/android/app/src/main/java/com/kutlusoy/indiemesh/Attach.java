@@ -116,6 +116,40 @@ final class Attach {
         return BitmapFactory.decodeFile(path, options);
     }
 
+    /** The text of the first QR code in a picture, or null. The picture is read here and not kept. */
+    static String qrText(Context context, Uri uri) {
+        try {
+            android.graphics.BitmapFactory.Options bounds = new android.graphics.BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream in = context.getContentResolver().openInputStream(uri)) {
+                android.graphics.BitmapFactory.decodeStream(in, null, bounds);
+            }
+            int sample = 1;
+            while ((bounds.outWidth / sample) * (bounds.outHeight / sample) > 3_000_000) sample *= 2;
+            android.graphics.BitmapFactory.Options options = new android.graphics.BitmapFactory.Options();
+            options.inSampleSize = sample;
+            android.graphics.Bitmap bitmap;
+            try (java.io.InputStream in = context.getContentResolver().openInputStream(uri)) {
+                bitmap = android.graphics.BitmapFactory.decodeStream(in, null, options);
+            }
+            if (bitmap == null) return null;
+            int w = bitmap.getWidth();
+            int h = bitmap.getHeight();
+            int[] pixels = new int[w * h];
+            bitmap.getPixels(pixels, 0, w, 0, 0, w, h);
+            bitmap.recycle();
+            byte[] luma = new byte[w * h];
+            for (int i = 0; i < luma.length; i++) {
+                int p = pixels[i];
+                luma[i] = (byte) ((((p >> 16) & 255) * 299 + ((p >> 8) & 255) * 587 + (p & 255) * 114) / 1000);
+            }
+            byte[] text = new byte[1024];
+            int n = NativeBridge.qrDecode(luma, w, h, text);
+            return n > 0 ? new String(text, 0, n, java.nio.charset.StandardCharsets.UTF_8) : null;
+        } catch (java.io.IOException | RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
     private static String displayName(Context context, Uri uri) {
         String name = null;
         try (Cursor cursor = context.getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {

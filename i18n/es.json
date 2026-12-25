@@ -24,6 +24,7 @@
   "simple.add.scan": "Escanear un código",
   "simple.add.picture": "Código QR desde una imagen",
   "simple.scan.none": "No se encontró ningún código QR en la imagen.",
+  "simple.scan.paste": "Pegar del portapapeles",
   "simple.room.qr": "Mostrar como código QR",
   "simple.add.nearby": "Personas cercanas",
   "simple.add.paste": "Pegar una dirección",

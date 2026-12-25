@@ -146,13 +146,14 @@ pub fn run(
                 let mut out = String::from("ok\n");
                 for f in list {
                     out.push_str(&format!(
-                        "file\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                        "file\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
                         im_app::file::id_text(&f.id),
                         u8::from(f.outgoing),
                         f.size,
                         f.done,
                         state_word(f.state),
-                        escape(&f.name)
+                        escape(&f.name),
+                        f.time_ms
                     ));
                 }
                 out

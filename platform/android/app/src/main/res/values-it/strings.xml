@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">Scansiona un codice</string>
     <string name="simple_add_picture" formatted="false">Codice QR da un\'immagine</string>
     <string name="simple_scan_none" formatted="false">Nessun codice QR trovato nell\'immagine.</string>
+    <string name="simple_scan_paste" formatted="false">Incolla dagli appunti</string>
     <string name="simple_room_qr" formatted="false">Mostra come codice QR</string>
     <string name="simple_add_nearby" formatted="false">Persone vicine</string>
     <string name="simple_add_paste" formatted="false">Incolla un indirizzo</string>

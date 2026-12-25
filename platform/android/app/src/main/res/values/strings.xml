@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">Scan a code</string>
     <string name="simple_add_picture" formatted="false">QR code from a picture</string>
     <string name="simple_scan_none" formatted="false">No QR code found in that picture.</string>
+    <string name="simple_scan_paste" formatted="false">Paste from clipboard</string>
     <string name="simple_room_qr" formatted="false">Show as QR code</string>
     <string name="simple_add_nearby" formatted="false">People nearby</string>
     <string name="simple_add_paste" formatted="false">Paste an address</string>

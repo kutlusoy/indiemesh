@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">コードをスキャン</string>
     <string name="simple_add_picture" formatted="false">画像からQRコードを読む</string>
     <string name="simple_scan_none" formatted="false">この画像にはQRコードがありませんでした。</string>
+    <string name="simple_scan_paste" formatted="false">クリップボードから貼り付け</string>
     <string name="simple_room_qr" formatted="false">QRコードで表示</string>
     <string name="simple_add_nearby" formatted="false">近くの人</string>
     <string name="simple_add_paste" formatted="false">アドレスを貼り付け</string>

@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">Code scannen</string>
     <string name="simple_add_picture" formatted="false">QR-code uit een afbeelding</string>
     <string name="simple_scan_none" formatted="false">Geen QR-code gevonden in die afbeelding.</string>
+    <string name="simple_scan_paste" formatted="false">Plakken van klembord</string>
     <string name="simple_room_qr" formatted="false">Als QR-code tonen</string>
     <string name="simple_add_nearby" formatted="false">Mensen in de buurt</string>
     <string name="simple_add_paste" formatted="false">Adres plakken</string>

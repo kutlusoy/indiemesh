@@ -24,6 +24,7 @@
   "simple.add.scan": "Escanear um código",
   "simple.add.picture": "Código QR de uma imagem",
   "simple.scan.none": "Nenhum código QR encontrado na imagem.",
+  "simple.scan.paste": "Colar da área de transferência",
   "simple.room.qr": "Mostrar como código QR",
   "simple.add.nearby": "Pessoas próximas",
   "simple.add.paste": "Colar um endereço",

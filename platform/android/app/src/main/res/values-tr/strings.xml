@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">Kod tara</string>
     <string name="simple_add_picture" formatted="false">Resimden QR kodu</string>
     <string name="simple_scan_none" formatted="false">Resimde QR kodu bulunamadı.</string>
+    <string name="simple_scan_paste" formatted="false">Panodan yapıştır</string>
     <string name="simple_room_qr" formatted="false">QR kodu olarak göster</string>
     <string name="simple_add_nearby" formatted="false">Yakındaki insanlar</string>
     <string name="simple_add_paste" formatted="false">Adres yapıştır</string>

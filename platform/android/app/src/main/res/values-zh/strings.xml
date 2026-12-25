@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">扫描二维码</string>
     <string name="simple_add_picture" formatted="false">从图片读取二维码</string>
     <string name="simple_scan_none" formatted="false">图片中没有找到二维码。</string>
+    <string name="simple_scan_paste" formatted="false">从剪贴板粘贴</string>
     <string name="simple_room_qr" formatted="false">显示为二维码</string>
     <string name="simple_add_nearby" formatted="false">附近的人</string>
     <string name="simple_add_paste" formatted="false">粘贴地址</string>

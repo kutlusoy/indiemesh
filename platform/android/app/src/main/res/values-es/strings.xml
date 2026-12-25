@@ -26,6 +26,7 @@
     <string name="simple_add_scan" formatted="false">Escanear un código</string>
     <string name="simple_add_picture" formatted="false">Código QR desde una imagen</string>
     <string name="simple_scan_none" formatted="false">No se encontró ningún código QR en la imagen.</string>
+    <string name="simple_scan_paste" formatted="false">Pegar del portapapeles</string>
     <string name="simple_room_qr" formatted="false">Mostrar como código QR</string>
     <string name="simple_add_nearby" formatted="false">Personas cercanas</string>
     <string name="simple_add_paste" formatted="false">Pegar una dirección</string>

@@ -24,6 +24,7 @@
   "simple.add.scan": "Skanuj kod",
   "simple.add.picture": "Kod QR z obrazu",
   "simple.scan.none": "Nie znaleziono kodu QR na obrazie.",
+  "simple.scan.paste": "Wklej ze schowka",
   "simple.room.qr": "Pokaż jako kod QR",
   "simple.add.nearby": "Ludzie w pobliżu",
   "simple.add.paste": "Wklej adres",

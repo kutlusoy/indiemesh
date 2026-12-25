@@ -24,6 +24,7 @@
   "simple.add.scan": "扫描二维码",
   "simple.add.picture": "从图片读取二维码",
   "simple.scan.none": "图片中没有找到二维码。",
+  "simple.scan.paste": "从剪贴板粘贴",
   "simple.room.qr": "显示为二维码",
   "simple.add.nearby": "附近的人",
   "simple.add.paste": "粘贴地址",

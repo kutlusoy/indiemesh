@@ -24,6 +24,7 @@
   "simple.add.scan": "Code scannen",
   "simple.add.picture": "QR-Code aus einem Bild",
   "simple.scan.none": "In dem Bild wurde kein QR-Code gefunden.",
+  "simple.scan.paste": "Aus Zwischenablage einfügen",
   "simple.room.qr": "Als QR-Code zeigen",
   "simple.add.nearby": "Menschen in der Nähe",
   "simple.add.paste": "Adresse einfügen",
