@@ -1,0 +1,16 @@
+[package]
+name = "im-relay"
+version = "0.1.0"
+edition = "2021"
+publish = false
+license = "MIT"
+
+[dependencies]
+im-core = { path = "../im-core" }
+im-route = { path = "../im-route" }
+im-session = { path = "../im-session" }
+
+[dev-dependencies]
+im-app = { path = "../im-app" }
+im-radio = { path = "../im-radio", features = ["std"] }
+getrandom = "0.4"

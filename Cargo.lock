@@ -450,6 +450,18 @@ name = "im-radio"
 version = "0.1.0"
 
 [[package]]
+name = "im-relay"
+version = "0.1.0"
+dependencies = [
+ "getrandom",
+ "im-app",
+ "im-core",
+ "im-radio",
+ "im-route",
+ "im-session",
+]
+
+[[package]]
 name = "im-route"
 version = "0.1.0"
 dependencies = [
