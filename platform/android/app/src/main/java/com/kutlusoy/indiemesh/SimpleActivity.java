@@ -83,6 +83,13 @@ public final class SimpleActivity extends Activity {
     private LinearLayout chatLog;
     private ScrollView chatScroll;
     private int chatShown = -1;
+    private int homeLoud = -1;
+    private int pingsSeen = -1;
+    private String chatSnapshot;
+    private final java.util.List<Uri> staged = new java.util.ArrayList<>();
+    private LinearLayout chatTray;
+    private android.widget.HorizontalScrollView chatTrayScroll;
+    private static final int MAX_STAGED = 8;
     private final Runnable refresh = new Runnable() {
         @Override public void run() {
             if (screen == Screen.HOME && homeLoad != null) homeLoad.run();
@@ -131,8 +138,15 @@ public final class SimpleActivity extends Activity {
         if (request == SCAN && result == RESULT_OK && data != null) {
             scanned(data.getStringExtra(ScanActivity.RESULT));
         }
-        if (request == ATTACH && result == RESULT_OK && data != null && data.getData() != null && contactAddress != null) {
-            sendPicked(data.getData());
+        if (request == ATTACH && result == RESULT_OK && data != null && contactAddress != null) {
+            if (data.getClipData() != null) {
+                for (int i = 0; i < data.getClipData().getItemCount() && staged.size() < MAX_STAGED; i++) {
+                    staged.add(data.getClipData().getItemAt(i).getUri());
+                }
+            } else if (data.getData() != null && staged.size() < MAX_STAGED) {
+                staged.add(data.getData());
+            }
+            if (screen == Screen.CHAT) fillTray();
         }
         if (request == EXPORT && result == RESULT_OK && data != null && data.getData() != null && exportId != null) {
             exportFile(exportId, data.getData());
@@ -151,25 +165,88 @@ public final class SimpleActivity extends Activity {
         }
     }
 
-    /** Copies a picked file (a picture shrunk) and hands it to the node. */
-    private void sendPicked(Uri uri) {
-        String address = contactAddress;
-        ask(() -> {
-            java.io.File copy = null;
-            try {
-                copy = Attach.prepare(this, uri);
-                return SimpleHost.get().ask("file-send", address, copy.getAbsolutePath());
-            } catch (java.io.IOException | RuntimeException e) {
-                return null;
-            } finally {
-                Attach.clean(copy);
+    /** The picked files wait here, above the input, until Send: each can be taken out again. */
+    private void fillTray() {
+        if (chatTray == null) return;
+        chatTray.removeAllViews();
+        chatTrayScroll.setVisibility(staged.isEmpty() ? View.GONE : View.VISIBLE);
+        for (Uri uri : new java.util.ArrayList<>(staged)) {
+            android.widget.FrameLayout chip = new android.widget.FrameLayout(this);
+            chip.setBackground(rounded(card(), line(), 14));
+            View content;
+            android.graphics.Bitmap preview = Attach.thumbnail(this, uri, 160);
+            if (preview != null) {
+                android.widget.ImageView image = new android.widget.ImageView(this);
+                image.setImageBitmap(preview);
+                image.setScaleType(android.widget.ImageView.ScaleType.CENTER_CROP);
+                content = image;
+            } else {
+                TextView name = new TextView(this);
+                name.setText(Attach.displayName(this, uri));
+                name.setTextSize(12);
+                name.setTextColor(ink());
+                name.setGravity(Gravity.CENTER);
+                name.setPadding(dp(6), dp(6), dp(6), dp(6));
+                name.setMaxLines(3);
+                name.setEllipsize(android.text.TextUtils.TruncateAt.END);
+                content = name;
             }
+            chip.addView(content, new android.widget.FrameLayout.LayoutParams(-1, -1));
+            TextView drop = new TextView(this);
+            drop.setText("\u2715");
+            drop.setTextSize(12);
+            drop.setTextColor(Color.WHITE);
+            drop.setGravity(Gravity.CENTER);
+            GradientDrawable dot = new GradientDrawable();
+            dot.setShape(GradientDrawable.OVAL);
+            dot.setColor(0xCC000000);
+            drop.setBackground(dot);
+            drop.setContentDescription(t("expert.svc.remove"));
+            drop.setOnClickListener(v -> {
+                staged.remove(uri);
+                fillTray();
+            });
+            android.widget.FrameLayout.LayoutParams corner = new android.widget.FrameLayout.LayoutParams(dp(24), dp(24), Gravity.TOP | Gravity.END);
+            corner.setMargins(0, dp(3), dp(3), 0);
+            chip.addView(drop, corner);
+            LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(dp(84), dp(84));
+            params.rightMargin = dp(8);
+            chatTray.addView(chip, params);
+        }
+    }
+
+    /** Sends the waiting files one by one, then the text, in the order the person sees them. */
+    private void sendStaged(java.util.List<Uri> picked, String message, EditText input) {
+        String address = contactAddress;
+        String sendCommand = chatRoom ? "room-file-send" : "file-send";
+        String textCommand = chatRoom ? "room-send" : "chat-send";
+        boolean[] failed = {false};
+        ask(() -> {
+            for (Uri uri : picked) {
+                java.io.File copy = null;
+                try {
+                    copy = Attach.prepare(this, uri);
+                    SimpleHost.Answer a = SimpleHost.get().ask(sendCommand, address, copy.getAbsolutePath());
+                    if (a == null || !a.ok) failed[0] = true;
+                } catch (java.io.IOException | RuntimeException e) {
+                    failed[0] = true;
+                } finally {
+                    Attach.clean(copy);
+                }
+            }
+            if (message.isEmpty()) return SimpleHost.get().ask("home");
+            return SimpleHost.get().ask(textCommand, address, escape(message));
         }, answer -> {
-            if (answer == null || !answer.ok) {
+            if (failed[0]) {
                 android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
+            } else if (answer == null || !answer.ok) {
+                note(answer);
             }
             if (screen == Screen.CHAT) loadChat();
         });
+        staged.clear();
+        fillTray();
+        input.setText("");
     }
 
     /** Writes a received file to the document the user chose. */
@@ -234,6 +311,7 @@ public final class SimpleActivity extends Activity {
         Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
         pick.addCategory(Intent.CATEGORY_OPENABLE);
         pick.setType("*/*");
+        pick.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true);
         startActivityForResult(pick, ATTACH);
     }
 
@@ -330,7 +408,23 @@ public final class SimpleActivity extends Activity {
             host.hold();
         }
         if (prefs().getBoolean("background", false)) SimpleService.start(this);
+        // Without this permission (Android 13 and later) no alert is shown or heard at all.
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
+        }
         show(Screen.HOME);
+    }
+
+    /** A short sound for news while the app is open (the background service rings when it runs). */
+    private void beep() {
+        try {
+            android.media.Ringtone tone = android.media.RingtoneManager.getRingtone(this,
+                    android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION));
+            if (tone != null) tone.play();
+        } catch (RuntimeException ignored) {
+            // No sound is better than a crash.
+        }
     }
 
     // ---- views -----------------------------------------------------------------------
@@ -487,6 +581,7 @@ public final class SimpleActivity extends Activity {
         ui.removeCallbacks(refresh);
         ui.removeCallbacks(chatRefresh);
         ui.removeCallbacks(linksRefresh);
+        if (next != Screen.CHAT) staged.clear();
         screen = next;
         switch (next) {
             case WELCOME: welcome(); break;
@@ -740,6 +835,14 @@ public final class SimpleActivity extends Activity {
                 ui.postDelayed(refresh, REFRESH_MS);
                 return;
             }
+            int loud = 0;
+            for (String[] unreadRow : answer.lines) {
+                if (unreadRow.length >= 3 && unreadRow[0].equals("unread") && !(unreadRow.length >= 4 && unreadRow[3].equals("1"))) {
+                    loud += parse(unreadRow[2]);
+                }
+            }
+            if (homeLoud >= 0 && loud > homeLoud && !prefs().getBoolean("background", false)) beep();
+            homeLoud = loud;
             SimpleHost host = SimpleHost.get();
             pause.setText(t(host.userPaused() ? "simple.service.resume" : "simple.service.pause"));
             status.setText(host.userPaused() ? t("simple.service.paused")
@@ -1187,6 +1290,12 @@ public final class SimpleActivity extends Activity {
         chatLog.setPadding(dp(12), dp(8), dp(12), dp(8));
         chatScroll.addView(chatLog);
         root.addView(chatScroll, new LinearLayout.LayoutParams(-1, 0, 1f));
+        chatTrayScroll = new android.widget.HorizontalScrollView(this);
+        chatTrayScroll.setPadding(dp(12), dp(8), dp(12), 0);
+        chatTrayScroll.setHorizontalScrollBarEnabled(false);
+        chatTray = new LinearLayout(this);
+        chatTrayScroll.addView(chatTray);
+        root.addView(chatTrayScroll, new LinearLayout.LayoutParams(-1, -2));
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(8), dp(12), dp(8));
@@ -1199,7 +1308,7 @@ public final class SimpleActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMaxLines(4);
-        if (!chatRoom) {
+        {
             TextView attach = new TextView(this);
             attach.setText("+");
             attach.setTextSize(28);
@@ -1215,6 +1324,10 @@ public final class SimpleActivity extends Activity {
         style(send, true);
         send.setOnClickListener(v -> {
             String message = input.getText().toString().trim();
+            if (!staged.isEmpty()) {
+                sendStaged(new java.util.ArrayList<>(staged), message, input);
+                return;
+            }
             if (message.isEmpty()) return;
             ask(() -> SimpleHost.get().ask(chatRoom ? "room-send" : "chat-send", contactAddress, escape(message)), answer -> {
                 if (answer != null && answer.ok) {
@@ -1231,6 +1344,9 @@ public final class SimpleActivity extends Activity {
         root.addView(row);
         setScreen(root);
         chatShown = -1;
+        pingsSeen = -1;
+        chatSnapshot = null;
+        fillTray();
         loadChat();
     }
 
@@ -1325,7 +1441,15 @@ public final class SimpleActivity extends Activity {
         title.setTextColor(ink());
         cell.addView(title);
         TextView sub = new TextView(this);
-        sub.setText(sizeText(size) + " \u00B7 " + t("simple.file." + (state.equals("offered") && mine ? "waiting" : state)));
+        String progress = chatRoom && mine && f.length >= 11 ? " \u00B7 " + f[10] + "/" + f[9] : "";
+        sub.setText(sizeText(size) + " \u00B7 " + t("simple.file." + (state.equals("offered") && mine ? "waiting" : state)) + progress);
+        if (chatRoom && !mine && f.length >= 9) {
+            TextView author = new TextView(this);
+            author.setText(unescape(f[8]));
+            author.setTextSize(12);
+            author.setTextColor(muted());
+            cell.addView(author, 0);
+        }
         sub.setTextSize(13);
         sub.setTextColor(muted());
         cell.addView(sub);
@@ -1339,7 +1463,8 @@ public final class SimpleActivity extends Activity {
                 return null;
             }, x -> {
                 android.graphics.Bitmap picture = thumbs.get(id);
-                if (picture != null && cell.getChildCount() == 2) {
+                if (picture != null && cell.getTag() == null) {
+                    cell.setTag(id);
                     android.widget.ImageView view = new android.widget.ImageView(this);
                     view.setImageBitmap(picture);
                     view.setAdjustViewBounds(true);
@@ -1394,13 +1519,28 @@ public final class SimpleActivity extends Activity {
     private void loadChat() {
         ask(() -> {
             SimpleHost.Answer log = SimpleHost.get().ask(chatRoom ? "room-log" : "chat-log", contactAddress, "0");
-            if (log != null && !chatRoom) {
-                SimpleHost.Answer files = SimpleHost.get().ask("files", contactAddress);
+            if (log != null) {
+                SimpleHost.Answer files = SimpleHost.get().ask(chatRoom ? "room-files" : "files", contactAddress);
                 if (files != null) log.lines.addAll(files.lines);
             }
             return log;
         }, answer -> {
             if (answer == null || screen != Screen.CHAT) return;
+            StringBuilder same = new StringBuilder();
+            for (String[] f : answer.lines) same.append(String.join("\t", f)).append('\n');
+            String snapshot = same.toString();
+            if (snapshot.equals(chatSnapshot)) {
+                ui.postDelayed(chatRefresh, REFRESH_MS);
+                return;
+            }
+            chatSnapshot = snapshot;
+            int pings = 0;
+            for (String[] f : answer.lines) {
+                if (f.length >= 5 && f[0].equals("msg") && (parse(f[2]) & 4) != 0 && (parse(f[2]) & 1) == 0) pings++;
+            }
+            if (pingsSeen >= 0 && pings > pingsSeen) beep();
+            pingsSeen = pings;
+            int keepY = chatScroll.getScrollY();
             java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
             chatLog.removeAllViews();
             int count = 0;
@@ -1439,6 +1579,8 @@ public final class SimpleActivity extends Activity {
             if (count != chatShown) {
                 chatShown = count;
                 chatScroll.post(() -> chatScroll.fullScroll(View.FOCUS_DOWN));
+            } else {
+                chatScroll.post(() -> chatScroll.scrollTo(0, keepY));
             }
             ui.postDelayed(chatRefresh, REFRESH_MS);
         });
@@ -1620,6 +1762,7 @@ public final class SimpleActivity extends Activity {
         String shown = t("simple.settings.language.system");
         for (String[] language : SimpleText.LANGUAGES) if (language[0].equals(chosen)) shown = language[1];
         LinearLayout general = section(page);
+        button(general, t("simple.backup.title"), v -> show(Screen.BACKUP));
         button(general, t("simple.settings.language") + ": " + shown, v -> {
             String[] names = new String[SimpleText.LANGUAGES.length + 1];
             names[0] = t("simple.settings.language.system");
@@ -1652,7 +1795,7 @@ public final class SimpleActivity extends Activity {
             ask(() -> SimpleHost.get().ask("nick", name), this::note);
         }), true);
         LinearLayout advanced = section(page);
-        CheckBox expert = check(advanced, t("simple.settings.expert"));
+        Button expert = button(advanced, t("simple.settings.expert"), v -> { });
         hint(advanced, t("simple.settings.expert.hint"));
         hint(page, SimpleText.get(this, "simple.version",
                 Collections.singletonMap("version", versionName())));
@@ -1664,15 +1807,15 @@ public final class SimpleActivity extends Activity {
             nick.setText(answer.field("nick"));
             relay.setChecked("1".equals(answer.field("relay")));
             bridge.setChecked("1".equals(answer.field("bridge")));
-            expert.setChecked("1".equals(answer.field("expert")));
+            final boolean expertOn = "1".equals(answer.field("expert"));
             relay.setOnCheckedChangeListener((b, on) ->
                     ask(() -> SimpleHost.get().ask("relay", on ? "1" : "0"), a -> { }));
             bridge.setOnCheckedChangeListener((b, on) -> ask(
-                    () -> SimpleHost.get().ask("settings", on ? "1" : "0", expert.isChecked() ? "1" : "0"),
+                    () -> SimpleHost.get().ask("settings", on ? "1" : "0", expertOn ? "1" : "0"),
                     a -> { }));
-            expert.setOnCheckedChangeListener((b, on) -> {
-                if (!on) {
-                    ask(() -> SimpleHost.get().ask("settings", bridge.isChecked() ? "1" : "0", "0"), a -> { });
+            expert.setOnClickListener(v -> {
+                if (expertOn) {
+                    show(Screen.EXPERT);
                     return;
                 }
                 new AlertDialog.Builder(this)
@@ -1680,8 +1823,7 @@ public final class SimpleActivity extends Activity {
                         .setPositiveButton(t("simple.expert.on"), (d, w) -> ask(
                                 () -> SimpleHost.get().ask("settings", bridge.isChecked() ? "1" : "0", "1"),
                                 a -> show(Screen.EXPERT)))
-                        .setNegativeButton(t("simple.expert.cancel"), (d, w) -> b.setChecked(false))
-                        .setOnCancelListener(d -> b.setChecked(false))
+                        .setNegativeButton(t("simple.expert.cancel"), null)
                         .show();
             });
             background.setOnCheckedChangeListener((b, on) -> {
@@ -1710,6 +1852,8 @@ public final class SimpleActivity extends Activity {
             String target = connect.getText().toString().trim();
             ask(() -> SimpleHost.get().ask("connect", target), this::note);
         });
+        servicesSection(page);
+        socksSection(page);
         EditText expose = field(page, t("expert.expose"), false);
         button(page, t("expert.run"), v -> {
             String[] parts = expose.getText().toString().trim().split("\\s+");
@@ -1722,6 +1866,11 @@ public final class SimpleActivity extends Activity {
             if (parts.length != 3) return;
             ask(() -> SimpleHost.get().ask("dial", parts[0], parts[1], parts[2]), this::note);
         });
+        button(page, t("simple.expert.off"), v -> ask(() -> {
+            SimpleHost.Answer home = SimpleHost.get().ask("home");
+            String bridge = home != null && "1".equals(home.field("bridge")) ? "1" : "0";
+            return SimpleHost.get().ask("settings", bridge, "0");
+        }, a -> show(Screen.SETTINGS)));
         button(page, t("simple.dialog.back"), v -> show(Screen.SETTINGS));
         setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
@@ -1776,6 +1925,117 @@ public final class SimpleActivity extends Activity {
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());
         });
+    }
+
+    /** The proxy port for other programs (expert). */
+    private void socksSection(LinearLayout page) {
+        title(page, t("expert.socks.title"));
+        hint(page, t("expert.socks.hint"));
+        EditText port = field(page, t("expert.socks.port"), false);
+        port.setInputType(InputType.TYPE_CLASS_NUMBER);
+        style(button(page, t("simple.dialog.save"), v -> {
+            String number = port.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("socks-set", number.isEmpty() ? "0" : number), this::note);
+        }), true);
+        ask(() -> SimpleHost.get().ask("socks"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            port.setText(answer.field("socks"));
+        });
+    }
+
+    /** The saved list of local programs offered on the mesh (expert): rows, a form, on and off. */
+    private void servicesSection(LinearLayout page) {
+        title(page, t("expert.svc.title"));
+        hint(page, t("expert.svc.hint"));
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        page.addView(rows, new LinearLayout.LayoutParams(-1, -2));
+        EditText name = field(page, t("expert.svc.name"), false);
+        EditText host = field(page, t("expert.svc.host"), false);
+        host.setText("127.0.0.1");
+        EditText port = field(page, t("expert.svc.port"), false);
+        port.setInputType(InputType.TYPE_CLASS_NUMBER);
+        EditText mesh = field(page, t("expert.svc.mesh"), false);
+        final boolean[] everyone = {false};
+        final String[] editing = {""};
+        Button access = button(page, t("expert.svc.contacts"), v -> { });
+        access.setOnClickListener(v -> {
+            everyone[0] = !everyone[0];
+            access.setText(t(everyone[0] ? "expert.svc.everyone" : "expert.svc.contacts"));
+        });
+        Runnable[] load = new Runnable[1];
+        style(button(page, t("simple.dialog.save"), v -> {
+            String shown = escape(name.getText().toString().trim());
+            String address = host.getText().toString().trim();
+            String number = port.getText().toString().trim();
+            String key = mesh.getText().toString().trim();
+            String old = editing[0];
+            boolean all = everyone[0];
+            ask(() -> SimpleHost.get().ask("service-save", old, shown, address, number, key, all ? "everyone" : "contacts"), a -> {
+                note(a);
+                if (a != null && a.ok) {
+                    editing[0] = key;
+                    load[0].run();
+                }
+            });
+        }), true);
+        button(page, t("expert.svc.add"), v -> {
+            editing[0] = "";
+            name.setText("");
+            host.setText("127.0.0.1");
+            port.setText("");
+            mesh.setText("");
+            everyone[0] = false;
+            access.setText(t("expert.svc.contacts"));
+        });
+        load[0] = () -> ask(() -> SimpleHost.get().ask("services"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            rows.removeAllViews();
+            int count = 0;
+            for (String[] s : answer.lines) {
+                if (s.length < 7 || !s[0].equals("service")) continue;
+                count++;
+                final String key = s[1];
+                final boolean on = s[6].equals("1");
+                LinearLayout cell = new LinearLayout(this);
+                cell.setOrientation(LinearLayout.VERTICAL);
+                cell.setPadding(dp(16), dp(12), dp(16), dp(12));
+                cell.setBackground(rounded(card(), line(), 20));
+                TextView head = new TextView(this);
+                head.setTextSize(16);
+                head.setTypeface(null, android.graphics.Typeface.BOLD);
+                head.setTextColor(ink());
+                head.setText(unescape(s[2]) + (on ? "" : "  (off)"));
+                cell.addView(head);
+                TextView detail = new TextView(this);
+                detail.setTextSize(13);
+                detail.setTextColor(muted());
+                detail.setText(s[3] + ":" + s[4] + "  " + key + "  " + t(s[5].equals("1") ? "expert.svc.everyone" : "expert.svc.contacts"));
+                cell.addView(detail);
+                LinearLayout buttons = new LinearLayout(this);
+                Button toggle = button(buttons, t(on ? "expert.svc.off" : "expert.svc.on"), v -> ask(
+                        () -> SimpleHost.get().ask("service-enable", key, on ? "0" : "1"), a -> load[0].run()));
+                toggle.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+                Button drop = button(buttons, t("expert.svc.remove"), v -> ask(
+                        () -> SimpleHost.get().ask("service-remove", key), a -> load[0].run()));
+                drop.setLayoutParams(new LinearLayout.LayoutParams(0, -2, 1));
+                cell.addView(buttons);
+                cell.setOnClickListener(v -> {
+                    editing[0] = key;
+                    name.setText(unescape(s[2]));
+                    host.setText(s[3]);
+                    port.setText(s[4]);
+                    mesh.setText(key);
+                    everyone[0] = s[5].equals("1");
+                    access.setText(t(everyone[0] ? "expert.svc.everyone" : "expert.svc.contacts"));
+                });
+                LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+                params.setMargins(0, 0, 0, dp(8));
+                rows.addView(cell, params);
+            }
+            if (count == 0) text(rows, t("expert.svc.empty"));
+        });
+        load[0].run();
     }
 
     /** A muted small line under a control. */

@@ -649,6 +649,9 @@ impl Easy {
     }
 
     pub fn room_leave(&mut self, id: &str) -> Result<(), EasyError> {
+        if let (Ok(room), Some(files)) = (self.rooms.room_id(id), self.files.as_mut()) {
+            files.clear_room(&room);
+        }
         self.rooms.leave(id).map_err(EasyError::Room)
     }
 
@@ -816,6 +819,53 @@ impl Easy {
         Ok(())
     }
 
+    /// Shares the file at `path` with the members of a room heard lately (at most eight).
+    /// The result is the file id and the number of members it goes to.
+    pub fn room_file_send(
+        &mut self,
+        room: &str,
+        name: &str,
+        path: &std::path::Path,
+    ) -> Result<(String, usize), EasyError> {
+        let now_ms = seconds().saturating_mul(1000);
+        let id = self.rooms.room_id(room).map_err(EasyError::Room)?;
+        let members = self.rooms.members(room, now_ms).map_err(EasyError::Room)?;
+        let keys = self.rooms.keys();
+        let files = self.files_mut()?;
+        files.set_room_keys(keys);
+        let count = members.len().min(file::ROOM_RECIPIENTS);
+        let file = files
+            .send_room(&members, id, name, path, now_ms)
+            .map_err(EasyError::File)?;
+        Ok((file::id_text(&file), count))
+    }
+
+    /// Files shared in a room, each with the name of its author (empty for the own ones).
+    pub fn room_files(&self, room: &str) -> Result<Vec<(file::Info, String)>, EasyError> {
+        let id = self.rooms.room_id(room).map_err(EasyError::Room)?;
+        let Some(files) = &self.files else {
+            return Ok(Vec::new());
+        };
+        Ok(files
+            .list_room(&id)
+            .into_iter()
+            .map(|info| {
+                let who = if info.outgoing {
+                    String::new()
+                } else {
+                    match self.labels.get(&info.peer).filter(|l| !l.is_empty()) {
+                        Some(label) => label.clone(),
+                        None => names::short_name(
+                            self.names.name_of(&info.peer),
+                            &Address::from_peer_id(&info.peer),
+                        ),
+                    }
+                };
+                (info, who)
+            })
+            .collect())
+    }
+
     /// Transfers with one contact, oldest first.
     pub fn file_list(&self, text: &str) -> Result<Vec<file::Info>, EasyError> {
         let peer = parse_address(text)
@@ -869,6 +919,7 @@ impl Easy {
         self.chat.poll(&mut self.node, &self.trust, &events, now_ms);
         self.rooms.poll(&mut self.node, &events, now_ms);
         if let Some(files) = &mut self.files {
+            files.set_room_keys(self.rooms.keys());
             files.poll(&mut self.node, &self.trust, &events, now_ms);
         }
         events

@@ -58,6 +58,7 @@
     <string name="simple_expert_confirm" formatted="false">Вы получите полный контроль. Неверные настройки могут ухудшить работу приложения.</string>
     <string name="simple_expert_on" formatted="false">Включить</string>
     <string name="simple_expert_cancel" formatted="false">Отмена</string>
+    <string name="simple_expert_off" formatted="false">Выйти из режима эксперта</string>
     <string name="expert_connect" formatted="false">Подключиться (хост:порт или udp:хост:порт)</string>
     <string name="expert_expose" formatted="false">Предложить программу (имя и хост:порт)</string>
     <string name="expert_dial" formatted="false">Использовать программу (адрес, имя и порт)</string>
@@ -171,4 +172,26 @@
     <string name="expert_links" formatted="false">Запомненные связи</string>
     <string name="expert_unlink" formatted="false">Забыть связь (host:port)</string>
     <string name="expert_save" formatted="false">Сохранить</string>
+    <string name="simple_service_saved" formatted="false">Сохранено.</string>
+    <string name="simple_service_down" formatted="false">Сохранено. Сейчас программа не отвечает по этому адресу.</string>
+    <string name="simple_service_invalid" formatted="false">Проверьте имя, адрес и порт.</string>
+    <string name="simple_service_exists" formatted="false">Служба с таким именем в сети уже есть.</string>
+    <string name="simple_service_full" formatted="false">Список заполнен (16 служб).</string>
+    <string name="simple_service_public_local" formatted="false">Служба для всех должна указывать на это устройство (127.0.0.1).</string>
+    <string name="expert_svc_title" formatted="false">Службы, которые вы предлагаете</string>
+    <string name="expert_svc_hint" formatted="false">Программа на этом устройстве (база данных, веб-сервер) становится доступной другим под своим именем в сети. Нажатие на запись открывает её для правки.</string>
+    <string name="expert_svc_empty" formatted="false">Служб пока нет.</string>
+    <string name="expert_svc_add" formatted="false">Добавить службу</string>
+    <string name="expert_svc_name" formatted="false">Название (например, MySQL)</string>
+    <string name="expert_svc_host" formatted="false">Адрес программы (127.0.0.1 это данное устройство)</string>
+    <string name="expert_svc_port" formatted="false">Порт (например, 3306)</string>
+    <string name="expert_svc_mesh" formatted="false">Имя в сети (например, mysql)</string>
+    <string name="expert_svc_contacts" formatted="false">Только мои контакты</string>
+    <string name="expert_svc_everyone" formatted="false">Все</string>
+    <string name="expert_svc_on" formatted="false">Включить</string>
+    <string name="expert_svc_off" formatted="false">Выключить</string>
+    <string name="expert_svc_remove" formatted="false">Удалить</string>
+    <string name="expert_socks_title" formatted="false">Использовать сеть как прокси</string>
+    <string name="expert_socks_port" formatted="false">Порт прокси на этом устройстве (0 = выкл.)</string>
+    <string name="expert_socks_hint" formatted="false">Другие программы используют 127.0.0.1 и этот порт как SOCKS5-прокси (имена пусть разрешает прокси). Служба человека доступна как служба.АДРЕС.indie, например mysql.xxxx.indie; косая черта в имени службы пишется как два дефиса. Для сайтов в интернете нужна нода-шлюз, которая пока не находится автоматически.</string>
 </resources>

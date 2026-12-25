@@ -328,6 +328,31 @@ impl Rooms {
             .ok_or(RoomError::Unknown)
     }
 
+    /// The key of every room that is open, to check the proof of a file offer.
+    pub fn keys(&self) -> HashMap<[u8; 16], [u8; 32]> {
+        self.rooms
+            .iter()
+            .map(|r| (r.invite.id, r.invite.key))
+            .collect()
+    }
+
+    /// The raw id of a room that is open.
+    pub fn room_id(&self, id: &str) -> Result<[u8; 16], RoomError> {
+        Ok(self.rooms[self.find(id)?].invite.id)
+    }
+
+    /// Members heard in the last 200 seconds, the newest first.
+    pub fn members(&self, id: &str, now_ms: u64) -> Result<Vec<PeerId>, RoomError> {
+        let room = &self.rooms[self.find(id)?];
+        let mut heard: Vec<(&PeerId, &u64)> = room
+            .members
+            .iter()
+            .filter(|(_, t)| now_ms.saturating_sub(**t) < MEMBER_TTL_MS)
+            .collect();
+        heard.sort_by(|a, b| b.1.cmp(a.1));
+        Ok(heard.into_iter().map(|(p, _)| *p).collect())
+    }
+
     pub fn invite(&self, id: &str) -> Result<String, RoomError> {
         Ok(self.rooms[self.find(id)?].invite.link())
     }

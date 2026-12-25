@@ -9,6 +9,7 @@ pub mod net;
 pub mod radio;
 #[cfg(not(windows))]
 pub mod service;
+pub mod services;
 
 pub const VERSION: &str = env!("CARGO_PKG_VERSION");
 #[cfg(windows)]

@@ -229,6 +229,24 @@ impl App {
         }
     }
 
+    /// Shares the file at `path` in a room with the members heard lately.
+    pub fn room_file_send(&mut self, room: &str, path: &str) -> Note {
+        let path = std::path::Path::new(path);
+        let name = path
+            .file_name()
+            .and_then(|n| n.to_str())
+            .unwrap_or_default();
+        match self.easy.room_file_send(room, name, path) {
+            Ok((id, count)) => {
+                self.persist();
+                Note::ok("simple.done")
+                    .with("id", &id)
+                    .with("members", &count.to_string())
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
     pub fn file_accept(&mut self, id: &str) -> Note {
         let result = self.easy.file_accept(id);
         self.file_note(result)

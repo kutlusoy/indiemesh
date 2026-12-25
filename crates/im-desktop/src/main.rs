@@ -24,6 +24,7 @@ usage: indiemesh [--data-dir DIR] <command>
   nearby                   list direct neighbours that are not contacts
   expose NAME HOST:PORT    offer a local TCP service (loopback) under NAME
   dial ADDRESS NAME PORT   make NAME of that person appear on 127.0.0.1:PORT
+  socks PORT               SOCKS5 proxy on 127.0.0.1:PORT for other programs (0 turns it off)
   relay on|off             help others reach each other (on by default)
   contacts                 list contacts
   chat ADDRESS [TEXT]      send a text to a contact, or show the conversation
@@ -167,6 +168,7 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
         ["connect", target] => note(&["connect", target]),
         ["expose", name, target] => note(&["expose", name, target]),
         ["dial", address, name, port] => note(&["dial", address, name, port]),
+        ["socks", port] => note(&["socks-set", port]),
         ["relay", state @ ("on" | "off")] => {
             note(&["relay", if *state == "on" { "1" } else { "0" }])
         }

@@ -30,13 +30,22 @@ pub const MAX_ACTIVE: usize = 8;
 /// Octets of files kept (sent and received).
 pub const MAX_STORE: u64 = 256 << 20;
 pub const MAX_NAME: usize = 64;
+/// The largest file in a room, the most transfers in flight there and the most members one
+/// file goes to.
+pub const MAX_ROOM_FILE: u32 = 4 << 20;
+pub const MAX_ACTIVE_ROOM: usize = 32;
+pub const ROOM_RECIPIENTS: usize = 8;
 const VERSION: u8 = 1;
-/// The saved list: version 2 adds the time of each transfer; version 1 is still read.
-const LIST_VERSION: u8 = 2;
+/// The saved list: version 2 adds the time of each transfer, version 3 the room; older ones are still read.
+const LIST_VERSION: u8 = 3;
 pub const OFFER: u8 = 1;
 pub const ACCEPT: u8 = 2;
 pub const REFUSE: u8 = 3;
 pub const DONE: u8 = 4;
+/// An OFFER for a room: the same fields, then the room id (16) and a proof (16).
+pub const OFFER_ROOM: u8 = 5;
+const ROOM_TAIL: usize = 32;
+const ROOM_FILE_LABEL: &[u8] = b"IndieMesh/IM-0052/v1/room-file:";
 const OFFER_HEAD: usize = 47;
 const REPLY: usize = 14;
 const CHUNK: usize = 4096;
@@ -98,6 +107,11 @@ pub struct Info {
     pub done: u32,
     /// When it was sent or offered, in milliseconds on this device's clock.
     pub time_ms: u64,
+    /// The room it was shared in, if any.
+    pub room: Option<[u8; 16]>,
+    /// For a file sent to a room, in `list_room`: members it went to and members that have it.
+    pub recipients: u8,
+    pub delivered: u8,
 }
 
 enum Stage {
@@ -128,6 +142,7 @@ struct Item {
 
 pub struct Files {
     dir: PathBuf,
+    room_keys: HashMap<[u8; 16], [u8; 32]>,
     items: Vec<Item>,
     heads: HashMap<ChannelId, Vec<u8>>,
     changed: bool,
@@ -188,7 +203,56 @@ pub fn encode_offer(id: &FileId, size: u32, hash: &[u8; 32], name: &str) -> Vec<
 
 /// The octets an OFFER needs in all, once its head is there.
 fn offer_len(head: &[u8]) -> Option<usize> {
-    (head.len() >= OFFER_HEAD).then(|| OFFER_HEAD + usize::from(head[OFFER_HEAD - 1]))
+    (head.len() >= OFFER_HEAD).then(|| {
+        let tail = if head[1] == OFFER_ROOM { ROOM_TAIL } else { 0 };
+        OFFER_HEAD + usize::from(head[OFFER_HEAD - 1]) + tail
+    })
+}
+
+/// The proof that a sender holds the key of a room: the first 16 octets of HMAC-SHA-256 under
+/// the key over the label, the room, the sender, the file id and the content hash.
+pub fn room_proof(
+    key: &[u8; 32],
+    room: &[u8; 16],
+    sender: &PeerId,
+    id: &FileId,
+    hash: &[u8; 32],
+) -> [u8; 16] {
+    crate::room::hmac(key, &[ROOM_FILE_LABEL, room, sender.as_bytes(), id, hash])
+}
+
+pub fn encode_room_offer(
+    id: &FileId,
+    size: u32,
+    hash: &[u8; 32],
+    name: &str,
+    room: &[u8; 16],
+    proof: &[u8; 16],
+) -> Vec<u8> {
+    let mut out = encode_offer(id, size, hash, name);
+    out[1] = OFFER_ROOM;
+    out.extend_from_slice(room);
+    out.extend_from_slice(proof);
+    out
+}
+
+/// An OFFER of kind 5: the offer fields, the room and the proof.
+#[allow(clippy::type_complexity)]
+pub fn decode_room_offer(
+    bytes: &[u8],
+) -> Option<((FileId, u32, [u8; 32], String), [u8; 16], [u8; 16])> {
+    if offer_len(bytes)? != bytes.len() || bytes[0] != VERSION || bytes[1] != OFFER_ROOM {
+        return None;
+    }
+    let split = bytes.len() - ROOM_TAIL;
+    let mut plain = bytes[..split].to_vec();
+    plain[1] = OFFER;
+    let offer = decode_offer(&plain)?;
+    Some((
+        offer,
+        bytes[split..split + 16].try_into().expect("16"),
+        bytes[split + 16..].try_into().expect("16"),
+    ))
 }
 
 pub fn decode_offer(bytes: &[u8]) -> Option<(FileId, u32, [u8; 32], String)> {
@@ -258,6 +322,7 @@ impl Files {
         fs::create_dir_all(&dir)?;
         Ok(Self {
             dir,
+            room_keys: HashMap::new(),
             items: Vec::new(),
             heads: HashMap::new(),
             changed: false,
@@ -276,6 +341,15 @@ impl Files {
         self.items
             .iter()
             .filter(|i| !matches!(i.info.state, State::Refused | State::Failed))
+            .filter(|i| {
+                // A file sent to several members is one stored copy.
+                !i.info.outgoing
+                    || self
+                        .items
+                        .iter()
+                        .find(|j| j.info.id == i.info.id)
+                        .is_some_and(|j| std::ptr::eq(j, *i))
+            })
             .map(|i| u64::from(i.info.size))
             .sum()
     }
@@ -287,12 +361,71 @@ impl Files {
             .count()
     }
 
+    /// Hands over the keys of the rooms that are joined; offers with a proof for one of them are served.
+    pub fn set_room_keys(&mut self, keys: HashMap<[u8; 16], [u8; 32]>) {
+        self.room_keys = keys;
+    }
+
+    /// Transfers with one contact, outside rooms.
     pub fn list(&self, peer: &PeerId) -> Vec<Info> {
         self.items
             .iter()
-            .filter(|i| i.info.peer == *peer)
+            .filter(|i| i.info.peer == *peer && i.info.room.is_none())
             .map(|i| i.info.clone())
             .collect()
+    }
+
+    /// Transfers of one room: received ones by author, and each sent file once, with the
+    /// number of members it went to and the number that have it.
+    pub fn list_room(&self, room: &[u8; 16]) -> Vec<Info> {
+        let mut out: Vec<Info> = Vec::new();
+        for item in self
+            .items
+            .iter()
+            .filter(|i| i.info.room.as_ref() == Some(room))
+        {
+            let info = &item.info;
+            if !info.outgoing {
+                out.push(info.clone());
+                continue;
+            }
+            match out.iter_mut().find(|o| o.outgoing && o.id == info.id) {
+                Some(card) => {
+                    card.recipients += 1;
+                    card.delivered += u8::from(info.state == State::Done);
+                    card.done = card.done.max(info.done);
+                    if !info.state.finished() {
+                        card.state = if info.state == State::Active || card.state == State::Active {
+                            State::Active
+                        } else {
+                            State::Waiting
+                        };
+                    } else if card.state.finished() && info.state == State::Done {
+                        card.state = State::Done;
+                    }
+                }
+                None => {
+                    let mut card = info.clone();
+                    card.recipients = 1;
+                    card.delivered = u8::from(info.state == State::Done);
+                    out.push(card);
+                }
+            }
+        }
+        out
+    }
+
+    /// Forgets the transfers of a room that ended and deletes their files.
+    pub fn clear_room(&mut self, room: &[u8; 16]) {
+        let ids: Vec<FileId> = self
+            .items
+            .iter()
+            .filter(|i| i.info.room.as_ref() == Some(room))
+            .map(|i| i.info.id)
+            .collect();
+        for id in ids {
+            self.remove(&id);
+        }
     }
 
     pub fn info(&self, id: &FileId) -> Option<Info> {
@@ -321,7 +454,14 @@ impl Files {
         for item in kept {
             out.extend_from_slice(item.info.peer.as_bytes());
             out.extend_from_slice(&item.info.id);
-            out.push(u8::from(item.info.outgoing) | (u8::from(item.accepted) << 1));
+            out.push(
+                u8::from(item.info.outgoing)
+                    | (u8::from(item.accepted) << 1)
+                    | (u8::from(item.info.room.is_some()) << 2),
+            );
+            if let Some(room) = &item.info.room {
+                out.extend_from_slice(room);
+            }
             out.push(u8::from(item.info.state == State::Done));
             out.extend_from_slice(&item.info.time_ms.to_be_bytes());
             out.extend_from_slice(&item.info.size.to_be_bytes());
@@ -355,6 +495,11 @@ impl Files {
                 PeerId::decode(take(im_core::identity::PEER_ID_LEN)?).map_err(|_| FileError::Io)?;
             let id: FileId = take(8)?.try_into().expect("eight");
             let flags = take(1)?[0];
+            let room: Option<[u8; 16]> = if version >= 3 && flags & 4 != 0 {
+                Some(take(16)?.try_into().expect("16"))
+            } else {
+                None
+            };
             let done = take(1)?[0] == 1;
             let saved_ms = if version >= 2 {
                 u64::from_be_bytes(take(8)?.try_into().expect("eight"))
@@ -365,7 +510,11 @@ impl Files {
             let hash: [u8; 32] = take(32)?.try_into().expect("32");
             let length = usize::from(take(1)?[0]);
             let name = std::str::from_utf8(take(length)?).map_err(|_| FileError::Io)?;
-            if !valid_name(name) || size == 0 || size > MAX_FILE || flags > 3 || items.len() >= 1024
+            if !valid_name(name)
+                || size == 0
+                || size > MAX_FILE
+                || flags > if version >= 3 { 7 } else { 3 }
+                || items.len() >= 1024
             {
                 return Err(FileError::Io);
             }
@@ -397,6 +546,9 @@ impl Files {
                     } else {
                         modified_ms(&self.path(&id))
                     },
+                    room,
+                    recipients: 0,
+                    delivered: 0,
                 },
                 hash,
                 channel: None,
@@ -423,7 +575,7 @@ impl Files {
         let ids: Vec<FileId> = self
             .items
             .iter()
-            .filter(|i| i.info.peer == *peer)
+            .filter(|i| i.info.peer == *peer && i.info.room.is_none())
             .map(|i| i.info.id)
             .collect();
         for id in ids {
@@ -444,14 +596,51 @@ impl Files {
         source: &Path,
         now_ms: u64,
     ) -> Result<FileId, FileError> {
+        self.queue(&[peer], None, name, source, now_ms)
+    }
+
+    /// Queues one file for several members of a room: one stored copy, one transfer each.
+    pub fn send_room(
+        &mut self,
+        peers: &[PeerId],
+        room: [u8; 16],
+        name: &str,
+        source: &Path,
+        now_ms: u64,
+    ) -> Result<FileId, FileError> {
+        let peers = &peers[..peers.len().min(ROOM_RECIPIENTS)];
+        if peers.is_empty() || !self.room_keys.contains_key(&room) {
+            return Err(FileError::NoFile);
+        }
+        self.queue(peers, Some(room), name, source, now_ms)
+    }
+
+    fn queue(
+        &mut self,
+        peers: &[PeerId],
+        room: Option<[u8; 16]>,
+        name: &str,
+        source: &Path,
+        now_ms: u64,
+    ) -> Result<FileId, FileError> {
         if !valid_name(name) {
             return Err(FileError::InvalidName);
         }
         let size = fs::metadata(source)?.len();
-        if size == 0 || size > u64::from(MAX_FILE) {
+        let limit = if room.is_some() {
+            MAX_ROOM_FILE
+        } else {
+            MAX_FILE
+        };
+        if size == 0 || size > u64::from(limit) {
             return Err(FileError::InvalidSize);
         }
-        if self.active() >= MAX_ACTIVE {
+        let room_limit = if room.is_some() {
+            MAX_ACTIVE_ROOM
+        } else {
+            MAX_ACTIVE
+        };
+        if self.active() + peers.len() > room_limit {
             return Err(FileError::TooMany);
         }
         if self.stored() + size > MAX_STORE {
@@ -467,29 +656,34 @@ impl Files {
                 return Err(FileError::Io);
             }
         };
-        self.items.push(Item {
-            info: Info {
-                id,
-                peer,
-                outgoing: true,
-                name: name.to_owned(),
-                size: size as u32,
-                state: State::Waiting,
-                done: 0,
-                time_ms: now_ms,
-            },
-            hash,
-            channel: None,
-            stage: Stage::Idle,
-            tx: Vec::new(),
-            rx: Vec::new(),
-            accepted: false,
-            file: None,
-            read: 0,
-            retry_at: 0,
-            tries: 0,
-            closing: false,
-        });
+        for peer in peers {
+            self.items.push(Item {
+                info: Info {
+                    id,
+                    peer: *peer,
+                    outgoing: true,
+                    name: name.to_owned(),
+                    size: size as u32,
+                    state: State::Waiting,
+                    done: 0,
+                    time_ms: now_ms,
+                    room,
+                    recipients: 0,
+                    delivered: 0,
+                },
+                hash,
+                channel: None,
+                stage: Stage::Idle,
+                tx: Vec::new(),
+                rx: Vec::new(),
+                accepted: false,
+                file: None,
+                read: 0,
+                retry_at: 0,
+                tries: 0,
+                closing: false,
+            });
+        }
         self.changed = true;
         Ok(id)
     }
@@ -564,6 +758,7 @@ impl Files {
         now_ms: u64,
     ) {
         let _ = node.listen(service());
+        let me = node.peer_id();
         for event in events {
             match event {
                 Event::Incoming {
@@ -571,7 +766,9 @@ impl Files {
                     service: id,
                     ..
                 } if *id == service() => {
-                    if allowed(trust, &channel.peer()) && node.accept(*channel).is_ok() {
+                    // A stranger may be a member of a room; the offer decides.
+                    let open = allowed(trust, &channel.peer()) || !self.room_keys.is_empty();
+                    if open && self.heads.len() < 32 && node.accept(*channel).is_ok() {
                         self.heads.insert(*channel, Vec::new());
                     } else {
                         let _ = node.reject(*channel, Reason::Refused);
@@ -581,12 +778,26 @@ impl Files {
                     for item in &mut self.items {
                         if item.channel == Some(*channel) && matches!(item.stage, Stage::Opening) {
                             item.stage = Stage::AwaitAnswer;
-                            item.tx.extend(encode_offer(
-                                &item.info.id,
-                                item.info.size,
-                                &item.hash,
-                                &item.info.name,
-                            ));
+                            let key = item
+                                .info
+                                .room
+                                .and_then(|r| self.room_keys.get(&r).map(|k| (r, k)));
+                            item.tx.extend(match key {
+                                Some((room, key)) => encode_room_offer(
+                                    &item.info.id,
+                                    item.info.size,
+                                    &item.hash,
+                                    &item.info.name,
+                                    &room,
+                                    &room_proof(key, &room, &me, &item.info.id, &item.hash),
+                                ),
+                                None => encode_offer(
+                                    &item.info.id,
+                                    item.info.size,
+                                    &item.hash,
+                                    &item.info.name,
+                                ),
+                            });
                         }
                     }
                 }
@@ -675,15 +886,22 @@ impl Files {
             }
             if let Some(len) = offer_len(&head).filter(|len| head.len() >= *len) {
                 let rest = head.split_off(len);
-                match decode_offer(&head) {
-                    Some(offer) if allowed(trust, &peer) => {
-                        self.offered(node, channel, offer, rest, now_ms);
+                let plain = decode_offer(&head).filter(|_| allowed(trust, &peer));
+                let room = decode_room_offer(&head).filter(|(offer, room, proof)| {
+                    self.room_keys.get(room).is_some_and(|key| {
+                        *proof == room_proof(key, room, &peer, &offer.0, &offer.2)
+                    })
+                });
+                match (plain, room) {
+                    (Some(offer), _) => self.offered(node, channel, offer, None, rest, now_ms),
+                    (None, Some((offer, room, _))) => {
+                        self.offered(node, channel, offer, Some(room), rest, now_ms);
                     }
                     _ => {
                         let _ = node.reset(channel);
                     }
                 }
-            } else if keep && head.len() <= OFFER_HEAD + MAX_NAME {
+            } else if keep && head.len() <= OFFER_HEAD + MAX_NAME + ROOM_TAIL {
                 self.heads.insert(channel, head);
             } else {
                 let _ = node.reset(channel);
@@ -696,6 +914,7 @@ impl Files {
         node: &mut Node,
         channel: ChannelId,
         offer: (FileId, u32, [u8; 32], String),
+        room: Option<[u8; 16]>,
         rest: Vec<u8>,
         now_ms: u64,
     ) {
@@ -725,9 +944,14 @@ impl Files {
             self.changed = true;
             return;
         }
+        let (largest, limit) = if room.is_some() {
+            (MAX_ROOM_FILE, MAX_ACTIVE_ROOM)
+        } else {
+            (MAX_FILE, MAX_ACTIVE)
+        };
         let refuse = size == 0
-            || size > MAX_FILE
-            || self.active() >= MAX_ACTIVE
+            || size > largest
+            || self.active() >= limit
             || self.stored() + u64::from(size) > MAX_STORE;
         let mut item = Item {
             info: Info {
@@ -739,6 +963,9 @@ impl Files {
                 state: State::Offered,
                 done: 0,
                 time_ms: now_ms,
+                room,
+                recipients: 0,
+                delivered: 0,
             },
             hash,
             channel: Some(channel),

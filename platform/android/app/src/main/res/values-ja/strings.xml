@@ -58,6 +58,7 @@
     <string name="simple_expert_confirm" formatted="false">すべてを自分で制御できます。設定を誤るとアプリの動作が悪くなることがあります。</string>
     <string name="simple_expert_on" formatted="false">オンにする</string>
     <string name="simple_expert_cancel" formatted="false">キャンセル</string>
+    <string name="simple_expert_off" formatted="false">エキスパートモードを終了</string>
     <string name="expert_connect" formatted="false">接続（ホスト:ポート または udp:ホスト:ポート）</string>
     <string name="expert_expose" formatted="false">プログラムを公開（名前とホスト:ポート）</string>
     <string name="expert_dial" formatted="false">プログラムを利用（アドレス、名前、ポート）</string>
@@ -171,4 +172,26 @@
     <string name="expert_links" formatted="false">記憶した接続</string>
     <string name="expert_unlink" formatted="false">接続を忘れる (host:port)</string>
     <string name="expert_save" formatted="false">保存</string>
+    <string name="simple_service_saved" formatted="false">保存しました。</string>
+    <string name="simple_service_down" formatted="false">保存しました。今はそのアドレスでプログラムが応答しません。</string>
+    <string name="simple_service_invalid" formatted="false">名前、アドレス、ポートを確認してください。</string>
+    <string name="simple_service_exists" formatted="false">その名前のサービスはすでにあります。</string>
+    <string name="simple_service_full" formatted="false">リストがいっぱいです（16件）。</string>
+    <string name="simple_service_public_local" formatted="false">全員向けのサービスはこの端末（127.0.0.1）を指す必要があります。</string>
+    <string name="expert_svc_title" formatted="false">公開しているサービス</string>
+    <string name="expert_svc_hint" formatted="false">この端末のプログラム（データベースやWebサーバー）を、ネットワーク上の名前で他の人が使えるようにします。項目をタップすると編集できます。</string>
+    <string name="expert_svc_empty" formatted="false">まだサービスがありません。</string>
+    <string name="expert_svc_add" formatted="false">サービスを追加</string>
+    <string name="expert_svc_name" formatted="false">名前（例: MySQL）</string>
+    <string name="expert_svc_host" formatted="false">プログラムのアドレス（127.0.0.1 はこの端末）</string>
+    <string name="expert_svc_port" formatted="false">ポート（例: 3306）</string>
+    <string name="expert_svc_mesh" formatted="false">ネットワーク上の名前（例: mysql）</string>
+    <string name="expert_svc_contacts" formatted="false">連絡先のみ</string>
+    <string name="expert_svc_everyone" formatted="false">全員</string>
+    <string name="expert_svc_on" formatted="false">オンにする</string>
+    <string name="expert_svc_off" formatted="false">オフにする</string>
+    <string name="expert_svc_remove" formatted="false">削除</string>
+    <string name="expert_socks_title" formatted="false">ネットワークをプロキシとして使う</string>
+    <string name="expert_socks_port" formatted="false">この端末のプロキシポート（0 = オフ）</string>
+    <string name="expert_socks_hint" formatted="false">他のプログラムは 127.0.0.1 とこのポートを SOCKS5 プロキシとして設定します（名前解決はプロキシに任せます）。相手のサービスには サービス名.アドレス.indie（例: mysql.xxxx.indie）で接続します。サービス名のスラッシュはハイフン2つで書きます。インターネットのサイトにはゲートウェイのノードが必要で、まだ自動では見つかりません。</string>
 </resources>

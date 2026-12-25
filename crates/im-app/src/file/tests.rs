@@ -219,3 +219,119 @@ fn a_list_saved_without_times_is_still_read() {
     assert!(info.time_ms > 0);
     assert!(old.restore(&v1[..v1.len() - 1]).is_err());
 }
+
+fn stranger_pair(name: &str) -> (Side, Side, PeerId, PeerId) {
+    let (mut a, mut b) = (side(1, &format!("{name}a")), side(2, &format!("{name}b")));
+    let (pa, pb) = (a.node.peer_id(), b.node.peer_id());
+    step(&mut a, &mut b, 0);
+    join(&mut a.node, &mut b.node);
+    (a, b, pa, pb)
+}
+
+const ROOM: [u8; 16] = [7; 16];
+const KEY: [u8; 32] = [9; 32];
+
+fn keys(key: [u8; 32]) -> HashMap<[u8; 16], [u8; 32]> {
+    HashMap::from([(ROOM, key)])
+}
+
+#[test]
+fn a_room_offer_survives_the_wire_and_the_proof_binds_sender_and_content() {
+    let id = [1u8; 8];
+    let hash = [2u8; 32];
+    let sender = key(1).peer_id().unwrap();
+    let other = key(2).peer_id().unwrap();
+    let proof = room_proof(&KEY, &ROOM, &sender, &id, &hash);
+    let bytes = encode_room_offer(&id, 500, &hash, "a.png", &ROOM, &proof);
+    assert_eq!(bytes[1], OFFER_ROOM);
+    let ((got, size, h, name), room, p) = decode_room_offer(&bytes).unwrap();
+    assert_eq!(
+        (got, size, h, name.as_str(), room, p),
+        (id, 500, hash, "a.png", ROOM, proof)
+    );
+    assert!(decode_room_offer(&bytes[..bytes.len() - 1]).is_none());
+    assert!(decode_offer(&bytes).is_none());
+    assert_ne!(proof, room_proof(&KEY, &ROOM, &other, &id, &hash));
+    assert_ne!(proof, room_proof(&KEY, &ROOM, &sender, &id, &[3u8; 32]));
+    assert_ne!(proof, room_proof(&[8u8; 32], &ROOM, &sender, &id, &hash));
+}
+
+#[test]
+fn the_room_offer_matches_the_pinned_vector() {
+    let sender = key(1).peer_id().unwrap();
+    let (id, hash) = ([5u8; 8], [6u8; 32]);
+    let proof = room_proof(&[4; 32], &[3; 16], &sender, &id, &hash);
+    let bytes = encode_room_offer(&id, 1000, &hash, "a.jpg", &[3; 16], &proof);
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hex, "01050505050505050505000003e8060606060606060606060606060606060606060606060606060606060606060605612e6a7067030303030303030303030303030303036b99b0ac3a4b4ebfee766047be396834");
+}
+
+#[test]
+fn members_who_are_no_contacts_get_a_picture_of_the_room() {
+    let (mut a, mut b, _pa, pb) = stranger_pair("room");
+    a.files.set_room_keys(keys(KEY));
+    b.files.set_room_keys(keys(KEY));
+    let (path, data) = source("room-src", 50_000);
+    let id = a.files.send_room(&[pb], ROOM, "p.jpg", &path, 1).unwrap();
+    assert!(run(&mut a, &mut b, 1, 3000, |a, _| state(a, &id) == State::Done));
+    assert_eq!(fs::read(b.files.stored_path(&id).unwrap()).unwrap(), data);
+    let card = &a.files.list_room(&ROOM)[0];
+    assert_eq!(
+        (card.recipients, card.delivered, card.state),
+        (1, 1, State::Done)
+    );
+    assert_eq!(b.files.list_room(&ROOM).len(), 1);
+    assert!(b.files.list(&a.node.peer_id()).is_empty());
+}
+
+#[test]
+fn a_wrong_key_or_a_stranger_without_the_room_gets_nothing() {
+    let (mut a, mut b, _pa, pb) = stranger_pair("wrong");
+    a.files.set_room_keys(keys(KEY));
+    b.files.set_room_keys(keys([1; 32]));
+    let (path, _) = source("wrong-src", 1000);
+    let id = a.files.send_room(&[pb], ROOM, "p.jpg", &path, 1).unwrap();
+    assert!(!run(&mut a, &mut b, 1, 1500, |a, _| state(a, &id) == State::Done));
+    assert!(b.files.list_room(&ROOM).is_empty());
+
+    let (mut c, mut d, _pc, pd) = stranger_pair("plain");
+    c.files.set_room_keys(keys(KEY));
+    let (path, _) = source("plain-src", 1000);
+    let id = c.files.send_room(&[pd], ROOM, "p.jpg", &path, 1).unwrap();
+    assert!(!run(&mut c, &mut d, 1, 1500, |c, _| state(c, &id) == State::Done));
+    assert!(d.files.list_room(&ROOM).is_empty());
+}
+
+#[test]
+fn a_room_takes_only_small_files_and_few_members() {
+    let (mut a, _b, _pa, pb) = stranger_pair("limit");
+    a.files.set_room_keys(keys(KEY));
+    let (big, _) = source("limit-big", MAX_ROOM_FILE as usize + 1);
+    assert_eq!(
+        a.files.send_room(&[pb], ROOM, "big.bin", &big, 1),
+        Err(FileError::InvalidSize)
+    );
+    let (small, _) = source("limit-small", 100);
+    assert_eq!(
+        a.files.send_room(&[pb], [5; 16], "s.bin", &small, 1),
+        Err(FileError::NoFile)
+    );
+    let many: Vec<PeerId> = (10..30).map(|s| key(s).peer_id().unwrap()).collect();
+    a.files.send_room(&many, ROOM, "s.bin", &small, 1).unwrap();
+    assert_eq!(a.files.items.len(), ROOM_RECIPIENTS);
+}
+
+#[test]
+fn the_saved_list_keeps_the_room() {
+    let (mut a, _b, _pa, pb) = stranger_pair("save");
+    a.files.set_room_keys(keys(KEY));
+    let (small, _) = source("save-src", 100);
+    let id = a.files.send_room(&[pb], ROOM, "s.bin", &small, 1).unwrap();
+    let bytes = a.files.save();
+    let mut again = Files::new(a.files.dir.clone()).unwrap();
+    again.restore(&bytes).unwrap();
+    assert_eq!(again.info(&id).unwrap().room, Some(ROOM));
+    assert!(again.list(&pb).is_empty());
+    a.files.clear_room(&ROOM);
+    assert!(a.files.list_room(&ROOM).is_empty());
+}

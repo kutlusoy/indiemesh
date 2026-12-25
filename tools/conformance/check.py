@@ -163,6 +163,9 @@ def check_chat(rows):
     check(offer.hex() == find(rows, "File OFFER")[0], "file offer")
     check((bytes([1, 2]) + bytes([5]) * 8 + struct.pack(">I", 300)).hex() == find(rows, "File ACCEPT")[0], "file accept")
     check((bytes([1, 4]) + bytes([5]) * 8 + struct.pack(">I", 0)).hex() == find(rows, "File DONE")[0], "file done")
+    proof = hmac.new(key, b"IndieMesh/IM-0052/v1/room-file:" + rid + a + bytes([5]) * 8 + bytes([6]) * 32, "sha256").digest()[:16]
+    room_offer = bytes([1, 5]) + offer[2:] + rid + proof
+    check(room_offer.hex() == find(rows, "Room file OFFER")[0], "room file offer")
     data = bytes([1]) + rid + key + struct.pack(">I", 60) + bytes([4]) + b"Hike"
     check(base64.b32encode(data).decode().lower().rstrip("=") == find(rows, "Room invite")[0], "room invite")
 

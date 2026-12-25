@@ -145,6 +145,7 @@ Pinned by the same file ([Chat](IM-Applications.md#36-chat), rooms). Identities 
 | File OFFER: id `05 x 8`, size 1000, SHA-256 field `06 x 32`, name `a.jpg` | `01010505050505050505000003e8060606060606060606060606060606060606060606060606060606060606060605612e6a7067` |
 | File ACCEPT: id `05 x 8`, offset 300 | `010205050505050505050000012c` |
 | File DONE: id `05 x 8` | `0104050505050505050500000000` |
+| Room file OFFER (kind 5) of A: the file OFFER above, then room id `03 x 16` and the proof (label `IndieMesh/IM-0052/v1/room-file:`, room id, A, file id, SHA-256 field; room key `04 x 32`) | `01050505050505050505000003e8060606060606060606060606060606060606060606060606060606060606060605612e6a7067030303030303030303030303030303036b99b0ac3a4b4ebfee766047be396834` |
 | Room invite, the text after `indiemesh-room:` (base32, lower case) | `aebqgaydambqgaydambqgaydambqibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaeaqcaibaaaaadybcinfvwk` |
 | Room presence tag of A (label `IndieMesh/IM-0052/v1/room-presence:`, room id, A) | `de1c2c22b297c8a3a60fec234f5343ca` |
 | Room JOIN, opener A, acceptor B (label `IndieMesh/IM-0052/v1/room-join:`, room id, A, B) | `010103030303030303030303030303030303d89e2c05a2b3a2b0dc4ca8bab3315906` |

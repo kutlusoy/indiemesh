@@ -4,6 +4,17 @@
 
 use crate::model::{address_text, App, Note};
 
+/// A local program offered on the mesh (expert: services).
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Service {
+    pub name: String,
+    pub host: String,
+    pub port: u16,
+    pub mesh: String,
+    pub everyone: bool,
+    pub enabled: bool,
+}
+
 /// What the commands can ask of the network side.
 pub trait Dialer {
     fn connect(&mut self, app: &mut App, target: &str) -> Note;
@@ -15,6 +26,27 @@ pub trait Dialer {
     /// Makes service `name` of the person at `address` appear on a local
     /// loopback port.
     fn dial(&mut self, _app: &mut App, _address: &str, _name: &str, _port: &str) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// The loopback port of the SOCKS5 proxy, 0 when it is off.
+    fn socks_port(&self) -> u16 {
+        0
+    }
+    fn set_socks(&mut self, _app: &mut App, _port: u16) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// The saved list of offered services.
+    fn services(&self) -> Vec<Service> {
+        Vec::new()
+    }
+    /// Adds a service, or replaces the one whose mesh name is `old`.
+    fn service_save(&mut self, _app: &mut App, _old: &str, _service: Service) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    fn service_enable(&mut self, _app: &mut App, _mesh: &str, _on: bool) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    fn service_remove(&mut self, _app: &mut App, _mesh: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
     /// The addresses remembered for reconnecting (expert: links).
@@ -60,6 +92,43 @@ pub fn run(
         ("connect", [target]) => note(&net.connect(app, target)),
         ("expose", [name, target]) => note(&net.expose(app, name, target)),
         ("dial", [address, name, port]) => note(&net.dial(app, address, name, port)),
+        ("socks", []) => format!("ok\nsocks\t{}\n", net.socks_port()),
+        ("socks-set", [port]) => match port.parse::<u16>() {
+            Ok(port) => note(&net.set_socks(app, port)),
+            Err(_) => err("simple.service.invalid"),
+        },
+        ("services", []) => {
+            let mut out = String::from("ok\n");
+            for s in net.services() {
+                out.push_str(&format!(
+                    "service\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                    s.mesh,
+                    escape(&s.name),
+                    s.host,
+                    s.port,
+                    u8::from(s.everyone),
+                    u8::from(s.enabled)
+                ));
+            }
+            out
+        }
+        ("service-save", [old, name, host, port, mesh, access]) => match port.parse::<u16>() {
+            Ok(port) => note(&net.service_save(
+                app,
+                old,
+                Service {
+                    name: unescape(name),
+                    host: (*host).to_owned(),
+                    port,
+                    mesh: (*mesh).to_owned(),
+                    everyone: *access == "everyone",
+                    enabled: true,
+                },
+            )),
+            Err(_) => err("simple.service.invalid"),
+        },
+        ("service-enable", [mesh, on]) => note(&net.service_enable(app, mesh, *on == "1")),
+        ("service-remove", [mesh]) => note(&net.service_remove(app, mesh)),
         ("nearby", []) => {
             let mut out = String::from("ok\n");
             for (address, name) in net.nearby(app) {
@@ -136,6 +205,29 @@ pub fn run(
         ("chat-clear", [address]) => note(&app.chat_clear(address)),
         ("chat-log", [address, since]) => chat_log(app, address, since),
         ("file-send", [address, path]) => note(&app.file_send(address, path)),
+        ("room-file-send", [room, path]) => note(&app.room_file_send(room, path)),
+        ("room-files", [room]) => match app.easy().room_files(room) {
+            Ok(list) => {
+                let mut out = String::from("ok\n");
+                for (f, author) in list {
+                    out.push_str(&format!(
+                        "file\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\t{}\n",
+                        im_app::file::id_text(&f.id),
+                        u8::from(f.outgoing),
+                        f.size,
+                        f.done,
+                        state_word(f.state),
+                        escape(&f.name),
+                        f.time_ms,
+                        escape(&author),
+                        f.recipients,
+                        f.delivered
+                    ));
+                }
+                out
+            }
+            Err(_) => err("simple.error.room"),
+        },
         ("file-accept", [id]) => note(&app.file_accept(id)),
         ("file-refuse", [id]) => note(&app.file_refuse(id)),
         ("file-remove", [id]) => note(&app.file_remove(id)),
@@ -542,6 +634,11 @@ mod tests {
         assert_eq!(
             ask("room-new", &["", "2"], &mut quit),
             "err\tsimple.error.room\n"
+        );
+        assert_eq!(ask("room-files", &[&id], &mut quit), "ok\n");
+        assert_eq!(
+            ask("room-file-send", &[&id, "/nonexistent"], &mut quit),
+            "err\tsimple.error.file\n"
         );
         assert_eq!(ask("room-leave", &[&id], &mut quit), "ok\tsimple.done\n");
         assert_eq!(

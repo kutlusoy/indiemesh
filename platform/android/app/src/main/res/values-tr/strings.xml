@@ -58,6 +58,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_expert_confirm" formatted="false">Tam denetim sizde olur. Yanlış ayarlar uygulamayı kötüleştirebilir.</string>
     <string name="simple_expert_on" formatted="false">Aç</string>
     <string name="simple_expert_cancel" formatted="false">İptal</string>
+    <string name="simple_expert_off" formatted="false">Uzman modundan çık</string>
     <string name="expert_connect" formatted="false">Bağlan (ana makine:port veya udp:ana makine:port)</string>
     <string name="expert_expose" formatted="false">Bir program sun (ad ve ana makine:port)</string>
     <string name="expert_dial" formatted="false">Bir program kullan (adres, ad ve port)</string>
@@ -171,4 +172,26 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_links" formatted="false">Hatırlanan bağlantılar</string>
     <string name="expert_unlink" formatted="false">Bağlantıyı unut (host:port)</string>
     <string name="expert_save" formatted="false">Kaydet</string>
+    <string name="simple_service_saved" formatted="false">Kaydedildi.</string>
+    <string name="simple_service_down" formatted="false">Kaydedildi. Program şu anda bu adreste yanıt vermiyor.</string>
+    <string name="simple_service_invalid" formatted="false">Ad, adres ve bağlantı noktasını kontrol edin.</string>
+    <string name="simple_service_exists" formatted="false">Ağda bu adla bir hizmet zaten var.</string>
+    <string name="simple_service_full" formatted="false">Liste dolu (16 hizmet).</string>
+    <string name="simple_service_public_local" formatted="false">Herkes için hizmet bu cihazı göstermeli (127.0.0.1).</string>
+    <string name="expert_svc_title" formatted="false">Sunduğun hizmetler</string>
+    <string name="expert_svc_hint" formatted="false">Bu cihazdaki bir program (veritabanı, web sunucusu) ağda adıyla başkalarına açılır. Bir girdiye dokunmak onu düzenler.</string>
+    <string name="expert_svc_empty" formatted="false">Henüz hizmet yok.</string>
+    <string name="expert_svc_add" formatted="false">Hizmet ekle</string>
+    <string name="expert_svc_name" formatted="false">Ad (örneğin MySQL)</string>
+    <string name="expert_svc_host" formatted="false">Programın adresi (127.0.0.1 bu cihazdır)</string>
+    <string name="expert_svc_port" formatted="false">Bağlantı noktası (örneğin 3306)</string>
+    <string name="expert_svc_mesh" formatted="false">Ağdaki ad (örneğin mysql)</string>
+    <string name="expert_svc_contacts" formatted="false">Yalnızca kişilerim</string>
+    <string name="expert_svc_everyone" formatted="false">Herkes</string>
+    <string name="expert_svc_on" formatted="false">Aç</string>
+    <string name="expert_svc_off" formatted="false">Kapat</string>
+    <string name="expert_svc_remove" formatted="false">Kaldır</string>
+    <string name="expert_socks_title" formatted="false">Ağı vekil sunucu olarak kullan</string>
+    <string name="expert_socks_port" formatted="false">Bu cihazdaki vekil sunucu bağlantı noktası (0 = kapalı)</string>
+    <string name="expert_socks_hint" formatted="false">Diğer programlar 127.0.0.1 ve bu bağlantı noktasını SOCKS5 vekil sunucusu olarak kullanır (adları vekil çözsün). Bir kişinin hizmetine hizmet.ADRES.indie olarak ulaşılır, örneğin mysql.xxxx.indie; hizmet adındaki eğik çizgi iki tire olarak yazılır. İnternet siteleri için henüz otomatik bulunmayan bir ağ geçidi node\'u gerekir.</string>
 </resources>

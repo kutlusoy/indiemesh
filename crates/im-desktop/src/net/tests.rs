@@ -440,3 +440,162 @@ fn an_endpoint_without_a_key_is_dialled_under_the_secret_of_its_contact() {
     handle.join().unwrap();
     let _ = fs::remove_dir_all(dc);
 }
+
+#[test]
+fn a_service_for_contacts_serves_only_contacts_and_follows_the_list() {
+    use im_simple::command::Service;
+    use std::io::{Read, Write};
+    let (da, db) = (dir("svc-a"), dir("svc-b"));
+    let target = echo();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let (tx, rx) = mpsc::channel();
+    let (add_tx, add_rx) = mpsc::channel::<String>();
+    let dir_a = da.clone();
+    let server = thread::spawn(move || {
+        let mut a = App::open(Store::open(&dir_a).unwrap(), Lang::En).unwrap();
+        let mut na = Net::start(&dir_a, &mut a, LOCAL, None).unwrap();
+        let service = Service {
+            name: "Echo".into(),
+            host: "127.0.0.1".into(),
+            port: target.port(),
+            mesh: "test/svc/1".into(),
+            everyone: false,
+            enabled: true,
+        };
+        assert!(na.service_save(&mut a, "", service.clone()).ok);
+        assert_eq!(na.services().len(), 1);
+        tx.send((na.ports().0, a.home().my_address)).unwrap();
+        while !flag.load(Ordering::Relaxed) {
+            if let Ok(address) = add_rx.try_recv() {
+                assert!(a.add_contact(&address, "Berit").ok);
+            }
+            let events = a.tick(Duration::from_millis(2));
+            na.step(&mut a);
+            na.bridge(&mut a, &events);
+        }
+        // It survives a restart and can be switched off and removed.
+        assert!(na.service_enable(&mut a, "test/svc/1", false).ok);
+        assert!(!na.services()[0].enabled);
+        let kept = crate::services::Services::load(&dir_a);
+        assert_eq!(kept.list().len(), 1);
+        assert!(!kept.list()[0].enabled);
+        assert!(na.service_remove(&mut a, "test/svc/1").ok);
+        assert!(na.services().is_empty());
+        assert!(!na.service_remove(&mut a, "test/svc/1").ok);
+    });
+    let (tcp, address) = rx.recv().unwrap();
+    let mut b = App::open(Store::open(&db).unwrap(), Lang::En).unwrap();
+    let mut nb = Net::start(&db, &mut b, LOCAL, None).unwrap();
+    assert!(b.add_contact(&address, "Anna").ok);
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    assert!(nb.dial(&mut b, "Anna", "test/svc/1", &port.to_string()).ok);
+    assert!(nb.connect(&mut b, &format!("127.0.0.1:{tcp}")).ok);
+    let ask = |nb: &mut Net, b: &mut App, seconds: u64| -> bool {
+        let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+        stream.set_nonblocking(true).unwrap();
+        let _ = stream.write(b"hello");
+        let mut got = Vec::new();
+        let end = Instant::now() + Duration::from_secs(seconds);
+        let mut buf = [0; 64];
+        while got.len() < 5 && Instant::now() < end {
+            match stream.read(&mut buf) {
+                Ok(0) => break,
+                Ok(n) => got.extend_from_slice(&buf[..n]),
+                Err(_) => {}
+            }
+            let events = b.tick(Duration::from_millis(2));
+            nb.step(b);
+            nb.bridge(b, &events);
+        }
+        got == b"hello"
+    };
+    assert!(!ask(&mut nb, &mut b, 3), "a stranger was served");
+    add_tx.send(b.home().my_address).unwrap();
+    let end = Instant::now() + Duration::from_secs(25);
+    let mut served = false;
+    while !served && Instant::now() < end {
+        served = ask(&mut nb, &mut b, 2);
+    }
+    stop.store(true, Ordering::Relaxed);
+    server.join().unwrap();
+    assert!(served, "a contact was not served");
+    let _ = fs::remove_dir_all(da);
+    let _ = fs::remove_dir_all(db);
+}
+
+#[test]
+fn a_program_reaches_a_service_of_another_node_through_the_socks_proxy() {
+    use std::io::{Read, Write};
+    let (da, db) = (dir("socks-a"), dir("socks-b"));
+    let target = echo();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let (tx, rx) = mpsc::channel();
+    let dir_a = da.clone();
+    let server = thread::spawn(move || {
+        let mut a = App::open(Store::open(&dir_a).unwrap(), Lang::En).unwrap();
+        let mut na = Net::start(&dir_a, &mut a, LOCAL, None).unwrap();
+        assert!(na.expose(&mut a, "test/echo/1", &target.to_string()).ok);
+        tx.send((na.ports().0, a.home().my_address)).unwrap();
+        while !flag.load(Ordering::Relaxed) {
+            let events = a.tick(Duration::from_millis(2));
+            na.step(&mut a);
+            na.bridge(&mut a, &events);
+        }
+    });
+    let (tcp, address) = rx.recv().unwrap();
+    let mut b = App::open(Store::open(&db).unwrap(), Lang::En).unwrap();
+    let mut nb = Net::start(&db, &mut b, LOCAL, None).unwrap();
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    assert!(nb.set_socks(&mut b, port).ok);
+    assert_eq!(nb.socks_port(), port);
+    assert!(nb.connect(&mut b, &format!("127.0.0.1:{tcp}")).ok);
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    stream.set_nonblocking(true).unwrap();
+    let host = format!("test--echo--1.{address}");
+    let mut hello = vec![5, 1, 0];
+    hello.extend_from_slice(&[5, 1, 0, 3, host.len() as u8]);
+    hello.extend_from_slice(host.as_bytes());
+    hello.extend_from_slice(&[0, 80]);
+    let data: Vec<u8> = (0..30_000u32).map(|i| (i % 251) as u8).collect();
+    let mut out = hello;
+    let mut sent = 0;
+    let mut got = Vec::new();
+    let end = Instant::now() + Duration::from_secs(20);
+    let mut buf = [0; 8192];
+    while got.len() < 12 + data.len() && Instant::now() < end {
+        // The program waits for the reply of the proxy before it sends its own bytes.
+        if sent < out.len() {
+            if let Ok(n) = stream.write(&out[sent..]) {
+                sent += n;
+            }
+        } else if got.len() >= 12 && out.len() < 13 + data.len() {
+            out.extend_from_slice(&data);
+        }
+        if let Ok(n) = stream.read(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        let events = b.tick(Duration::from_millis(2));
+        nb.step(&mut b);
+        nb.bridge(&mut b, &events);
+    }
+    stop.store(true, Ordering::Relaxed);
+    server.join().unwrap();
+    assert_eq!(&got[..2], &[5, 0], "method answer");
+    assert_eq!(&got[2..4], &[5, 0], "request answer");
+    assert!(
+        got[12..] == data[..],
+        "got {} of {}",
+        got.len() - 12,
+        data.len()
+    );
+    assert!(nb.set_socks(&mut b, 0).ok);
+    assert_eq!(nb.socks_port(), 0);
+    let _ = fs::remove_dir_all(da);
+    let _ = fs::remove_dir_all(db);
+}

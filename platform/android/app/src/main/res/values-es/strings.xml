@@ -58,6 +58,7 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_expert_confirm" formatted="false">Tendrás control total. Unos ajustes erróneos pueden empeorar la app.</string>
     <string name="simple_expert_on" formatted="false">Activar</string>
     <string name="simple_expert_cancel" formatted="false">Cancelar</string>
+    <string name="simple_expert_off" formatted="false">Salir del modo experto</string>
     <string name="expert_connect" formatted="false">Conectar (host:puerto o udp:host:puerto)</string>
     <string name="expert_expose" formatted="false">Ofrecer un programa (nombre y host:puerto)</string>
     <string name="expert_dial" formatted="false">Usar un programa (dirección, nombre y puerto)</string>
@@ -171,4 +172,26 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_links" formatted="false">Conexiones recordadas</string>
     <string name="expert_unlink" formatted="false">Olvidar una conexión (host:port)</string>
     <string name="expert_save" formatted="false">Guardar</string>
+    <string name="simple_service_saved" formatted="false">Guardado.</string>
+    <string name="simple_service_down" formatted="false">Guardado. El programa no responde en esa dirección ahora.</string>
+    <string name="simple_service_invalid" formatted="false">Revisa el nombre, la dirección y el puerto.</string>
+    <string name="simple_service_exists" formatted="false">Ya existe un servicio con ese nombre en la red.</string>
+    <string name="simple_service_full" formatted="false">La lista está llena (16 servicios).</string>
+    <string name="simple_service_public_local" formatted="false">Un servicio para todos debe apuntar a este dispositivo (127.0.0.1).</string>
+    <string name="expert_svc_title" formatted="false">Servicios que ofreces</string>
+    <string name="expert_svc_hint" formatted="false">Un programa de este dispositivo (base de datos, servidor web) es accesible para otros con su nombre en la red. Tocar una entrada la edita.</string>
+    <string name="expert_svc_empty" formatted="false">Aún no hay servicios.</string>
+    <string name="expert_svc_add" formatted="false">Añadir servicio</string>
+    <string name="expert_svc_name" formatted="false">Nombre (por ejemplo MySQL)</string>
+    <string name="expert_svc_host" formatted="false">Dirección del programa (127.0.0.1 es este dispositivo)</string>
+    <string name="expert_svc_port" formatted="false">Puerto (por ejemplo 3306)</string>
+    <string name="expert_svc_mesh" formatted="false">Nombre en la red (por ejemplo mysql)</string>
+    <string name="expert_svc_contacts" formatted="false">Solo mis contactos</string>
+    <string name="expert_svc_everyone" formatted="false">Todos</string>
+    <string name="expert_svc_on" formatted="false">Activar</string>
+    <string name="expert_svc_off" formatted="false">Desactivar</string>
+    <string name="expert_svc_remove" formatted="false">Quitar</string>
+    <string name="expert_socks_title" formatted="false">Usar la red como proxy</string>
+    <string name="expert_socks_port" formatted="false">Puerto del proxy en este dispositivo (0 = apagado)</string>
+    <string name="expert_socks_hint" formatted="false">Otros programas usan 127.0.0.1 y este puerto como proxy SOCKS5 (que el proxy resuelva los nombres). Un servicio de una persona se alcanza como servicio.DIRECCIÓN.indie, por ejemplo mysql.xxxx.indie; una barra en el nombre del servicio se escribe como dos guiones. Los sitios de internet necesitan un node de pasarela, que aún no se encuentra automáticamente.</string>
 </resources>

@@ -58,6 +58,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_expert_confirm" formatted="false">Dostajesz pełną kontrolę. Złe ustawienia mogą pogorszyć działanie aplikacji.</string>
     <string name="simple_expert_on" formatted="false">Włącz</string>
     <string name="simple_expert_cancel" formatted="false">Anuluj</string>
+    <string name="simple_expert_off" formatted="false">Wyjdź z trybu eksperta</string>
     <string name="expert_connect" formatted="false">Połącz (host:port lub udp:host:port)</string>
     <string name="expert_expose" formatted="false">Udostępnij program (nazwa i host:port)</string>
     <string name="expert_dial" formatted="false">Użyj programu (adres, nazwa i port)</string>
@@ -171,4 +172,26 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_links" formatted="false">Zapamiętane połączenia</string>
     <string name="expert_unlink" formatted="false">Zapomnij połączenie (host:port)</string>
     <string name="expert_save" formatted="false">Zapisz</string>
+    <string name="simple_service_saved" formatted="false">Zapisano.</string>
+    <string name="simple_service_down" formatted="false">Zapisano. Program nie odpowiada teraz pod tym adresem.</string>
+    <string name="simple_service_invalid" formatted="false">Sprawdź nazwę, adres i port.</string>
+    <string name="simple_service_exists" formatted="false">Usługa o tej nazwie już istnieje w sieci.</string>
+    <string name="simple_service_full" formatted="false">Lista jest pełna (16 usług).</string>
+    <string name="simple_service_public_local" formatted="false">Usługa dla wszystkich musi wskazywać to urządzenie (127.0.0.1).</string>
+    <string name="expert_svc_title" formatted="false">Usługi, które oferujesz</string>
+    <string name="expert_svc_hint" formatted="false">Program na tym urządzeniu (baza danych, serwer WWW) staje się dostępny dla innych pod swoją nazwą w sieci. Dotknięcie wpisu go edytuje.</string>
+    <string name="expert_svc_empty" formatted="false">Brak usług.</string>
+    <string name="expert_svc_add" formatted="false">Dodaj usługę</string>
+    <string name="expert_svc_name" formatted="false">Nazwa (na przykład MySQL)</string>
+    <string name="expert_svc_host" formatted="false">Adres programu (127.0.0.1 to to urządzenie)</string>
+    <string name="expert_svc_port" formatted="false">Port (na przykład 3306)</string>
+    <string name="expert_svc_mesh" formatted="false">Nazwa w sieci (na przykład mysql)</string>
+    <string name="expert_svc_contacts" formatted="false">Tylko moje kontakty</string>
+    <string name="expert_svc_everyone" formatted="false">Wszyscy</string>
+    <string name="expert_svc_on" formatted="false">Włącz</string>
+    <string name="expert_svc_off" formatted="false">Wyłącz</string>
+    <string name="expert_svc_remove" formatted="false">Usuń</string>
+    <string name="expert_socks_title" formatted="false">Użyj sieci jako proxy</string>
+    <string name="expert_socks_port" formatted="false">Port proxy na tym urządzeniu (0 = wyłączony)</string>
+    <string name="expert_socks_hint" formatted="false">Inne programy używają 127.0.0.1 i tego portu jako proxy SOCKS5 (niech proxy rozwiązuje nazwy). Usługa osoby jest dostępna jako usługa.ADRES.indie, na przykład mysql.xxxx.indie; ukośnik w nazwie usługi zapisuje się jako dwa myślniki. Strony internetowe wymagają node\'a bramy, którego jeszcze nie znajduje się automatycznie.</string>
 </resources>

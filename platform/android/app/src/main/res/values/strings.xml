@@ -58,6 +58,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_expert_confirm" formatted="false">You get full control. Wrong settings can make the app work worse.</string>
     <string name="simple_expert_on" formatted="false">Turn on</string>
     <string name="simple_expert_cancel" formatted="false">Cancel</string>
+    <string name="simple_expert_off" formatted="false">Leave expert mode</string>
     <string name="expert_connect" formatted="false">Connect (host:port or udp:host:port)</string>
     <string name="expert_expose" formatted="false">Offer a program (name and host:port)</string>
     <string name="expert_dial" formatted="false">Use a program (address, name and port)</string>
@@ -171,4 +172,26 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_links" formatted="false">Remembered links</string>
     <string name="expert_unlink" formatted="false">Forget a link (host:port)</string>
     <string name="expert_save" formatted="false">Save</string>
+    <string name="simple_service_saved" formatted="false">Saved.</string>
+    <string name="simple_service_down" formatted="false">Saved. The program does not answer at that address right now.</string>
+    <string name="simple_service_invalid" formatted="false">Please check name, address and port.</string>
+    <string name="simple_service_exists" formatted="false">A service with that name already exists.</string>
+    <string name="simple_service_full" formatted="false">The list is full (16 services).</string>
+    <string name="simple_service_public_local" formatted="false">A service for everybody must point at this device (127.0.0.1).</string>
+    <string name="expert_svc_title" formatted="false">Services you offer</string>
+    <string name="expert_svc_hint" formatted="false">A program on this device (a database, a web server) becomes reachable by others under its name on the mesh. A tap on an entry edits it.</string>
+    <string name="expert_svc_empty" formatted="false">No services yet.</string>
+    <string name="expert_svc_add" formatted="false">Add service</string>
+    <string name="expert_svc_name" formatted="false">Name (for example MySQL)</string>
+    <string name="expert_svc_host" formatted="false">Address of the program (127.0.0.1 is this device)</string>
+    <string name="expert_svc_port" formatted="false">Port (for example 3306)</string>
+    <string name="expert_svc_mesh" formatted="false">Name on the mesh (for example mysql)</string>
+    <string name="expert_svc_contacts" formatted="false">Only my contacts</string>
+    <string name="expert_svc_everyone" formatted="false">Everybody</string>
+    <string name="expert_svc_on" formatted="false">Turn on</string>
+    <string name="expert_svc_off" formatted="false">Turn off</string>
+    <string name="expert_svc_remove" formatted="false">Remove</string>
+    <string name="expert_socks_title" formatted="false">Use the network as a proxy</string>
+    <string name="expert_socks_port" formatted="false">Proxy port on this device (0 = off)</string>
+    <string name="expert_socks_hint" formatted="false">Other programs use 127.0.0.1 and this port as a SOCKS5 proxy (let the proxy resolve names). A service of a person is reached as service.ADDRESS.indie, for example mysql.xxxx.indie; a slash in the service name is written as two hyphens. Internet sites need a gateway node, which is not found automatically yet.</string>
 </resources>

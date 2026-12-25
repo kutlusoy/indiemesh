@@ -61,7 +61,6 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     share_->setVisible(room_);
     attach_ = new QPushButton(QStringLiteral("+"));
     attach_->setProperty("ghost", true);
-    attach_->setVisible(!room_);
     ping_ = new QPushButton(QString::fromUtf8("\xF0\x9F\x94\x94"));
     ping_->setProperty("ghost", true);
     ping_->setVisible(!room_);
@@ -72,7 +71,7 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     decline_ = new QPushButton;
     save_ = new QPushButton;
     for (QPushButton *b : {accept_, decline_, save_}) b->setProperty("ghost", true);
-    setAcceptDrops(!room_);
+    setAcceptDrops(true);
     auto *row = new QHBoxLayout;
     row->addWidget(attach_);
     row->addWidget(ping_);
@@ -171,14 +170,14 @@ void ChatWindow::clear() {
 
 void ChatWindow::sendFile(const QString &path) {
     QString answer;
-    if (!client_.request({QStringLiteral("file-send"), address_, path}, &answer)) return;
+    if (!client_.request({room_ ? QStringLiteral("room-file-send") : QStringLiteral("file-send"), address_, path}, &answer)) return;
     const Note note = ControlClient::parseNote(answer);
     if (!note.ok) QMessageBox::warning(this, QStringLiteral("IndieMesh"), strings_.format(note.key, note.args));
     reload();
 }
 
 void ChatWindow::dragEnterEvent(QDragEnterEvent *event) {
-    if (!room_ && event->mimeData()->hasUrls()) event->acceptProposedAction();
+    if (event->mimeData()->hasUrls()) event->acceptProposedAction();
 }
 
 void ChatWindow::dropEvent(QDropEvent *event) {
@@ -189,9 +188,8 @@ void ChatWindow::dropEvent(QDropEvent *event) {
 
 // The item list holds one line per file; the id and state ride along as data.
 void ChatWindow::reloadFiles() {
-    if (room_) return;
     QString answer;
-    if (!client_.request({QStringLiteral("files"), address_}, &answer)) return;
+    if (!client_.request({room_ ? QStringLiteral("room-files") : QStringLiteral("files"), address_}, &answer)) return;
     const QString keep = files_->currentItem() ? files_->currentItem()->data(Qt::UserRole).toString() : QString();
     QStringList texts, ids, states;
     fileLog_.clear();
@@ -204,7 +202,9 @@ void ChatWindow::reloadFiles() {
         QString state = f.at(5);
         QString label = strings_.get(QStringLiteral("simple.file.") + (state == QLatin1String("offered") && mine ? QStringLiteral("waiting") : state));
         if (state == QLatin1String("active") && size > 0) label += QStringLiteral(" %1%").arg(int(f.at(4).toDouble() * 100 / size));
-        const QString text = QStringLiteral("%1 %2  %3 \u00B7 %4").arg(mine ? QStringLiteral(">") : QStringLiteral("<"), unescape(f.at(6)), sizeText, label);
+        if (room_ && mine && f.size() >= 11) label += QStringLiteral(" %1/%2").arg(f.at(10), f.at(9));
+        const QString who = room_ && !mine && f.size() >= 9 ? unescape(f.at(8)) + QStringLiteral(": ") : QString();
+        const QString text = QStringLiteral("%1 %2%3  %4 \u00B7 %5").arg(mine ? QStringLiteral(">") : QStringLiteral("<"), who, unescape(f.at(6)), sizeText, label);
         if (f.size() >= 8) {
             const qint64 ms = f.at(7).toLongLong();
             fileLog_ << qMakePair(ms, text + QStringLiteral("  ") + QDateTime::fromMSecsSinceEpoch(ms).toString(QStringLiteral("HH:mm")));

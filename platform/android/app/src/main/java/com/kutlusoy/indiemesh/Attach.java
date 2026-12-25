@@ -116,6 +116,27 @@ final class Attach {
         return BitmapFactory.decodeFile(path, options);
     }
 
+    /** A small preview of a picked picture, or null when it is no picture. */
+    static Bitmap thumbnail(Context context, Uri uri, int pixels) {
+        try {
+            BitmapFactory.Options bounds = new BitmapFactory.Options();
+            bounds.inJustDecodeBounds = true;
+            try (java.io.InputStream in = context.getContentResolver().openInputStream(uri)) {
+                BitmapFactory.decodeStream(in, null, bounds);
+            }
+            if (bounds.outWidth <= 0 || bounds.outHeight <= 0) return null;
+            int sample = 1;
+            while (Math.max(bounds.outWidth, bounds.outHeight) / (sample * 2) >= pixels) sample *= 2;
+            BitmapFactory.Options options = new BitmapFactory.Options();
+            options.inSampleSize = sample;
+            try (java.io.InputStream in = context.getContentResolver().openInputStream(uri)) {
+                return BitmapFactory.decodeStream(in, null, options);
+            }
+        } catch (IOException | RuntimeException | OutOfMemoryError e) {
+            return null;
+        }
+    }
+
     /** The text of the first QR code in a picture, or null. The picture is read here and not kept. */
     static String qrText(Context context, Uri uri) {
         try {
@@ -150,7 +171,7 @@ final class Attach {
             return null;
         }
     }
-    private static String displayName(Context context, Uri uri) {
+    static String displayName(Context context, Uri uri) {
         String name = null;
         try (Cursor cursor = context.getContentResolver().query(uri, new String[] {OpenableColumns.DISPLAY_NAME}, null, null, null)) {
             if (cursor != null && cursor.moveToFirst()) name = cursor.getString(0);
