@@ -270,10 +270,7 @@ impl Download {
         if list.len() != manifest.chunks() * 32 || Sha256::digest(list)[..] != manifest.list_hash {
             return Err(Error::Hash);
         }
-        let list = list
-            .chunks_exact(32)
-            .map(|h| <[u8; 32]>::try_from(h).unwrap_or([0; 32]))
-            .collect();
+        let list = list.as_chunks::<32>().0.to_vec();
         Ok(Self {
             manifest,
             list,
