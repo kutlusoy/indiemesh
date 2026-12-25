@@ -257,6 +257,16 @@ fn a_room_offer_survives_the_wire_and_the_proof_binds_sender_and_content() {
 }
 
 #[test]
+fn the_room_offer_matches_the_pinned_vector() {
+    let sender = key(1).peer_id().unwrap();
+    let (id, hash) = ([5u8; 8], [6u8; 32]);
+    let proof = room_proof(&[4; 32], &[3; 16], &sender, &id, &hash);
+    let bytes = encode_room_offer(&id, 1000, &hash, "a.jpg", &[3; 16], &proof);
+    let hex: String = bytes.iter().map(|b| format!("{b:02x}")).collect();
+    assert_eq!(hex, "01050505050505050505000003e8060606060606060606060606060606060606060606060606060606060606060605612e6a7067030303030303030303030303030303036b99b0ac3a4b4ebfee766047be396834");
+}
+
+#[test]
 fn members_who_are_no_contacts_get_a_picture_of_the_room() {
     let (mut a, mut b, _pa, pb) = stranger_pair("room");
     a.files.set_room_keys(keys(KEY));
