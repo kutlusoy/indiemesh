@@ -1,0 +1,34 @@
+# ESP32 standalone relay
+
+Firmware for a board that is a node of IndieMesh by itself: no PC or phone needed after the first flash ([IM-Radio, section 9](../../doc/IM-Radio.md#9-standalone-esp32-relay-goal-after-10)). Power it and it is part of the network. The radio is ESP-NOW broadcast (up to 250 octets); the logic is `crates/im-relay` (identity, beacon, compact handshake, sessions, router).
+
+**Status: builds, not yet run on a board.** Nobody has flashed it. Expect to fix things on the first real test. The relay and an ordinary node are tested together on the PC with software radios.
+
+## Behaviour
+
+- First start: the identity is made from the hardware random number generator and kept in flash (two alternating sectors at the start of the NVS partition, so a power failure never loses it). The boot counter in the same record raises the announcement sequence at every start.
+- Beacon every 3 s. The smaller identity of a pair opens the session; anybody is accepted (the network is open). Up to 4 neighbours on one radio.
+- Relays by default under the `lite` limits: announcements, data, service records and topics of others.
+- Status LED: short blink every 2 s alone, 1 Hz with a neighbour, fast while forwarding.
+
+## Settings (at build time)
+
+| Variable | Default | Meaning |
+| --- | --- | --- |
+| `IM_RELAY` | 1 | 0 builds an endpoint that forwards nothing |
+| `IM_BEACON_MS` | 3000 | beacon interval |
+| `IM_NEIGHBOURS` | 4 | neighbours, 1 to 8 |
+| `IM_VERIFY_PER_SECOND` | 5 | signature checks per second |
+| `IM_LED_PIN` | 8 | GPIO of the status light |
+| `IM_LED_ACTIVE_LOW` | 1 | 1 if the light is on when the pin is low |
+| `IM_SEED` | none | 64 hexadecimal digits: a fixed identity for tests (everybody with the image shares it) |
+
+## Build
+
+Needs Rust 1.100 or newer and the targets `riscv32imc-unknown-none-elf` and `riscv32imac-unknown-none-elf`.
+
+```sh
+firmware/relay/build.sh             # every chip
+```
+
+One chip by hand (`cd firmware/relay`): `IM_LED_PIN=2 cargo build --release` for the C3, or for example `cargo build --release --target riscv32imac-unknown-none-elf --no-default-features --features esp32c6`. Boards and chips are the same as for the [dongle](../dongle/README.md); the C6 DevKit light is an addressable LED and needs another pin or a plain LED. The partition table must hold an NVS partition of at least 8 KiB (the default one does).

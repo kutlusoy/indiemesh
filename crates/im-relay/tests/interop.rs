@@ -54,7 +54,11 @@ impl Radio for Port {
         self.0.send(frame).is_ok()
     }
     fn receive(&mut self) -> Option<Vec<u8>> {
-        self.0.receive(Duration::from_millis(1)).ok().flatten().map(|f| f.data)
+        self.0
+            .receive(Duration::from_millis(1))
+            .ok()
+            .flatten()
+            .map(|f| f.data)
     }
 }
 
@@ -88,7 +92,12 @@ fn beacon(of: &IdentityKey) -> Vec<u8> {
 
 /// Joins a node to the relay the way the program on a PC does: a beacon, then the smaller
 /// identity opens the session.
-fn join(node: &mut Node, mut port: Box<dyn RadioPort + Send>, mine: &IdentityKey, relay: &IdentityKey) {
+fn join(
+    node: &mut Node,
+    mut port: Box<dyn RadioPort + Send>,
+    mine: &IdentityKey,
+    relay: &IdentityKey,
+) {
     let (me, other) = (mine.peer_id().unwrap(), relay.peer_id().unwrap());
     port.send(&beacon(mine)).unwrap();
     if me.as_bytes() < other.as_bytes() {

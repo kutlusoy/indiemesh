@@ -10,6 +10,8 @@
 
 extern crate alloc;
 
+pub mod store;
+
 use alloc::vec::Vec;
 use im_core::identity::{IdentityKey, PeerId};
 use im_route::{
@@ -322,7 +324,8 @@ impl<R: Radio> Relay<R> {
             Ok((session, _)) => self.link(attempt.peer, session, None, now_ms),
             Err(_) => {
                 // A reply for somebody else spent the handshake state: start again.
-                if let Ok((init, first)) = Initiator::start(&self.identity, attempt.peer, self.entropy)
+                if let Ok((init, first)) =
+                    Initiator::start(&self.identity, attempt.peer, self.entropy)
                 {
                     self.radio.send(&first);
                     self.attempt = Some(Attempt {
@@ -379,7 +382,8 @@ impl<R: Radio> Relay<R> {
             link.repeat = None;
             if n > HEADER && self.plain[0] == ROUTE {
                 let neighbour = link.neighbour;
-                self.router.receive(neighbour, &self.plain[HEADER..n], now_ms);
+                self.router
+                    .receive(neighbour, &self.plain[HEADER..n], now_ms);
             }
             return;
         }
@@ -396,15 +400,18 @@ impl<R: Radio> Relay<R> {
         self.plain[1..HEADER].fill(0);
         self.plain[HEADER..HEADER + frame.len()].copy_from_slice(frame);
         let mtu = self.radio.mtu();
-        let sealed = self.links[at]
-            .session
-            .seal(&self.plain[..HEADER + frame.len()], mtu, &mut self.record);
+        let sealed =
+            self.links[at]
+                .session
+                .seal(&self.plain[..HEADER + frame.len()], mtu, &mut self.record);
         match sealed {
             Ok(n) => {
                 self.radio.send(&self.record[..n]);
             }
             // A session that is used up or broken is dropped; the next beacon opens a new one.
-            Err(DatagramError::SequenceExhausted | DatagramError::Closed | DatagramError::Noise) => {
+            Err(
+                DatagramError::SequenceExhausted | DatagramError::Closed | DatagramError::Noise,
+            ) => {
                 let peer = self.links[at].peer;
                 self.drop_link(peer);
                 let _ = now_ms;
