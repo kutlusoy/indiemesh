@@ -12,6 +12,7 @@ im-session = { path = "../im-session" }
 sha2 = { version = "=0.10.9", default-features = false }
 
 [dev-dependencies]
+im-update = { path = "../im-update" }
 im-app = { path = "../im-app" }
 im-radio = { path = "../im-radio", features = ["std"] }
 getrandom = "0.4"

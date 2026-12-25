@@ -489,7 +489,7 @@ fn fill(inner: &mut Inner, event: Event, out: &mut ImEvent) -> bool {
             peer = Some(message.publisher);
         }
         // The address book belongs to the desktop daemon, not to programs.
-        Event::Peers { .. } => return false,
+        Event::Peers { .. } | Event::Update { .. } => return false,
         Event::Routed { source, payload } => {
             if inner.datagrams.len() >= DATAGRAM_QUEUE {
                 return false;

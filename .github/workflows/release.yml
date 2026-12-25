@@ -139,7 +139,7 @@ jobs:
           cat > notes.md <<NOTES
           IndieMesh ${{ steps.meta.outputs.version }}
 
-          Files: the Android app, the desktop apps with the window (Linux, Windows), the program alone for Raspberry Pi class boards and routers (Linux arm64 and armv7, static) and for macOS, the radio dongle firmware with a flash tool. SHA256SUMS lists every file; check it before use.
+          Files: the Android app, the desktop apps with the window (Linux, Windows), the program alone for Raspberry Pi class boards and routers (Linux arm64 and armv7, static) and for macOS, the ESP32 board firmware (a standalone node or an antenna) with a flash tool and a settings template. SHA256SUMS lists every file; check it before use.
 
           Experimental and not independently reviewed (see IM-Releases: freeze).
           NOTES
@@ -207,7 +207,7 @@ jobs:
         run: gh release upload "${{ needs.prepare.outputs.tag }}" "$ASSET" --repo "${{ github.repository }}"
 
   dongle:
-    name: "Release: radio dongle ${{ matrix.name }}"
+    name: "Release: ESP32 boards ${{ matrix.name }}"
     needs: [prepare, cli]
     runs-on: ${{ matrix.os }}
     timeout-minutes: 40
@@ -233,11 +233,12 @@ jobs:
       - name: Build and package
         shell: bash
         run: |
-          name="indiemesh-dongle-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
+          name="indiemesh-esp32-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
           mkdir -p "dist/$name"
           tool="$RUNNER_TEMP/espflash/bin/${{ matrix.exe }}"
           ESPFLASH="$tool" OUT="$PWD/dist/$name" firmware/dongle/build.sh
-          cp "$tool" "tools/${{ matrix.flash }}" LICENSE "dist/$name/"
+          ESPFLASH="$tool" OUT="$PWD/dist/$name" firmware/relay/build.sh
+          cp "$tool" "tools/${{ matrix.flash }}" tools/relay_config.py tools/relay.conf.example LICENSE "dist/$name/"
           cd dist
           if [ "${{ matrix.name }}" = windows ]; then
             powershell -NoProfile -Command "Compress-Archive -Path '$name' -DestinationPath '$name.zip'"

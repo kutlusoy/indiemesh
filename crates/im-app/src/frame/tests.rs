@@ -46,6 +46,7 @@ fn every_frame_round_trips() {
     });
     round(Frame::Route { data: b"route" });
     round(Frame::Peers { data: b"peers" });
+    round(Frame::Update { data: b"update" });
 }
 
 #[test]

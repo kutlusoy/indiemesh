@@ -29,6 +29,8 @@ One chip by hand (`cd firmware/dongle`): `cargo build --release` for the C3, or 
 
 ## Flash
 
+The flasher also installs the [standalone relay](../relay/README.md) (a node on its own); it asks which of the two the board should become.
+
 Plug the board in over USB and start the flasher; it finds the board by itself, asks which chip it is and writes the matching `dongle-<chip>.bin`. The release has one folder per system with `espflash`, the images and the flasher beside them:
 
 - **Windows:** double click `flash.cmd` ([tools/flash.cmd](../../tools/flash.cmd)). A menu guides you (install, only look, list chips, quit).

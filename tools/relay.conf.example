@@ -1,0 +1,39 @@
+# IndieMesh ESP32 board settings. Copy this file to relay.conf, change what you need and hand it
+# to the flasher (flash.py --config relay.conf) or turn it into a record yourself
+# (python3 relay_config.py relay.conf). Lines starting with # and empty lines are ignored.
+# Every setting is shown with its default; leave a line out to keep the default.
+
+# What the board is.
+#   standalone  a node on its own: relays for others, no PC or phone needed (firmware relay-<chip>)
+#   antenna     a radio for another system: a PC or phone talks to it over USB (firmware dongle-<chip>)
+# The settings below apply to standalone only; an antenna has none.
+mode = standalone
+
+# Forward announcements and data for others. no: the board only joins and announces itself.
+relay = yes
+
+# Radio neighbours the board links with, 1 to 8.
+neighbours = 4
+
+# Beacon interval in milliseconds, 500 to 600000. Longer saves power and airtime.
+beacon_ms = 3000
+
+# Signature checks per second, 1 to 100. Bounds how much work strangers can cause.
+verify_per_second = 5
+
+# The status light: its GPIO number, and yes if it is on when the pin is low.
+# (blink every 2 s: alone, 1 Hz: neighbour linked, fast: forwarding)
+led_pin = 8
+led_active_low = yes
+
+# Install a newer signed image by itself. no (the default): the board only reports it.
+auto_update = no
+
+# Release keys that updates must be signed by: up to 8 keys of 64 hexadecimal digits, separated
+# by commas, and how many of them must sign. Without keys no update is ever accepted.
+# update_keys =
+update_threshold = 2
+
+# A fixed identity: 64 hexadecimal digits. Everybody who has this file has this identity, so use
+# it for tests only. Leave it out and the board makes its own at the first start.
+# seed =

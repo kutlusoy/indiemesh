@@ -1,16 +1,17 @@
 @echo off
-rem IndieMesh radio dongle flasher with a menu. Double click this file.
-rem espflash.exe and the dongle-<chip>.bin files must lie in this folder.
+rem IndieMesh board flasher with a menu. Double click this file.
+rem espflash.exe, the relay-<chip>.bin and dongle-<chip>.bin files must lie in this folder.
+rem For a standalone board, relay-config.bin (made from relay.conf by relay_config.py) is written too.
 cd /d "%~dp0"
-title IndieMesh dongle flasher
+title IndieMesh board flasher
 
 :menu
 cls
 echo ==========================================
-echo   IndieMesh radio dongle flasher
+echo   IndieMesh board flasher
 echo ==========================================
 echo.
-echo   1  Find the board and install the dongle
+echo   1  Find the board and install it
 echo   2  Only look: which board is plugged in?
 echo   3  Which chips can I install?
 echo   4  Quit
@@ -36,7 +37,7 @@ goto menu
 cls
 echo Firmware in this folder:
 echo.
-dir /b dongle-*.bin
+dir /b relay-*.bin dongle-*.bin
 echo.
 echo A board whose chip has no file here is refused.
 echo.
@@ -44,6 +45,14 @@ pause
 goto menu
 
 :flash
+cls
+echo What should the board be?
+echo.
+echo   A  standalone: a node on its own, relays for others, needs no PC or phone
+echo   B  antenna: a radio for another system (PC or phone over USB)
+echo.
+choice /c AB /n /m "Your choice (A or B): "
+if errorlevel 2 (set KIND=dongle& set WHAT=an IndieMesh antenna) else (set KIND=relay& set WHAT=a standalone IndieMesh node)
 cls
 set CHIP=
 set PORT=
@@ -59,7 +68,7 @@ if not defined CHIP (
   pause
   goto menu
 )
-if not exist dongle-%CHIP%.bin (
+if not exist %KIND%-%CHIP%.bin (
   echo.
   echo Found %CHIP%, but there is no firmware for it yet.
   echo.
@@ -69,8 +78,8 @@ if not exist dongle-%CHIP%.bin (
 echo.
 echo Found: %CHIP% on %PORT%
 echo.
-echo This ERASES everything on this board and installs the IndieMesh radio dongle.
-echo Only go on if this is the board you want to use as a dongle.
+echo This ERASES everything on this board and installs %WHAT%.
+echo Only go on if this is the board you want to use for that.
 echo.
 choice /c YN /n /m "Install now? (Y = yes, N = no): "
 if errorlevel 2 (
@@ -81,14 +90,19 @@ if errorlevel 2 (
   goto menu
 )
 echo.
-espflash.exe write-bin --port %PORT% 0x0 dongle-%CHIP%.bin
+espflash.exe write-bin --port %PORT% 0x0 %KIND%-%CHIP%.bin
 if errorlevel 1 (
   echo.
   echo Writing failed. Unplug the board, plug it in again and retry.
-) else (
-  echo.
-  echo Done. The board restarts as an IndieMesh radio dongle.
+  goto end
 )
+if %KIND%==relay if exist relay-config.bin (
+  echo Writing the settings ...
+  espflash.exe write-bin --port %PORT% 0xB000 relay-config.bin
+)
+echo.
+echo Done. The board restarts as %WHAT%.
+:end
 echo.
 pause
 goto menu

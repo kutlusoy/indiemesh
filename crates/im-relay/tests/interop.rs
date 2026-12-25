@@ -160,3 +160,88 @@ fn across(seed: u8) {
     assert_eq!(links, 2);
     assert_ne!(state, State::Alone);
 }
+
+/// A node that holds a signed image serves it to a relay over the radio, part by part; the
+/// relay side checks everything and ends with the whole image.
+#[test]
+fn a_relay_fetches_a_signed_image_from_a_neighbour_over_the_radio() {
+    use im_app::Event;
+    use im_update::{
+        fetch::{Client, Get, Held, Progress, Reply},
+        Manifest, Policy, ESP32C3,
+    };
+    let signers = [key(11), key(12), key(13)];
+    let image: Vec<u8> = (0..20_000u32).map(|i| (i * 31 + 5) as u8).collect();
+    let (m, list) = Manifest::for_image(&image, 9, ESP32C3, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let held = Held::new(im_update::encode(&m, &sigs), list, image.clone()).unwrap();
+    let keys: Vec<[u8; 32]> = signers
+        .iter()
+        .map(|k| k.peer_id().unwrap().public_key())
+        .collect();
+    let policy = Policy {
+        auto_update: true,
+        version: 1,
+        min_version: 0,
+        target: ESP32C3,
+        board: 0,
+        slot_size: 1 << 20,
+        keys: Box::leak(keys.into_boxed_slice()),
+        threshold: 2,
+    };
+
+    let air = Medium::default();
+    let mut relay = Relay::new(key(3), settings(), Port(dongle(&air)), entropy, 1 << 18).unwrap();
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let done = Arc::new(Mutex::new(Vec::<u8>::new()));
+    let result = done.clone();
+    // The relay side: asks its neighbour for the image and checks every answer.
+    let handle = thread::spawn(move || {
+        let start = Instant::now();
+        let mut client = Client::new(policy);
+        let mut written = Vec::new();
+        let mut asked: Option<Get> = None;
+        while !flag.load(Ordering::Relaxed) {
+            relay.poll(start.elapsed().as_millis() as u64);
+            while let Some((_, data)) = relay.take_update() {
+                if let (Some(get), Some(reply)) = (asked, Reply::decode(&data)) {
+                    let step = client.on_reply(&get, &reply);
+                    if let Some(c) = client.take_chunk() {
+                        written.extend(c);
+                    }
+                    if matches!(step, Ok(Progress::Complete(_))) {
+                        *result.lock().unwrap() = written.clone();
+                    }
+                    asked = None;
+                }
+            }
+            if asked.is_none() {
+                if let (Some(get), Some(peer)) = (client.request(), relay.peers().first().copied())
+                {
+                    if relay.send_update(peer, &get.encode()) {
+                        asked = Some(get);
+                    }
+                }
+            }
+            thread::sleep(Duration::from_millis(1));
+        }
+    });
+    join(&mut a, dongle(&air), &key(1), &key(3));
+    let end = Instant::now() + Duration::from_secs(60);
+    while Instant::now() < end && done.lock().unwrap().is_empty() {
+        for event in a.poll(Duration::from_millis(1)) {
+            if let Event::Update { peer, data } = event {
+                if let Some(get) = Get::decode(&data) {
+                    let _ = a.send_update(peer, &held.serve(&get).encode());
+                }
+            }
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    handle.join().unwrap();
+    assert_eq!(*done.lock().unwrap(), image);
+}

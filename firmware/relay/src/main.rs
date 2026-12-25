@@ -93,7 +93,9 @@ impl Flash for Nvs<'_, '_> {
 }
 
 /// The seed and boot counter; without a usable flash the identity lasts until the next reset.
-fn saved(flash: esp_hal::peripherals::FLASH<'_>) -> (store::Saved, bool) {
+fn saved(
+    flash: esp_hal::peripherals::FLASH<'_>,
+) -> (store::Saved, bool, Option<im_relay::config::Record>) {
     let fresh = || {
         let mut seed = [0u8; 32];
         entropy(&mut seed).ok()?;
@@ -112,8 +114,14 @@ fn saved(flash: esp_hal::peripherals::FLASH<'_>) -> (store::Saved, bool) {
     if let Some(entry) = found {
         if let Ok(region) = entry.as_flash_region(&mut storage) {
             let mut nvs = Nvs { region };
+            // The settings chosen at flashing time, in the third sector.
+            let mut raw = [0u8; im_relay::config::LEN];
+            let record = nvs
+                .read(2 * SECTOR, &mut raw)
+                .then(|| im_relay::config::Record::decode(&raw))
+                .flatten();
             if let Some((saved, kept)) = store::start(&mut nvs, 0, fresh) {
-                return (saved, kept);
+                return (saved, kept, record);
             }
         }
     }
@@ -123,6 +131,7 @@ fn saved(flash: esp_hal::peripherals::FLASH<'_>) -> (store::Saved, bool) {
             boots: 1,
         },
         false,
+        None,
     )
 }
 
@@ -136,8 +145,10 @@ fn main() -> ! {
     let (_manager, sender, receiver) = controller.esp_now().split();
 
     // With the radio on, the random numbers are true random numbers.
-    let (mut saved, _kept) = saved(peripherals.FLASH);
-    if let Some(seed) = config::SEED {
+    let (mut saved, _kept, flashed) = saved(peripherals.FLASH);
+    // Settings written when the board was flashed win over the ones built in.
+    let record = flashed.unwrap_or_else(config::record);
+    if let Some(seed) = record.seed {
         saved.seed = seed;
     }
     let identity = IdentityKey::from_seed(&saved.seed).expect("identity");
@@ -145,7 +156,7 @@ fn main() -> ! {
     let sequence = saved.boots.saturating_mul(1 << 18);
     let mut relay = Relay::new(
         identity,
-        config::settings(),
+        record.settings(),
         EspNow { sender, receiver },
         entropy,
         sequence,
@@ -153,8 +164,8 @@ fn main() -> ! {
     .expect("relay");
 
     // The pin is the board's; a wrong number panics here rather than driving something else.
-    let pin = unsafe { AnyPin::steal(config::LED_PIN) };
-    let mut led = Output::new(pin, off(), OutputConfig::default());
+    let pin = unsafe { AnyPin::steal(record.led_pin) };
+    let mut led = Output::new(pin, off(record.led_active_low), OutputConfig::default());
     loop {
         let now = Now::ms();
         relay.poll(now);
@@ -163,7 +174,7 @@ fn main() -> ! {
             State::Neighbour => now % 1_000 < 500,
             State::Relaying => now % 200 < 100,
         };
-        led.set_level(if on != config::LED_ACTIVE_LOW {
+        led.set_level(if on != record.led_active_low {
             Level::High
         } else {
             Level::Low
@@ -173,8 +184,8 @@ fn main() -> ! {
     }
 }
 
-fn off() -> Level {
-    if config::LED_ACTIVE_LOW {
+fn off(active_low: bool) -> Level {
+    if active_low {
         Level::High
     } else {
         Level::Low

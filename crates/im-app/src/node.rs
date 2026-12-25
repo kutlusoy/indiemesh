@@ -199,6 +199,12 @@ pub enum Event {
         peer: PeerId,
         data: Vec<u8>,
     },
+    /// A direct peer sent a question or answer of the update transport (`send_update`). The
+    /// content is unverified; see `im_update::fetch`.
+    Update {
+        peer: PeerId,
+        data: Vec<u8>,
+    },
 }
 
 /// A verified message of a topic (IM-Applications: programs).
@@ -453,6 +459,13 @@ impl Node {
     pub fn send_peers(&mut self, peer: PeerId, data: &[u8]) -> Result<(), Error> {
         let index = self.index(peer)?;
         self.transmit(index, &Frame::Peers { data })
+    }
+
+    /// Sends a question or answer of the update transport (`im_update::fetch`) to a direct peer;
+    /// the peer sees `Event::Update`. Any link carries it, radio links too (parts are small).
+    pub fn send_update(&mut self, peer: PeerId, data: &[u8]) -> Result<(), Error> {
+        let index = self.index(peer)?;
+        self.transmit(index, &Frame::Update { data })
     }
 
     pub fn listen(&mut self, service: ServiceId) -> Result<(), Error> {
@@ -2029,7 +2042,7 @@ impl Node {
         let id = |channel| ChannelId { peer, id: channel };
         if !self.peers[index].link.reliable() {
             match &frame {
-                Frame::Datagram { .. } | Frame::Route { .. } => {}
+                Frame::Datagram { .. } | Frame::Route { .. } | Frame::Update { .. } => {}
                 Frame::Open { channel, .. } => {
                     return self.answer(
                         index,
@@ -2178,6 +2191,12 @@ impl Node {
             }
             Frame::Peers { data } => {
                 self.push_event(Event::Peers {
+                    peer,
+                    data: data.to_vec(),
+                });
+            }
+            Frame::Update { data } => {
+                self.push_event(Event::Update {
                     peer,
                     data: data.to_vec(),
                 });

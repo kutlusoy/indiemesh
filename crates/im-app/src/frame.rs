@@ -59,6 +59,11 @@ pub enum Frame<'a> {
     Peers {
         data: &'a [u8],
     },
+    /// A question or answer of the update transport between direct neighbours
+    /// (IM-Radio: updates over the air, `im-update::fetch`).
+    Update {
+        data: &'a [u8],
+    },
 }
 
 const OPEN: u8 = 1;
@@ -71,6 +76,7 @@ const RESET: u8 = 7;
 const DATAGRAM: u8 = 8;
 const ROUTE: u8 = 9;
 const PEERS: u8 = 10;
+const UPDATE: u8 = 11;
 
 fn put(out: &mut [u8], kind: u8, channel: u32, body: &[&[u8]]) -> Result<usize, FrameError> {
     let length = HEADER_LEN + body.iter().map(|part| part.len()).sum::<usize>();
@@ -110,6 +116,7 @@ impl Frame<'_> {
             Self::Datagram { service, data } => put(out, DATAGRAM, 0, &[service.as_bytes(), data]),
             Self::Route { data } => put(out, ROUTE, 0, &[data]),
             Self::Peers { data } => put(out, PEERS, 0, &[data]),
+            Self::Update { data } => put(out, UPDATE, 0, &[data]),
         }
     }
 }
@@ -135,14 +142,14 @@ pub fn decode(bytes: &[u8]) -> Result<Frame<'_>, FrameError> {
             data,
         });
     }
-    if bytes[0] == ROUTE || bytes[0] == PEERS {
+    if bytes[0] == ROUTE || bytes[0] == PEERS || bytes[0] == UPDATE {
         if channel != 0 || body.is_empty() {
             return Err(FrameError::InvalidLength);
         }
-        return Ok(if bytes[0] == ROUTE {
-            Frame::Route { data: body }
-        } else {
-            Frame::Peers { data: body }
+        return Ok(match bytes[0] {
+            ROUTE => Frame::Route { data: body },
+            PEERS => Frame::Peers { data: body },
+            _ => Frame::Update { data: body },
         });
     }
     if channel == 0 {

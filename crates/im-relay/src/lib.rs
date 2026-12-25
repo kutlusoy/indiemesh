@@ -10,6 +10,7 @@
 
 extern crate alloc;
 
+pub mod config;
 pub mod store;
 
 use alloc::vec::Vec;
@@ -31,6 +32,10 @@ pub const BEACON_LEN: usize = 33;
 /// A routing frame inside a session: kind 9 and a zero channel, then the router's octets
 /// (`im_app::frame::Frame::Route`).
 const ROUTE: u8 = 9;
+/// An update question or answer (`im_app::frame::Frame::Update`), for `im_update::fetch`.
+const UPDATE: u8 = 11;
+/// Update frames kept for the board before the oldest is dropped.
+const MAX_UPDATES: usize = 8;
 const HEADER: usize = 5;
 const RESEND_MS: u64 = 400;
 const ATTEMPT_MS: u64 = 4_000;
@@ -117,6 +122,7 @@ pub struct Relay<R: Radio> {
     plain: Vec<u8>,
     forwarded: u64,
     forwarded_ms: u64,
+    updates: alloc::collections::VecDeque<(PeerId, Vec<u8>)>,
 }
 
 impl<R: Radio> Relay<R> {
@@ -150,11 +156,17 @@ impl<R: Radio> Relay<R> {
             plain: alloc::vec![0; MAX_RECORD],
             forwarded: 0,
             forwarded_ms: 0,
+            updates: alloc::collections::VecDeque::new(),
         })
     }
 
     pub fn peer_id(&self) -> PeerId {
         self.me
+    }
+
+    /// The identities of the linked neighbours.
+    pub fn peers(&self) -> Vec<PeerId> {
+        self.links.iter().map(|l| l.peer).collect()
     }
 
     pub fn neighbours(&self) -> usize {
@@ -384,8 +396,41 @@ impl<R: Radio> Relay<R> {
                 let neighbour = link.neighbour;
                 self.router
                     .receive(neighbour, &self.plain[HEADER..n], now_ms);
+            } else if n > HEADER && self.plain[0] == UPDATE {
+                if self.updates.len() >= MAX_UPDATES {
+                    self.updates.pop_front();
+                }
+                self.updates
+                    .push_back((link.peer, self.plain[HEADER..n].to_vec()));
             }
             return;
+        }
+    }
+
+    /// A question or answer of the update transport that a neighbour sent, oldest first.
+    pub fn take_update(&mut self) -> Option<(PeerId, Vec<u8>)> {
+        self.updates.pop_front()
+    }
+
+    /// Sends one to a linked neighbour (`im_update::fetch::Get::encode`); false when there is
+    /// no such link or it does not fit.
+    pub fn send_update(&mut self, peer: PeerId, data: &[u8]) -> bool {
+        let Some(at) = self.links.iter().position(|l| l.peer == peer) else {
+            return false;
+        };
+        if data.is_empty() || data.len() + HEADER > self.plain.len() {
+            return false;
+        }
+        self.plain[0] = UPDATE;
+        self.plain[1..HEADER].fill(0);
+        self.plain[HEADER..HEADER + data.len()].copy_from_slice(data);
+        let mtu = self.radio.mtu();
+        match self.links[at]
+            .session
+            .seal(&self.plain[..HEADER + data.len()], mtu, &mut self.record)
+        {
+            Ok(n) => self.radio.send(&self.record[..n]),
+            Err(_) => false,
         }
     }
 

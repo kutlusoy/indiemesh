@@ -282,6 +282,19 @@ impl Download {
         })
     }
 
+    /// Octets of chunk `index`: a whole chunk, or the rest for the last.
+    pub fn chunk_len(&self, index: usize) -> usize {
+        if index + 1 == self.list.len() {
+            self.manifest.size as usize - index * CHUNK
+        } else {
+            CHUNK
+        }
+    }
+
+    pub fn manifest(&self) -> Manifest {
+        self.manifest
+    }
+
     /// The index of the chunk wanted next, `None` when all are in.
     pub fn wanted(&self) -> Option<usize> {
         (self.next < self.list.len()).then_some(self.next)
@@ -291,13 +304,7 @@ impl Download {
     /// so the same chunk can be asked from another neighbour.
     pub fn accept(&mut self, data: &[u8]) -> Result<(), Error> {
         let index = self.wanted().ok_or(Error::Malformed)?;
-        let last = index + 1 == self.list.len();
-        let expected = if last {
-            self.manifest.size as usize - index * CHUNK
-        } else {
-            CHUNK
-        };
-        if data.len() != expected {
+        if data.len() != self.chunk_len(index) {
             return Err(Error::Malformed);
         }
         if Sha256::digest(data)[..] != self.list[index] {
@@ -321,6 +328,8 @@ impl Download {
         }
     }
 }
+
+pub mod fetch;
 
 #[cfg(test)]
 mod tests;

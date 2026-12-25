@@ -219,3 +219,197 @@ fn a_pinned_manifest_has_a_fixed_form() {
     );
     assert!(h[17..49].iter().all(|b| *b == 0xAA) && h[49..].iter().all(|b| *b == 0xBB));
 }
+
+mod fetch_tests {
+    use super::*;
+    use crate::fetch::*;
+
+    fn held(len: usize, version: u32) -> (Held, Vec<u8>) {
+        let img = image(len);
+        let (m, list) = Manifest::for_image(&img, version, ESP32C3, 0).unwrap();
+        let bytes = signed(&m, &[1, 2]);
+        (Held::new(bytes, list, img.clone()).unwrap(), img)
+    }
+
+    /// Runs the client against `server` until it stops asking; returns the image written.
+    fn run(client: &mut Client<'_>, server: &Held) -> (Result<Progress, Error>, Vec<u8>) {
+        let mut written = Vec::new();
+        let mut last = Ok(Progress::More);
+        while let Some(get) = client.request() {
+            // Every question and answer goes through the wire form.
+            let get = Get::decode(&get.encode()).unwrap();
+            let reply = Reply::decode(&server.serve(&get).encode()).unwrap();
+            last = client.on_reply(&get, &reply);
+            if let Some(chunk) = client.take_chunk() {
+                written.extend_from_slice(&chunk);
+            }
+            match last {
+                Ok(Progress::More) => {}
+                _ => break,
+            }
+        }
+        (last, written)
+    }
+
+    #[test]
+    fn an_image_arrives_whole_when_auto_update_is_on() {
+        let keys = [public(1), public(2), public(3)];
+        let (server, img) = held(CHUNK * 3 + 77, 6);
+        let mut client = Client::new(policy(&keys, true));
+        let (done, written) = run(&mut client, &server);
+        assert!(matches!(done, Ok(Progress::Complete(m)) if m.version == 6));
+        assert_eq!(written, img);
+        assert!(client.request().is_none());
+        assert!(!client.manifest_bytes().is_empty());
+    }
+
+    #[test]
+    fn without_auto_update_nothing_is_fetched_until_the_owner_confirms() {
+        let keys = [public(1), public(2)];
+        let (server, img) = held(5_000, 6);
+        let mut client = Client::new(policy(&keys, false));
+        let (stopped, written) = run(&mut client, &server);
+        assert!(matches!(stopped, Ok(Progress::Available(m)) if m.version == 6));
+        assert!(written.is_empty());
+        assert!(
+            client.request().is_none(),
+            "no chunk is asked for before approval"
+        );
+        client.approve();
+        let (done, written) = run(&mut client, &server);
+        assert!(matches!(done, Ok(Progress::Complete(_))));
+        assert_eq!(written, img);
+    }
+
+    #[test]
+    fn a_neighbour_that_lies_is_noticed_and_another_one_finishes_the_job() {
+        let keys = [public(1), public(2)];
+        let (honest, img) = held(CHUNK + 500, 6);
+        let mut client = Client::new(policy(&keys, true));
+        let mut written = Vec::new();
+        let mut spoiled = false;
+        while let Some(get) = client.request() {
+            let mut reply = honest.serve(&get);
+            // The first part of the second chunk comes back damaged once.
+            if !spoiled && get.kind == Kind::Chunk && get.index == 1 && get.part == 0 {
+                spoiled = true;
+                if let Reply::Data { bytes, .. } = &mut reply {
+                    bytes[3] ^= 1;
+                }
+            }
+            match client.on_reply(&get, &reply) {
+                Ok(Progress::Complete(_)) => {
+                    written.extend(client.take_chunk().unwrap());
+                    break;
+                }
+                Ok(_) => {
+                    if let Some(c) = client.take_chunk() {
+                        written.extend(c);
+                    }
+                }
+                // The damaged chunk is dropped; the same one is asked for again.
+                Err(Error::Hash) => assert!(spoiled && get.index == 1),
+                Err(e) => panic!("{e:?}"),
+            }
+        }
+        assert!(spoiled);
+        assert_eq!(written, img);
+    }
+
+    #[test]
+    fn answers_that_do_not_fit_the_question_are_refused() {
+        let keys = [public(1), public(2)];
+        let (server, _) = held(CHUNK + 10, 6);
+        let mut client = Client::new(policy(&keys, true));
+        let get = client.request().unwrap();
+        let good = server.serve(&get);
+        // Another part, another kind, a short part, a missing object.
+        let Reply::Data {
+            kind,
+            image,
+            index,
+            total,
+            bytes,
+            ..
+        } = good.clone()
+        else {
+            panic!()
+        };
+        let other_part = Reply::Data {
+            kind,
+            image,
+            index,
+            part: 5,
+            total,
+            bytes: bytes.clone(),
+        };
+        assert!(client.on_reply(&get, &other_part).is_err());
+        let short = Reply::Data {
+            kind,
+            image,
+            index,
+            part: 0,
+            total,
+            bytes: bytes[..10].to_vec(),
+        };
+        assert!(client.on_reply(&get, &short).is_err());
+        assert!(client.on_reply(&get, &Reply::Missing(get)).is_err());
+        let mut other_ask = get;
+        other_ask.part = 1;
+        assert!(client.on_reply(&other_ask, &good).is_err());
+        // The honest answer still works afterwards.
+        assert!(client.on_reply(&get, &good).is_ok());
+    }
+
+    #[test]
+    fn an_old_or_unsigned_manifest_stops_the_fetch_at_once() {
+        let keys = [public(1), public(2)];
+        let (server, _) = held(1_000, 5);
+        let mut client = Client::new(policy(&keys, true));
+        let (stopped, written) = run(&mut client, &server);
+        assert_eq!(stopped, Err(Error::Old));
+        assert!(written.is_empty());
+        let (server, _) = held(1_000, 6);
+        let other_keys = [public(7), public(8)];
+        let mut client = Client::new(policy(&other_keys, true));
+        assert_eq!(run(&mut client, &server).0, Err(Error::Signatures));
+    }
+
+    #[test]
+    fn the_wire_forms_are_strict() {
+        let get = Get {
+            kind: Kind::Chunk,
+            image: [3; 32],
+            index: 9,
+            part: 31,
+        };
+        let bytes = get.encode();
+        assert_eq!(Get::decode(&bytes), Some(get));
+        for cut in 0..bytes.len() {
+            assert!(Get::decode(&bytes[..cut]).is_none());
+        }
+        let mut bad = bytes.clone();
+        bad[1] = 9;
+        assert!(Get::decode(&bad).is_none());
+        let reply = Reply::Data {
+            kind: Kind::List,
+            image: [1; 32],
+            index: 0,
+            part: 2,
+            total: 640,
+            bytes: alloc::vec![7; PART],
+        };
+        let bytes = reply.encode();
+        assert_eq!(Reply::decode(&bytes), Some(reply));
+        for cut in 0..bytes.len() {
+            assert!(Reply::decode(&bytes[..cut]).is_none(), "cut {cut}");
+        }
+        let mut long = bytes.clone();
+        long.push(0);
+        assert!(Reply::decode(&long).is_none());
+        assert_eq!(
+            Reply::decode(&Reply::Missing(get).encode()),
+            Some(Reply::Missing(get))
+        );
+    }
+}

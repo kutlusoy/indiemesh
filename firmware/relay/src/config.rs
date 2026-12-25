@@ -1,8 +1,6 @@
 //! Settings fixed when the firmware is built. Set the variables when calling cargo, for
 //! example `IM_RELAY=0 IM_LED_PIN=2 cargo build --release`; nothing is read at run time.
 
-use im_relay::Settings;
-
 const fn text(value: Option<&'static str>) -> &'static [u8] {
     match value {
         Some(v) => v.as_bytes(),
@@ -57,14 +55,21 @@ pub const LED_PIN: u8 = number(option_env!("IM_LED_PIN"), 8) as u8;
 /// `IM_LED_ACTIVE_LOW=1`: the light is on when the pin is low (default on the C3 boards).
 pub const LED_ACTIVE_LOW: bool = number(option_env!("IM_LED_ACTIVE_LOW"), 1) != 0;
 
-pub fn settings() -> Settings {
-    let mut s = Settings::lite();
-    // IM_RELAY=0 builds an endpoint: it joins and announces itself but forwards nothing.
-    s.relay = number(option_env!("IM_RELAY"), 1) != 0;
-    s.beacon_ms = number(option_env!("IM_BEACON_MS"), s.beacon_ms);
-    s.router.max_neighbours = number(option_env!("IM_NEIGHBOURS"), 4).clamp(1, 8) as usize;
-    s.router.verify_per_second = number(option_env!("IM_VERIFY_PER_SECOND"), 5) as u32;
-    s
+/// The build settings as a record: what the board runs with when its flash holds none.
+pub fn record() -> im_relay::config::Record {
+    let keys = update::KEYS;
+    im_relay::config::Record {
+        relay: number(option_env!("IM_RELAY"), 1) != 0,
+        auto_update: update::AUTO,
+        led_active_low: LED_ACTIVE_LOW,
+        led_pin: LED_PIN,
+        neighbours: number(option_env!("IM_NEIGHBOURS"), 4).clamp(1, 8) as u8,
+        verify_per_second: number(option_env!("IM_VERIFY_PER_SECOND"), 5).clamp(1, 100) as u8,
+        beacon_ms: number(option_env!("IM_BEACON_MS"), 3_000).clamp(500, 600_000) as u32,
+        threshold: update::THRESHOLD as u8,
+        seed: SEED,
+        keys: keys.0[..keys.1].to_vec(),
+    }
 }
 
 /// Updates over the air (IM-Radio: updates over the air). The transport is not built yet; these
