@@ -413,3 +413,61 @@ mod fetch_tests {
         );
     }
 }
+
+mod announce_tests {
+    use crate::announce::{topic, Announcement, LEN};
+    use crate::{Policy, ESP32C3, ESP32C6};
+
+    fn policy(target: u8, board: u16, version: u32) -> Policy<'static> {
+        Policy {
+            auto_update: false,
+            version,
+            min_version: 2,
+            target,
+            board,
+            slot_size: 1 << 20,
+            keys: &[],
+            threshold: 1,
+        }
+    }
+
+    #[test]
+    fn an_announcement_fits_a_topic_message_and_is_strict() {
+        let a = Announcement {
+            version: 7,
+            target: ESP32C3,
+            board: 0,
+            image: [9; 32],
+        };
+        let bytes = a.encode();
+        assert_eq!(bytes.len(), LEN);
+        const { assert!(LEN <= 40) };
+        assert_eq!(Announcement::decode(&bytes), Some(a));
+        assert!(Announcement::decode(&bytes[..LEN - 1]).is_none());
+        assert!(Announcement::decode(&[&bytes[..], &[0]].concat()).is_none());
+    }
+
+    #[test]
+    fn only_a_newer_image_for_this_device_is_worth_asking_for() {
+        let a = Announcement {
+            version: 7,
+            target: ESP32C3,
+            board: 0,
+            image: [9; 32],
+        };
+        assert!(a.worth_asking(&policy(ESP32C3, 5, 6)));
+        assert!(!a.worth_asking(&policy(ESP32C3, 5, 7)));
+        assert!(!a.worth_asking(&policy(ESP32C6, 5, 6)));
+        let one_board = Announcement { board: 4, ..a };
+        assert!(one_board.worth_asking(&policy(ESP32C3, 4, 6)));
+        assert!(!one_board.worth_asking(&policy(ESP32C3, 5, 6)));
+        let low = Announcement { version: 1, ..a };
+        assert!(!low.worth_asking(&policy(ESP32C3, 5, 0)));
+    }
+
+    #[test]
+    fn every_kind_of_device_has_its_own_topic() {
+        assert_ne!(topic(ESP32C3), topic(ESP32C6));
+        assert_eq!(topic(ESP32C3), topic(ESP32C3));
+    }
+}

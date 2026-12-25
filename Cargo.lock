@@ -368,6 +368,7 @@ dependencies = [
  "im-radio",
  "im-route",
  "im-session",
+ "im-update",
  "sha2 0.10.9",
 ]
 

@@ -329,6 +329,7 @@ impl Download {
     }
 }
 
+pub mod announce;
 pub mod fetch;
 
 #[cfg(test)]
