@@ -198,5 +198,12 @@
   "simple.settings.wifi": "仅在 Wi-Fi 下",
   "simple.settings.wifi.hint": "使用移动数据时暂停，不会产生费用。没有互联网的网络（如村里的热点）仍算作 Wi-Fi。",
   "simple.settings.awake": "作为中继让手机保持唤醒",
-  "simple.settings.awake.hint": "只有在处理器运行时，其他人才能通过这部手机联系到你。会消耗电量。仅在转发开启时有效。"
+  "simple.settings.awake.hint": "只有在处理器运行时，其他人才能通过这部手机联系到你。会消耗电量。仅在转发开启时有效。",
+  "expert.dyndns.title": "动态 DNS",
+  "expert.dyndns.hint": "一个跟随本设备不断变化的公网 IP 地址的名称，方便他人连接（添加联系人：名称 或 名称:47474）。选择 DuckDNS 或 dynv6 等免费服务，并粘贴其更新地址，例如 https://www.duckdns.org/update?domains=NAME&token=TOKEN。应用运行时每 10 分钟调用一次。路由器必须把端口 47474 转发到本设备。留空表示关闭。",
+  "expert.dyndns.url": "更新地址 (https://...)",
+  "expert.dyndns.ok": "上次更新：{time}，已接受。",
+  "expert.dyndns.fail": "上次更新：{time}，失败。请检查地址。",
+  "expert.dyndns.none": "尚未更新。",
+  "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
 }

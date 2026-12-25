@@ -1105,23 +1105,25 @@ public final class SimpleActivity extends Activity {
             String a = address.getText().toString().trim();
             String n = name.getText().toString().trim();
             if (a.contains("\t") || n.contains("\t") || a.isEmpty()) return;
-            if (a.matches("\\d{1,3}(\\.\\d{1,3}){3}(:\\d{1,5})?|\\[[0-9a-fA-F:.]+\\](:\\d{1,5})?|[0-9a-fA-F:]+:[0-9a-fA-F:]+")) {
-                ask(() -> SimpleHost.get().ask("add", a, ""), answer -> {
-                    note(answer);
-                    if (answer != null && answer.ok) show(Screen.HOME);
-                });
-                return;
-            }
-            java.util.Map<String, String> who = new java.util.HashMap<>();
-            who.put("name", n.isEmpty() ? a : n);
-            who.put("address", a);
-            new AlertDialog.Builder(this).setMessage(SimpleText.get(this, "simple.add.confirm", who))
-                .setPositiveButton(t("simple.home.add"), (d, w) ->
-                    ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
+            ask(() -> SimpleHost.get().ask("endpoint", a), kind -> {
+                if (kind != null && "1".equals(kind.field("endpoint"))) {
+                    ask(() -> SimpleHost.get().ask("add", a, ""), answer -> {
                         note(answer);
                         if (answer != null && answer.ok) show(Screen.HOME);
-                    }))
-                .setNegativeButton(t("simple.dialog.back"), null).show();
+                    });
+                    return;
+                }
+                java.util.Map<String, String> who = new java.util.HashMap<>();
+                who.put("name", n.isEmpty() ? a : n);
+                who.put("address", a);
+                new AlertDialog.Builder(this).setMessage(SimpleText.get(this, "simple.add.confirm", who))
+                    .setPositiveButton(t("simple.home.add"), (d, w) ->
+                        ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
+                            note(answer);
+                            if (answer != null && answer.ok) show(Screen.HOME);
+                        }))
+                    .setNegativeButton(t("simple.dialog.back"), null).show();
+            });
         }), true);
         button(page, t("simple.dialog.back"), v -> show(Screen.HOME));
         setScreen(scroll(page));
@@ -1882,6 +1884,7 @@ public final class SimpleActivity extends Activity {
         });
         servicesSection(page);
         socksSection(page);
+        dyndnsSection(page);
         EditText expose = field(page, t("expert.expose"), false);
         button(page, t("expert.run"), v -> {
             String[] parts = expose.getText().toString().trim().split("\\s+");
@@ -1952,6 +1955,41 @@ public final class SimpleActivity extends Activity {
             }
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());
+        });
+    }
+
+    /** The dynamic DNS update address (expert): a name that follows this device's public address. */
+    private void dyndnsSection(LinearLayout page) {
+        title(page, t("expert.dyndns.title"));
+        hint(page, t("expert.dyndns.hint"));
+        EditText url = field(page, t("expert.dyndns.url"), false);
+        url.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_URI);
+        TextView result = text(page, "");
+        result.setTextColor(muted());
+        long at = prefs().getLong("dyndns_at", 0);
+        if (at == 0) {
+            result.setText(t("expert.dyndns.none"));
+        } else {
+            java.util.Map<String, String> when = java.util.Collections.singletonMap("time",
+                    java.text.DateFormat.getDateTimeInstance(java.text.DateFormat.SHORT, java.text.DateFormat.SHORT)
+                            .format(new java.util.Date(at)));
+            result.setText(SimpleText.get(this, prefs().getBoolean("dyndns_ok", false)
+                    ? "expert.dyndns.ok" : "expert.dyndns.fail", when));
+        }
+        style(button(page, t("simple.dialog.save"), v -> {
+            String address = url.getText().toString().trim();
+            ask(() -> {
+                SimpleHost.Answer saved = SimpleHost.get().ask("dyndns-set", address);
+                if (saved != null && saved.ok && !address.isEmpty()) DynDns.update(this);
+                return saved;
+            }, answer -> {
+                note(answer);
+                if (screen == Screen.EXPERT) expert();
+            });
+        }), true);
+        ask(() -> SimpleHost.get().ask("dyndns"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            url.setText(answer.field("dyndns"));
         });
     }
 

@@ -198,5 +198,12 @@
   "simple.settings.wifi": "Alleen via wifi",
   "simple.settings.wifi.hint": "Pauzeert op mobiele data, zodat het niets kost. Een netwerk zonder internet, zoals een dorpshotspot, telt nog steeds als wifi.",
   "simple.settings.awake": "Telefoon wakker houden als relay",
-  "simple.settings.awake.hint": "Anderen bereiken je via deze telefoon alleen zolang de processor draait. Kost batterij. Alleen als doorgeven aan staat."
+  "simple.settings.awake.hint": "Anderen bereiken je via deze telefoon alleen zolang de processor draait. Kost batterij. Alleen als doorgeven aan staat.",
+  "expert.dyndns.title": "Dynamische DNS",
+  "expert.dyndns.hint": "Een naam die het wisselende openbare IP-adres van dit apparaat volgt, zodat anderen kunnen verbinden (Contact toevoegen: naam of naam:47474). Neem een gratis aanbieder zoals DuckDNS of dynv6 en plak het updateadres, bijvoorbeeld https://www.duckdns.org/update?domains=NAAM&token=TOKEN. Het wordt elke 10 minuten aangeroepen zolang de app draait. De router moet poort 47474 doorsturen naar dit apparaat. Leeg betekent uit.",
+  "expert.dyndns.url": "Updateadres (https://...)",
+  "expert.dyndns.ok": "Laatste update: {time}, geaccepteerd.",
+  "expert.dyndns.fail": "Laatste update: {time}, mislukt. Controleer het adres.",
+  "expert.dyndns.none": "Nog geen update.",
+  "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen."
 }

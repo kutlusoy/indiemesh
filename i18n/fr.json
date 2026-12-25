@@ -198,5 +198,12 @@
   "simple.settings.wifi": "Seulement en Wi-Fi",
   "simple.settings.wifi.hint": "Se met en pause sur les données mobiles pour ne rien coûter. Un réseau sans internet, comme le point d'accès d'un village, compte toujours comme Wi-Fi.",
   "simple.settings.awake": "Garder le téléphone éveillé comme relais",
-  "simple.settings.awake.hint": "Les autres ne peuvent vous joindre par ce téléphone que tant que son processeur tourne. Cela consomme de la batterie. Seulement si le relais est activé."
+  "simple.settings.awake.hint": "Les autres ne peuvent vous joindre par ce téléphone que tant que son processeur tourne. Cela consomme de la batterie. Seulement si le relais est activé.",
+  "expert.dyndns.title": "DNS dynamique",
+  "expert.dyndns.hint": "Un nom qui suit l'adresse IP publique changeante de cet appareil pour que d'autres puissent s'y connecter (Ajouter un contact : nom ou nom:47474). Prenez un fournisseur gratuit comme DuckDNS ou dynv6 et collez son adresse de mise à jour, par exemple https://www.duckdns.org/update?domains=NOM&token=TOKEN. Elle est appelée toutes les 10 minutes tant que l'app tourne. Le routeur doit rediriger le port 47474 vers cet appareil. Vide signifie désactivé.",
+  "expert.dyndns.url": "Adresse de mise à jour (https://...)",
+  "expert.dyndns.ok": "Dernière mise à jour : {time}, acceptée.",
+  "expert.dyndns.fail": "Dernière mise à jour : {time}, échec. Vérifiez l'adresse.",
+  "expert.dyndns.none": "Pas encore de mise à jour.",
+  "simple.dyndns.invalid": "L'adresse de mise à jour doit commencer par https://"
 }

@@ -203,4 +203,11 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_settings_wifi_hint" formatted="false">Se pausa con datos móviles para no gastar. Una red sin internet, como un punto de acceso del pueblo, sigue contando como Wi-Fi.</string>
     <string name="simple_settings_awake" formatted="false">Mantener el móvil despierto como relé</string>
     <string name="simple_settings_awake_hint" formatted="false">Otros solo pueden llegar a ti a través de este móvil mientras su procesador funciona. Gasta batería. Solo con el reenvío activado.</string>
+    <string name="expert_dyndns_title" formatted="false">DNS dinámico</string>
+    <string name="expert_dyndns_hint" formatted="false">Un nombre que sigue la dirección IP pública cambiante de este dispositivo para que otros se conecten (Añadir contacto: nombre o nombre:47474). Usa un proveedor gratuito como DuckDNS o dynv6 y pega su dirección de actualización, por ejemplo https://www.duckdns.org/update?domains=NOMBRE&amp;token=TOKEN. Se llama cada 10 minutos mientras la app funciona. El router debe reenviar el puerto 47474 a este dispositivo. Vacío significa desactivado.</string>
+    <string name="expert_dyndns_url" formatted="false">Dirección de actualización (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Última actualización: {time}, aceptada.</string>
+    <string name="expert_dyndns_fail" formatted="false">Última actualización: {time}, falló. Revisa la dirección.</string>
+    <string name="expert_dyndns_none" formatted="false">Aún sin actualización.</string>
+    <string name="simple_dyndns_invalid" formatted="false">La dirección de actualización debe empezar por https://</string>
 </resources>

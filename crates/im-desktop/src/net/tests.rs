@@ -599,3 +599,21 @@ fn a_program_reaches_a_service_of_another_node_through_the_socks_proxy() {
     let _ = fs::remove_dir_all(da);
     let _ = fs::remove_dir_all(db);
 }
+
+#[test]
+fn the_dynamic_dns_address_is_kept_and_only_https_is_taken() {
+    let dir = std::env::temp_dir().join(format!("im-dyndns-{}", std::process::id()));
+    let _ = std::fs::remove_dir_all(&dir);
+    let mut app = App::open(Store::open(&dir).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&dir, &mut app, LOCAL, None).unwrap();
+    assert_eq!(net.dyndns(), "");
+    let url = "https://www.duckdns.org/update?domains=x&token=t";
+    assert!(net.set_dyndns(&mut app, url).ok);
+    assert_eq!(net.dyndns(), url);
+    assert!(!net.set_dyndns(&mut app, "http://www.duckdns.org/update").ok);
+    assert!(!net.set_dyndns(&mut app, "https://").ok);
+    assert_eq!(net.dyndns(), url);
+    assert!(net.set_dyndns(&mut app, "").ok);
+    assert_eq!(net.dyndns(), "");
+    let _ = std::fs::remove_dir_all(&dir);
+}

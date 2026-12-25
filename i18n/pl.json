@@ -198,5 +198,12 @@
   "simple.settings.wifi": "Tylko przez Wi-Fi",
   "simple.settings.wifi.hint": "Wstrzymuje przy danych komórkowych, żeby nic nie kosztowało. Sieć bez internetu, na przykład hotspot we wsi, nadal liczy się jako Wi-Fi.",
   "simple.settings.awake": "Utrzymuj telefon w gotowości jako przekaźnik",
-  "simple.settings.awake.hint": "Inni mogą dotrzeć do Ciebie przez ten telefon tylko wtedy, gdy działa jego procesor. Zużywa baterię. Tylko gdy przekazywanie jest włączone."
+  "simple.settings.awake.hint": "Inni mogą dotrzeć do Ciebie przez ten telefon tylko wtedy, gdy działa jego procesor. Zużywa baterię. Tylko gdy przekazywanie jest włączone.",
+  "expert.dyndns.title": "Dynamiczny DNS",
+  "expert.dyndns.hint": "Nazwa, która podąża za zmiennym publicznym adresem IP tego urządzenia, aby inni mogli się połączyć (Dodaj kontakt: nazwa lub nazwa:47474). Wybierz darmowego dostawcę, np. DuckDNS lub dynv6, i wklej jego adres aktualizacji, na przykład https://www.duckdns.org/update?domains=NAZWA&token=TOKEN. Jest wywoływany co 10 minut, gdy aplikacja działa. Router musi przekierować port 47474 do tego urządzenia. Puste oznacza wyłączone.",
+  "expert.dyndns.url": "Adres aktualizacji (https://...)",
+  "expert.dyndns.ok": "Ostatnia aktualizacja: {time}, przyjęta.",
+  "expert.dyndns.fail": "Ostatnia aktualizacja: {time}, nie powiodła się. Sprawdź adres.",
+  "expert.dyndns.none": "Jeszcze bez aktualizacji.",
+  "simple.dyndns.invalid": "Adres aktualizacji musi zaczynać się od https://"
 }

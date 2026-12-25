@@ -198,5 +198,12 @@
   "simple.settings.wifi": "Wi-Fi のときだけ",
   "simple.settings.wifi.hint": "モバイルデータでは一時停止し、料金がかかりません。村のホットスポットのようなインターネットのないネットワークは、引き続き Wi-Fi として扱われます。",
   "simple.settings.awake": "中継のため端末を起こしておく",
-  "simple.settings.awake.hint": "このスマートフォンのプロセッサが動いている間だけ、他の人が経由できます。電池を消費します。中継がオンのときだけ働きます。"
+  "simple.settings.awake.hint": "このスマートフォンのプロセッサが動いている間だけ、他の人が経由できます。電池を消費します。中継がオンのときだけ働きます。",
+  "expert.dyndns.title": "ダイナミック DNS",
+  "expert.dyndns.hint": "この端末の変わる公開 IP アドレスに追従する名前で、他の人がつながれるようにします（連絡先の追加: 名前 または 名前:47474）。DuckDNS や dynv6 などの無料サービスを選び、その更新アドレス（例: https://www.duckdns.org/update?domains=NAME&token=TOKEN）を貼り付けます。アプリの動作中は10分ごとに呼び出されます。ルーターでポート 47474 をこの端末に転送してください。空欄はオフです。",
+  "expert.dyndns.url": "更新アドレス (https://...)",
+  "expert.dyndns.ok": "最後の更新: {time}、受理されました。",
+  "expert.dyndns.fail": "最後の更新: {time}、失敗しました。アドレスを確認してください。",
+  "expert.dyndns.none": "まだ更新していません。",
+  "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。"
 }

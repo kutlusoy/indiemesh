@@ -31,6 +31,7 @@ pub const DEFAULT_PORT: u16 = 47474;
 const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
 const SOCKS: &str = "socks";
+const DYNDNS: &str = "dyndns";
 const BOOK_FILE: &str = "book.txt";
 /// A dial blocks the loop until it ends, so beacon dials are short and rare:
 /// one per 8 seconds, each at most a second, so forged beacons cannot hold the node.
@@ -626,6 +627,33 @@ impl Dialer for Net {
         self.socks_port
     }
 
+    fn dyndns(&self) -> String {
+        fs::read_to_string(self.dir.join(DYNDNS))
+            .map(|t| t.trim().to_owned())
+            .unwrap_or_default()
+    }
+
+    /// The address a client calls now and then so that the provider learns this device's IP address.
+    /// It carries a secret, so only HTTPS is taken. Empty turns the update off.
+    fn set_dyndns(&mut self, _app: &mut App, url: &str) -> Note {
+        if url.is_empty() {
+            let _ = fs::remove_file(self.dir.join(DYNDNS));
+            return Note::success("simple.service.saved");
+        }
+        let rest = url.strip_prefix("https://").unwrap_or_default();
+        if rest.is_empty()
+            || rest.starts_with('/')
+            || url.len() > 400
+            || url.chars().any(char::is_control)
+        {
+            return Note::failure("simple.dyndns.invalid");
+        }
+        match fs::write(self.dir.join(DYNDNS), format!("{url}\n")) {
+            Ok(()) => Note::success("simple.service.saved"),
+            Err(_) => Note::failure("simple.dyndns.invalid"),
+        }
+    }
+
     fn set_socks(&mut self, _app: &mut App, port: u16) -> Note {
         match self.bind_socks(port) {
             Ok(()) => {
@@ -737,6 +765,11 @@ impl Dialer for Net {
         let target = match target.parse::<std::net::IpAddr>() {
             Ok(ip) => {
                 full = std::net::SocketAddr::new(ip, DEFAULT_PORT).to_string();
+                full.as_str()
+            }
+            // A bare host name, such as a dynamic DNS name.
+            Err(_) if !target.contains(':') && !target.is_empty() => {
+                full = format!("{target}:{DEFAULT_PORT}");
                 full.as_str()
             }
             Err(_) => target,

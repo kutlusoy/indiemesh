@@ -203,4 +203,11 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_settings_wifi_hint" formatted="false">Pausiert bei mobilen Daten, damit nichts kostet. Ein Netz ohne Internet, etwa ein Dorf-Hotspot, zählt weiter als WLAN.</string>
     <string name="simple_settings_awake" formatted="false">Handy als Relay wachhalten</string>
     <string name="simple_settings_awake_hint" formatted="false">Andere erreichen dich über dieses Handy nur, solange sein Prozessor läuft. Das kostet Akku. Nur wenn Weiterleiten an ist.</string>
+    <string name="expert_dyndns_title" formatted="false">Dynamisches DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">Ein Name, der der wechselnden öffentlichen IP-Adresse dieses Geräts folgt, damit andere sich verbinden können (Kontakt hinzufügen: name oder name:47474). Nimm einen kostenlosen Anbieter wie DuckDNS oder dynv6 und füge seine Update-Adresse ein, zum Beispiel https://www.duckdns.org/update?domains=NAME&amp;token=TOKEN. Sie wird alle 10 Minuten aufgerufen, solange die App läuft. Der Router muss den Port 47474 an dieses Gerät weiterleiten. Leer heißt aus.</string>
+    <string name="expert_dyndns_url" formatted="false">Update-Adresse (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Letztes Update: {time}, angenommen.</string>
+    <string name="expert_dyndns_fail" formatted="false">Letztes Update: {time}, fehlgeschlagen. Prüfe die Adresse.</string>
+    <string name="expert_dyndns_none" formatted="false">Noch kein Update.</string>
+    <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
 </resources>

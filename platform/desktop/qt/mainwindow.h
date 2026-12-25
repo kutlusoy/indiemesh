@@ -3,6 +3,7 @@
 #include <QMap>
 #include <QProcess>
 #include <QTimer>
+class QNetworkAccessManager;
 
 #include "controlclient.h"
 #include "strings.h"
@@ -108,7 +109,15 @@ private:
     QPushButton *limitsSave_, *unlinkButton_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
-    QPushButton *settingsBackup_;
+    QPushButton *settingsBackup_, *dynSave_;
+    QLabel *dynTitle_, *dynHint_, *dynResult_;
+    QLineEdit *dynUrl_;
+    QNetworkAccessManager *dynNet_ = nullptr;
+    QTimer dynTimer_;
+    qint64 dynAt_ = 0;
+    bool dynOk_ = false;
+    void updateDynDns();
+    void showDynResult();
     QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
     QCheckBox *relay_, *bridge_, *background_;
     QPushButton *expert_;

@@ -203,4 +203,11 @@
     <string name="simple_settings_wifi_hint" formatted="false">使用移动数据时暂停，不会产生费用。没有互联网的网络（如村里的热点）仍算作 Wi-Fi。</string>
     <string name="simple_settings_awake" formatted="false">作为中继让手机保持唤醒</string>
     <string name="simple_settings_awake_hint" formatted="false">只有在处理器运行时，其他人才能通过这部手机联系到你。会消耗电量。仅在转发开启时有效。</string>
+    <string name="expert_dyndns_title" formatted="false">动态 DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">一个跟随本设备不断变化的公网 IP 地址的名称，方便他人连接（添加联系人：名称 或 名称:47474）。选择 DuckDNS 或 dynv6 等免费服务，并粘贴其更新地址，例如 https://www.duckdns.org/update?domains=NAME&amp;token=TOKEN。应用运行时每 10 分钟调用一次。路由器必须把端口 47474 转发到本设备。留空表示关闭。</string>
+    <string name="expert_dyndns_url" formatted="false">更新地址 (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">上次更新：{time}，已接受。</string>
+    <string name="expert_dyndns_fail" formatted="false">上次更新：{time}，失败。请检查地址。</string>
+    <string name="expert_dyndns_none" formatted="false">尚未更新。</string>
+    <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
 </resources>

@@ -198,5 +198,12 @@
   "simple.settings.wifi": "Só com Wi-Fi",
   "simple.settings.wifi.hint": "Fica em pausa com dados móveis para não custar nada. Uma rede sem internet, como o hotspot de uma aldeia, continua a contar como Wi-Fi.",
   "simple.settings.awake": "Manter o telemóvel acordado como relay",
-  "simple.settings.awake.hint": "Os outros só chegam a si através deste telemóvel enquanto o processador estiver a funcionar. Gasta bateria. Só com o reencaminhamento ligado."
+  "simple.settings.awake.hint": "Os outros só chegam a si através deste telemóvel enquanto o processador estiver a funcionar. Gasta bateria. Só com o reencaminhamento ligado.",
+  "expert.dyndns.title": "DNS dinâmico",
+  "expert.dyndns.hint": "Um nome que acompanha o endereço IP público variável deste dispositivo, para que outros se liguem (Adicionar contacto: nome ou nome:47474). Use um serviço gratuito como DuckDNS ou dynv6 e cole o seu endereço de atualização, por exemplo https://www.duckdns.org/update?domains=NOME&token=TOKEN. É chamado a cada 10 minutos enquanto a app estiver a funcionar. O router tem de reencaminhar a porta 47474 para este dispositivo. Vazio significa desligado.",
+  "expert.dyndns.url": "Endereço de atualização (https://...)",
+  "expert.dyndns.ok": "Última atualização: {time}, aceite.",
+  "expert.dyndns.fail": "Última atualização: {time}, falhou. Verifique o endereço.",
+  "expert.dyndns.none": "Ainda sem atualização.",
+  "simple.dyndns.invalid": "O endereço de atualização tem de começar por https://"
 }

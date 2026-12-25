@@ -203,4 +203,11 @@
     <string name="simple_settings_wifi_hint" formatted="false">Ставится на паузу при мобильных данных, чтобы не тратить деньги. Сеть без интернета, например точка доступа в деревне, по-прежнему считается Wi-Fi.</string>
     <string name="simple_settings_awake" formatted="false">Не давать телефону засыпать как ретранслятору</string>
     <string name="simple_settings_awake_hint" formatted="false">Другие могут связаться с вами через этот телефон, только пока работает его процессор. Тратит заряд. Только при включённой ретрансляции.</string>
+    <string name="expert_dyndns_title" formatted="false">Динамический DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">Имя, которое следует за меняющимся публичным IP-адресом этого устройства, чтобы другие могли подключиться (Добавить контакт: имя или имя:47474). Возьмите бесплатный сервис, например DuckDNS или dynv6, и вставьте его адрес обновления, например https://www.duckdns.org/update?domains=ИМЯ&amp;token=TOKEN. Он вызывается каждые 10 минут, пока приложение работает. Роутер должен пробросить порт 47474 на это устройство. Пусто означает выключено.</string>
+    <string name="expert_dyndns_url" formatted="false">Адрес обновления (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Последнее обновление: {time}, принято.</string>
+    <string name="expert_dyndns_fail" formatted="false">Последнее обновление: {time}, не удалось. Проверьте адрес.</string>
+    <string name="expert_dyndns_none" formatted="false">Обновлений пока нет.</string>
+    <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
 </resources>

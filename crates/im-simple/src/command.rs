@@ -18,7 +18,28 @@ pub struct Service {
 /// What the commands can ask of the network side.
 /// An IP address with an optional port: a place to connect to, not a contact.
 pub fn is_endpoint(text: &str) -> bool {
-    text.parse::<std::net::SocketAddr>().is_ok() || text.parse::<std::net::IpAddr>().is_ok()
+    if text.parse::<std::net::SocketAddr>().is_ok() || text.parse::<std::net::IpAddr>().is_ok() {
+        return true;
+    }
+    // A host name with a dot and an optional port, such as a dynamic DNS name. Names of the
+    // mesh (`.indie`, `.anon`, `nick@...`, `indiemesh:...`) are not places on the internet.
+    let (host, port) = match text.rsplit_once(':') {
+        Some((host, port)) => (host, Some(port)),
+        None => (text, None),
+    };
+    let label = |l: &str| {
+        !l.is_empty()
+            && l.len() <= 63
+            && l.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-')
+            && !l.starts_with('-')
+            && !l.ends_with('-')
+    };
+    let last = host.rsplit('.').next().unwrap_or("").to_ascii_lowercase();
+    host.contains('.')
+        && host.len() <= 253
+        && host.split('.').all(label)
+        && !matches!(last.as_str(), "indie" | "anon")
+        && port.is_none_or(|p| p.parse::<u16>().is_ok_and(|p| p > 0))
 }
 
 pub trait Dialer {
@@ -38,6 +59,13 @@ pub trait Dialer {
         0
     }
     fn set_socks(&mut self, _app: &mut App, _port: u16) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// The saved update address of the dynamic DNS service, empty when none is set.
+    fn dyndns(&self) -> String {
+        String::new()
+    }
+    fn set_dyndns(&mut self, _app: &mut App, _url: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
     /// The saved list of offered services.
@@ -100,6 +128,9 @@ pub fn run(
         ("connect", [target]) => note(&net.connect(app, target)),
         ("expose", [name, target]) => note(&net.expose(app, name, target)),
         ("dial", [address, name, port]) => note(&net.dial(app, address, name, port)),
+        ("endpoint", [text]) => format!("ok\nendpoint\t{}\n", u8::from(is_endpoint(text.trim()))),
+        ("dyndns", []) => format!("ok\ndyndns\t{}\n", net.dyndns()),
+        ("dyndns-set", [url]) => note(&net.set_dyndns(app, url.trim())),
         ("socks", []) => format!("ok\nsocks\t{}\n", net.socks_port()),
         ("socks-set", [port]) => match port.parse::<u16>() {
             Ok(port) => note(&net.set_socks(app, port)),
@@ -596,6 +627,21 @@ mod tests {
             "err\tsimple.error.connect\n"
         );
         assert!(is_endpoint("1.2.3.4") && is_endpoint("[::1]:5") && !is_endpoint("abc.indie"));
+        assert!(is_endpoint("home.duckdns.org") && is_endpoint("home.duckdns.org:5000"));
+        for no in [
+            "nick@abc.indie",
+            "abc.anon",
+            "indiemesh:abc",
+            "plain",
+            "a..b",
+            "x.org:0",
+            "x.org:99999",
+            "-a.org",
+        ] {
+            assert!(!is_endpoint(no), "{no}");
+        }
+        assert_eq!(ask("endpoint", &["x.org"], &mut quit), "ok\nendpoint\t1\n");
+        assert_eq!(ask("dyndns", &[], &mut quit), "ok\ndyndns\t\n");
         assert_eq!(ask("nick", &["Ali"], &mut quit), "ok\tsimple.done\n");
         let home = ask("home", &[], &mut quit);
         assert!(home.contains("\nnick\tAli\n") && home.contains("\nshort\tAli@"));

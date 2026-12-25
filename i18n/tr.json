@@ -198,5 +198,12 @@
   "simple.settings.wifi": "Yalnızca Wi-Fi'de",
   "simple.settings.wifi.hint": "Mobil veride duraklatılır, böylece ücret çıkmaz. Köy erişim noktası gibi internetsiz bir ağ yine de Wi-Fi sayılır.",
   "simple.settings.awake": "Telefonu röle olarak uyanık tut",
-  "simple.settings.awake.hint": "Başkaları size bu telefon üzerinden yalnızca işlemcisi çalışırken ulaşabilir. Pil harcar. Yalnızca aktarma açıkken."
+  "simple.settings.awake.hint": "Başkaları size bu telefon üzerinden yalnızca işlemcisi çalışırken ulaşabilir. Pil harcar. Yalnızca aktarma açıkken.",
+  "expert.dyndns.title": "Dinamik DNS",
+  "expert.dyndns.hint": "Bu cihazın değişen genel IP adresini izleyen bir ad; başkaları bununla bağlanabilir (Kişi ekle: ad veya ad:47474). DuckDNS veya dynv6 gibi ücretsiz bir sağlayıcı seçip güncelleme adresini yapıştırın, örneğin https://www.duckdns.org/update?domains=AD&token=TOKEN. Uygulama çalışırken her 10 dakikada bir çağrılır. Yönlendirici 47474 numaralı bağlantı noktasını bu cihaza yönlendirmelidir. Boş, kapalı demektir.",
+  "expert.dyndns.url": "Güncelleme adresi (https://...)",
+  "expert.dyndns.ok": "Son güncelleme: {time}, kabul edildi.",
+  "expert.dyndns.fail": "Son güncelleme: {time}, başarısız. Adresi kontrol edin.",
+  "expert.dyndns.none": "Henüz güncelleme yok.",
+  "simple.dyndns.invalid": "Güncelleme adresi https:// ile başlamalıdır."
 }

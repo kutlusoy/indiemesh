@@ -203,4 +203,11 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_settings_wifi_hint" formatted="false">Wstrzymuje przy danych komórkowych, żeby nic nie kosztowało. Sieć bez internetu, na przykład hotspot we wsi, nadal liczy się jako Wi-Fi.</string>
     <string name="simple_settings_awake" formatted="false">Utrzymuj telefon w gotowości jako przekaźnik</string>
     <string name="simple_settings_awake_hint" formatted="false">Inni mogą dotrzeć do Ciebie przez ten telefon tylko wtedy, gdy działa jego procesor. Zużywa baterię. Tylko gdy przekazywanie jest włączone.</string>
+    <string name="expert_dyndns_title" formatted="false">Dynamiczny DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">Nazwa, która podąża za zmiennym publicznym adresem IP tego urządzenia, aby inni mogli się połączyć (Dodaj kontakt: nazwa lub nazwa:47474). Wybierz darmowego dostawcę, np. DuckDNS lub dynv6, i wklej jego adres aktualizacji, na przykład https://www.duckdns.org/update?domains=NAZWA&amp;token=TOKEN. Jest wywoływany co 10 minut, gdy aplikacja działa. Router musi przekierować port 47474 do tego urządzenia. Puste oznacza wyłączone.</string>
+    <string name="expert_dyndns_url" formatted="false">Adres aktualizacji (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Ostatnia aktualizacja: {time}, przyjęta.</string>
+    <string name="expert_dyndns_fail" formatted="false">Ostatnia aktualizacja: {time}, nie powiodła się. Sprawdź adres.</string>
+    <string name="expert_dyndns_none" formatted="false">Jeszcze bez aktualizacji.</string>
+    <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
 </resources>

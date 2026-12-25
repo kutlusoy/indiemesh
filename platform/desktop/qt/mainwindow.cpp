@@ -26,6 +26,11 @@
 #include <QPlainTextEdit>
 #include <QPushButton>
 #include <QRegularExpression>
+#include <QNetworkAccessManager>
+#include <QNetworkReply>
+#include <QNetworkRequest>
+#include <QUrl>
+#include <QDateTime>
 #include <QMenu>
 #include <QShortcut>
 #include <QStackedWidget>
@@ -388,8 +393,10 @@ QWidget *MainWindow::buildAdd() {
         const QString address = addAddress_->text().trimmed();
         if (address.isEmpty()) return;
         const QString given = addName_->text().trimmed();
-        static const QRegularExpression ip(QStringLiteral("^(\\d{1,3}(\\.\\d{1,3}){3}(:\\d{1,5})?|\\[[0-9a-fA-F:.]+\\](:\\d{1,5})?|[0-9a-fA-F:]+:[0-9a-fA-F:]+)$"));
-        if (ip.match(address).hasMatch()) {
+        QString kind;
+        bool place = false;
+        if (client_.request({QStringLiteral("endpoint"), address}, &kind)) place = kind.contains(QStringLiteral("endpoint\t1"));
+        if (place) {
             const Note reached = client_.add(address, QString());
             if (reached.ok) {
                 notify(reached);
@@ -474,6 +481,40 @@ QWidget *MainWindow::buildRooms() {
     connect(roomsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     return column({roomsTitle_, roomsList_, roomsOpen_, roomsNewTitle_, roomName_, roomHours_, roomCreate_, roomInfo_,
                    roomsJoinTitle_, roomInvite_, roomJoin_, roomsBack_});
+}
+
+// The provider learns this device's public address from the request itself, so a plain GET is enough.
+void MainWindow::updateDynDns() {
+    QString answer;
+    if (!client_.request({QStringLiteral("dyndns")}, &answer)) return;
+    QString address;
+    for (const QString &line : answer.split(QLatin1Char('\n'))) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() == 2 && f.at(0) == QLatin1String("dyndns")) address = f.at(1);
+    }
+    if (address.isEmpty()) return;
+    QNetworkRequest request{QUrl(address)};
+    request.setTransferTimeout(15000);
+    request.setRawHeader("User-Agent", "IndieMesh");
+    QNetworkReply *reply = dynNet_->get(request);
+    connect(reply, &QNetworkReply::finished, this, [this, reply] {
+        static const QRegularExpression refused(QStringLiteral("^\\s*(ko|bad|nohost|abuse|911|!yours|notfqdn|dnserr)"), QRegularExpression::CaseInsensitiveOption);
+        const int code = reply->attribute(QNetworkRequest::HttpStatusCodeAttribute).toInt();
+        const QString body = QString::fromUtf8(reply->read(128));
+        dynOk_ = reply->error() == QNetworkReply::NoError && code >= 200 && code < 300 && !refused.match(body).hasMatch();
+        dynAt_ = QDateTime::currentMSecsSinceEpoch();
+        reply->deleteLater();
+        showDynResult();
+    });
+}
+
+void MainWindow::showDynResult() {
+    if (dynAt_ == 0) {
+        dynResult_->setText(strings_.get(QStringLiteral("expert.dyndns.none")));
+        return;
+    }
+    dynResult_->setText(strings_.format(dynOk_ ? QStringLiteral("expert.dyndns.ok") : QStringLiteral("expert.dyndns.fail"),
+                                        {{QStringLiteral("time"), QDateTime::fromMSecsSinceEpoch(dynAt_).toString(QStringLiteral("yyyy-MM-dd HH:mm"))}}));
 }
 
 void MainWindow::refreshRooms() {
@@ -693,6 +734,22 @@ QWidget *MainWindow::buildSettings() {
     svcToggle_ = new QPushButton;
     svcRemove_ = new QPushButton;
     svcNew_ = new QPushButton;
+    dynTitle_ = label(true);
+    dynHint_ = label();
+    dynResult_ = label();
+    dynUrl_ = new QLineEdit;
+    dynSave_ = new QPushButton;
+    dynNet_ = new QNetworkAccessManager(this);
+    connect(dynSave_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (!client_.request({QStringLiteral("dyndns-set"), dynUrl_->text().trimmed()}, &a)) return;
+        const Note saved = ControlClient::parseNote(a);
+        notify(saved);
+        if (saved.ok) updateDynDns();
+    });
+    connect(&dynTimer_, &QTimer::timeout, this, &MainWindow::updateDynDns);
+    dynTimer_.start(10 * 60 * 1000);
+    QTimer::singleShot(20 * 1000, this, &MainWindow::updateDynDns);
     socksTitle_ = label(true);
     socksHint_ = label();
     socksPort_ = new QLineEdit;
@@ -705,7 +762,8 @@ QWidget *MainWindow::buildSettings() {
     for (QWidget *w : {static_cast<QWidget *>(svcTitle_), static_cast<QWidget *>(svcHint_), static_cast<QWidget *>(svcList_), static_cast<QWidget *>(svcToggle_), static_cast<QWidget *>(svcRemove_),
                        static_cast<QWidget *>(svcNew_), static_cast<QWidget *>(svcName_), static_cast<QWidget *>(svcHost_), static_cast<QWidget *>(svcPort_), static_cast<QWidget *>(svcMesh_),
                        static_cast<QWidget *>(svcAccess_), static_cast<QWidget *>(svcSave_), static_cast<QWidget *>(socksTitle_), static_cast<QWidget *>(socksHint_),
-                       static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_)})
+                       static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_), static_cast<QWidget *>(dynTitle_), static_cast<QWidget *>(dynHint_),
+                       static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_)})
         svcLayout->addWidget(w);
     svcHost_->setText(QStringLiteral("127.0.0.1"));
     svcSave_->setProperty("primary", true);
@@ -900,6 +958,11 @@ void MainWindow::applyTexts() {
     expert_->setText(t(expertOn_ ? "simple.expert.off" : "simple.settings.expert"));
     expert_->setToolTip(t("simple.settings.expert.hint"));
     svcTitle_->setText(t("expert.svc.title"));
+    dynTitle_->setText(t("expert.dyndns.title"));
+    dynHint_->setText(t("expert.dyndns.hint"));
+    dynUrl_->setPlaceholderText(t("expert.dyndns.url"));
+    dynSave_->setText(t("simple.dialog.save"));
+    showDynResult();
     socksTitle_->setText(t("expert.socks.title"));
     socksHint_->setText(t("expert.socks.hint"));
     socksPort_->setPlaceholderText(t("expert.socks.port"));

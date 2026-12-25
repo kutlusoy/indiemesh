@@ -203,4 +203,11 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_settings_wifi_hint" formatted="false">Mobil veride duraklatılır, böylece ücret çıkmaz. Köy erişim noktası gibi internetsiz bir ağ yine de Wi-Fi sayılır.</string>
     <string name="simple_settings_awake" formatted="false">Telefonu röle olarak uyanık tut</string>
     <string name="simple_settings_awake_hint" formatted="false">Başkaları size bu telefon üzerinden yalnızca işlemcisi çalışırken ulaşabilir. Pil harcar. Yalnızca aktarma açıkken.</string>
+    <string name="expert_dyndns_title" formatted="false">Dinamik DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">Bu cihazın değişen genel IP adresini izleyen bir ad; başkaları bununla bağlanabilir (Kişi ekle: ad veya ad:47474). DuckDNS veya dynv6 gibi ücretsiz bir sağlayıcı seçip güncelleme adresini yapıştırın, örneğin https://www.duckdns.org/update?domains=AD&amp;token=TOKEN. Uygulama çalışırken her 10 dakikada bir çağrılır. Yönlendirici 47474 numaralı bağlantı noktasını bu cihaza yönlendirmelidir. Boş, kapalı demektir.</string>
+    <string name="expert_dyndns_url" formatted="false">Güncelleme adresi (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Son güncelleme: {time}, kabul edildi.</string>
+    <string name="expert_dyndns_fail" formatted="false">Son güncelleme: {time}, başarısız. Adresi kontrol edin.</string>
+    <string name="expert_dyndns_none" formatted="false">Henüz güncelleme yok.</string>
+    <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
 </resources>

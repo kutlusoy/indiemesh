@@ -203,4 +203,11 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_settings_wifi_hint" formatted="false">Pauzeert op mobiele data, zodat het niets kost. Een netwerk zonder internet, zoals een dorpshotspot, telt nog steeds als wifi.</string>
     <string name="simple_settings_awake" formatted="false">Telefoon wakker houden als relay</string>
     <string name="simple_settings_awake_hint" formatted="false">Anderen bereiken je via deze telefoon alleen zolang de processor draait. Kost batterij. Alleen als doorgeven aan staat.</string>
+    <string name="expert_dyndns_title" formatted="false">Dynamische DNS</string>
+    <string name="expert_dyndns_hint" formatted="false">Een naam die het wisselende openbare IP-adres van dit apparaat volgt, zodat anderen kunnen verbinden (Contact toevoegen: naam of naam:47474). Neem een gratis aanbieder zoals DuckDNS of dynv6 en plak het updateadres, bijvoorbeeld https://www.duckdns.org/update?domains=NAAM&amp;token=TOKEN. Het wordt elke 10 minuten aangeroepen zolang de app draait. De router moet poort 47474 doorsturen naar dit apparaat. Leeg betekent uit.</string>
+    <string name="expert_dyndns_url" formatted="false">Updateadres (https://...)</string>
+    <string name="expert_dyndns_ok" formatted="false">Laatste update: {time}, geaccepteerd.</string>
+    <string name="expert_dyndns_fail" formatted="false">Laatste update: {time}, mislukt. Controleer het adres.</string>
+    <string name="expert_dyndns_none" formatted="false">Nog geen update.</string>
+    <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
 </resources>

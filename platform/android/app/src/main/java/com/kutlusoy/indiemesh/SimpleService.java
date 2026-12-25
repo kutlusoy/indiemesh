@@ -97,6 +97,7 @@ public final class SimpleService extends Service {
         return START_STICKY;
     }
 
+    private long lastDynDns;
     private boolean lowBattery;
     private boolean hot;
     private String why = "simple.service.paused_battery";
@@ -170,6 +171,10 @@ public final class SimpleService extends Service {
         SimpleHost host = SimpleHost.get();
         guard();
         keepAwake();
+        if (System.currentTimeMillis() - lastDynDns >= DynDns.EVERY_MS && !SimpleHost.get().paused()) {
+            lastDynDns = System.currentTimeMillis();
+            DynDns.update(this);
+        }
         if (!host.paused() && !host.running()) {
             if (holding) {
                 holding = false;

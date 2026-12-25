@@ -198,5 +198,12 @@
   "simple.settings.wifi": "Only on Wi-Fi",
   "simple.settings.wifi.hint": "Pauses on mobile data so that it costs nothing. A network without internet, such as a village hotspot, still counts as Wi-Fi.",
   "simple.settings.awake": "Keep the phone awake as a relay",
-  "simple.settings.awake.hint": "Others can only reach you through this phone while its processor runs. Costs battery. Only while relaying is on."
+  "simple.settings.awake.hint": "Others can only reach you through this phone while its processor runs. Costs battery. Only while relaying is on.",
+  "expert.dyndns.title": "Dynamic DNS",
+  "expert.dyndns.hint": "A name that follows the changing public IP address of this device, so that others can connect to it (Add contact: name or name:47474). Take a free provider such as DuckDNS or dynv6 and paste its update address, for example https://www.duckdns.org/update?domains=NAME&token=TOKEN. It is called every 10 minutes while the app runs. The router must forward port 47474 to this device. Empty means off.",
+  "expert.dyndns.url": "Update address (https://...)",
+  "expert.dyndns.ok": "Last update: {time}, accepted.",
+  "expert.dyndns.fail": "Last update: {time}, failed. Check the address.",
+  "expert.dyndns.none": "No update yet.",
+  "simple.dyndns.invalid": "The update address must start with https://"
 }
