@@ -108,6 +108,7 @@ private:
     QPushButton *limitsSave_, *unlinkButton_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
+    QPushButton *settingsBackup_;
     QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
     QCheckBox *relay_, *bridge_, *background_;
     QPushButton *expert_;

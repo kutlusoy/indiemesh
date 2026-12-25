@@ -655,6 +655,7 @@ QWidget *MainWindow::buildSettings() {
     bridge_ = new QCheckBox;
     background_ = new QCheckBox;
     expert_ = new QPushButton;
+    settingsBackup_ = new QPushButton;
     expertInfo_ = label();
     limitsInfo_ = label();
     limitsEdit_ = new QLineEdit;
@@ -788,7 +789,11 @@ QWidget *MainWindow::buildSettings() {
     });
     backgroundHint_ = label();
     expertHint_ = label();
-    return column({settingsTitle_, languageLabel_, language_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, versionLabel_, settingsBack_});
+    connect(settingsBackup_, &QPushButton::clicked, this, [this] {
+        backupCode_->setPlainText(client_.recoveryCode());
+        showPage(BackupPage);
+    });
+    return column({settingsTitle_, languageLabel_, language_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -849,6 +854,7 @@ void MainWindow::applyTexts() {
     restoreConfirm_->setText(t("simple.restore.start"));
     restoreBack_->setText(t("simple.dialog.back"));
     settingsTitle_->setText(t("simple.settings.title"));
+    settingsBackup_->setText(t("simple.backup.title"));
     relay_->setText(t("simple.settings.relay"));
     relayHint_->setText(t("simple.settings.relay.hint"));
     bridge_->setText(t("simple.settings.bridge"));

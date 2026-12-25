@@ -1762,6 +1762,7 @@ public final class SimpleActivity extends Activity {
         String shown = t("simple.settings.language.system");
         for (String[] language : SimpleText.LANGUAGES) if (language[0].equals(chosen)) shown = language[1];
         LinearLayout general = section(page);
+        button(general, t("simple.backup.title"), v -> show(Screen.BACKUP));
         button(general, t("simple.settings.language") + ": " + shown, v -> {
             String[] names = new String[SimpleText.LANGUAGES.length + 1];
             names[0] = t("simple.settings.language.system");
