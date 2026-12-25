@@ -389,7 +389,8 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
     let mut a = Node::new(key(1), Config::default()).unwrap();
     join(&mut a, dongle(&air), &key(1), &key(3));
     a.enable_routing(fast()).unwrap();
-    a.keep_subscribed(&[TopicId::from_bytes(topic(ESP32C3))]);
+    a.keep_subscribed(&[TopicId::from_bytes(topic(ESP32C3))])
+        .unwrap();
     let board = key(3).peer_id().unwrap();
     // The node is older (version 1) and takes the image by itself.
     let policy = Policy {
