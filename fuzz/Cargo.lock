@@ -365,6 +365,17 @@ name = "im-radio"
 version = "0.1.0"
 
 [[package]]
+name = "im-relay"
+version = "0.1.0"
+dependencies = [
+ "im-core",
+ "im-route",
+ "im-session",
+ "im-update",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "im-route"
 version = "0.1.0"
 dependencies = [
@@ -384,6 +395,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-update"
+version = "0.1.0"
+dependencies = [
+ "im-core",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "indiemesh-fuzz"
 version = "0.0.0"
 dependencies = [
@@ -393,8 +412,10 @@ dependencies = [
  "im-core",
  "im-discovery",
  "im-radio",
+ "im-relay",
  "im-route",
  "im-session",
+ "im-update",
  "libfuzzer-sys",
 ]
 
