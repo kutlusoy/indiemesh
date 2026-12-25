@@ -1787,6 +1787,18 @@ public final class SimpleActivity extends Activity {
         CheckBox bridge = check(network, t("simple.settings.bridge"));
         CheckBox background = check(network, t("simple.settings.background"));
         hint(network, t("simple.settings.background.hint"));
+        android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
+        if (power != null && !power.isIgnoringBatteryOptimizations(getPackageName())) {
+            button(network, t("simple.settings.battery"), v -> {
+                try {
+                    startActivity(new Intent(android.provider.Settings.ACTION_IGNORE_BATTERY_OPTIMIZATION_SETTINGS));
+                } catch (RuntimeException e) {
+                    startActivity(new Intent(android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                            Uri.parse("package:" + getPackageName())));
+                }
+            });
+            hint(network, t("simple.settings.battery.hint"));
+        }
         CheckBox guard = check(network, t("simple.settings.guard"));
         hint(network, t("simple.settings.guard.hint"));
         guard.setChecked(prefs().getBoolean("guard", true));

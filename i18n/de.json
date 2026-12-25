@@ -190,5 +190,7 @@
   "expert.socks.title": "Das Netz als Proxy nutzen",
   "expert.socks.port": "Proxy-Port auf diesem Gerät (0 = aus)",
   "expert.socks.hint": "Andere Programme tragen 127.0.0.1 und diesen Port als SOCKS5-Proxy ein (Namen vom Proxy auflösen lassen). Ein Dienst einer Person ist erreichbar als dienst.ADRESSE.indie, zum Beispiel mysql.xxxx.indie; ein Schrägstrich im Dienstnamen wird als zwei Bindestriche geschrieben. Internetseiten brauchen einen Gateway-Node, der noch nicht automatisch gefunden wird.",
-  "simple.add.ip.hint": "Oder gib die öffentliche IP-Adresse eines Teilnehmers ein, um dich mit einer entfernten Gruppe zu verbinden, zum Beispiel einem anderen Dorf: 1.2.3.4 oder 1.2.3.4:47474. Sie wird nicht als Kontakt gespeichert; nach der Verbindung werden weitere Teilnehmer von selbst gefunden."
+  "simple.add.ip.hint": "Oder gib die öffentliche IP-Adresse eines Teilnehmers ein, um dich mit einer entfernten Gruppe zu verbinden, zum Beispiel einem anderen Dorf: 1.2.3.4 oder 1.2.3.4:47474. Sie wird nicht als Kontakt gespeichert; nach der Verbindung werden weitere Teilnehmer von selbst gefunden.",
+  "simple.settings.battery": "In den Akku-Einstellungen erlauben",
+  "simple.settings.battery.hint": "Manche Handys beenden Apps im Hintergrund, um Strom zu sparen. Wähle diese App und stelle sie auf keine Einschränkung, damit die Verbindung weiterläuft."
 }

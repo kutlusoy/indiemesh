@@ -190,5 +190,7 @@
   "expert.socks.title": "Ağı vekil sunucu olarak kullan",
   "expert.socks.port": "Bu cihazdaki vekil sunucu bağlantı noktası (0 = kapalı)",
   "expert.socks.hint": "Diğer programlar 127.0.0.1 ve bu bağlantı noktasını SOCKS5 vekil sunucusu olarak kullanır (adları vekil çözsün). Bir kişinin hizmetine hizmet.ADRES.indie olarak ulaşılır, örneğin mysql.xxxx.indie; hizmet adındaki eğik çizgi iki tire olarak yazılır. İnternet siteleri için henüz otomatik bulunmayan bir ağ geçidi node'u gerekir.",
-  "simple.add.ip.hint": "Ya da uzak bir gruba, örneğin başka bir köye bağlanmak için birinin genel IP adresini girin: 1.2.3.4 veya 1.2.3.4:47474. Kişi olarak kaydedilmez; bağlanınca diğer kişiler kendiliğinden bulunur."
+  "simple.add.ip.hint": "Ya da uzak bir gruba, örneğin başka bir köye bağlanmak için birinin genel IP adresini girin: 1.2.3.4 veya 1.2.3.4:47474. Kişi olarak kaydedilmez; bağlanınca diğer kişiler kendiliğinden bulunur.",
+  "simple.settings.battery": "Pil ayarlarında izin ver",
+  "simple.settings.battery.hint": "Bazı telefonlar pil tasarrufu için arka plandaki uygulamaları durdurur. Bu uygulamayı seçip kısıtlama yok olarak ayarlayın, bağlantı çalışmaya devam etsin."
 }

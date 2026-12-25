@@ -195,4 +195,6 @@
     <string name="expert_socks_port" formatted="false">本设备上的代理端口（0 = 关闭）</string>
     <string name="expert_socks_hint" formatted="false">其他程序将 127.0.0.1 和此端口设为 SOCKS5 代理（让代理解析名称）。他人的服务可通过 服务名.地址.indie 访问，例如 mysql.xxxx.indie；服务名中的斜杠写成两个连字符。互联网网站需要网关节点，目前尚不能自动找到。</string>
     <string name="simple_add_ip_hint" formatted="false">或者输入某人的公网 IP 地址，以连接到远方的群组，例如另一个村庄：1.2.3.4 或 1.2.3.4:47474。它不会被保存为联系人；连接后会自动找到更多的人。</string>
+    <string name="simple_settings_battery" formatted="false">在电池设置中允许</string>
+    <string name="simple_settings_battery_hint" formatted="false">有些手机会为省电而停止后台应用。请选择此应用并设为无限制，连接才能持续运行。</string>
 </resources>

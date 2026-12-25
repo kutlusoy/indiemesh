@@ -195,4 +195,6 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_socks_port" formatted="false">Puerto del proxy en este dispositivo (0 = apagado)</string>
     <string name="expert_socks_hint" formatted="false">Otros programas usan 127.0.0.1 y este puerto como proxy SOCKS5 (que el proxy resuelva los nombres). Un servicio de una persona se alcanza como servicio.DIRECCIÓN.indie, por ejemplo mysql.xxxx.indie; una barra en el nombre del servicio se escribe como dos guiones. Los sitios de internet necesitan un node de pasarela, que aún no se encuentra automáticamente.</string>
     <string name="simple_add_ip_hint" formatted="false">O escribe la dirección IP pública de alguien para unirte a un grupo lejano, por ejemplo otro pueblo: 1.2.3.4 o 1.2.3.4:47474. No se guarda como contacto; una vez conectado, se encuentran más personas por sí solas.</string>
+    <string name="simple_settings_battery" formatted="false">Permitir en los ajustes de batería</string>
+    <string name="simple_settings_battery_hint" formatted="false">Algunos móviles detienen las aplicaciones en segundo plano para ahorrar batería. Elige esta aplicación y ponla sin restricciones para que la conexión siga activa.</string>
 </resources>

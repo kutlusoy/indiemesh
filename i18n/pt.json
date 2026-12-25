@@ -190,5 +190,7 @@
   "expert.socks.title": "Usar a rede como proxy",
   "expert.socks.port": "Porta do proxy neste dispositivo (0 = desligado)",
   "expert.socks.hint": "Outros programas usam 127.0.0.1 e esta porta como proxy SOCKS5 (deixe o proxy resolver os nomes). O serviço de uma pessoa é alcançado como serviço.ENDEREÇO.indie, por exemplo mysql.xxxx.indie; uma barra no nome do serviço escreve-se com dois hífenes. Os sites da internet precisam de um node de gateway, que ainda não é encontrado automaticamente.",
-  "simple.add.ip.hint": "Ou digite o endereço IP público de alguém para entrar num grupo distante, por exemplo outra aldeia: 1.2.3.4 ou 1.2.3.4:47474. Não é guardado como contacto; depois de ligado, mais pessoas são encontradas sozinhas."
+  "simple.add.ip.hint": "Ou digite o endereço IP público de alguém para entrar num grupo distante, por exemplo outra aldeia: 1.2.3.4 ou 1.2.3.4:47474. Não é guardado como contacto; depois de ligado, mais pessoas são encontradas sozinhas.",
+  "simple.settings.battery": "Permitir nas definições da bateria",
+  "simple.settings.battery.hint": "Alguns telemóveis param as aplicações em segundo plano para poupar bateria. Escolha esta aplicação e defina sem restrições para a ligação continuar."
 }

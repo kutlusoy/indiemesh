@@ -195,4 +195,6 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_socks_port" formatted="false">Proxypoort op dit apparaat (0 = uit)</string>
     <string name="expert_socks_hint" formatted="false">Andere programma\'s gebruiken 127.0.0.1 en deze poort als SOCKS5-proxy (laat de proxy namen oplossen). Een dienst van iemand bereik je als dienst.ADRES.indie, bijvoorbeeld mysql.xxxx.indie; een schuine streep in de dienstnaam schrijf je als twee streepjes. Internetsites hebben een gateway-node nodig, die nog niet automatisch wordt gevonden.</string>
     <string name="simple_add_ip_hint" formatted="false">Of voer het openbare IP-adres van iemand in om je met een verre groep te verbinden, bijvoorbeeld een ander dorp: 1.2.3.4 of 1.2.3.4:47474. Het wordt niet als contact bewaard; na de verbinding worden meer mensen vanzelf gevonden.</string>
+    <string name="simple_settings_battery" formatted="false">Toestaan in de batterij-instellingen</string>
+    <string name="simple_settings_battery_hint" formatted="false">Sommige telefoons stoppen apps op de achtergrond om stroom te besparen. Kies deze app en zet hem op geen beperking, zodat de verbinding blijft werken.</string>
 </resources>

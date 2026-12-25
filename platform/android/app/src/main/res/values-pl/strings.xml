@@ -195,4 +195,6 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_socks_port" formatted="false">Port proxy na tym urządzeniu (0 = wyłączony)</string>
     <string name="expert_socks_hint" formatted="false">Inne programy używają 127.0.0.1 i tego portu jako proxy SOCKS5 (niech proxy rozwiązuje nazwy). Usługa osoby jest dostępna jako usługa.ADRES.indie, na przykład mysql.xxxx.indie; ukośnik w nazwie usługi zapisuje się jako dwa myślniki. Strony internetowe wymagają node\'a bramy, którego jeszcze nie znajduje się automatycznie.</string>
     <string name="simple_add_ip_hint" formatted="false">Albo wpisz publiczny adres IP kogoś, aby połączyć się z odległą grupą, na przykład z inną wsią: 1.2.3.4 lub 1.2.3.4:47474. Nie jest zapisywany jako kontakt; po połączeniu kolejne osoby znajdą się same.</string>
+    <string name="simple_settings_battery" formatted="false">Zezwól w ustawieniach baterii</string>
+    <string name="simple_settings_battery_hint" formatted="false">Niektóre telefony zatrzymują aplikacje w tle, aby oszczędzać baterię. Wybierz tę aplikację i ustaw bez ograniczeń, aby połączenie działało dalej.</string>
 </resources>

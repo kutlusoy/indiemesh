@@ -195,4 +195,6 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_socks_port" formatted="false">Bu cihazdaki vekil sunucu bağlantı noktası (0 = kapalı)</string>
     <string name="expert_socks_hint" formatted="false">Diğer programlar 127.0.0.1 ve bu bağlantı noktasını SOCKS5 vekil sunucusu olarak kullanır (adları vekil çözsün). Bir kişinin hizmetine hizmet.ADRES.indie olarak ulaşılır, örneğin mysql.xxxx.indie; hizmet adındaki eğik çizgi iki tire olarak yazılır. İnternet siteleri için henüz otomatik bulunmayan bir ağ geçidi node\'u gerekir.</string>
     <string name="simple_add_ip_hint" formatted="false">Ya da uzak bir gruba, örneğin başka bir köye bağlanmak için birinin genel IP adresini girin: 1.2.3.4 veya 1.2.3.4:47474. Kişi olarak kaydedilmez; bağlanınca diğer kişiler kendiliğinden bulunur.</string>
+    <string name="simple_settings_battery" formatted="false">Pil ayarlarında izin ver</string>
+    <string name="simple_settings_battery_hint" formatted="false">Bazı telefonlar pil tasarrufu için arka plandaki uygulamaları durdurur. Bu uygulamayı seçip kısıtlama yok olarak ayarlayın, bağlantı çalışmaya devam etsin.</string>
 </resources>

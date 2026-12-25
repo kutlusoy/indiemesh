@@ -195,4 +195,6 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_socks_port" formatted="false">Porta do proxy neste dispositivo (0 = desligado)</string>
     <string name="expert_socks_hint" formatted="false">Outros programas usam 127.0.0.1 e esta porta como proxy SOCKS5 (deixe o proxy resolver os nomes). O serviço de uma pessoa é alcançado como serviço.ENDEREÇO.indie, por exemplo mysql.xxxx.indie; uma barra no nome do serviço escreve-se com dois hífenes. Os sites da internet precisam de um node de gateway, que ainda não é encontrado automaticamente.</string>
     <string name="simple_add_ip_hint" formatted="false">Ou digite o endereço IP público de alguém para entrar num grupo distante, por exemplo outra aldeia: 1.2.3.4 ou 1.2.3.4:47474. Não é guardado como contacto; depois de ligado, mais pessoas são encontradas sozinhas.</string>
+    <string name="simple_settings_battery" formatted="false">Permitir nas definições da bateria</string>
+    <string name="simple_settings_battery_hint" formatted="false">Alguns telemóveis param as aplicações em segundo plano para poupar bateria. Escolha esta aplicação e defina sem restrições para a ligação continuar.</string>
 </resources>
