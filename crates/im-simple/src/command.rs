@@ -402,8 +402,10 @@ pub fn run(
         ("chats", []) => {
             let mut out = String::from("ok\n");
             for s in app.easy().chat_summaries() {
-                let flags =
-                    u8::from(s.outgoing) | (u8::from(s.delivered) << 1) | (u8::from(s.ping) << 2);
+                let flags = u8::from(s.outgoing)
+                    | (u8::from(s.delivered) << 1)
+                    | (u8::from(s.ping) << 2)
+                    | (u8::from(s.file) << 3);
                 let preview: String = s.text.chars().take(60).collect();
                 out.push_str(&format!(
                     "chat\t{}\t{}\t{}\t{flags}\t{}\t{}\n",

@@ -1359,7 +1359,8 @@ void MainWindow::refresh() {
             }
             if (name.isEmpty()) continue;
             QString preview = conv.room && conv.preview.isEmpty() ? strings_.get(QStringLiteral("simple.chats.room.new")) : (conv.flags & 4) ? QString::fromUtf8("\xF0\x9F\x94\x94 ") + strings_.get(QStringLiteral("simple.chat.ping")) : conv.preview;
-            if (conv.flags & 1) preview = ((conv.flags & 2) ? QStringLiteral("\u2713 ") : QStringLiteral("\u2026 ")) + preview;
+            if (conv.flags & 8) preview = QString::fromUtf8("\xF0\x9F\x93\x8E ") + conv.preview;
+            if ((conv.flags & 1) && !(conv.flags & 8)) preview = ((conv.flags & 2) ? QStringLiteral("\u2713 ") : QStringLiteral("\u2026 ")) + preview;
             const QDateTime when = QDateTime::fromMSecsSinceEpoch(conv.timeMs);
             const QString stamp = conv.timeMs == 0 ? QString() : when.date() == QDate::currentDate() ? when.toString(QStringLiteral("HH:mm")) : QLocale().toString(when.date(), QLocale::ShortFormat);
             const QString badge = conv.unread > 0 ? QStringLiteral("  \u25CF %1").arg(conv.unread) : QString();

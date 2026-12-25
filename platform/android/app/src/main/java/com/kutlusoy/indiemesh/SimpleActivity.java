@@ -983,8 +983,10 @@ public final class SimpleActivity extends Activity {
         int flags = parse(chat[4]);
         int news = parse(chat[5]);
         boolean mine = (flags & 1) != 0;
-        String preview = (flags & 4) != 0 ? "\uD83D\uDD14 " + t("simple.chat.ping") : unescape(chat[6]).replace('\n', ' ');
-        if (mine) preview = ((flags & 2) != 0 ? "\u2713 " : "\u2026 ") + preview;
+        String preview = (flags & 4) != 0 ? "\uD83D\uDD14 " + t("simple.chat.ping")
+                : (flags & 8) != 0 ? "\uD83D\uDCCE " + unescape(chat[6]).replace('\n', ' ')
+                : unescape(chat[6]).replace('\n', ' ');
+        if (mine && (flags & 8) == 0) preview = ((flags & 2) != 0 ? "\u2713 " : "\u2026 ") + preview;
         long ms = 0;
         try { ms = Long.parseLong(chat[3]); } catch (NumberFormatException ignored) { }
         java.util.Date when = new java.util.Date(ms);
