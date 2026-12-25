@@ -59,7 +59,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_expert_on" formatted="false">Aanzetten</string>
     <string name="simple_expert_cancel" formatted="false">Annuleren</string>
     <string name="simple_expert_off" formatted="false">Expertmodus verlaten</string>
-    <string name="expert_connect" formatted="false">Verbinden (host:poort of udp:host:poort)</string>
+    <string name="expert_connect" formatted="false">Verbinden (host:poort of udp:host:poort, meerdere met spaties)</string>
     <string name="expert_expose" formatted="false">Een programma aanbieden (naam en host:poort)</string>
     <string name="expert_dial" formatted="false">Een programma gebruiken (adres, naam en poort)</string>
     <string name="expert_run" formatted="false">Uitvoeren</string>
@@ -211,6 +211,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_dyndns_none" formatted="false">Nog geen update.</string>
     <string name="expert_public_title" formatted="false">Adres in de ether</string>
     <string name="expert_public_hint" formatted="false">Zorgt dat verre apparaten je via radio vinden zodra iemand in het netwerk internet heeft. Vul het openbare adres van dit apparaat in: een IP-adres met poort (bijvoorbeeld 93.184.216.34:47474) of een naam van een dynamische DNS-dienst (bijvoorbeeld home.duckdns.org). De router moet poort 47474 naar dit apparaat doorsturen. Iedereen binnen radiobereik kan dit adres lezen en ziet ongeveer waar je bent. Of typ auto: het adres dat minstens twee buren op internet melden wordt gebruikt. Leeg betekent uit.</string>
+    <string name="expert_public_several" formatted="false">Er mogen tot drie adressen worden opgegeven, gescheiden door spaties, bijvoorbeeld een vast IP-adres en een naam. Twee ervan worden in de lucht vermeld.</string>
     <string name="expert_public_field" formatted="false">IP-adres of naam</string>
     <string name="expert_public_invalid" formatted="false">Dat is geen openbaar adres. Gebruik een IP-adres dat het internet bereikt, of een naam, met optionele poort.</string>
     <string name="expert_public_open" formatted="false">Poortcontrole: bereikbaar vanaf internet.</string>
@@ -236,6 +237,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_trust_gateway" formatted="false">Mag mijn toegang tot internet zijn</string>
     <string name="expert_trust_none" formatted="false">Nog geen contacten.</string>
     <string name="expert_log_title" formatted="false">Recente gebeurtenissen</string>
+    <string name="expert_log_clear" formatted="false">Wissen</string>
     <string name="expert_log_empty" formatted="false">Nog niets gebeurd.</string>
     <string name="simple_settings_theme" formatted="false">Weergave</string>
     <string name="simple_settings_theme_light" formatted="false">Licht</string>
@@ -245,5 +247,17 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_settings_chatstyle_bubbles" formatted="false">Ballonnen</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Regels</string>
     <string name="simple_chat_you" formatted="false">Jij</string>
+    <string name="simple_connect_waiting" formatted="false">Opgeslagen. Het adres blijft op de lijst tot iemand antwoordt.</string>
+    <string name="expert_intro" formatted="false">Technische hulpmiddelen voor wie weet wat hij doet. Voor normaal gebruik is hier niets nodig.</string>
+    <string name="expert_state_title" formatted="false">Status</string>
+    <string name="expert_state_hint" formatted="false">Wat dit apparaat nu over zichzelf weet.</string>
+    <string name="expert_neighbours_title" formatted="false">Buren en routes</string>
+    <string name="expert_neighbours_hint" formatted="false">De apparaten die direct met dit apparaat verbonden zijn en hoeveel andere apparaten via hen bereikbaar zijn.</string>
+    <string name="expert_connect_title" formatted="false">Verbinden via adres</string>
+    <string name="expert_connect_hint" formatted="false">Verbindt dit apparaat via internet of mobiele data met een andere mesh-groep. Voer een of meer IP-adressen of namen in. Een adres dat niet antwoordt blijft in de lijst hieronder staan en wordt opnieuw geprobeerd tot iemand antwoordt; daarna wordt het onthouden en wisselen de buren zelf adressen uit.</string>
+    <string name="expert_apps_title" formatted="false">Programma\'s via het net</string>
+    <string name="expert_apps_hint" formatted="false">Bied een programma van dit apparaat aan anderen aan (naam en lokale host:poort) of laat het programma van een ander verschijnen op een poort van dit apparaat (adres, naam, poort). Beide hebben geen internet nodig.</string>
+    <string name="expert_limits_title" formatted="false">Grenzen</string>
+    <string name="expert_limits_hint" formatted="false">Hoeveel dit apparaat voor anderen draagt. Wijzig dit alleen als je weet waarom; de standaardwaarden passen bij de meeste apparaten.</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
 </resources>

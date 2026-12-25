@@ -59,7 +59,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_expert_on" formatted="false">Włącz</string>
     <string name="simple_expert_cancel" formatted="false">Anuluj</string>
     <string name="simple_expert_off" formatted="false">Wyjdź z trybu eksperta</string>
-    <string name="expert_connect" formatted="false">Połącz (host:port lub udp:host:port)</string>
+    <string name="expert_connect" formatted="false">Połącz (host:port lub udp:host:port, kilka oddzielonych spacjami)</string>
     <string name="expert_expose" formatted="false">Udostępnij program (nazwa i host:port)</string>
     <string name="expert_dial" formatted="false">Użyj programu (adres, nazwa i port)</string>
     <string name="expert_run" formatted="false">Uruchom</string>
@@ -211,6 +211,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_dyndns_none" formatted="false">Jeszcze bez aktualizacji.</string>
     <string name="expert_public_title" formatted="false">Adres w eterze</string>
     <string name="expert_public_hint" formatted="false">Pozwala odległym urządzeniom znaleźć cię przez radio, gdy ktoś w sieci ma internet. Wpisz publiczny adres tego urządzenia: adres IP z portem (na przykład 93.184.216.34:47474) lub nazwę usługi dynamicznego DNS (na przykład home.duckdns.org). Router musi przekierować port 47474 na to urządzenie. Każdy w zasięgu radia może odczytać ten adres i zobaczyć, mniej więcej, gdzie jesteś. Albo wpisz auto: użyty zostanie adres zgłoszony przez co najmniej dwóch sąsiadów w internecie. Puste oznacza wyłączone.</string>
+    <string name="expert_public_several" formatted="false">Można podać do trzech adresów oddzielonych spacjami, na przykład stały adres IP i nazwę. Dwa z nich trafiają do eteru.</string>
     <string name="expert_public_field" formatted="false">Adres IP lub nazwa</string>
     <string name="expert_public_invalid" formatted="false">To nie jest adres publiczny. Użyj adresu IP sięgającego internetu lub nazwy, z opcjonalnym portem.</string>
     <string name="expert_public_open" formatted="false">Test portu: osiągalny z internetu.</string>
@@ -236,6 +237,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_trust_gateway" formatted="false">Może być moją bramą do internetu</string>
     <string name="expert_trust_none" formatted="false">Brak kontaktów.</string>
     <string name="expert_log_title" formatted="false">Ostatnie zdarzenia</string>
+    <string name="expert_log_clear" formatted="false">Wyczyść</string>
     <string name="expert_log_empty" formatted="false">Nic się jeszcze nie stało.</string>
     <string name="simple_settings_theme" formatted="false">Wygląd</string>
     <string name="simple_settings_theme_light" formatted="false">Jasny</string>
@@ -245,5 +247,17 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_settings_chatstyle_bubbles" formatted="false">Dymki</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Wiersze</string>
     <string name="simple_chat_you" formatted="false">Ty</string>
+    <string name="simple_connect_waiting" formatted="false">Zapisano. Adres zostaje na liście, dopóki ktoś nie odpowie.</string>
+    <string name="expert_intro" formatted="false">Narzędzia techniczne dla osób, które wiedzą, co robią. Do zwykłego użytku nic tu nie jest potrzebne.</string>
+    <string name="expert_state_title" formatted="false">Stan</string>
+    <string name="expert_state_hint" formatted="false">Co to urządzenie wie teraz o sobie.</string>
+    <string name="expert_neighbours_title" formatted="false">Sąsiedzi i trasy</string>
+    <string name="expert_neighbours_hint" formatted="false">Urządzenia połączone bezpośrednio z tym i liczba innych urządzeń dostępnych przez nie.</string>
+    <string name="expert_connect_title" formatted="false">Połącz przez adres</string>
+    <string name="expert_connect_hint" formatted="false">Łączy to urządzenie z inną grupą sieci kratowej przez internet lub dane mobilne. Wpisz jeden lub więcej adresów IP albo nazw. Adres, który nie odpowiada, zostaje na liście poniżej i jest ponawiany, aż ktoś odpowie; potem jest zapamiętany, a sąsiedzi sami wymieniają adresy.</string>
+    <string name="expert_apps_title" formatted="false">Programy przez sieć</string>
+    <string name="expert_apps_hint" formatted="false">Udostępnij program z tego urządzenia innym (nazwa i lokalny host:port) albo pokaż program innej osoby na porcie tego urządzenia (adres, nazwa, port). Żadne nie wymaga internetu.</string>
+    <string name="expert_limits_title" formatted="false">Limity</string>
+    <string name="expert_limits_hint" formatted="false">Ile to urządzenie dźwiga dla innych. Zmieniaj tylko, jeśli wiesz dlaczego; wartości domyślne pasują do większości urządzeń.</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
 </resources>

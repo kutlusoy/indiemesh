@@ -332,7 +332,7 @@ pub struct Node {
     gate: CookieGate,
     peers: Vec<Peer>,
     offered: Vec<[u8; crate::SERVICE_LEN]>,
-    endpoint_entry: Option<[u8; crate::SERVICE_LEN]>,
+    endpoint_entries: Vec<[u8; crate::SERVICE_LEN]>,
     /// Topics the node hears whatever `subscribe` is given (the update announcements).
     kept_topics: Vec<[u8; crate::SERVICE_LEN]>,
     listeners: HashSet<ServiceId>,
@@ -400,7 +400,7 @@ impl Node {
             gate: CookieGate::from_entropy(entropy).map_err(|_| Error::InvalidConfig)?,
             peers: Vec::new(),
             offered: Vec::new(),
-            endpoint_entry: None,
+            endpoint_entries: Vec::new(),
             kept_topics: Vec::new(),
             listeners: HashSet::new(),
             events: VecDeque::new(),
@@ -1466,20 +1466,29 @@ impl Node {
     /// away over radio learn it (long range discovery). It takes one of the four entries of
     /// the record, so with it at most three services are published. `None` withdraws it.
     pub fn offer_endpoint(&mut self, endpoint: Option<crate::book::Endpoint>) -> Result<(), Error> {
-        let entry = match endpoint {
-            Some(e) => Some(crate::lrip::encode(e).ok_or(Error::InvalidConfig)?),
-            None => None,
-        };
-        self.endpoint_entry = entry;
+        self.offer_endpoints(&endpoint.into_iter().collect::<Vec<_>>())
+    }
+
+    /// The same for several addresses (a fixed address and a name, say): at most
+    /// `MAX_ENDPOINTS` of them, each taking one entry of the record; the rest is left out.
+    pub fn offer_endpoints(&mut self, endpoints: &[crate::book::Endpoint]) -> Result<(), Error> {
+        let mut entries = Vec::new();
+        for e in endpoints {
+            let entry = crate::lrip::encode(*e).ok_or(Error::InvalidConfig)?;
+            if !entries.contains(&entry) && entries.len() < crate::lrip::MAX_ENDPOINTS {
+                entries.push(entry);
+            }
+        }
+        self.endpoint_entries = entries;
         self.publish_services()
     }
 
     fn publish_services(&mut self) -> Result<(), Error> {
         let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
-        let room = crate::MAX_SERVICE_ENTRIES - usize::from(self.endpoint_entry.is_some());
+        let room = crate::MAX_SERVICE_ENTRIES - self.endpoint_entries.len();
         let mut list: Vec<[u8; crate::SERVICE_LEN]> =
             self.offered.iter().take(room).copied().collect();
-        list.extend(self.endpoint_entry);
+        list.extend(self.endpoint_entries.iter().copied());
         routing.router.set_services(&list);
         Ok(())
     }
@@ -1509,7 +1518,7 @@ impl Node {
                 .router
                 .services()
                 .iter()
-                .filter(|s| Some(**s) != self.endpoint_entry)
+                .filter(|s| !self.endpoint_entries.contains(s))
                 .map(|s| ServiceId::from_bytes(*s))
                 .collect()
         })

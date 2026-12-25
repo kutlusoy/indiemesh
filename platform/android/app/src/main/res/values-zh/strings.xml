@@ -59,7 +59,7 @@
     <string name="simple_expert_on" formatted="false">开启</string>
     <string name="simple_expert_cancel" formatted="false">取消</string>
     <string name="simple_expert_off" formatted="false">退出专家模式</string>
-    <string name="expert_connect" formatted="false">连接（主机:端口 或 udp:主机:端口）</string>
+    <string name="expert_connect" formatted="false">连接（主机:端口 或 udp:主机:端口，多个用空格分隔）</string>
     <string name="expert_expose" formatted="false">提供一个程序（名称和 主机:端口）</string>
     <string name="expert_dial" formatted="false">使用一个程序（地址、名称和端口）</string>
     <string name="expert_run" formatted="false">运行</string>
@@ -211,6 +211,7 @@
     <string name="expert_dyndns_none" formatted="false">尚未更新。</string>
     <string name="expert_public_title" formatted="false">空中地址</string>
     <string name="expert_public_hint" formatted="false">当网络中有人连上互联网时,远处的设备可通过无线电找到你。请输入本设备的公网地址:带端口的IP地址(例如 93.184.216.34:47474),或动态DNS服务的名称(例如 home.duckdns.org)。路由器必须把端口47474转发到本设备。无线电范围内的任何人都能读到这个地址,从而大致知道你在哪里。或输入 auto:将使用互联网上至少两个邻居报告的地址。留空表示关闭。</string>
+    <string name="expert_public_several" formatted="false">最多可输入三个地址，用空格分隔，例如一个固定 IP 地址和一个名称。其中两个会在空中公布。</string>
     <string name="expert_public_field" formatted="false">IP地址或名称</string>
     <string name="expert_public_invalid" formatted="false">这不是公网地址。请使用能访问互联网的IP地址或名称,端口可省略。</string>
     <string name="expert_public_open" formatted="false">端口检查:可从互联网访问。</string>
@@ -236,6 +237,7 @@
     <string name="expert_trust_gateway" formatted="false">可以作为我的互联网网关</string>
     <string name="expert_trust_none" formatted="false">还没有联系人。</string>
     <string name="expert_log_title" formatted="false">最近的事件</string>
+    <string name="expert_log_clear" formatted="false">清除</string>
     <string name="expert_log_empty" formatted="false">还没有事件。</string>
     <string name="simple_settings_theme" formatted="false">外观</string>
     <string name="simple_settings_theme_light" formatted="false">浅色</string>
@@ -245,5 +247,17 @@
     <string name="simple_settings_chatstyle_bubbles" formatted="false">气泡</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">行</string>
     <string name="simple_chat_you" formatted="false">你</string>
+    <string name="simple_connect_waiting" formatted="false">已保存。在有人应答之前，该地址会保留在列表中。</string>
+    <string name="expert_intro" formatted="false">面向了解自己在做什么的人的技术工具。日常使用不需要这里的任何内容。</string>
+    <string name="expert_state_title" formatted="false">状态</string>
+    <string name="expert_state_hint" formatted="false">此设备目前对自身的了解。</string>
+    <string name="expert_neighbours_title" formatted="false">邻居与路由</string>
+    <string name="expert_neighbours_hint" formatted="false">与此设备直接相连的设备，以及通过它们可到达的其他设备数量。</string>
+    <string name="expert_connect_title" formatted="false">按地址连接</string>
+    <string name="expert_connect_hint" formatted="false">通过互联网或移动数据将此设备连接到另一个网状网络群体。输入一个或多个 IP 地址或名称。没有响应的地址会留在下方列表中并反复尝试，直到有人响应；之后会被记住，邻居之间会自动交换地址。</string>
+    <string name="expert_apps_title" formatted="false">通过网络使用程序</string>
+    <string name="expert_apps_hint" formatted="false">把此设备上的程序提供给他人（名称和本地 主机:端口），或让他人的程序出现在此设备的某个端口上（地址、名称、端口）。两者都不需要互联网。</string>
+    <string name="expert_limits_title" formatted="false">限制</string>
+    <string name="expert_limits_hint" formatted="false">此设备为他人承担多少。只有在明白原因时才修改；默认值适合大多数设备。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
 </resources>

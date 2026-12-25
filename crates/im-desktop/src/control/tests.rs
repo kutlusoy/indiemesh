@@ -75,7 +75,7 @@ fn the_commands_work_over_the_channel() {
             "err\tsimple.error.retry\n"
         );
         assert_eq!(
-            request(&d, &["connect", "127.0.0.1:1"]).unwrap(),
+            request(&d, &["connect", "nonsense"]).unwrap(),
             "err\tsimple.error.connect\n"
         );
         assert_eq!(request(&d, &["nope"]).unwrap(), "err\tsimple.error.retry\n");

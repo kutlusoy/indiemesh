@@ -59,7 +59,7 @@
     <string name="simple_expert_on" formatted="false">Включить</string>
     <string name="simple_expert_cancel" formatted="false">Отмена</string>
     <string name="simple_expert_off" formatted="false">Выйти из режима эксперта</string>
-    <string name="expert_connect" formatted="false">Подключиться (хост:порт или udp:хост:порт)</string>
+    <string name="expert_connect" formatted="false">Подключиться (хост:порт или udp:хост:порт, несколько через пробел)</string>
     <string name="expert_expose" formatted="false">Предложить программу (имя и хост:порт)</string>
     <string name="expert_dial" formatted="false">Использовать программу (адрес, имя и порт)</string>
     <string name="expert_run" formatted="false">Выполнить</string>
@@ -211,6 +211,7 @@
     <string name="expert_dyndns_none" formatted="false">Обновлений пока нет.</string>
     <string name="expert_public_title" formatted="false">Адрес в эфире</string>
     <string name="expert_public_hint" formatted="false">Позволяет далёким устройствам найти вас по радио, как только у кого-то в сети появится интернет. Введите публичный адрес этого устройства: IP-адрес с портом (например, 93.184.216.34:47474) или имя службы динамического DNS (например, home.duckdns.org). Роутер должен пробрасывать порт 47474 на это устройство. Любой в зоне радиосвязи может прочитать этот адрес и примерно понять, где вы. Или введите auto: будет использован адрес, о котором сообщили не менее двух соседей в интернете. Пусто значит выключено.</string>
+    <string name="expert_public_several" formatted="false">Можно указать до трёх адресов через пробел, например постоянный IP-адрес и имя. Два из них объявляются в эфире.</string>
     <string name="expert_public_field" formatted="false">IP-адрес или имя</string>
     <string name="expert_public_invalid" formatted="false">Это не публичный адрес. Используйте IP-адрес, доступный из интернета, или имя, порт необязателен.</string>
     <string name="expert_public_open" formatted="false">Проверка порта: доступен из интернета.</string>
@@ -236,6 +237,7 @@
     <string name="expert_trust_gateway" formatted="false">Может быть моим шлюзом в интернет</string>
     <string name="expert_trust_none" formatted="false">Контактов пока нет.</string>
     <string name="expert_log_title" formatted="false">Последние события</string>
+    <string name="expert_log_clear" formatted="false">Очистить</string>
     <string name="expert_log_empty" formatted="false">Пока ничего не было.</string>
     <string name="simple_settings_theme" formatted="false">Оформление</string>
     <string name="simple_settings_theme_light" formatted="false">Светлая</string>
@@ -245,5 +247,17 @@
     <string name="simple_settings_chatstyle_bubbles" formatted="false">Пузыри</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">Строки</string>
     <string name="simple_chat_you" formatted="false">Вы</string>
+    <string name="simple_connect_waiting" formatted="false">Сохранено. Адрес остаётся в списке, пока кто-нибудь не ответит.</string>
+    <string name="expert_intro" formatted="false">Технические инструменты для тех, кто знает, что делает. Для обычного использования здесь ничего не нужно.</string>
+    <string name="expert_state_title" formatted="false">Состояние</string>
+    <string name="expert_state_hint" formatted="false">Что это устройство сейчас знает о себе.</string>
+    <string name="expert_neighbours_title" formatted="false">Соседи и маршруты</string>
+    <string name="expert_neighbours_hint" formatted="false">Устройства, напрямую связанные с этим, и число других устройств, доступных через них.</string>
+    <string name="expert_connect_title" formatted="false">Подключиться по адресу</string>
+    <string name="expert_connect_hint" formatted="false">Соединяет это устройство с другой группой сети через интернет или мобильные данные. Введите один или несколько IP-адресов или имён. Адрес без ответа остаётся в списке ниже и проверяется снова, пока кто-нибудь не ответит; затем он запоминается, а соседи сами обмениваются адресами.</string>
+    <string name="expert_apps_title" formatted="false">Программы через сеть</string>
+    <string name="expert_apps_hint" formatted="false">Предложите программу этого устройства другим (имя и локальный хост:порт) или выведите программу другого человека на порт этого устройства (адрес, имя, порт). Интернет не нужен ни для того, ни для другого.</string>
+    <string name="expert_limits_title" formatted="false">Ограничения</string>
+    <string name="expert_limits_hint" formatted="false">Сколько это устройство несёт для других. Меняйте, только если знаете зачем; значения по умолчанию подходят большинству устройств.</string>
     <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
 </resources>

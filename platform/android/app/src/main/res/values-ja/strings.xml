@@ -59,7 +59,7 @@
     <string name="simple_expert_on" formatted="false">オンにする</string>
     <string name="simple_expert_cancel" formatted="false">キャンセル</string>
     <string name="simple_expert_off" formatted="false">エキスパートモードを終了</string>
-    <string name="expert_connect" formatted="false">接続（ホスト:ポート または udp:ホスト:ポート）</string>
+    <string name="expert_connect" formatted="false">接続（ホスト:ポート または udp:ホスト:ポート、複数は空白で区切る）</string>
     <string name="expert_expose" formatted="false">プログラムを公開（名前とホスト:ポート）</string>
     <string name="expert_dial" formatted="false">プログラムを利用（アドレス、名前、ポート）</string>
     <string name="expert_run" formatted="false">実行</string>
@@ -211,6 +211,7 @@
     <string name="expert_dyndns_none" formatted="false">まだ更新していません。</string>
     <string name="expert_public_title" formatted="false">電波で知らせるアドレス</string>
     <string name="expert_public_hint" formatted="false">ネットワークの誰かがインターネットにつながったとき、遠く離れた端末が電波であなたを見つけられるようにします。この端末の公開アドレスを入力してください。ポート付きのIPアドレス(例: 93.184.216.34:47474)、またはダイナミックDNSサービスの名前(例: home.duckdns.org)です。ルーターでポート47474をこの端末に転送する必要があります。電波が届く範囲の誰でもこのアドレスを読めるため、おおよその場所が分かります。 または auto と入力すると、インターネット上の隣の端末2台以上が報告したアドレスを使います。空欄はオフです。</string>
+    <string name="expert_public_several" formatted="false">空白で区切って最大3つまで指定できます（例：固定IPアドレスと名前）。そのうち2つが電波上に載ります。</string>
     <string name="expert_public_field" formatted="false">IPアドレスまたは名前</string>
     <string name="expert_public_invalid" formatted="false">公開アドレスではありません。インターネットに届くIPアドレス、または名前を入力してください。ポートは省略できます。</string>
     <string name="expert_public_open" formatted="false">ポート確認: インターネットから到達できます。</string>
@@ -236,6 +237,7 @@
     <string name="expert_trust_gateway" formatted="false">インターネットへの出口を許可</string>
     <string name="expert_trust_none" formatted="false">連絡先はまだありません。</string>
     <string name="expert_log_title" formatted="false">最近の出来事</string>
+    <string name="expert_log_clear" formatted="false">消去</string>
     <string name="expert_log_empty" formatted="false">まだ何もありません。</string>
     <string name="simple_settings_theme" formatted="false">外観</string>
     <string name="simple_settings_theme_light" formatted="false">ライト</string>
@@ -245,5 +247,17 @@
     <string name="simple_settings_chatstyle_bubbles" formatted="false">吹き出し</string>
     <string name="simple_settings_chatstyle_lines" formatted="false">行</string>
     <string name="simple_chat_you" formatted="false">あなた</string>
+    <string name="simple_connect_waiting" formatted="false">保存しました。誰かが応答するまで、アドレスは一覧に残ります。</string>
+    <string name="expert_intro" formatted="false">仕組みを理解している人向けの技術的な道具です。通常の利用には何も必要ありません。</string>
+    <string name="expert_state_title" formatted="false">状態</string>
+    <string name="expert_state_hint" formatted="false">この端末がいま自分について把握していること。</string>
+    <string name="expert_neighbours_title" formatted="false">隣接ノードと経路</string>
+    <string name="expert_neighbours_hint" formatted="false">この端末と直接つながっている端末と、それらを通じて届く端末の数。</string>
+    <string name="expert_connect_title" formatted="false">アドレスで接続</string>
+    <string name="expert_connect_hint" formatted="false">インターネットやモバイル通信で、この端末を別のメッシュ集団につなぎます。IPアドレスまたは名前を1つ以上入力してください。応答のないアドレスは下の一覧に残り、誰かが応答するまで再試行されます。つながったら記憶され、近隣同士が自動でアドレスを交換します。</string>
+    <string name="expert_apps_title" formatted="false">メッシュ経由のプログラム</string>
+    <string name="expert_apps_hint" formatted="false">この端末のプログラムを他の人に提供する（名前とローカルのホスト:ポート）、または他の人のプログラムをこの端末のポートに表示する（アドレス、名前、ポート）。どちらもインターネットは不要です。</string>
+    <string name="expert_limits_title" formatted="false">上限</string>
+    <string name="expert_limits_hint" formatted="false">この端末が他の人のために担う量。理由がわかる場合のみ変更してください。初期値でほとんどの端末に適しています。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

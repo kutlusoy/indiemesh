@@ -102,12 +102,24 @@ fn ports_are_kept_between_starts_and_bad_targets_fail() {
     let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
     let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
     assert_eq!(net.ports(), first);
-    for bad in ["", "nonsense", "127.0.0.1:1", "a b:5", "udp:127.0.0.1:1x"] {
+    for bad in ["", "nonsense", "a b:5", "udp:127.0.0.1:1x"] {
         let note = net.connect(&mut app, bad);
         assert!(!note.ok, "{bad}");
         assert_eq!(note.key, "simple.error.connect");
     }
     assert!(net.known().is_empty());
+    // Addresses that do not answer wait on the list, also after a restart, until removed.
+    let note = net.connect(&mut app, "127.0.0.1:1, 127.0.0.1:2");
+    assert!(note.ok && note.key == "simple.connect.waiting");
+    assert_eq!(net.links(), ["127.0.0.1:1", "127.0.0.1:2"]);
+    assert!(net.known().is_empty());
+    drop(net);
+    drop(app);
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    assert_eq!(net.links().len(), 2);
+    assert!(net.unlink("127.0.0.1:1") && net.unlink("127.0.0.1:2"));
+    assert!(net.links().is_empty());
     let _ = fs::remove_dir_all(d);
 }
 
@@ -707,6 +719,18 @@ fn the_public_address_takes_an_ip_or_a_name_and_nothing_else() {
     ] {
         assert!(!net.set_public_endpoint(bad), "{bad}");
     }
+    // Several addresses: a fixed one and a name, at most three, every part must be valid.
+    assert!(net.set_public_endpoint("93.184.216.34:5000, home.duckdns.org"));
+    assert_eq!(net.public_text(), "93.184.216.34:5000 home.duckdns.org");
+    assert_eq!(
+        net.public_endpoints(),
+        ["93.184.216.34:5000"
+            .parse::<SocketAddr>()
+            .map(|addr| Endpoint { addr, udp: false })
+            .unwrap()]
+    );
+    assert!(!net.set_public_endpoint("93.184.216.34 nonsense"));
+    assert!(!net.set_public_endpoint("93.184.216.34 93.184.216.35 93.184.216.36 93.184.216.37"));
     // A failed change leaves the old one gone only when asked: the last good text stays.
     assert!(net.set_public_endpoint(""));
     assert_eq!(net.public_text(), "");
