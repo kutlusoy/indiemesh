@@ -54,6 +54,7 @@
   "simple.expert.confirm": "Tam denetim sizde olur. Yanlış ayarlar uygulamayı kötüleştirebilir.",
   "simple.expert.on": "Aç",
   "simple.expert.cancel": "İptal",
+  "simple.expert.off": "Uzman modundan çık",
   "expert.connect": "Bağlan (ana makine:port veya udp:ana makine:port)",
   "expert.expose": "Bir program sun (ad ve ana makine:port)",
   "expert.dial": "Bir program kullan (adres, ad ve port)",

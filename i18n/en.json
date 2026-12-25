@@ -54,6 +54,7 @@
   "simple.expert.confirm": "You get full control. Wrong settings can make the app work worse.",
   "simple.expert.on": "Turn on",
   "simple.expert.cancel": "Cancel",
+  "simple.expert.off": "Leave expert mode",
   "expert.connect": "Connect (host:port or udp:host:port)",
   "expert.expose": "Offer a program (name and host:port)",
   "expert.dial": "Use a program (address, name and port)",

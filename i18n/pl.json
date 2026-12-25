@@ -54,6 +54,7 @@
   "simple.expert.confirm": "Dostajesz pełną kontrolę. Złe ustawienia mogą pogorszyć działanie aplikacji.",
   "simple.expert.on": "Włącz",
   "simple.expert.cancel": "Anuluj",
+  "simple.expert.off": "Wyjdź z trybu eksperta",
   "expert.connect": "Połącz (host:port lub udp:host:port)",
   "expert.expose": "Udostępnij program (nazwa i host:port)",
   "expert.dial": "Użyj programu (adres, nazwa i port)",

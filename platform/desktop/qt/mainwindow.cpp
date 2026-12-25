@@ -629,7 +629,7 @@ QWidget *MainWindow::buildSettings() {
     relayHint_ = label();
     bridge_ = new QCheckBox;
     background_ = new QCheckBox;
-    expert_ = new QCheckBox;
+    expert_ = new QPushButton;
     expertInfo_ = label();
     limitsInfo_ = label();
     limitsEdit_ = new QLineEdit;
@@ -656,22 +656,20 @@ QWidget *MainWindow::buildSettings() {
     settingsBack_ = new QPushButton;
     connect(nickSave_, &QPushButton::clicked, this, [this] { notify(client_.setNick(nickEdit_->text().trimmed())); });
     connect(relay_, &QCheckBox::clicked, this, [this](bool on) { client_.setRelay(on); });
-    connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expert_->isChecked()); });
+    connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expertOn_); });
     connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
-    connect(expert_, &QCheckBox::clicked, this, [this](bool on) {
+    connect(expert_, &QPushButton::clicked, this, [this] {
+        const bool on = !expertOn_;
         if (on) {
             QMessageBox box(this);
             box.setText(strings_.get(QStringLiteral("simple.expert.confirm")));
             QPushButton *yes = box.addButton(strings_.get(QStringLiteral("simple.expert.on")), QMessageBox::AcceptRole);
             box.addButton(strings_.get(QStringLiteral("simple.expert.cancel")), QMessageBox::RejectRole);
             box.exec();
-            if (box.clickedButton() != yes) {
-                expert_->setChecked(false);
-                return;
-            }
+            if (box.clickedButton() != yes) return;
         }
         client_.setSettings(bridge_->isChecked(), on);
-        expertInfo_->setVisible(on);
+        refresh();
     });
     connect(settingsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     languageLabel_ = label();
@@ -772,7 +770,7 @@ void MainWindow::applyTexts() {
         for (const auto &n : names) language_->addItem(n.second, n.first);
         language_->setCurrentIndex(std::max(0, language_->findData(chosen)));
     }
-    expert_->setText(t("simple.settings.expert"));
+    expert_->setText(t(expertOn_ ? "simple.expert.off" : "simple.settings.expert"));
     expert_->setToolTip(t("simple.settings.expert.hint"));
     limitsSave_->setText(t("expert.save"));
     limitsEdit_->setPlaceholderText(QStringLiteral("16 32 16384 0"));
@@ -856,7 +854,8 @@ void MainWindow::refresh() {
     backupNow_->setVisible(home.backupDue);
     relay_->setChecked(home.relay);
     bridge_->setChecked(home.bridge);
-    expert_->setChecked(home.expert);
+    expertOn_ = home.expert;
+    expert_->setText(strings_.get(home.expert ? QStringLiteral("simple.expert.off") : QStringLiteral("simple.settings.expert")));
     for (QWidget *w : {static_cast<QWidget *>(limitsInfo_), static_cast<QWidget *>(limitsEdit_), static_cast<QWidget *>(limitsSave_),
                        static_cast<QWidget *>(unlinkEdit_), static_cast<QWidget *>(unlinkButton_)})
         w->setVisible(home.expert);

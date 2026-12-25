@@ -58,6 +58,7 @@
     <string name="simple_expert_confirm" formatted="false">Вы получите полный контроль. Неверные настройки могут ухудшить работу приложения.</string>
     <string name="simple_expert_on" formatted="false">Включить</string>
     <string name="simple_expert_cancel" formatted="false">Отмена</string>
+    <string name="simple_expert_off" formatted="false">Выйти из режима эксперта</string>
     <string name="expert_connect" formatted="false">Подключиться (хост:порт или udp:хост:порт)</string>
     <string name="expert_expose" formatted="false">Предложить программу (имя и хост:порт)</string>
     <string name="expert_dial" formatted="false">Использовать программу (адрес, имя и порт)</string>

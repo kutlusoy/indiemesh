@@ -54,6 +54,7 @@
   "simple.expert.confirm": "你将获得完全控制。错误的设置可能让应用变差。",
   "simple.expert.on": "开启",
   "simple.expert.cancel": "取消",
+  "simple.expert.off": "退出专家模式",
   "expert.connect": "连接（主机:端口 或 udp:主机:端口）",
   "expert.expose": "提供一个程序（名称和 主机:端口）",
   "expert.dial": "使用一个程序（地址、名称和端口）",

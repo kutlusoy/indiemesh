@@ -54,6 +54,7 @@
   "simple.expert.confirm": "すべてを自分で制御できます。設定を誤るとアプリの動作が悪くなることがあります。",
   "simple.expert.on": "オンにする",
   "simple.expert.cancel": "キャンセル",
+  "simple.expert.off": "エキスパートモードを終了",
   "expert.connect": "接続（ホスト:ポート または udp:ホスト:ポート）",
   "expert.expose": "プログラムを公開（名前とホスト:ポート）",
   "expert.dial": "プログラムを利用（アドレス、名前、ポート）",

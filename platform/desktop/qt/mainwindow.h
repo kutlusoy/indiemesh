@@ -109,7 +109,9 @@ private:
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
     QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
-    QCheckBox *relay_, *bridge_, *expert_, *background_;
+    QCheckBox *relay_, *bridge_, *background_;
+    QPushButton *expert_;
+    bool expertOn_ = false;
     QLabel *nearbyTitle_, *addTitle_;
     QListWidget *nearbyList_;
     QPushButton *settingsBack_;

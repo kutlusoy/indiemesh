@@ -58,6 +58,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_expert_confirm" formatted="false">Vous gardez le contrôle total. De mauvais réglages peuvent dégrader l\'application.</string>
     <string name="simple_expert_on" formatted="false">Activer</string>
     <string name="simple_expert_cancel" formatted="false">Annuler</string>
+    <string name="simple_expert_off" formatted="false">Quitter le mode expert</string>
     <string name="expert_connect" formatted="false">Connecter (hôte:port ou udp:hôte:port)</string>
     <string name="expert_expose" formatted="false">Proposer un programme (nom et hôte:port)</string>
     <string name="expert_dial" formatted="false">Utiliser un programme (adresse, nom et port)</string>

@@ -54,6 +54,7 @@
   "simple.expert.confirm": "Avrai il pieno controllo. Impostazioni errate possono peggiorare l'app.",
   "simple.expert.on": "Attiva",
   "simple.expert.cancel": "Annulla",
+  "simple.expert.off": "Esci dalla modalità esperto",
   "expert.connect": "Connetti (host:porta o udp:host:porta)",
   "expert.expose": "Offri un programma (nome e host:porta)",
   "expert.dial": "Usa un programma (indirizzo, nome e porta)",

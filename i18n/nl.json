@@ -54,6 +54,7 @@
   "simple.expert.confirm": "Je krijgt volledige controle. Verkeerde instellingen kunnen de app slechter laten werken.",
   "simple.expert.on": "Aanzetten",
   "simple.expert.cancel": "Annuleren",
+  "simple.expert.off": "Expertmodus verlaten",
   "expert.connect": "Verbinden (host:poort of udp:host:poort)",
   "expert.expose": "Een programma aanbieden (naam en host:poort)",
   "expert.dial": "Een programma gebruiken (adres, naam en poort)",

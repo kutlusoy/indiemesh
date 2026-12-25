@@ -58,6 +58,7 @@
     <string name="simple_expert_confirm" formatted="false">すべてを自分で制御できます。設定を誤るとアプリの動作が悪くなることがあります。</string>
     <string name="simple_expert_on" formatted="false">オンにする</string>
     <string name="simple_expert_cancel" formatted="false">キャンセル</string>
+    <string name="simple_expert_off" formatted="false">エキスパートモードを終了</string>
     <string name="expert_connect" formatted="false">接続（ホスト:ポート または udp:ホスト:ポート）</string>
     <string name="expert_expose" formatted="false">プログラムを公開（名前とホスト:ポート）</string>
     <string name="expert_dial" formatted="false">プログラムを利用（アドレス、名前、ポート）</string>

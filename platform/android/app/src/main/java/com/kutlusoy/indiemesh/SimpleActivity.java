@@ -1652,7 +1652,7 @@ public final class SimpleActivity extends Activity {
             ask(() -> SimpleHost.get().ask("nick", name), this::note);
         }), true);
         LinearLayout advanced = section(page);
-        CheckBox expert = check(advanced, t("simple.settings.expert"));
+        Button expert = button(advanced, t("simple.settings.expert"), v -> { });
         hint(advanced, t("simple.settings.expert.hint"));
         hint(page, SimpleText.get(this, "simple.version",
                 Collections.singletonMap("version", versionName())));
@@ -1664,15 +1664,15 @@ public final class SimpleActivity extends Activity {
             nick.setText(answer.field("nick"));
             relay.setChecked("1".equals(answer.field("relay")));
             bridge.setChecked("1".equals(answer.field("bridge")));
-            expert.setChecked("1".equals(answer.field("expert")));
+            final boolean expertOn = "1".equals(answer.field("expert"));
             relay.setOnCheckedChangeListener((b, on) ->
                     ask(() -> SimpleHost.get().ask("relay", on ? "1" : "0"), a -> { }));
             bridge.setOnCheckedChangeListener((b, on) -> ask(
-                    () -> SimpleHost.get().ask("settings", on ? "1" : "0", expert.isChecked() ? "1" : "0"),
+                    () -> SimpleHost.get().ask("settings", on ? "1" : "0", expertOn ? "1" : "0"),
                     a -> { }));
-            expert.setOnCheckedChangeListener((b, on) -> {
-                if (!on) {
-                    ask(() -> SimpleHost.get().ask("settings", bridge.isChecked() ? "1" : "0", "0"), a -> { });
+            expert.setOnClickListener(v -> {
+                if (expertOn) {
+                    show(Screen.EXPERT);
                     return;
                 }
                 new AlertDialog.Builder(this)
@@ -1680,8 +1680,7 @@ public final class SimpleActivity extends Activity {
                         .setPositiveButton(t("simple.expert.on"), (d, w) -> ask(
                                 () -> SimpleHost.get().ask("settings", bridge.isChecked() ? "1" : "0", "1"),
                                 a -> show(Screen.EXPERT)))
-                        .setNegativeButton(t("simple.expert.cancel"), (d, w) -> b.setChecked(false))
-                        .setOnCancelListener(d -> b.setChecked(false))
+                        .setNegativeButton(t("simple.expert.cancel"), null)
                         .show();
             });
             background.setOnCheckedChangeListener((b, on) -> {
@@ -1722,6 +1721,11 @@ public final class SimpleActivity extends Activity {
             if (parts.length != 3) return;
             ask(() -> SimpleHost.get().ask("dial", parts[0], parts[1], parts[2]), this::note);
         });
+        button(page, t("simple.expert.off"), v -> ask(() -> {
+            SimpleHost.Answer home = SimpleHost.get().ask("home");
+            String bridge = home != null && "1".equals(home.field("bridge")) ? "1" : "0";
+            return SimpleHost.get().ask("settings", bridge, "0");
+        }, a -> show(Screen.SETTINGS)));
         button(page, t("simple.dialog.back"), v -> show(Screen.SETTINGS));
         setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {

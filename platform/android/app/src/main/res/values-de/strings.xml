@@ -58,6 +58,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_expert_confirm" formatted="false">Du bekommst volle Kontrolle. Falsche Einstellungen können die App verschlechtern.</string>
     <string name="simple_expert_on" formatted="false">Einschalten</string>
     <string name="simple_expert_cancel" formatted="false">Abbrechen</string>
+    <string name="simple_expert_off" formatted="false">Expertenmodus verlassen</string>
     <string name="expert_connect" formatted="false">Verbinden (Host:Port oder udp:Host:Port)</string>
     <string name="expert_expose" formatted="false">Programm anbieten (Name und Host:Port)</string>
     <string name="expert_dial" formatted="false">Programm nutzen (Adresse, Name und Port)</string>

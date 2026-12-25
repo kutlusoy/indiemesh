@@ -58,6 +58,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_expert_confirm" formatted="false">Je krijgt volledige controle. Verkeerde instellingen kunnen de app slechter laten werken.</string>
     <string name="simple_expert_on" formatted="false">Aanzetten</string>
     <string name="simple_expert_cancel" formatted="false">Annuleren</string>
+    <string name="simple_expert_off" formatted="false">Expertmodus verlaten</string>
     <string name="expert_connect" formatted="false">Verbinden (host:poort of udp:host:poort)</string>
     <string name="expert_expose" formatted="false">Een programma aanbieden (naam en host:poort)</string>
     <string name="expert_dial" formatted="false">Een programma gebruiken (adres, naam en poort)</string>
