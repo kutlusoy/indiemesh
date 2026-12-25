@@ -218,13 +218,15 @@ public final class SimpleActivity extends Activity {
     /** Sends the waiting files one by one, then the text, in the order the person sees them. */
     private void sendStaged(java.util.List<Uri> picked, String message, EditText input) {
         String address = contactAddress;
+        String sendCommand = chatRoom ? "room-file-send" : "file-send";
+        String textCommand = chatRoom ? "room-send" : "chat-send";
         boolean[] failed = {false};
         ask(() -> {
             for (Uri uri : picked) {
                 java.io.File copy = null;
                 try {
                     copy = Attach.prepare(this, uri);
-                    SimpleHost.Answer a = SimpleHost.get().ask("file-send", address, copy.getAbsolutePath());
+                    SimpleHost.Answer a = SimpleHost.get().ask(sendCommand, address, copy.getAbsolutePath());
                     if (a == null || !a.ok) failed[0] = true;
                 } catch (java.io.IOException | RuntimeException e) {
                     failed[0] = true;
@@ -233,7 +235,7 @@ public final class SimpleActivity extends Activity {
                 }
             }
             if (message.isEmpty()) return SimpleHost.get().ask("home");
-            return SimpleHost.get().ask("chat-send", address, escape(message));
+            return SimpleHost.get().ask(textCommand, address, escape(message));
         }, answer -> {
             if (failed[0]) {
                 android.widget.Toast.makeText(this, t("simple.error.file"), android.widget.Toast.LENGTH_LONG).show();
@@ -1306,7 +1308,7 @@ public final class SimpleActivity extends Activity {
         input.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_FLAG_MULTI_LINE
                 | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES);
         input.setMaxLines(4);
-        if (!chatRoom) {
+        {
             TextView attach = new TextView(this);
             attach.setText("+");
             attach.setTextSize(28);
@@ -1322,7 +1324,7 @@ public final class SimpleActivity extends Activity {
         style(send, true);
         send.setOnClickListener(v -> {
             String message = input.getText().toString().trim();
-            if (!chatRoom && !staged.isEmpty()) {
+            if (!staged.isEmpty()) {
                 sendStaged(new java.util.ArrayList<>(staged), message, input);
                 return;
             }
@@ -1439,7 +1441,15 @@ public final class SimpleActivity extends Activity {
         title.setTextColor(ink());
         cell.addView(title);
         TextView sub = new TextView(this);
-        sub.setText(sizeText(size) + " \u00B7 " + t("simple.file." + (state.equals("offered") && mine ? "waiting" : state)));
+        String progress = chatRoom && mine && f.length >= 11 ? " \u00B7 " + f[10] + "/" + f[9] : "";
+        sub.setText(sizeText(size) + " \u00B7 " + t("simple.file." + (state.equals("offered") && mine ? "waiting" : state)) + progress);
+        if (chatRoom && !mine && f.length >= 9) {
+            TextView author = new TextView(this);
+            author.setText(unescape(f[8]));
+            author.setTextSize(12);
+            author.setTextColor(muted());
+            cell.addView(author, 0);
+        }
         sub.setTextSize(13);
         sub.setTextColor(muted());
         cell.addView(sub);
@@ -1453,7 +1463,8 @@ public final class SimpleActivity extends Activity {
                 return null;
             }, x -> {
                 android.graphics.Bitmap picture = thumbs.get(id);
-                if (picture != null && cell.getChildCount() == 2) {
+                if (picture != null && cell.getTag() == null) {
+                    cell.setTag(id);
                     android.widget.ImageView view = new android.widget.ImageView(this);
                     view.setImageBitmap(picture);
                     view.setAdjustViewBounds(true);
@@ -1508,8 +1519,8 @@ public final class SimpleActivity extends Activity {
     private void loadChat() {
         ask(() -> {
             SimpleHost.Answer log = SimpleHost.get().ask(chatRoom ? "room-log" : "chat-log", contactAddress, "0");
-            if (log != null && !chatRoom) {
-                SimpleHost.Answer files = SimpleHost.get().ask("files", contactAddress);
+            if (log != null) {
+                SimpleHost.Answer files = SimpleHost.get().ask(chatRoom ? "room-files" : "files", contactAddress);
                 if (files != null) log.lines.addAll(files.lines);
             }
             return log;
