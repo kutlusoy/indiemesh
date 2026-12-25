@@ -83,6 +83,8 @@ public final class SimpleActivity extends Activity {
     private LinearLayout chatLog;
     private ScrollView chatScroll;
     private int chatShown = -1;
+    private int homeLoud = -1;
+    private int pingsSeen = -1;
     private String chatSnapshot;
     private final java.util.List<Uri> staged = new java.util.ArrayList<>();
     private LinearLayout chatTray;
@@ -404,7 +406,23 @@ public final class SimpleActivity extends Activity {
             host.hold();
         }
         if (prefs().getBoolean("background", false)) SimpleService.start(this);
+        // Without this permission (Android 13 and later) no alert is shown or heard at all.
+        if (android.os.Build.VERSION.SDK_INT >= 33
+                && checkSelfPermission(android.Manifest.permission.POST_NOTIFICATIONS) != android.content.pm.PackageManager.PERMISSION_GRANTED) {
+            requestPermissions(new String[]{android.Manifest.permission.POST_NOTIFICATIONS}, 7);
+        }
         show(Screen.HOME);
+    }
+
+    /** A short sound for news while the app is open (the background service rings when it runs). */
+    private void beep() {
+        try {
+            android.media.Ringtone tone = android.media.RingtoneManager.getRingtone(this,
+                    android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION));
+            if (tone != null) tone.play();
+        } catch (RuntimeException ignored) {
+            // No sound is better than a crash.
+        }
     }
 
     // ---- views -----------------------------------------------------------------------
@@ -815,6 +833,14 @@ public final class SimpleActivity extends Activity {
                 ui.postDelayed(refresh, REFRESH_MS);
                 return;
             }
+            int loud = 0;
+            for (String[] unreadRow : answer.lines) {
+                if (unreadRow.length >= 3 && unreadRow[0].equals("unread") && !(unreadRow.length >= 4 && unreadRow[3].equals("1"))) {
+                    loud += parse(unreadRow[2]);
+                }
+            }
+            if (homeLoud >= 0 && loud > homeLoud && !prefs().getBoolean("background", false)) beep();
+            homeLoud = loud;
             SimpleHost host = SimpleHost.get();
             pause.setText(t(host.userPaused() ? "simple.service.resume" : "simple.service.pause"));
             status.setText(host.userPaused() ? t("simple.service.paused")
@@ -1316,6 +1342,7 @@ public final class SimpleActivity extends Activity {
         root.addView(row);
         setScreen(root);
         chatShown = -1;
+        pingsSeen = -1;
         chatSnapshot = null;
         fillTray();
         loadChat();
@@ -1496,6 +1523,12 @@ public final class SimpleActivity extends Activity {
                 return;
             }
             chatSnapshot = snapshot;
+            int pings = 0;
+            for (String[] f : answer.lines) {
+                if (f.length >= 5 && f[0].equals("msg") && (parse(f[2]) & 4) != 0 && (parse(f[2]) & 1) == 0) pings++;
+            }
+            if (pingsSeen >= 0 && pings > pingsSeen) beep();
+            pingsSeen = pings;
             int keepY = chatScroll.getScrollY();
             java.text.DateFormat clock = java.text.DateFormat.getTimeInstance(java.text.DateFormat.SHORT);
             chatLog.removeAllViews();
