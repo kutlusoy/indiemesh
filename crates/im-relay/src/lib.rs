@@ -12,6 +12,7 @@ extern crate alloc;
 
 pub mod config;
 pub mod store;
+pub mod update;
 
 use alloc::vec::Vec;
 use im_core::identity::{IdentityKey, PeerId};
@@ -123,6 +124,7 @@ pub struct Relay<R: Radio> {
     forwarded: u64,
     forwarded_ms: u64,
     updates: alloc::collections::VecDeque<(PeerId, Vec<u8>)>,
+    topics: alloc::collections::VecDeque<Vec<u8>>,
 }
 
 impl<R: Radio> Relay<R> {
@@ -157,6 +159,7 @@ impl<R: Radio> Relay<R> {
             forwarded: 0,
             forwarded_ms: 0,
             updates: alloc::collections::VecDeque::new(),
+            topics: alloc::collections::VecDeque::new(),
         })
     }
 
@@ -206,8 +209,15 @@ impl<R: Radio> Relay<R> {
         self.resend(now_ms);
         self.router.poll(&self.identity, now_ms, 64);
         while let Some(output) = self.router.take_output() {
-            if let Output::Send { to, frame } = output {
-                self.route_out(to, &frame, now_ms);
+            match output {
+                Output::Send { to, frame } => self.route_out(to, &frame, now_ms),
+                Output::Topic { message } => {
+                    if self.topics.len() >= MAX_UPDATES {
+                        self.topics.pop_front();
+                    }
+                    self.topics.push_back(message.payload().to_vec());
+                }
+                Output::Deliver { .. } => {}
             }
         }
         let stats = self.router.stats().forwarded;
@@ -405,6 +415,17 @@ impl<R: Radio> Relay<R> {
             }
             return;
         }
+    }
+
+    /// Hears these topics (`im_update::announce::topic`); the relay passes on every topic message
+    /// either way.
+    pub fn subscribe(&mut self, topics: &[[u8; 16]]) {
+        self.router.set_topics(topics);
+    }
+
+    /// The payload of a verified message on a subscribed topic, oldest first.
+    pub fn take_topic(&mut self) -> Option<Vec<u8>> {
+        self.topics.pop_front()
     }
 
     /// A question or answer of the update transport that a neighbour sent, oldest first.

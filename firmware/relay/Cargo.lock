@@ -1147,6 +1147,7 @@ dependencies = [
  "im-core",
  "im-route",
  "im-session",
+ "im-update",
  "sha2 0.10.9",
 ]
 

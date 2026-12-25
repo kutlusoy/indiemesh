@@ -8,7 +8,10 @@ use im_radio::{
     soft::{Medium, Soft},
     Dongle, Info, RadioPort, ESP_NOW,
 };
-use im_relay::{Radio, Relay, Settings, State, BEACON_LEN, BEACON_TAG};
+use im_relay::{
+    update::{Sink, Status, Updater},
+    Radio, Relay, Settings, State, BEACON_LEN, BEACON_TAG,
+};
 use im_session::EntropyError;
 use std::{
     sync::{
@@ -165,9 +168,24 @@ fn across(seed: u8) {
 /// relay side checks everything and ends with the whole image.
 #[test]
 fn a_relay_fetches_a_signed_image_from_a_neighbour_over_the_radio() {
-    use im_app::Event;
+    let (status, written) = fetch(true);
+    assert!(matches!(status, Status::Ready(_)));
+    assert_eq!(written.len(), 20_000);
+}
+
+/// With auto update off the relay stops at the signed manifest and downloads nothing.
+#[test]
+fn with_auto_update_off_a_relay_only_reports_the_image() {
+    let (status, written) = fetch(false);
+    assert!(matches!(status, Status::Available(m) if m.version == 9));
+    assert!(written.is_empty());
+}
+
+fn fetch(auto: bool) -> (Status, Vec<u8>) {
+    use im_app::{Event, TopicId};
     use im_update::{
-        fetch::{Client, Get, Held, Progress, Reply},
+        announce::{topic, Announcement},
+        fetch::{Get, Held},
         Manifest, Policy, ESP32C3,
     };
     let signers = [key(11), key(12), key(13)];
@@ -182,7 +200,7 @@ fn a_relay_fetches_a_signed_image_from_a_neighbour_over_the_radio() {
         .map(|k| k.peer_id().unwrap().public_key())
         .collect();
     let policy = Policy {
-        auto_update: true,
+        auto_update: auto,
         version: 1,
         min_version: 0,
         target: ESP32C3,
@@ -193,46 +211,44 @@ fn a_relay_fetches_a_signed_image_from_a_neighbour_over_the_radio() {
     };
 
     let air = Medium::default();
-    let mut relay = Relay::new(key(3), settings(), Port(dongle(&air)), entropy, 1 << 18).unwrap();
     let mut a = Node::new(key(1), Config::default()).unwrap();
+    let announcement = Announcement {
+        version: 9,
+        target: ESP32C3,
+        board: 0,
+        image: m.image_hash,
+    };
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
-    let done = Arc::new(Mutex::new(Vec::<u8>::new()));
+    let done = Arc::new(Mutex::new((Status::Idle, Vec::<u8>::new())));
     let result = done.clone();
-    // The relay side: asks its neighbour for the image and checks every answer.
+    let relay_port = Port(dongle(&air));
+    // The relay side: hears the announcement, asks its neighbour and writes what checks out.
     let handle = thread::spawn(move || {
+        let mut relay = Relay::new(key(3), settings(), relay_port, entropy, 1 << 18).unwrap();
+        let mut updater = Updater::new(&mut relay, policy, Slot(Vec::new()));
         let start = Instant::now();
-        let mut client = Client::new(policy);
-        let mut written = Vec::new();
-        let mut asked: Option<Get> = None;
         while !flag.load(Ordering::Relaxed) {
-            relay.poll(start.elapsed().as_millis() as u64);
-            while let Some((_, data)) = relay.take_update() {
-                if let (Some(get), Some(reply)) = (asked, Reply::decode(&data)) {
-                    let step = client.on_reply(&get, &reply);
-                    if let Some(c) = client.take_chunk() {
-                        written.extend(c);
-                    }
-                    if matches!(step, Ok(Progress::Complete(_))) {
-                        *result.lock().unwrap() = written.clone();
-                    }
-                    asked = None;
-                }
-            }
-            if asked.is_none() {
-                if let (Some(get), Some(peer)) = (client.request(), relay.peers().first().copied())
-                {
-                    if relay.send_update(peer, &get.encode()) {
-                        asked = Some(get);
-                    }
-                }
+            let now = start.elapsed().as_millis() as u64;
+            relay.poll(now);
+            updater.step(&mut relay, now);
+            if matches!(updater.status(), Status::Ready(_) | Status::Available(_)) {
+                break;
             }
             thread::sleep(Duration::from_millis(1));
         }
+        let status = updater.status();
+        *result.lock().unwrap() = (status, updater.into_sink().0);
     });
     join(&mut a, dongle(&air), &key(1), &key(3));
+    a.enable_routing(fast()).unwrap();
     let end = Instant::now() + Duration::from_secs(60);
-    while Instant::now() < end && done.lock().unwrap().is_empty() {
+    let mut last = Instant::now() - Duration::from_secs(1);
+    while Instant::now() < end && done.lock().unwrap().0 == Status::Idle && !handle.is_finished() {
+        if last.elapsed() > Duration::from_millis(500) {
+            last = Instant::now();
+            let _ = a.publish(TopicId::from_bytes(topic(ESP32C3)), &announcement.encode());
+        }
         for event in a.poll(Duration::from_millis(1)) {
             if let Event::Update { peer, data } = event {
                 if let Some(get) = Get::decode(&data) {
@@ -243,5 +259,84 @@ fn a_relay_fetches_a_signed_image_from_a_neighbour_over_the_radio() {
     }
     stop.store(true, Ordering::Relaxed);
     handle.join().unwrap();
-    assert_eq!(*done.lock().unwrap(), image);
+    let (status, written) = done.lock().unwrap().clone();
+    if auto {
+        assert_eq!(written, image);
+    }
+    (status, written)
+}
+
+/// An announcement for another kind of device or an older version starts nothing.
+#[test]
+fn a_relay_ignores_announcements_that_are_not_for_it() {
+    use im_app::{Event, TopicId};
+    use im_update::{
+        announce::{topic, Announcement},
+        Policy, ESP32C3, ESP32C6,
+    };
+    let air = Medium::default();
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let state = Arc::new(Mutex::new((false, Status::Idle)));
+    let seen = state.clone();
+    let relay_port = Port(dongle(&air));
+    let handle = thread::spawn(move || {
+        let mut relay = Relay::new(key(3), settings(), relay_port, entropy, 1 << 18).unwrap();
+        let keys = [[1u8; 32]];
+        let policy = Policy {
+            auto_update: true,
+            version: 5,
+            min_version: 0,
+            target: ESP32C3,
+            board: 0,
+            slot_size: 1 << 20,
+            keys: &keys,
+            threshold: 1,
+        };
+        let mut updater = Updater::new(&mut relay, policy, Slot(Vec::new()));
+        let start = Instant::now();
+        while !flag.load(Ordering::Relaxed) {
+            let now = start.elapsed().as_millis() as u64;
+            relay.poll(now);
+            updater.step(&mut relay, now);
+            seen.lock().unwrap().1 = updater.status();
+            thread::sleep(Duration::from_millis(1));
+        }
+    });
+    join(&mut a, dongle(&air), &key(1), &key(3));
+    a.enable_routing(fast()).unwrap();
+    let old = Announcement {
+        version: 5,
+        target: ESP32C3,
+        board: 0,
+        image: [1; 32],
+    };
+    let other = Announcement {
+        version: 9,
+        target: ESP32C6,
+        board: 0,
+        image: [1; 32],
+    };
+    let end = Instant::now() + Duration::from_secs(3);
+    while Instant::now() < end {
+        let _ = a.publish(TopicId::from_bytes(topic(ESP32C3)), &old.encode());
+        let _ = a.publish(TopicId::from_bytes(topic(ESP32C3)), &other.encode());
+        for event in a.poll(Duration::from_millis(20)) {
+            assert!(!matches!(event, Event::Update { .. }), "asked for an image");
+        }
+    }
+    stop.store(true, Ordering::Relaxed);
+    handle.join().unwrap();
+    assert_eq!(state.lock().unwrap().1, Status::Idle);
+}
+
+struct Slot(Vec<u8>);
+
+impl Sink for Slot {
+    fn write(&mut self, offset: u32, data: &[u8]) -> bool {
+        assert_eq!(offset as usize, self.0.len());
+        self.0.extend_from_slice(data);
+        true
+    }
 }
