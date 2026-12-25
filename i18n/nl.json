@@ -212,5 +212,15 @@
   "expert.public.open": "Poortcontrole: bereikbaar vanaf internet.",
   "expert.public.closed": "Poortcontrole: niet bereikbaar. Stuur poort 47474 door op de router.",
   "expert.public.unknown": "Poortcontrole: nog niet getest.",
+  "expert.update.title": "Updates",
+  "expert.update.hint": "Ondertekende updates voor dit programma komen van buren in het netwerk. Uit (standaard): een nieuwere versie wordt alleen gemeld en jij beslist. Aan: ze wordt zelf opgehaald en opgeslagen; het programma installeert zelf niets.",
+  "expert.update.auto": "Updates automatisch ophalen",
+  "expert.update.off": "Deze versie neemt geen updates aan.",
+  "expert.update.idle": "Up-to-date.",
+  "expert.update.fetching": "Update wordt opgehaald ...",
+  "expert.update.available": "Er is een nieuwere versie:",
+  "expert.update.ready": "Een gecontroleerde update is opgeslagen:",
+  "expert.update.failed": "De update is mislukt. Er wordt opnieuw geprobeerd.",
+  "expert.update.approve": "Ophalen",
   "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen."
 }

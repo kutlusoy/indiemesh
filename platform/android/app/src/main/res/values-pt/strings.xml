@@ -216,5 +216,15 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_public_open" formatted="false">Teste da porta: acessível pela internet.</string>
     <string name="expert_public_closed" formatted="false">Teste da porta: inacessível. Encaminhe a porta 47474 no roteador.</string>
     <string name="expert_public_unknown" formatted="false">Teste da porta: ainda não testada.</string>
+    <string name="expert_update_title" formatted="false">Atualizações</string>
+    <string name="expert_update_hint" formatted="false">As atualizações assinadas deste programa chegam de vizinhos da rede. Desligado (padrão): uma versão mais nova só é avisada e você decide. Ligado: ela é baixada e guardada sozinha; o programa não instala nada por conta própria.</string>
+    <string name="expert_update_auto" formatted="false">Baixar atualizações automaticamente</string>
+    <string name="expert_update_off" formatted="false">Esta versão não aceita atualizações.</string>
+    <string name="expert_update_idle" formatted="false">Atualizado.</string>
+    <string name="expert_update_fetching" formatted="false">Baixando uma atualização ...</string>
+    <string name="expert_update_available" formatted="false">Há uma versão mais nova:</string>
+    <string name="expert_update_ready" formatted="false">Uma atualização verificada foi guardada:</string>
+    <string name="expert_update_failed" formatted="false">A atualização falhou. Será tentada de novo.</string>
+    <string name="expert_update_approve" formatted="false">Baixar</string>
     <string name="simple_dyndns_invalid" formatted="false">O endereço de atualização tem de começar por https://</string>
 </resources>

@@ -216,5 +216,15 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_public_open" formatted="false">Prueba de puerto: accesible desde internet.</string>
     <string name="expert_public_closed" formatted="false">Prueba de puerto: no accesible. Reenvía el puerto 47474 en el router.</string>
     <string name="expert_public_unknown" formatted="false">Prueba de puerto: aún sin probar.</string>
+    <string name="expert_update_title" formatted="false">Actualizaciones</string>
+    <string name="expert_update_hint" formatted="false">Las actualizaciones firmadas de este programa llegan de vecinos de la red. Desactivado (por defecto): solo se avisa de una versión más nueva y tú decides. Activado: se descarga sola y se guarda; el programa no instala nada por su cuenta.</string>
+    <string name="expert_update_auto" formatted="false">Descargar actualizaciones automáticamente</string>
+    <string name="expert_update_off" formatted="false">Esta versión no admite actualizaciones.</string>
+    <string name="expert_update_idle" formatted="false">Al día.</string>
+    <string name="expert_update_fetching" formatted="false">Descargando una actualización ...</string>
+    <string name="expert_update_available" formatted="false">Hay una versión más nueva:</string>
+    <string name="expert_update_ready" formatted="false">Hay una actualización verificada guardada:</string>
+    <string name="expert_update_failed" formatted="false">La actualización falló. Se volverá a intentar.</string>
+    <string name="expert_update_approve" formatted="false">Descargar</string>
     <string name="simple_dyndns_invalid" formatted="false">La dirección de actualización debe empezar por https://</string>
 </resources>

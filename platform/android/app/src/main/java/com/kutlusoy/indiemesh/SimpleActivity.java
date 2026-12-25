@@ -1886,6 +1886,7 @@ public final class SimpleActivity extends Activity {
         socksSection(page);
         dyndnsSection(page);
         publicSection(page);
+        updateSection(page);
         EditText expose = field(page, t("expert.expose"), false);
         button(page, t("expert.run"), v -> {
             String[] parts = expose.getText().toString().trim().split("\\s+");
@@ -2012,6 +2013,32 @@ public final class SimpleActivity extends Activity {
             String state = answer.field("state");
             reach.setText(t("open".equals(state) ? "expert.public.open"
                     : "closed".equals(state) ? "expert.public.closed" : "expert.public.unknown"));
+        });
+    }
+
+    /** Signed updates of this program from neighbours (expert): automatic or reported only. */
+    private void updateSection(LinearLayout page) {
+        title(page, t("expert.update.title"));
+        hint(page, t("expert.update.hint"));
+        CheckBox autoBox = check(page, t("expert.update.auto"));
+        TextView updateState = text(page, "");
+        updateState.setTextColor(muted());
+        Button fetchNow = button(page, t("expert.update.approve"), v ->
+                ask(() -> SimpleHost.get().ask("update-approve"), this::note));
+        style(fetchNow, true);
+        fetchNow.setVisibility(View.GONE);
+        ask(() -> SimpleHost.get().ask("update"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            autoBox.setChecked("1".equals(answer.field("auto")));
+            autoBox.setOnCheckedChangeListener((b, on) ->
+                    ask(() -> SimpleHost.get().ask("update-set", on ? "on" : "off"), this::note));
+            String updateKind = answer.field("state");
+            String line = t("expert.update." + updateKind);
+            if ("available".equals(updateKind)) line += " " + answer.field("newer");
+            else if ("ready".equals(updateKind)) line += " " + answer.field("file");
+            else if ("idle".equals(updateKind)) line += " " + answer.field("running");
+            updateState.setText(line);
+            fetchNow.setVisibility("available".equals(updateKind) ? View.VISIBLE : View.GONE);
         });
     }
 

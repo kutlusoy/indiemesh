@@ -216,5 +216,15 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="expert_public_open" formatted="false">Verifica della porta: raggiungibile da internet.</string>
     <string name="expert_public_closed" formatted="false">Verifica della porta: non raggiungibile. Inoltra la porta 47474 sul router.</string>
     <string name="expert_public_unknown" formatted="false">Verifica della porta: non ancora provata.</string>
+    <string name="expert_update_title" formatted="false">Aggiornamenti</string>
+    <string name="expert_update_hint" formatted="false">Gli aggiornamenti firmati di questo programma arrivano dai vicini della rete. Disattivato (predefinito): una versione più recente viene solo segnalata e decidi tu. Attivato: viene scaricata e salvata da sola; il programma non installa nulla da solo.</string>
+    <string name="expert_update_auto" formatted="false">Scarica gli aggiornamenti automaticamente</string>
+    <string name="expert_update_off" formatted="false">Questa versione non accetta aggiornamenti.</string>
+    <string name="expert_update_idle" formatted="false">Aggiornato.</string>
+    <string name="expert_update_fetching" formatted="false">Download di un aggiornamento ...</string>
+    <string name="expert_update_available" formatted="false">È disponibile una versione più recente:</string>
+    <string name="expert_update_ready" formatted="false">È salvato un aggiornamento verificato:</string>
+    <string name="expert_update_failed" formatted="false">Aggiornamento non riuscito. Si riproverà.</string>
+    <string name="expert_update_approve" formatted="false">Scarica</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'indirizzo di aggiornamento deve iniziare con https://</string>
 </resources>

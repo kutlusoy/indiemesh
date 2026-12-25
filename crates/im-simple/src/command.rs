@@ -42,6 +42,17 @@ pub fn is_endpoint(text: &str) -> bool {
         && port.is_none_or(|p| p.parse::<u16>().is_ok_and(|p| p > 0))
 }
 
+/// What the update setting of the expert page shows.
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct UpdateInfo {
+    pub auto: bool,
+    /// `off` (this build takes no updates), `idle`, `fetching`, `available`, `ready` or `failed`.
+    pub state: &'static str,
+    pub running: String,
+    pub newer: String,
+    pub file: String,
+}
+
 pub trait Dialer {
     fn connect(&mut self, app: &mut App, target: &str) -> Note;
     /// Offers a local TCP service (`host:port`, loopback only) on the mesh
@@ -79,6 +90,19 @@ pub trait Dialer {
         "unknown"
     }
     fn set_public_endpoint(&mut self, _app: &mut App, _text: &str) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    fn update_info(&self) -> UpdateInfo {
+        UpdateInfo {
+            state: "off",
+            ..UpdateInfo::default()
+        }
+    }
+    fn set_auto_update(&mut self, _app: &mut App, _on: bool) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// The owner confirms the image that was reported.
+    fn approve_update(&mut self, _app: &mut App) -> Note {
         Note::failure("simple.bridge.failed")
     }
     /// The saved list of offered services.
@@ -149,6 +173,19 @@ pub fn run(
             net.public_endpoint(),
             net.public_state()
         ),
+        ("update", []) => {
+            let u = net.update_info();
+            format!(
+                "ok\nauto\t{}\nstate\t{}\nrunning\t{}\nnewer\t{}\nfile\t{}\n",
+                u8::from(u.auto),
+                u.state,
+                u.running,
+                u.newer,
+                escape(&u.file)
+            )
+        }
+        ("update-set", [value]) => note(&net.set_auto_update(app, *value == "on")),
+        ("update-approve", []) => note(&net.approve_update(app)),
         ("public-set", [text]) => note(&net.set_public_endpoint(app, text.trim())),
         ("socks", []) => format!("ok\nsocks\t{}\n", net.socks_port()),
         ("socks-set", [port]) => match port.parse::<u16>() {
@@ -664,6 +701,10 @@ mod tests {
         assert_eq!(
             ask("public", &[], &mut quit),
             "ok\npublic\t\nstate\tunknown\n"
+        );
+        assert_eq!(
+            ask("update", &[], &mut quit),
+            "ok\nauto\t0\nstate\toff\nrunning\t\nnewer\t\nfile\t\n"
         );
         assert_eq!(ask("nick", &["Ali"], &mut quit), "ok\tsimple.done\n");
         let home = ask("home", &[], &mut quit);

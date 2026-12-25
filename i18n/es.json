@@ -212,5 +212,15 @@
   "expert.public.open": "Prueba de puerto: accesible desde internet.",
   "expert.public.closed": "Prueba de puerto: no accesible. Reenvía el puerto 47474 en el router.",
   "expert.public.unknown": "Prueba de puerto: aún sin probar.",
+  "expert.update.title": "Actualizaciones",
+  "expert.update.hint": "Las actualizaciones firmadas de este programa llegan de vecinos de la red. Desactivado (por defecto): solo se avisa de una versión más nueva y tú decides. Activado: se descarga sola y se guarda; el programa no instala nada por su cuenta.",
+  "expert.update.auto": "Descargar actualizaciones automáticamente",
+  "expert.update.off": "Esta versión no admite actualizaciones.",
+  "expert.update.idle": "Al día.",
+  "expert.update.fetching": "Descargando una actualización ...",
+  "expert.update.available": "Hay una versión más nueva:",
+  "expert.update.ready": "Hay una actualización verificada guardada:",
+  "expert.update.failed": "La actualización falló. Se volverá a intentar.",
+  "expert.update.approve": "Descargar",
   "simple.dyndns.invalid": "La dirección de actualización debe empezar por https://"
 }

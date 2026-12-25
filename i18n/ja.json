@@ -212,5 +212,15 @@
   "expert.public.open": "ポート確認: インターネットから到達できます。",
   "expert.public.closed": "ポート確認: 到達できません。ルーターでポート47474を転送してください。",
   "expert.public.unknown": "ポート確認: まだ確認されていません。",
+  "expert.update.title": "アップデート",
+  "expert.update.hint": "このプログラムの署名付きアップデートはネットワーク上の近くの端末から届きます。オフ(初期設定):新しいバージョンは通知されるだけで、あなたが決めます。オン:自動で取得して保存します。プログラムが勝手にインストールすることはありません。",
+  "expert.update.auto": "アップデートを自動で取得する",
+  "expert.update.off": "このビルドはアップデートを受け付けません。",
+  "expert.update.idle": "最新です。",
+  "expert.update.fetching": "アップデートを取得中 ...",
+  "expert.update.available": "新しいバージョンがあります:",
+  "expert.update.ready": "検証済みのアップデートを保存しました:",
+  "expert.update.failed": "アップデートに失敗しました。再試行します。",
+  "expert.update.approve": "取得する",
   "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。"
 }

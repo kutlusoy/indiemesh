@@ -333,6 +333,8 @@ pub struct Node {
     peers: Vec<Peer>,
     offered: Vec<[u8; crate::SERVICE_LEN]>,
     endpoint_entry: Option<[u8; crate::SERVICE_LEN]>,
+    /// Topics the node hears whatever `subscribe` is given (the update announcements).
+    kept_topics: Vec<[u8; crate::SERVICE_LEN]>,
     listeners: HashSet<ServiceId>,
     events: VecDeque<Event>,
     routing: Option<Routing>,
@@ -399,6 +401,7 @@ impl Node {
             peers: Vec::new(),
             offered: Vec::new(),
             endpoint_entry: None,
+            kept_topics: Vec::new(),
             listeners: HashSet::new(),
             events: VecDeque::new(),
             routing: None,
@@ -1516,9 +1519,33 @@ impl Node {
     /// earlier list. Every node passes topic messages on, subscribed or not.
     pub fn subscribe(&mut self, topics: &[TopicId]) -> Result<(), Error> {
         let routing = self.routing.as_mut().ok_or(Error::RoutingOff)?;
-        let list: Vec<[u8; crate::SERVICE_LEN]> = topics.iter().map(|t| *t.as_bytes()).collect();
+        let mut list: Vec<[u8; crate::SERVICE_LEN]> =
+            topics.iter().map(|t| *t.as_bytes()).collect();
+        list.extend(
+            self.kept_topics
+                .iter()
+                .filter(|k| !list.contains(k))
+                .copied()
+                .collect::<Vec<_>>(),
+        );
         routing.router.set_topics(&list);
         Ok(())
+    }
+
+    /// Topics that stay heard next to every `subscribe` list, so that a part of the program
+    /// (the update announcements) and the program's own topics do not replace each other.
+    pub fn keep_subscribed(&mut self, topics: &[TopicId]) -> Result<(), Error> {
+        self.kept_topics = topics.iter().map(|t| *t.as_bytes()).collect();
+        let current: Vec<TopicId> = self
+            .routing
+            .as_ref()
+            .ok_or(Error::RoutingOff)?
+            .router
+            .topics()
+            .iter()
+            .map(|t| TopicId::from_bytes(*t))
+            .collect();
+        self.subscribe(&current)
     }
 
     /// Checks messages of subscribed topics before they are delivered and

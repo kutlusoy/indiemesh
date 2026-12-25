@@ -4,7 +4,7 @@ use std::{
     net::Ipv4Addr,
     sync::{
         atomic::{AtomicBool, Ordering},
-        mpsc, Arc,
+        mpsc, Arc, Mutex,
     },
     thread,
 };
@@ -790,4 +790,105 @@ fn a_probe_tells_an_open_port_from_a_closed_one() {
     assert!(probe_open(open));
     drop(listener);
     assert!(!probe_open(open));
+}
+
+/// A device that holds a signed image announces it; a neighbour with auto update on fetches it
+/// and keeps the verified file, one with it off only reports it until the owner confirms.
+#[test]
+fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto() {
+    use crate::update::Updates;
+    use im_core::identity::IdentityKey;
+    use im_update::{encode, Manifest, LINUX_X86_64};
+    let signers: Vec<IdentityKey> = (21..24)
+        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+        .collect();
+    let keys: Vec<[u8; 32]> = signers
+        .iter()
+        .map(|k| k.peer_id().unwrap().public_key())
+        .collect();
+    let image: Vec<u8> = (0..30_000u32).map(|i| (i * 7 + 3) as u8).collect();
+    let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+    let sigs: Vec<_> = (0..2u8)
+        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+        .collect();
+    let bytes = encode(&m, &sigs);
+
+    let stop = Arc::new(AtomicBool::new(false));
+    let approve = Arc::new(AtomicBool::new(false));
+    // One thread per program; each reports its state and the file it kept.
+    let run = |name: &'static str, tcp: Option<u16>, hold: bool, auto: bool, wait: bool| {
+        let (stop, approve) = (stop.clone(), approve.clone());
+        let (keys, image, m, bytes) = (keys.clone(), image.clone(), m, bytes.clone());
+        let report = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
+        let out = report.clone();
+        let (tx, rx) = mpsc::channel();
+        let handle = thread::spawn(move || {
+            let d = dir(name);
+            let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+            let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+            net.updates = Updates::with(&d, keys, 2, 100, LINUX_X86_64);
+            if hold {
+                net.updates.hold(m, bytes, image);
+            }
+            net.updates.set_auto(auto);
+            if let Some(tcp) = tcp {
+                assert!(net.connect(&mut app, &format!("127.0.0.1:{tcp}")).ok);
+            }
+            tx.send(net.ports().0).unwrap();
+            while !stop.load(Ordering::Relaxed) {
+                let events = app.tick(Duration::from_millis(2));
+                net.step(&mut app);
+                net.bridge(&mut app, &events);
+                if wait && approve.load(Ordering::Relaxed) {
+                    net.updates.approve();
+                }
+                let kept = net.updates.file().and_then(|f| fs::read(f).ok());
+                *out.lock().unwrap() = (
+                    format!("{:?}", net.updates.state()),
+                    kept.unwrap_or_default(),
+                );
+            }
+            let _ = fs::remove_dir_all(d);
+        });
+        (handle, report, rx.recv().unwrap())
+    };
+    let (ha, _, tcp) = run("upd-a", None, true, false, false);
+    let (hb, rb, _) = run("upd-b", Some(tcp), false, true, false);
+    let (hc, rc, _) = run("upd-c", Some(tcp), false, false, true);
+    let until = |report: &Arc<Mutex<(String, Vec<u8>)>>, text: &str| {
+        let end = Instant::now() + Duration::from_secs(40);
+        while Instant::now() < end && !report.lock().unwrap().0.starts_with(text) {
+            thread::sleep(Duration::from_millis(20));
+        }
+        report.lock().unwrap().0.starts_with(text)
+    };
+    assert!(until(&rb, "Ready"), "{:?}", rb.lock().unwrap().0);
+    assert!(until(&rc, "Available"), "{:?}", rc.lock().unwrap().0);
+    assert_eq!(rb.lock().unwrap().1, image);
+    assert!(rc.lock().unwrap().1.is_empty());
+    // The owner confirms: the third one fetches too.
+    approve.store(true, Ordering::Relaxed);
+    assert!(until(&rc, "Ready"), "{:?}", rc.lock().unwrap().0);
+    assert_eq!(rc.lock().unwrap().1, image);
+    stop.store(true, Ordering::Relaxed);
+    for h in [ha, hb, hc] {
+        h.join().unwrap();
+    }
+}
+
+#[test]
+fn a_build_without_release_keys_takes_no_update_and_the_choice_is_kept() {
+    use crate::update::{version_number, version_text, State, Updates};
+    let d = dir("upd-off");
+    fs::create_dir_all(&d).unwrap();
+    let mut u = Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64);
+    assert_eq!(u.state(), State::Off);
+    assert!(!u.auto());
+    u.set_auto(true);
+    assert!(Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64).auto());
+    u.set_auto(false);
+    assert!(!Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64).auto());
+    assert_eq!(version_number("0.1.0"), 100);
+    assert_eq!(version_text(version_number("1.12.3")), "1.12.3");
+    let _ = fs::remove_dir_all(d);
 }

@@ -216,5 +216,15 @@
     <string name="expert_public_open" formatted="false">ポート確認: インターネットから到達できます。</string>
     <string name="expert_public_closed" formatted="false">ポート確認: 到達できません。ルーターでポート47474を転送してください。</string>
     <string name="expert_public_unknown" formatted="false">ポート確認: まだ確認されていません。</string>
+    <string name="expert_update_title" formatted="false">アップデート</string>
+    <string name="expert_update_hint" formatted="false">このプログラムの署名付きアップデートはネットワーク上の近くの端末から届きます。オフ(初期設定):新しいバージョンは通知されるだけで、あなたが決めます。オン:自動で取得して保存します。プログラムが勝手にインストールすることはありません。</string>
+    <string name="expert_update_auto" formatted="false">アップデートを自動で取得する</string>
+    <string name="expert_update_off" formatted="false">このビルドはアップデートを受け付けません。</string>
+    <string name="expert_update_idle" formatted="false">最新です。</string>
+    <string name="expert_update_fetching" formatted="false">アップデートを取得中 ...</string>
+    <string name="expert_update_available" formatted="false">新しいバージョンがあります:</string>
+    <string name="expert_update_ready" formatted="false">検証済みのアップデートを保存しました:</string>
+    <string name="expert_update_failed" formatted="false">アップデートに失敗しました。再試行します。</string>
+    <string name="expert_update_approve" formatted="false">取得する</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

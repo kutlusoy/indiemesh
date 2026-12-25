@@ -216,5 +216,15 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_public_open" formatted="false">Test du port : joignable depuis internet.</string>
     <string name="expert_public_closed" formatted="false">Test du port : injoignable. Redirige le port 47474 sur le routeur.</string>
     <string name="expert_public_unknown" formatted="false">Test du port : pas encore testé.</string>
+    <string name="expert_update_title" formatted="false">Mises à jour</string>
+    <string name="expert_update_hint" formatted="false">Les mises à jour signées de ce programme viennent des voisins du réseau. Désactivé (par défaut) : une version plus récente est seulement signalée, vous décidez. Activé : elle est récupérée et enregistrée toute seule ; le programme n\'installe rien de lui-même.</string>
+    <string name="expert_update_auto" formatted="false">Récupérer les mises à jour automatiquement</string>
+    <string name="expert_update_off" formatted="false">Cette version n\'accepte pas de mises à jour.</string>
+    <string name="expert_update_idle" formatted="false">À jour.</string>
+    <string name="expert_update_fetching" formatted="false">Récupération d\'une mise à jour ...</string>
+    <string name="expert_update_available" formatted="false">Une version plus récente est disponible :</string>
+    <string name="expert_update_ready" formatted="false">Une mise à jour vérifiée est enregistrée :</string>
+    <string name="expert_update_failed" formatted="false">La mise à jour a échoué. Nouvel essai plus tard.</string>
+    <string name="expert_update_approve" formatted="false">Récupérer</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'adresse de mise à jour doit commencer par https://</string>
 </resources>

@@ -415,6 +415,7 @@ dependencies = [
  "im-discovery",
  "im-radio",
  "im-simple",
+ "im-update",
  "serialport",
  "windows-service",
 ]

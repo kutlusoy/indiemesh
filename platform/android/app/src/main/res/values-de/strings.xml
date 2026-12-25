@@ -216,5 +216,15 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_public_open" formatted="false">Port-Prüfung: aus dem Internet erreichbar.</string>
     <string name="expert_public_closed" formatted="false">Port-Prüfung: nicht erreichbar. Leite den Port 47474 am Router weiter.</string>
     <string name="expert_public_unknown" formatted="false">Port-Prüfung: noch nicht getestet.</string>
+    <string name="expert_update_title" formatted="false">Updates</string>
+    <string name="expert_update_hint" formatted="false">Signierte Updates für dieses Programm kommen von Nachbarn im Netz. Aus (Standard): Eine neuere Version wird nur gemeldet, du entscheidest. An: Sie wird selbst geholt und gespeichert; das Programm installiert nichts von allein.</string>
+    <string name="expert_update_auto" formatted="false">Updates automatisch holen</string>
+    <string name="expert_update_off" formatted="false">Diese Version nimmt keine Updates an.</string>
+    <string name="expert_update_idle" formatted="false">Auf dem neuesten Stand.</string>
+    <string name="expert_update_fetching" formatted="false">Update wird geholt ...</string>
+    <string name="expert_update_available" formatted="false">Eine neuere Version ist verfügbar:</string>
+    <string name="expert_update_ready" formatted="false">Ein geprüftes Update ist gespeichert:</string>
+    <string name="expert_update_failed" formatted="false">Das Update ist fehlgeschlagen. Es wird erneut versucht.</string>
+    <string name="expert_update_approve" formatted="false">Holen</string>
     <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
 </resources>

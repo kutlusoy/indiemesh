@@ -212,5 +212,15 @@
   "expert.public.open": "Teste da porta: acessível pela internet.",
   "expert.public.closed": "Teste da porta: inacessível. Encaminhe a porta 47474 no roteador.",
   "expert.public.unknown": "Teste da porta: ainda não testada.",
+  "expert.update.title": "Atualizações",
+  "expert.update.hint": "As atualizações assinadas deste programa chegam de vizinhos da rede. Desligado (padrão): uma versão mais nova só é avisada e você decide. Ligado: ela é baixada e guardada sozinha; o programa não instala nada por conta própria.",
+  "expert.update.auto": "Baixar atualizações automaticamente",
+  "expert.update.off": "Esta versão não aceita atualizações.",
+  "expert.update.idle": "Atualizado.",
+  "expert.update.fetching": "Baixando uma atualização ...",
+  "expert.update.available": "Há uma versão mais nova:",
+  "expert.update.ready": "Uma atualização verificada foi guardada:",
+  "expert.update.failed": "A atualização falhou. Será tentada de novo.",
+  "expert.update.approve": "Baixar",
   "simple.dyndns.invalid": "O endereço de atualização tem de começar por https://"
 }

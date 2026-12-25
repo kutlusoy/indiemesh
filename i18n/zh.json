@@ -212,5 +212,15 @@
   "expert.public.open": "端口检查:可从互联网访问。",
   "expert.public.closed": "端口检查:无法访问。请在路由器上转发端口47474。",
   "expert.public.unknown": "端口检查:尚未测试。",
+  "expert.update.title": "更新",
+  "expert.update.hint": "此程序的已签名更新来自网络中的邻居。关闭(默认):只提示有较新版本,由你决定。开启:自动获取并保存;程序不会自行安装任何东西。",
+  "expert.update.auto": "自动获取更新",
+  "expert.update.off": "此版本不接受更新。",
+  "expert.update.idle": "已是最新。",
+  "expert.update.fetching": "正在获取更新 ...",
+  "expert.update.available": "有较新的版本:",
+  "expert.update.ready": "已保存经过验证的更新:",
+  "expert.update.failed": "更新失败,稍后会再试。",
+  "expert.update.approve": "获取",
   "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
 }

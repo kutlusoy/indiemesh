@@ -216,5 +216,15 @@
     <string name="expert_public_open" formatted="false">端口检查:可从互联网访问。</string>
     <string name="expert_public_closed" formatted="false">端口检查:无法访问。请在路由器上转发端口47474。</string>
     <string name="expert_public_unknown" formatted="false">端口检查:尚未测试。</string>
+    <string name="expert_update_title" formatted="false">更新</string>
+    <string name="expert_update_hint" formatted="false">此程序的已签名更新来自网络中的邻居。关闭(默认):只提示有较新版本,由你决定。开启:自动获取并保存;程序不会自行安装任何东西。</string>
+    <string name="expert_update_auto" formatted="false">自动获取更新</string>
+    <string name="expert_update_off" formatted="false">此版本不接受更新。</string>
+    <string name="expert_update_idle" formatted="false">已是最新。</string>
+    <string name="expert_update_fetching" formatted="false">正在获取更新 ...</string>
+    <string name="expert_update_available" formatted="false">有较新的版本:</string>
+    <string name="expert_update_ready" formatted="false">已保存经过验证的更新:</string>
+    <string name="expert_update_failed" formatted="false">更新失败,稍后会再试。</string>
+    <string name="expert_update_approve" formatted="false">获取</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
 </resources>

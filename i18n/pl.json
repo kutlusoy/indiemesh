@@ -212,5 +212,15 @@
   "expert.public.open": "Test portu: osiągalny z internetu.",
   "expert.public.closed": "Test portu: nieosiągalny. Przekieruj port 47474 na routerze.",
   "expert.public.unknown": "Test portu: jeszcze nie sprawdzono.",
+  "expert.update.title": "Aktualizacje",
+  "expert.update.hint": "Podpisane aktualizacje tego programu przychodzą od sąsiadów w sieci. Wyłączone (domyślnie): nowsza wersja jest tylko zgłaszana, a Ty decydujesz. Włączone: jest pobierana i zapisywana sama; program niczego sam nie instaluje.",
+  "expert.update.auto": "Pobieraj aktualizacje automatycznie",
+  "expert.update.off": "Ta wersja nie przyjmuje aktualizacji.",
+  "expert.update.idle": "Aktualne.",
+  "expert.update.fetching": "Pobieranie aktualizacji ...",
+  "expert.update.available": "Dostępna jest nowsza wersja:",
+  "expert.update.ready": "Zapisano zweryfikowaną aktualizację:",
+  "expert.update.failed": "Aktualizacja się nie powiodła. Spróbuję ponownie.",
+  "expert.update.approve": "Pobierz",
   "simple.dyndns.invalid": "Adres aktualizacji musi zaczynać się od https://"
 }

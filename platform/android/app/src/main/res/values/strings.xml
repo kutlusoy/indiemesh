@@ -216,5 +216,15 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_public_open" formatted="false">Port check: reachable from the internet.</string>
     <string name="expert_public_closed" formatted="false">Port check: not reachable. Forward port 47474 on the router.</string>
     <string name="expert_public_unknown" formatted="false">Port check: not tested yet.</string>
+    <string name="expert_update_title" formatted="false">Updates</string>
+    <string name="expert_update_hint" formatted="false">Signed updates for this program arrive from neighbours in the network. Off (the default): a newer version is only reported, and you decide. On: it is fetched by itself and saved; the program installs nothing on its own.</string>
+    <string name="expert_update_auto" formatted="false">Fetch updates automatically</string>
+    <string name="expert_update_off" formatted="false">This build takes no updates.</string>
+    <string name="expert_update_idle" formatted="false">Up to date.</string>
+    <string name="expert_update_fetching" formatted="false">Fetching an update ...</string>
+    <string name="expert_update_available" formatted="false">A newer version is available:</string>
+    <string name="expert_update_ready" formatted="false">A verified update is saved:</string>
+    <string name="expert_update_failed" formatted="false">The update failed. It will be tried again.</string>
+    <string name="expert_update_approve" formatted="false">Fetch it</string>
     <string name="simple_dyndns_invalid" formatted="false">The update address must start with https://</string>
 </resources>

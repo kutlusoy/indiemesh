@@ -216,5 +216,15 @@
     <string name="expert_public_open" formatted="false">Проверка порта: доступен из интернета.</string>
     <string name="expert_public_closed" formatted="false">Проверка порта: недоступен. Пробросьте порт 47474 на роутере.</string>
     <string name="expert_public_unknown" formatted="false">Проверка порта: ещё не проверен.</string>
+    <string name="expert_update_title" formatted="false">Обновления</string>
+    <string name="expert_update_hint" formatted="false">Подписанные обновления этой программы приходят от соседей по сети. Выключено (по умолчанию): о новой версии только сообщается, решаете вы. Включено: она загружается и сохраняется сама; программа ничего не устанавливает сама.</string>
+    <string name="expert_update_auto" formatted="false">Загружать обновления автоматически</string>
+    <string name="expert_update_off" formatted="false">Эта сборка не принимает обновления.</string>
+    <string name="expert_update_idle" formatted="false">Установлена последняя версия.</string>
+    <string name="expert_update_fetching" formatted="false">Загрузка обновления ...</string>
+    <string name="expert_update_available" formatted="false">Доступна более новая версия:</string>
+    <string name="expert_update_ready" formatted="false">Проверенное обновление сохранено:</string>
+    <string name="expert_update_failed" formatted="false">Не удалось обновить. Попытка повторится.</string>
+    <string name="expert_update_approve" formatted="false">Загрузить</string>
     <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
 </resources>

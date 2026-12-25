@@ -88,6 +88,7 @@ pub use im_simple::command::{Dialer, NoNet};
 
 pub struct Net {
     dir: PathBuf,
+    updates: crate::update::Updates,
     tcp: TcpListener,
     tcp_port: u16,
     udp_port: u16,
@@ -204,6 +205,7 @@ impl Net {
         let beacons = Beacons::start(beacon, beacon::RELAY, tcp_port, udp_port, nonce).ok();
         let net = Self {
             dir: dir.to_owned(),
+            updates: crate::update::Updates::new(dir),
             tcp,
             tcp_port,
             udp_port,
@@ -785,6 +787,7 @@ impl Net {
         }
         self.services.poll(app, events);
         let node = app.easy_mut().node_mut();
+        self.updates.poll(node, events);
         if let Some(proxy) = &mut self.socks {
             proxy.poll(node, events);
         }
@@ -921,6 +924,39 @@ impl Dialer for Net {
         } else {
             Note::failure("expert.public.invalid")
         }
+    }
+
+    fn update_info(&self) -> im_simple::command::UpdateInfo {
+        use crate::update::{version_text, State};
+        let (state, newer) = match self.updates.state() {
+            State::Off => ("off", String::new()),
+            State::Idle => ("idle", String::new()),
+            State::Fetching => ("fetching", String::new()),
+            State::Available(m) => ("available", version_text(m.version)),
+            State::Ready(m) => ("ready", version_text(m.version)),
+            State::Failed => ("failed", String::new()),
+        };
+        im_simple::command::UpdateInfo {
+            auto: self.updates.auto(),
+            state,
+            running: version_text(self.updates.version()),
+            newer,
+            file: self
+                .updates
+                .file()
+                .map(|p| p.display().to_string())
+                .unwrap_or_default(),
+        }
+    }
+
+    fn set_auto_update(&mut self, _app: &mut App, on: bool) -> Note {
+        self.updates.set_auto(on);
+        Note::success("simple.service.saved")
+    }
+
+    fn approve_update(&mut self, _app: &mut App) -> Note {
+        self.updates.approve();
+        Note::success("simple.service.saved")
     }
 
     fn set_socks(&mut self, _app: &mut App, port: u16) -> Note {

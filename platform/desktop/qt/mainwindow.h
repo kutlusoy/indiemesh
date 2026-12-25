@@ -112,6 +112,10 @@ private:
     QPushButton *settingsBackup_, *dynSave_, *pubSave_;
     QLabel *pubTitle_, *pubHint_, *pubState_;
     QLineEdit *pubWhere_;
+    QLabel *updTitle_, *updHint_, *updState_;
+    QCheckBox *updAuto_;
+    QPushButton *updFetch_;
+    bool updBusy_ = false;
     QLabel *dynTitle_, *dynHint_, *dynResult_;
     QLineEdit *dynUrl_;
     QNetworkAccessManager *dynNet_ = nullptr;

@@ -216,5 +216,15 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_public_open" formatted="false">Bağlantı noktası denemesi: internetten erişilebilir.</string>
     <string name="expert_public_closed" formatted="false">Bağlantı noktası denemesi: erişilemiyor. Yönlendiricide 47474 numaralı noktayı yönlendir.</string>
     <string name="expert_public_unknown" formatted="false">Bağlantı noktası denemesi: henüz denenmedi.</string>
+    <string name="expert_update_title" formatted="false">Güncellemeler</string>
+    <string name="expert_update_hint" formatted="false">Bu programın imzalı güncellemeleri ağdaki komşulardan gelir. Kapalı (varsayılan): daha yeni sürüm yalnızca bildirilir, kararı siz verirsiniz. Açık: kendiliğinden alınır ve kaydedilir; program kendi başına hiçbir şey kurmaz.</string>
+    <string name="expert_update_auto" formatted="false">Güncellemeleri otomatik al</string>
+    <string name="expert_update_off" formatted="false">Bu sürüm güncelleme kabul etmiyor.</string>
+    <string name="expert_update_idle" formatted="false">Güncel.</string>
+    <string name="expert_update_fetching" formatted="false">Güncelleme alınıyor ...</string>
+    <string name="expert_update_available" formatted="false">Daha yeni bir sürüm var:</string>
+    <string name="expert_update_ready" formatted="false">Doğrulanmış bir güncelleme kaydedildi:</string>
+    <string name="expert_update_failed" formatted="false">Güncelleme başarısız oldu. Yeniden denenecek.</string>
+    <string name="expert_update_approve" formatted="false">Al</string>
     <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
 </resources>

@@ -212,5 +212,15 @@
   "expert.public.open": "Verifica della porta: raggiungibile da internet.",
   "expert.public.closed": "Verifica della porta: non raggiungibile. Inoltra la porta 47474 sul router.",
   "expert.public.unknown": "Verifica della porta: non ancora provata.",
+  "expert.update.title": "Aggiornamenti",
+  "expert.update.hint": "Gli aggiornamenti firmati di questo programma arrivano dai vicini della rete. Disattivato (predefinito): una versione più recente viene solo segnalata e decidi tu. Attivato: viene scaricata e salvata da sola; il programma non installa nulla da solo.",
+  "expert.update.auto": "Scarica gli aggiornamenti automaticamente",
+  "expert.update.off": "Questa versione non accetta aggiornamenti.",
+  "expert.update.idle": "Aggiornato.",
+  "expert.update.fetching": "Download di un aggiornamento ...",
+  "expert.update.available": "È disponibile una versione più recente:",
+  "expert.update.ready": "È salvato un aggiornamento verificato:",
+  "expert.update.failed": "Aggiornamento non riuscito. Si riproverà.",
+  "expert.update.approve": "Scarica",
   "simple.dyndns.invalid": "L'indirizzo di aggiornamento deve iniziare con https://"
 }

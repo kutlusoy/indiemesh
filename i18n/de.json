@@ -212,5 +212,15 @@
   "expert.public.open": "Port-Prüfung: aus dem Internet erreichbar.",
   "expert.public.closed": "Port-Prüfung: nicht erreichbar. Leite den Port 47474 am Router weiter.",
   "expert.public.unknown": "Port-Prüfung: noch nicht getestet.",
+  "expert.update.title": "Updates",
+  "expert.update.hint": "Signierte Updates für dieses Programm kommen von Nachbarn im Netz. Aus (Standard): Eine neuere Version wird nur gemeldet, du entscheidest. An: Sie wird selbst geholt und gespeichert; das Programm installiert nichts von allein.",
+  "expert.update.auto": "Updates automatisch holen",
+  "expert.update.off": "Diese Version nimmt keine Updates an.",
+  "expert.update.idle": "Auf dem neuesten Stand.",
+  "expert.update.fetching": "Update wird geholt ...",
+  "expert.update.available": "Eine neuere Version ist verfügbar:",
+  "expert.update.ready": "Ein geprüftes Update ist gespeichert:",
+  "expert.update.failed": "Das Update ist fehlgeschlagen. Es wird erneut versucht.",
+  "expert.update.approve": "Holen",
   "simple.dyndns.invalid": "Die Update-Adresse muss mit https:// beginnen."
 }

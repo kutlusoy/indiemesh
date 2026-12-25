@@ -216,5 +216,15 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_public_open" formatted="false">Test portu: osiągalny z internetu.</string>
     <string name="expert_public_closed" formatted="false">Test portu: nieosiągalny. Przekieruj port 47474 na routerze.</string>
     <string name="expert_public_unknown" formatted="false">Test portu: jeszcze nie sprawdzono.</string>
+    <string name="expert_update_title" formatted="false">Aktualizacje</string>
+    <string name="expert_update_hint" formatted="false">Podpisane aktualizacje tego programu przychodzą od sąsiadów w sieci. Wyłączone (domyślnie): nowsza wersja jest tylko zgłaszana, a Ty decydujesz. Włączone: jest pobierana i zapisywana sama; program niczego sam nie instaluje.</string>
+    <string name="expert_update_auto" formatted="false">Pobieraj aktualizacje automatycznie</string>
+    <string name="expert_update_off" formatted="false">Ta wersja nie przyjmuje aktualizacji.</string>
+    <string name="expert_update_idle" formatted="false">Aktualne.</string>
+    <string name="expert_update_fetching" formatted="false">Pobieranie aktualizacji ...</string>
+    <string name="expert_update_available" formatted="false">Dostępna jest nowsza wersja:</string>
+    <string name="expert_update_ready" formatted="false">Zapisano zweryfikowaną aktualizację:</string>
+    <string name="expert_update_failed" formatted="false">Aktualizacja się nie powiodła. Spróbuję ponownie.</string>
+    <string name="expert_update_approve" formatted="false">Pobierz</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
 </resources>

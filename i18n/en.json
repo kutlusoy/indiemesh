@@ -212,5 +212,15 @@
   "expert.public.open": "Port check: reachable from the internet.",
   "expert.public.closed": "Port check: not reachable. Forward port 47474 on the router.",
   "expert.public.unknown": "Port check: not tested yet.",
+  "expert.update.title": "Updates",
+  "expert.update.hint": "Signed updates for this program arrive from neighbours in the network. Off (the default): a newer version is only reported, and you decide. On: it is fetched by itself and saved; the program installs nothing on its own.",
+  "expert.update.auto": "Fetch updates automatically",
+  "expert.update.off": "This build takes no updates.",
+  "expert.update.idle": "Up to date.",
+  "expert.update.fetching": "Fetching an update ...",
+  "expert.update.available": "A newer version is available:",
+  "expert.update.ready": "A verified update is saved:",
+  "expert.update.failed": "The update failed. It will be tried again.",
+  "expert.update.approve": "Fetch it",
   "simple.dyndns.invalid": "The update address must start with https://"
 }

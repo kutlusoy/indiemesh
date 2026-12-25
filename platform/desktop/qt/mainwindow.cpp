@@ -759,6 +759,19 @@ QWidget *MainWindow::buildSettings() {
         QString a;
         if (client_.request({QStringLiteral("public-set"), pubWhere_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
     });
+    updTitle_ = label(true);
+    updHint_ = label();
+    updState_ = label();
+    updAuto_ = new QCheckBox;
+    updFetch_ = new QPushButton;
+    connect(updAuto_, &QCheckBox::toggled, this, [this](bool on) {
+        QString a;
+        if (!updBusy_ && client_.request({QStringLiteral("update-set"), on ? QStringLiteral("on") : QStringLiteral("off")}, &a)) notify(ControlClient::parseNote(a));
+    });
+    connect(updFetch_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (client_.request({QStringLiteral("update-approve")}, &a)) notify(ControlClient::parseNote(a));
+    });
     socksTitle_ = label(true);
     socksHint_ = label();
     socksPort_ = new QLineEdit;
@@ -773,7 +786,8 @@ QWidget *MainWindow::buildSettings() {
                        static_cast<QWidget *>(svcAccess_), static_cast<QWidget *>(svcSave_), static_cast<QWidget *>(socksTitle_), static_cast<QWidget *>(socksHint_),
                        static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_), static_cast<QWidget *>(dynTitle_), static_cast<QWidget *>(dynHint_),
                        static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_),
-                       static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubState_), static_cast<QWidget *>(pubSave_)})
+                       static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubState_), static_cast<QWidget *>(pubSave_),
+                       static_cast<QWidget *>(updTitle_), static_cast<QWidget *>(updHint_), static_cast<QWidget *>(updAuto_), static_cast<QWidget *>(updState_), static_cast<QWidget *>(updFetch_)})
         svcLayout->addWidget(w);
     svcHost_->setText(QStringLiteral("127.0.0.1"));
     svcSave_->setProperty("primary", true);
@@ -977,6 +991,10 @@ void MainWindow::applyTexts() {
     pubHint_->setText(t("expert.public.hint"));
     pubWhere_->setPlaceholderText(t("expert.public.field"));
     pubSave_->setText(t("simple.dialog.save"));
+    updTitle_->setText(t("expert.update.title"));
+    updHint_->setText(t("expert.update.hint"));
+    updAuto_->setText(t("expert.update.auto"));
+    updFetch_->setText(t("expert.update.approve"));
     socksTitle_->setText(t("expert.socks.title"));
     socksHint_->setText(t("expert.socks.hint"));
     socksPort_->setPlaceholderText(t("expert.socks.port"));
@@ -1099,6 +1117,31 @@ void MainWindow::refresh() {
                     pubState_->setText(strings_.get(f.at(1) == QLatin1String("open")     ? QStringLiteral("expert.public.open")
                                                     : f.at(1) == QLatin1String("closed") ? QStringLiteral("expert.public.closed")
                                                                                          : QStringLiteral("expert.public.unknown")));
+            }
+        }
+        QString updAnswer;
+        if (client_.request({QStringLiteral("update")}, &updAnswer)) {
+            QString kind, newer, running, file;
+            bool autoOn = false;
+            for (const QString &line : updAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() != 2) continue;
+                if (f.at(0) == QLatin1String("auto")) autoOn = f.at(1) == QLatin1String("1");
+                if (f.at(0) == QLatin1String("state")) kind = f.at(1);
+                if (f.at(0) == QLatin1String("newer")) newer = f.at(1);
+                if (f.at(0) == QLatin1String("running")) running = f.at(1);
+                if (f.at(0) == QLatin1String("file")) file = f.at(1);
+            }
+            if (!kind.isEmpty()) {
+                updBusy_ = true;
+                updAuto_->setChecked(autoOn);
+                updBusy_ = false;
+                QString text = strings_.get(QStringLiteral("expert.update.") + kind);
+                if (kind == QLatin1String("available")) text += QLatin1Char(' ') + newer;
+                else if (kind == QLatin1String("ready")) text += QLatin1Char(' ') + file;
+                else if (kind == QLatin1String("idle")) text += QLatin1Char(' ') + running;
+                updState_->setText(text);
+                updFetch_->setVisible(kind == QLatin1String("available"));
             }
         }
         QString limitsAnswer;

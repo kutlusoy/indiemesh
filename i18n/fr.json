@@ -212,5 +212,15 @@
   "expert.public.open": "Test du port : joignable depuis internet.",
   "expert.public.closed": "Test du port : injoignable. Redirige le port 47474 sur le routeur.",
   "expert.public.unknown": "Test du port : pas encore testé.",
+  "expert.update.title": "Mises à jour",
+  "expert.update.hint": "Les mises à jour signées de ce programme viennent des voisins du réseau. Désactivé (par défaut) : une version plus récente est seulement signalée, vous décidez. Activé : elle est récupérée et enregistrée toute seule ; le programme n'installe rien de lui-même.",
+  "expert.update.auto": "Récupérer les mises à jour automatiquement",
+  "expert.update.off": "Cette version n'accepte pas de mises à jour.",
+  "expert.update.idle": "À jour.",
+  "expert.update.fetching": "Récupération d'une mise à jour ...",
+  "expert.update.available": "Une version plus récente est disponible :",
+  "expert.update.ready": "Une mise à jour vérifiée est enregistrée :",
+  "expert.update.failed": "La mise à jour a échoué. Nouvel essai plus tard.",
+  "expert.update.approve": "Récupérer",
   "simple.dyndns.invalid": "L'adresse de mise à jour doit commencer par https://"
 }
