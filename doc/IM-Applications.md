@@ -120,7 +120,7 @@ How it works without a server: the room topic (a topic id from the room id) carr
 
 ### 3.7 Files and pictures in chat
 
-Core built (F1), the rest planned. Text chat (3.6) stays text; a file or a picture is a separate transfer between two contacts, shown as one entry in the conversation (a thumbnail for a picture, name and size for another file). Rooms do not carry files in 1.0.
+Core built (F1), the rest planned. Text chat (3.6) stays text; a file or a picture is a separate transfer between two contacts, shown as one entry in the conversation (a thumbnail for a picture, name and size for another file). Rooms carry files too (F7 below).
 
 **Transfer.** The service `indiemesh/file/1`, one Stream channel per file over the session to the contact (direct or routed, never a mailbox). Contacts only, like chat (`Caps::MESSAGE`); strangers are refused. The sender opens the channel and writes an OFFER: version 1, kind 1, file id (8 random octets), size (4 octets), SHA-256 of the content (32), name length (1) and name (UTF-8, at most 64 octets, no path separator, no control character). The receiver answers ACCEPT (kind 2: id, offset it already has, so an interrupted transfer resumes) or REFUSE (kind 3: id). After ACCEPT the sender streams the rest of the bytes; the receiver checks size and SHA-256 and answers DONE (kind 4: id) or REFUSE, which is what "delivered" means. A wrong hash or a wrong size discards the file. Nothing is trusted from the offer: the name is only shown, never used as a path.
 
@@ -141,6 +141,13 @@ Core built (F1), the rest planned. Text chat (3.6) stays text; a file or a pictu
 **Built (F5).** Qt: "+", drag and drop, list with accept, decline and save.
 
 **Built (F6).** Pinned octets for the service identifier, OFFER, ACCEPT and DONE ([IM-Vectors](IM-Vectors.md#chat-and-rooms)), checked by an independent Python implementation in `tools/conformance/check.py`; the decoders for OFFER, replies and ids are in the fuzz target `app_records`.
+
+**Rooms (F7, design).** Owner: pictures and files in rooms work like in a chat. A room has no contacts, only people who hold the key, so the transfer is a **push to the members** over the same service, with a proof instead of the contact rule. Decisions:
+- *Recipients.* The sender offers the file to every member heard in the last 200 seconds (at most 8), each over the session the room already has with that member. Members who are away miss it, as they miss texts: a room is live, nothing is stored for them. The sender sees one card with the number of members who have it.
+- *Offer.* A second offer kind, ROOM OFFER (kind 5): the OFFER fields plus the room id (16) and a proof (16), the first 16 octets of HMAC-SHA-256 under the key of the room over `file`, room id, the identity of the sender, the file id and the SHA-256 of the content. A receiver that is no contact accepts the offer only when the proof is valid for a room it has joined; a contact's ordinary rules stay as they are. The proof binds the offer to the sender and the content, so a stolen offer cannot be reused by somebody else or for another file.
+- *Consent and limits.* The same as for contacts: a picture of at most 4 MiB is accepted at once, other files wait for a tap. In a room the largest file is 4 MiB (rooms are for quick sharing, a bigger file goes to a contact), 8 recipients per file, and up to 32 transfers in flight (8 for a contact chat).
+- *Storage.* One stored copy per sent file, shared by its transfers; the saved list records which room a transfer belongs to (list version 3) so that the room shows it among its messages by time, with the author's name.
+- *Not in F7.* Resume for members who return later, a room that stores files for the absent, a file bigger than 4 MiB.
 
 **Steps.** F1 `im_app::file` (done, see above; a lossy link test is still open). F2 chat integration (done): the file list per contact, the saved state, resume after restart, clearing, the storage cap. F3 control channel commands and the command line. F4 Android: picker, shrinking, progress, thumbnails, open and save. F5 Qt: window, drop, save. F6 vectors for the records and a fuzz target for the decoder. F7 rooms (not for 1.0).
 
