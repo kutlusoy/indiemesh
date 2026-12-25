@@ -264,6 +264,50 @@ mod fetch_tests {
     }
 
     #[test]
+    fn an_interrupted_download_goes_on_where_it_stopped() {
+        let keys = [public(1), public(2), public(3)];
+        let (server, img) = held(CHUNK * 4 + 77, 6);
+        // The first run is cut off after two chunks; what a device keeps: manifest, list, chunks.
+        let mut first = Client::new(policy(&keys, true));
+        let mut kept = Vec::new();
+        while kept.len() < CHUNK * 2 {
+            let get = first.request().unwrap();
+            let reply = server.serve(&get);
+            first.on_reply(&get, &reply).unwrap();
+            if let Some(chunk) = first.take_chunk() {
+                kept.extend_from_slice(&chunk);
+            }
+        }
+        let (manifest, list) = (first.manifest_bytes().to_vec(), first.list_bytes().to_vec());
+        // A half chunk at the end is ignored.
+        kept.extend_from_slice(&[9; 100]);
+        let (mut second, taken) =
+            Client::resume(policy(&keys, true), &manifest, &list, &kept).unwrap();
+        assert_eq!(taken, CHUNK * 2);
+        let (done, written) = run(&mut second, &server);
+        assert!(matches!(done, Ok(Progress::Complete(m)) if m.version == 6));
+        let mut whole = kept[..taken].to_vec();
+        whole.extend_from_slice(&written);
+        assert_eq!(whole, img);
+        // Damaged, unsigned or no longer newer: no resume.
+        let mut bad = kept.clone();
+        bad[5] ^= 1;
+        assert!(Client::resume(policy(&keys, true), &manifest, &list, &bad).is_none());
+        let other = [public(7), public(8), public(9)];
+        assert!(Client::resume(policy(&other, true), &manifest, &list, &kept).is_none());
+        let mut newer = policy(&keys, true);
+        newer.version = 6;
+        assert!(Client::resume(newer, &manifest, &list, &kept).is_none());
+        // Everything in but the last chunk: the last one is asked for again.
+        let all = &img[..CHUNK * 4];
+        let (mut last, taken) = Client::resume(policy(&keys, true), &manifest, &list, all).unwrap();
+        assert_eq!(taken, CHUNK * 4);
+        assert!(last.request().is_some());
+        let (done, _) = run(&mut last, &server);
+        assert!(matches!(done, Ok(Progress::Complete(_))));
+    }
+
+    #[test]
     fn without_auto_update_nothing_is_fetched_until_the_owner_confirms() {
         let keys = [public(1), public(2)];
         let (server, img) = held(5_000, 6);

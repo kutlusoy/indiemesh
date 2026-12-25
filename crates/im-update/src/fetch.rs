@@ -269,6 +269,7 @@ pub struct Client<'a> {
     phase: Phase,
     image: [u8; 32],
     manifest: Vec<u8>,
+    list: Vec<u8>,
     /// The chunk that was finished and not yet taken for writing.
     ready: Option<Vec<u8>>,
 }
@@ -280,8 +281,67 @@ impl<'a> Client<'a> {
             phase: Phase::Manifest { buf: Vec::new() },
             image: [0; 32],
             manifest: Vec::new(),
+            list: Vec::new(),
             ready: None,
         }
+    }
+
+    /// Goes on with an interrupted download: the signed manifest and the hash list that were
+    /// kept and the chunks written so far. Everything is checked again (signatures, the policy,
+    /// every chunk), so damaged or stale files simply give `None`. The last chunk is always asked
+    /// for again, so that the end of a download goes through the normal path. Returns the client
+    /// and the octets of `image` that are taken (a whole number of chunks).
+    pub fn resume(
+        policy: Policy<'a>,
+        manifest: &[u8],
+        list: &[u8],
+        image: &[u8],
+    ) -> Option<(Self, usize)> {
+        let verdict = evaluate(
+            manifest,
+            &Policy {
+                auto_update: true,
+                ..policy
+            },
+        )
+        .ok()?;
+        let Verdict::Install(m) = verdict else {
+            return None;
+        };
+        let mut download = Download::new(m, list).ok()?;
+        let mut taken = 0;
+        while let Some(index) = download.wanted() {
+            let len = download.chunk_len(index);
+            if index + 1 == m.chunks() || image.len() < taken + len {
+                break;
+            }
+            download.accept(&image[taken..taken + len]).ok()?;
+            taken += len;
+        }
+        Some((
+            Self {
+                policy,
+                phase: Phase::Chunks {
+                    download,
+                    buf: Vec::new(),
+                },
+                image: m.image_hash,
+                manifest: manifest.to_vec(),
+                list: list.to_vec(),
+                ready: None,
+            },
+            taken,
+        ))
+    }
+
+    /// The hash of the image this client is fetching, once the manifest is known.
+    pub fn image_hash(&self) -> [u8; 32] {
+        self.image
+    }
+
+    /// The hash list of the image once it is known, to keep for a later resume.
+    pub fn list_bytes(&self) -> &[u8] {
+        &self.list
     }
 
     /// The signed manifest once it is known, for serving the image on to others.
@@ -400,6 +460,7 @@ impl<'a> Client<'a> {
                 let list = core::mem::take(buf);
                 match Download::new(*manifest, &list) {
                     Ok(download) => {
+                        self.list = list;
                         self.phase = Phase::Chunks {
                             download,
                             buf: Vec::new(),

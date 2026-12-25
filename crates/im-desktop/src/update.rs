@@ -558,11 +558,63 @@ impl Updates {
             return;
         };
         if self.state == State::Idle && a.worth_asking(&self.policy()) {
-            self.client = Some(Client::new(self.policy()));
             self.pending = None;
             self.misses = 0;
             self.image.clear();
+            self.client = match self.resume(&a) {
+                Some(client) => Some(client),
+                None => {
+                    self.forget_partial();
+                    Some(Client::new(self.policy()))
+                }
+            };
             self.state = State::Fetching;
+        }
+    }
+
+    fn partial(&self, extension: &str) -> PathBuf {
+        self.dir
+            .join(format!("update-{}-partial.{extension}", self.target))
+    }
+
+    fn forget_partial(&self) {
+        for extension in ["bin", "manifest", "list"] {
+            let _ = fs::remove_file(self.partial(extension));
+        }
+    }
+
+    /// An interrupted download of this very image is taken up again where it stopped (the signed
+    /// manifest, the hash list and the whole chunks are checked again).
+    fn resume(&mut self, announced: &Announcement) -> Option<Client<'static>> {
+        let manifest = fs::read(self.partial("manifest")).ok()?;
+        let list = fs::read(self.partial("list")).ok()?;
+        let image = fs::read(self.partial("bin")).ok()?;
+        let (client, taken) = Client::resume(self.policy(), &manifest, &list, &image)?;
+        if client.image_hash() != announced.image {
+            return None;
+        }
+        self.image = image[..taken].to_vec();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(self.partial("bin"))
+            .and_then(|f| f.set_len(taken as u64))
+            .ok()?;
+        Some(client)
+    }
+
+    /// Keeps a verified chunk so that a download that is cut off can go on later.
+    fn keep_chunk(&self, manifest: &[u8], list: &[u8], chunk: &[u8]) {
+        use std::io::Write;
+        if !self.partial("manifest").exists() {
+            let _ = fs::write(self.partial("list"), list);
+            let _ = fs::write(self.partial("manifest"), manifest);
+        }
+        if let Ok(mut file) = fs::OpenOptions::new()
+            .create(true)
+            .append(true)
+            .open(self.partial("bin"))
+        {
+            let _ = file.write_all(chunk);
         }
     }
 
@@ -584,7 +636,12 @@ impl Updates {
             Ok(progress) => {
                 self.misses = 0;
                 if let Some(chunk) = client.take_chunk() {
+                    let (manifest, list) = (
+                        client.manifest_bytes().to_vec(),
+                        client.list_bytes().to_vec(),
+                    );
                     self.image.extend_from_slice(&chunk);
+                    self.keep_chunk(&manifest, &list, &chunk);
                 }
                 match progress {
                     Progress::More => {}
@@ -651,6 +708,7 @@ impl Updates {
             .map(|c| c.manifest_bytes().to_vec())
             .unwrap_or_default();
         self.client = None;
+        self.forget_partial();
         let image = std::mem::take(&mut self.image);
         if fs::write(self.path(manifest.version), &image).is_err()
             || fs::write(
@@ -729,5 +787,85 @@ impl Updates {
     pub(crate) fn offer(&mut self, manifest: Manifest) {
         self.client = Some(Client::new(self.policy()));
         self.available(manifest);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use im_core::identity::IdentityKey;
+    use im_update::{encode, fetch::Held, LINUX_X86_64};
+
+    /// A download that was cut off is taken up again where it stopped, after a restart.
+    #[test]
+    fn an_interrupted_download_resumes_after_a_restart() {
+        let signers: Vec<IdentityKey> = (51..53)
+            .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
+            .collect();
+        let keys: Vec<[u8; 32]> = signers
+            .iter()
+            .map(|k| k.peer_id().unwrap().public_key())
+            .collect();
+        let image: Vec<u8> = (0..20_000u32).map(|i| (i * 3) as u8).collect();
+        let (m, list) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+        let sigs: Vec<_> = (0..2u8)
+            .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
+            .collect();
+        let bytes = encode(&m, &sigs);
+        let server = Held::new(bytes, list, image.clone()).unwrap();
+        let dir = std::env::temp_dir().join(format!("im-upd-resume-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+
+        let mut first = Updates::with(&dir, keys.clone(), 2, 100, LINUX_X86_64);
+        first.set_auto(true);
+        let a = Announcement {
+            version: m.version,
+            target: m.target,
+            board: 0,
+            image: m.image_hash,
+        };
+        first.hear(&a.encode());
+        assert_eq!(first.state, State::Fetching);
+        // Answer by hand until two chunks are in and kept, then "crash".
+        while first.image.len() < im_update::CHUNK * 2 {
+            let get = first.client.as_ref().unwrap().request().unwrap();
+            first.pending = Some((get, Instant::now()));
+            let reply = server.serve(&get);
+            let client = first.client.as_mut().unwrap();
+            client.on_reply(&get, &reply).unwrap();
+            if let Some(chunk) = client.take_chunk() {
+                let (manifest, list) = (
+                    client.manifest_bytes().to_vec(),
+                    client.list_bytes().to_vec(),
+                );
+                first.image.extend_from_slice(&chunk);
+                first.keep_chunk(&manifest, &list, &chunk);
+            }
+        }
+        let before = first.image.len();
+        drop(first);
+
+        let mut again = Updates::with(&dir, keys.clone(), 2, 100, LINUX_X86_64);
+        again.set_auto(true);
+        again.hear(&a.encode());
+        assert_eq!(again.state, State::Fetching);
+        assert_eq!(again.image.len(), before, "the kept chunks are taken");
+        assert_eq!(
+            fs::metadata(again.partial("bin")).unwrap().len(),
+            before as u64
+        );
+        // An announcement of another image does not take up the old partial download.
+        let mut other = Updates::with(&dir, keys, 2, 100, LINUX_X86_64);
+        other.hear(
+            &Announcement {
+                image: [1; 32],
+                ..a
+            }
+            .encode(),
+        );
+        assert!(other.image.is_empty());
+        assert!(!other.partial("manifest").exists());
+        let _ = fs::remove_dir_all(dir);
     }
 }
