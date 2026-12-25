@@ -82,7 +82,7 @@
   "simple.service.paused_battery": "为节省电量已暂停",
   "simple.service.counts": "直接连接：{direct} · 可达：{reachable}",
   "simple.settings.guard": "电量低时暂停",
-  "simple.settings.guard.hint": "未充电且低于15%时，以及省电模式下。充电时会继续。",
+  "simple.settings.guard.hint": "未充电且低于 15% 时、省电模式下以及手机过热时暂停。充电或降温后继续。",
   "simple.tray.open": "打开 IndieMesh",
   "simple.tray.quit": "退出",
   "simple.scan.hint": "请将相机对准对方的二维码。",
@@ -192,5 +192,11 @@
   "expert.socks.hint": "其他程序将 127.0.0.1 和此端口设为 SOCKS5 代理（让代理解析名称）。他人的服务可通过 服务名.地址.indie 访问，例如 mysql.xxxx.indie；服务名中的斜杠写成两个连字符。互联网网站需要网关节点，目前尚不能自动找到。",
   "simple.add.ip.hint": "或者输入某人的公网 IP 地址，以连接到远方的群组，例如另一个村庄：1.2.3.4 或 1.2.3.4:47474。它不会被保存为联系人；连接后会自动找到更多的人。",
   "simple.settings.battery": "在电池设置中允许",
-  "simple.settings.battery.hint": "有些手机会为省电而停止后台应用。请选择此应用并设为无限制，连接才能持续运行。"
+  "simple.settings.battery.hint": "有些手机会为省电而停止后台应用。请选择此应用并设为无限制，连接才能持续运行。",
+  "simple.service.paused_wifi": "已暂停：没有 Wi-Fi",
+  "simple.service.paused_heat": "已暂停：手机过热",
+  "simple.settings.wifi": "仅在 Wi-Fi 下",
+  "simple.settings.wifi.hint": "使用移动数据时暂停，不会产生费用。没有互联网的网络（如村里的热点）仍算作 Wi-Fi。",
+  "simple.settings.awake": "作为中继让手机保持唤醒",
+  "simple.settings.awake.hint": "只有在处理器运行时，其他人才能通过这部手机联系到你。会消耗电量。仅在转发开启时有效。"
 }

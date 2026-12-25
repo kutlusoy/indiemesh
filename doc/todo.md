@@ -72,3 +72,4 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [x] IPADD. Add contact takes a public IP with optional port: one connect attempt, not a contact (owner request); done on Android, Qt and CLI, not seen on a device.
 - [x] BGDEF. Android: "keep running in the background" is on by default, so the status notification shows on every device (owner report: some phones showed none because the switch was off). Open: the battery savers of some makers still stop the service, so a hint or a battery settings shortcut; device test.
 - [x] BATT. Android settings: button to the system battery settings with a hint while the app is restricted (owner request); not seen on a device.
+- [x] GUARD2. Android: pause on heat and on mobile data (Only on Wi-Fi, default on), optional wake lock while relaying (taken from elektron-net-mobile, owner request); not seen on a device.

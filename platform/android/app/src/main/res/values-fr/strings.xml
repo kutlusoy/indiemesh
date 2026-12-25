@@ -86,7 +86,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_service_paused_battery" formatted="false">En pause pour économiser la batterie</string>
     <string name="simple_service_counts" formatted="false">Connexion directe : {direct} · Joignables : {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Mettre en pause si la batterie est faible</string>
-    <string name="simple_settings_guard_hint" formatted="false">Sous 15 % hors charge et en mode économie d’énergie. Reprend en charge.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Sous 15 pour cent sans chargeur, en mode économie d\'énergie et quand le téléphone chauffe beaucoup. Reprend en charge ou après refroidissement.</string>
     <string name="simple_tray_open" formatted="false">Ouvrir IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Quitter</string>
     <string name="simple_scan_hint" formatted="false">Dirige la caméra vers le code de l’autre personne.</string>
@@ -197,4 +197,10 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_add_ip_hint" formatted="false">Ou saisissez l\'adresse IP publique de quelqu\'un pour rejoindre un groupe éloigné, par exemple un autre village : 1.2.3.4 ou 1.2.3.4:47474. Elle n\'est pas enregistrée comme contact ; une fois connecté, d\'autres personnes sont trouvées d\'elles-mêmes.</string>
     <string name="simple_settings_battery" formatted="false">Autoriser dans les réglages de batterie</string>
     <string name="simple_settings_battery_hint" formatted="false">Certains téléphones arrêtent les applications en arrière-plan pour économiser la batterie. Choisissez cette application et réglez-la sur sans restriction pour que la connexion continue.</string>
+    <string name="simple_service_paused_wifi" formatted="false">En pause : pas de Wi-Fi</string>
+    <string name="simple_service_paused_heat" formatted="false">En pause : le téléphone est trop chaud</string>
+    <string name="simple_settings_wifi" formatted="false">Seulement en Wi-Fi</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Se met en pause sur les données mobiles pour ne rien coûter. Un réseau sans internet, comme le point d\'accès d\'un village, compte toujours comme Wi-Fi.</string>
+    <string name="simple_settings_awake" formatted="false">Garder le téléphone éveillé comme relais</string>
+    <string name="simple_settings_awake_hint" formatted="false">Les autres ne peuvent vous joindre par ce téléphone que tant que son processeur tourne. Cela consomme de la batterie. Seulement si le relais est activé.</string>
 </resources>

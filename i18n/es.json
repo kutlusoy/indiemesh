@@ -82,7 +82,7 @@
   "simple.service.paused_battery": "En pausa para ahorrar batería",
   "simple.service.counts": "Conexión directa: {direct} · Alcanzables: {reachable}",
   "simple.settings.guard": "Pausar con batería baja",
-  "simple.settings.guard.hint": "Por debajo del 15 % sin cargar y en modo de ahorro. Continúa al cargar.",
+  "simple.settings.guard.hint": "Por debajo del 15 por ciento sin cargador, en modo de ahorro y si el móvil se calienta mucho. Continúa al cargar o al enfriarse.",
   "simple.tray.open": "Abrir IndieMesh",
   "simple.tray.quit": "Salir",
   "simple.scan.hint": "Apunta la cámara al código de la otra persona.",
@@ -192,5 +192,11 @@
   "expert.socks.hint": "Otros programas usan 127.0.0.1 y este puerto como proxy SOCKS5 (que el proxy resuelva los nombres). Un servicio de una persona se alcanza como servicio.DIRECCIÓN.indie, por ejemplo mysql.xxxx.indie; una barra en el nombre del servicio se escribe como dos guiones. Los sitios de internet necesitan un node de pasarela, que aún no se encuentra automáticamente.",
   "simple.add.ip.hint": "O escribe la dirección IP pública de alguien para unirte a un grupo lejano, por ejemplo otro pueblo: 1.2.3.4 o 1.2.3.4:47474. No se guarda como contacto; una vez conectado, se encuentran más personas por sí solas.",
   "simple.settings.battery": "Permitir en los ajustes de batería",
-  "simple.settings.battery.hint": "Algunos móviles detienen las aplicaciones en segundo plano para ahorrar batería. Elige esta aplicación y ponla sin restricciones para que la conexión siga activa."
+  "simple.settings.battery.hint": "Algunos móviles detienen las aplicaciones en segundo plano para ahorrar batería. Elige esta aplicación y ponla sin restricciones para que la conexión siga activa.",
+  "simple.service.paused_wifi": "En pausa: sin Wi-Fi",
+  "simple.service.paused_heat": "En pausa: el móvil está demasiado caliente",
+  "simple.settings.wifi": "Solo con Wi-Fi",
+  "simple.settings.wifi.hint": "Se pausa con datos móviles para no gastar. Una red sin internet, como un punto de acceso del pueblo, sigue contando como Wi-Fi.",
+  "simple.settings.awake": "Mantener el móvil despierto como relé",
+  "simple.settings.awake.hint": "Otros solo pueden llegar a ti a través de este móvil mientras su procesador funciona. Gasta batería. Solo con el reenvío activado."
 }

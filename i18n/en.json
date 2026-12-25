@@ -82,7 +82,7 @@
   "simple.service.paused_battery": "Paused to save battery",
   "simple.service.counts": "Directly connected: {direct} · Reachable: {reachable}",
   "simple.settings.guard": "Pause when the battery is low",
-  "simple.settings.guard.hint": "Below 15 percent while not charging, and in power saving mode. It continues when charging.",
+  "simple.settings.guard.hint": "Below 15 percent while not charging, in power saving mode and when the phone is very hot. It continues when charging or cooled down.",
   "simple.tray.open": "Open IndieMesh",
   "simple.tray.quit": "Quit",
   "simple.scan.hint": "Point the camera at the code of the other person.",
@@ -192,5 +192,11 @@
   "expert.socks.hint": "Other programs use 127.0.0.1 and this port as a SOCKS5 proxy (let the proxy resolve names). A service of a person is reached as service.ADDRESS.indie, for example mysql.xxxx.indie; a slash in the service name is written as two hyphens. Internet sites need a gateway node, which is not found automatically yet.",
   "simple.add.ip.hint": "Or enter the public IP address of somebody to join a faraway group, for example another village: 1.2.3.4 or 1.2.3.4:47474. It is not saved as a contact; once connected, more people are found by themselves.",
   "simple.settings.battery": "Allow in battery settings",
-  "simple.settings.battery.hint": "Some phones stop apps in the background to save power. Choose this app and set it to no restriction so that the connection keeps running."
+  "simple.settings.battery.hint": "Some phones stop apps in the background to save power. Choose this app and set it to no restriction so that the connection keeps running.",
+  "simple.service.paused_wifi": "Paused: no Wi-Fi",
+  "simple.service.paused_heat": "Paused: the phone is too hot",
+  "simple.settings.wifi": "Only on Wi-Fi",
+  "simple.settings.wifi.hint": "Pauses on mobile data so that it costs nothing. A network without internet, such as a village hotspot, still counts as Wi-Fi.",
+  "simple.settings.awake": "Keep the phone awake as a relay",
+  "simple.settings.awake.hint": "Others can only reach you through this phone while its processor runs. Costs battery. Only while relaying is on."
 }

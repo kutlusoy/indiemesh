@@ -86,7 +86,7 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_service_paused_battery" formatted="false">In pausa per risparmiare batteria</string>
     <string name="simple_service_counts" formatted="false">Collegati direttamente: {direct} · Raggiungibili: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pausa con batteria scarica</string>
-    <string name="simple_settings_guard_hint" formatted="false">Sotto il 15 % senza ricarica e in risparmio energetico. Riprende in carica.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Sotto il 15 percento senza caricatore, in risparmio energetico e quando il telefono scalda molto. Riprende in carica o dopo il raffreddamento.</string>
     <string name="simple_tray_open" formatted="false">Apri IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Esci</string>
     <string name="simple_scan_hint" formatted="false">Inquadra il codice dell’altra persona.</string>
@@ -197,4 +197,10 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_add_ip_hint" formatted="false">Oppure inserisci l\'indirizzo IP pubblico di qualcuno per unirti a un gruppo lontano, per esempio un altro paese: 1.2.3.4 oppure 1.2.3.4:47474. Non viene salvato come contatto; una volta connesso, le altre persone si trovano da sole.</string>
     <string name="simple_settings_battery" formatted="false">Consenti nelle impostazioni della batteria</string>
     <string name="simple_settings_battery_hint" formatted="false">Alcuni telefoni fermano le app in background per risparmiare batteria. Scegli questa app e impostala senza restrizioni, così la connessione resta attiva.</string>
+    <string name="simple_service_paused_wifi" formatted="false">In pausa: niente Wi-Fi</string>
+    <string name="simple_service_paused_heat" formatted="false">In pausa: il telefono è troppo caldo</string>
+    <string name="simple_settings_wifi" formatted="false">Solo con il Wi-Fi</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Va in pausa con i dati mobili per non costare nulla. Una rete senza internet, come l\'hotspot di un paese, conta ancora come Wi-Fi.</string>
+    <string name="simple_settings_awake" formatted="false">Tieni il telefono sveglio come relay</string>
+    <string name="simple_settings_awake_hint" formatted="false">Gli altri possono raggiungerti tramite questo telefono solo finché il processore è attivo. Consuma batteria. Solo con l\'inoltro attivo.</string>
 </resources>

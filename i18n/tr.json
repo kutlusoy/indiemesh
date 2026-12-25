@@ -82,7 +82,7 @@
   "simple.service.paused_battery": "Pil tasarrufu için duraklatıldı",
   "simple.service.counts": "Doğrudan bağlı: {direct} · Erişilebilir: {reachable}",
   "simple.settings.guard": "Pil azken duraklat",
-  "simple.settings.guard.hint": "Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder.",
+  "simple.settings.guard.hint": "Şarjda değilken yüzde 15'in altında, güç tasarrufu modunda ve telefon çok ısındığında. Şarjda veya soğuyunca devam eder.",
   "simple.tray.open": "IndieMesh’i aç",
   "simple.tray.quit": "Çık",
   "simple.scan.hint": "Kamerayı diğer kişinin koduna tut.",
@@ -192,5 +192,11 @@
   "expert.socks.hint": "Diğer programlar 127.0.0.1 ve bu bağlantı noktasını SOCKS5 vekil sunucusu olarak kullanır (adları vekil çözsün). Bir kişinin hizmetine hizmet.ADRES.indie olarak ulaşılır, örneğin mysql.xxxx.indie; hizmet adındaki eğik çizgi iki tire olarak yazılır. İnternet siteleri için henüz otomatik bulunmayan bir ağ geçidi node'u gerekir.",
   "simple.add.ip.hint": "Ya da uzak bir gruba, örneğin başka bir köye bağlanmak için birinin genel IP adresini girin: 1.2.3.4 veya 1.2.3.4:47474. Kişi olarak kaydedilmez; bağlanınca diğer kişiler kendiliğinden bulunur.",
   "simple.settings.battery": "Pil ayarlarında izin ver",
-  "simple.settings.battery.hint": "Bazı telefonlar pil tasarrufu için arka plandaki uygulamaları durdurur. Bu uygulamayı seçip kısıtlama yok olarak ayarlayın, bağlantı çalışmaya devam etsin."
+  "simple.settings.battery.hint": "Bazı telefonlar pil tasarrufu için arka plandaki uygulamaları durdurur. Bu uygulamayı seçip kısıtlama yok olarak ayarlayın, bağlantı çalışmaya devam etsin.",
+  "simple.service.paused_wifi": "Duraklatıldı: Wi-Fi yok",
+  "simple.service.paused_heat": "Duraklatıldı: telefon çok sıcak",
+  "simple.settings.wifi": "Yalnızca Wi-Fi'de",
+  "simple.settings.wifi.hint": "Mobil veride duraklatılır, böylece ücret çıkmaz. Köy erişim noktası gibi internetsiz bir ağ yine de Wi-Fi sayılır.",
+  "simple.settings.awake": "Telefonu röle olarak uyanık tut",
+  "simple.settings.awake.hint": "Başkaları size bu telefon üzerinden yalnızca işlemcisi çalışırken ulaşabilir. Pil harcar. Yalnızca aktarma açıkken."
 }

@@ -86,7 +86,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_service_paused_battery" formatted="false">Pausiert, um Akku zu sparen</string>
     <string name="simple_service_counts" formatted="false">Direkt verbunden: {direct} · Erreichbar: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pausieren, wenn der Akku schwach ist</string>
-    <string name="simple_settings_guard_hint" formatted="false">Unter 15 Prozent ohne Ladekabel und im Energiesparmodus. Beim Laden geht es weiter.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Unter 15 Prozent ohne Ladekabel, im Energiesparmodus und wenn das Handy sehr heiß wird. Beim Laden oder nach dem Abkühlen geht es weiter.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh öffnen</string>
     <string name="simple_tray_quit" formatted="false">Beenden</string>
     <string name="simple_scan_hint" formatted="false">Halte die Kamera auf den Code der anderen Person.</string>
@@ -197,4 +197,10 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_add_ip_hint" formatted="false">Oder gib die öffentliche IP-Adresse eines Teilnehmers ein, um dich mit einer entfernten Gruppe zu verbinden, zum Beispiel einem anderen Dorf: 1.2.3.4 oder 1.2.3.4:47474. Sie wird nicht als Kontakt gespeichert; nach der Verbindung werden weitere Teilnehmer von selbst gefunden.</string>
     <string name="simple_settings_battery" formatted="false">In den Akku-Einstellungen erlauben</string>
     <string name="simple_settings_battery_hint" formatted="false">Manche Handys beenden Apps im Hintergrund, um Strom zu sparen. Wähle diese App und stelle sie auf keine Einschränkung, damit die Verbindung weiterläuft.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Pausiert: kein WLAN</string>
+    <string name="simple_service_paused_heat" formatted="false">Pausiert: das Handy ist zu heiß</string>
+    <string name="simple_settings_wifi" formatted="false">Nur im WLAN</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Pausiert bei mobilen Daten, damit nichts kostet. Ein Netz ohne Internet, etwa ein Dorf-Hotspot, zählt weiter als WLAN.</string>
+    <string name="simple_settings_awake" formatted="false">Handy als Relay wachhalten</string>
+    <string name="simple_settings_awake_hint" formatted="false">Andere erreichen dich über dieses Handy nur, solange sein Prozessor läuft. Das kostet Akku. Nur wenn Weiterleiten an ist.</string>
 </resources>

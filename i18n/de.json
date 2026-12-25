@@ -82,7 +82,7 @@
   "simple.service.paused_battery": "Pausiert, um Akku zu sparen",
   "simple.service.counts": "Direkt verbunden: {direct} · Erreichbar: {reachable}",
   "simple.settings.guard": "Pausieren, wenn der Akku schwach ist",
-  "simple.settings.guard.hint": "Unter 15 Prozent ohne Ladekabel und im Energiesparmodus. Beim Laden geht es weiter.",
+  "simple.settings.guard.hint": "Unter 15 Prozent ohne Ladekabel, im Energiesparmodus und wenn das Handy sehr heiß wird. Beim Laden oder nach dem Abkühlen geht es weiter.",
   "simple.tray.open": "IndieMesh öffnen",
   "simple.tray.quit": "Beenden",
   "simple.scan.hint": "Halte die Kamera auf den Code der anderen Person.",
@@ -192,5 +192,11 @@
   "expert.socks.hint": "Andere Programme tragen 127.0.0.1 und diesen Port als SOCKS5-Proxy ein (Namen vom Proxy auflösen lassen). Ein Dienst einer Person ist erreichbar als dienst.ADRESSE.indie, zum Beispiel mysql.xxxx.indie; ein Schrägstrich im Dienstnamen wird als zwei Bindestriche geschrieben. Internetseiten brauchen einen Gateway-Node, der noch nicht automatisch gefunden wird.",
   "simple.add.ip.hint": "Oder gib die öffentliche IP-Adresse eines Teilnehmers ein, um dich mit einer entfernten Gruppe zu verbinden, zum Beispiel einem anderen Dorf: 1.2.3.4 oder 1.2.3.4:47474. Sie wird nicht als Kontakt gespeichert; nach der Verbindung werden weitere Teilnehmer von selbst gefunden.",
   "simple.settings.battery": "In den Akku-Einstellungen erlauben",
-  "simple.settings.battery.hint": "Manche Handys beenden Apps im Hintergrund, um Strom zu sparen. Wähle diese App und stelle sie auf keine Einschränkung, damit die Verbindung weiterläuft."
+  "simple.settings.battery.hint": "Manche Handys beenden Apps im Hintergrund, um Strom zu sparen. Wähle diese App und stelle sie auf keine Einschränkung, damit die Verbindung weiterläuft.",
+  "simple.service.paused_wifi": "Pausiert: kein WLAN",
+  "simple.service.paused_heat": "Pausiert: das Handy ist zu heiß",
+  "simple.settings.wifi": "Nur im WLAN",
+  "simple.settings.wifi.hint": "Pausiert bei mobilen Daten, damit nichts kostet. Ein Netz ohne Internet, etwa ein Dorf-Hotspot, zählt weiter als WLAN.",
+  "simple.settings.awake": "Handy als Relay wachhalten",
+  "simple.settings.awake.hint": "Andere erreichen dich über dieses Handy nur, solange sein Prozessor läuft. Das kostet Akku. Nur wenn Weiterleiten an ist."
 }

@@ -86,7 +86,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_service_paused_battery" formatted="false">Pil tasarrufu için duraklatıldı</string>
     <string name="simple_service_counts" formatted="false">Doğrudan bağlı: {direct} · Erişilebilir: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pil azken duraklat</string>
-    <string name="simple_settings_guard_hint" formatted="false">Şarjda değilken yüzde 15’in altında ve güç tasarrufu modunda. Şarjda devam eder.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Şarjda değilken yüzde 15\'in altında, güç tasarrufu modunda ve telefon çok ısındığında. Şarjda veya soğuyunca devam eder.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh’i aç</string>
     <string name="simple_tray_quit" formatted="false">Çık</string>
     <string name="simple_scan_hint" formatted="false">Kamerayı diğer kişinin koduna tut.</string>
@@ -197,4 +197,10 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_add_ip_hint" formatted="false">Ya da uzak bir gruba, örneğin başka bir köye bağlanmak için birinin genel IP adresini girin: 1.2.3.4 veya 1.2.3.4:47474. Kişi olarak kaydedilmez; bağlanınca diğer kişiler kendiliğinden bulunur.</string>
     <string name="simple_settings_battery" formatted="false">Pil ayarlarında izin ver</string>
     <string name="simple_settings_battery_hint" formatted="false">Bazı telefonlar pil tasarrufu için arka plandaki uygulamaları durdurur. Bu uygulamayı seçip kısıtlama yok olarak ayarlayın, bağlantı çalışmaya devam etsin.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Duraklatıldı: Wi-Fi yok</string>
+    <string name="simple_service_paused_heat" formatted="false">Duraklatıldı: telefon çok sıcak</string>
+    <string name="simple_settings_wifi" formatted="false">Yalnızca Wi-Fi\'de</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Mobil veride duraklatılır, böylece ücret çıkmaz. Köy erişim noktası gibi internetsiz bir ağ yine de Wi-Fi sayılır.</string>
+    <string name="simple_settings_awake" formatted="false">Telefonu röle olarak uyanık tut</string>
+    <string name="simple_settings_awake_hint" formatted="false">Başkaları size bu telefon üzerinden yalnızca işlemcisi çalışırken ulaşabilir. Pil harcar. Yalnızca aktarma açıkken.</string>
 </resources>

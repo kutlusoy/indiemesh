@@ -86,7 +86,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_service_paused_battery" formatted="false">Gepauzeerd om batterij te sparen</string>
     <string name="simple_service_counts" formatted="false">Direct verbonden: {direct} · Bereikbaar: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pauzeren bij lage batterij</string>
-    <string name="simple_settings_guard_hint" formatted="false">Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Onder 15 procent zonder lader, in energiebesparing en als de telefoon heel heet wordt. Gaat door bij opladen of na afkoelen.</string>
     <string name="simple_tray_open" formatted="false">IndieMesh openen</string>
     <string name="simple_tray_quit" formatted="false">Afsluiten</string>
     <string name="simple_scan_hint" formatted="false">Richt de camera op de code van de ander.</string>
@@ -197,4 +197,10 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_add_ip_hint" formatted="false">Of voer het openbare IP-adres van iemand in om je met een verre groep te verbinden, bijvoorbeeld een ander dorp: 1.2.3.4 of 1.2.3.4:47474. Het wordt niet als contact bewaard; na de verbinding worden meer mensen vanzelf gevonden.</string>
     <string name="simple_settings_battery" formatted="false">Toestaan in de batterij-instellingen</string>
     <string name="simple_settings_battery_hint" formatted="false">Sommige telefoons stoppen apps op de achtergrond om stroom te besparen. Kies deze app en zet hem op geen beperking, zodat de verbinding blijft werken.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Gepauzeerd: geen wifi</string>
+    <string name="simple_service_paused_heat" formatted="false">Gepauzeerd: de telefoon is te heet</string>
+    <string name="simple_settings_wifi" formatted="false">Alleen via wifi</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Pauzeert op mobiele data, zodat het niets kost. Een netwerk zonder internet, zoals een dorpshotspot, telt nog steeds als wifi.</string>
+    <string name="simple_settings_awake" formatted="false">Telefoon wakker houden als relay</string>
+    <string name="simple_settings_awake_hint" formatted="false">Anderen bereiken je via deze telefoon alleen zolang de processor draait. Kost batterij. Alleen als doorgeven aan staat.</string>
 </resources>

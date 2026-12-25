@@ -86,7 +86,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_service_paused_battery" formatted="false">Paused to save battery</string>
     <string name="simple_service_counts" formatted="false">Directly connected: {direct} · Reachable: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pause when the battery is low</string>
-    <string name="simple_settings_guard_hint" formatted="false">Below 15 percent while not charging, and in power saving mode. It continues when charging.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Below 15 percent while not charging, in power saving mode and when the phone is very hot. It continues when charging or cooled down.</string>
     <string name="simple_tray_open" formatted="false">Open IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Quit</string>
     <string name="simple_scan_hint" formatted="false">Point the camera at the code of the other person.</string>
@@ -197,4 +197,10 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_add_ip_hint" formatted="false">Or enter the public IP address of somebody to join a faraway group, for example another village: 1.2.3.4 or 1.2.3.4:47474. It is not saved as a contact; once connected, more people are found by themselves.</string>
     <string name="simple_settings_battery" formatted="false">Allow in battery settings</string>
     <string name="simple_settings_battery_hint" formatted="false">Some phones stop apps in the background to save power. Choose this app and set it to no restriction so that the connection keeps running.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Paused: no Wi-Fi</string>
+    <string name="simple_service_paused_heat" formatted="false">Paused: the phone is too hot</string>
+    <string name="simple_settings_wifi" formatted="false">Only on Wi-Fi</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Pauses on mobile data so that it costs nothing. A network without internet, such as a village hotspot, still counts as Wi-Fi.</string>
+    <string name="simple_settings_awake" formatted="false">Keep the phone awake as a relay</string>
+    <string name="simple_settings_awake_hint" formatted="false">Others can only reach you through this phone while its processor runs. Costs battery. Only while relaying is on.</string>
 </resources>

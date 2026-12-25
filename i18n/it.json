@@ -82,7 +82,7 @@
   "simple.service.paused_battery": "In pausa per risparmiare batteria",
   "simple.service.counts": "Collegati direttamente: {direct} · Raggiungibili: {reachable}",
   "simple.settings.guard": "Pausa con batteria scarica",
-  "simple.settings.guard.hint": "Sotto il 15 % senza ricarica e in risparmio energetico. Riprende in carica.",
+  "simple.settings.guard.hint": "Sotto il 15 percento senza caricatore, in risparmio energetico e quando il telefono scalda molto. Riprende in carica o dopo il raffreddamento.",
   "simple.tray.open": "Apri IndieMesh",
   "simple.tray.quit": "Esci",
   "simple.scan.hint": "Inquadra il codice dell’altra persona.",
@@ -192,5 +192,11 @@
   "expert.socks.hint": "Altri programmi usano 127.0.0.1 e questa porta come proxy SOCKS5 (lascia risolvere i nomi al proxy). Il servizio di una persona si raggiunge come servizio.INDIRIZZO.indie, ad esempio mysql.xxxx.indie; una barra nel nome del servizio si scrive con due trattini. I siti internet richiedono un node gateway, non ancora trovato automaticamente.",
   "simple.add.ip.hint": "Oppure inserisci l'indirizzo IP pubblico di qualcuno per unirti a un gruppo lontano, per esempio un altro paese: 1.2.3.4 oppure 1.2.3.4:47474. Non viene salvato come contatto; una volta connesso, le altre persone si trovano da sole.",
   "simple.settings.battery": "Consenti nelle impostazioni della batteria",
-  "simple.settings.battery.hint": "Alcuni telefoni fermano le app in background per risparmiare batteria. Scegli questa app e impostala senza restrizioni, così la connessione resta attiva."
+  "simple.settings.battery.hint": "Alcuni telefoni fermano le app in background per risparmiare batteria. Scegli questa app e impostala senza restrizioni, così la connessione resta attiva.",
+  "simple.service.paused_wifi": "In pausa: niente Wi-Fi",
+  "simple.service.paused_heat": "In pausa: il telefono è troppo caldo",
+  "simple.settings.wifi": "Solo con il Wi-Fi",
+  "simple.settings.wifi.hint": "Va in pausa con i dati mobili per non costare nulla. Una rete senza internet, come l'hotspot di un paese, conta ancora come Wi-Fi.",
+  "simple.settings.awake": "Tieni il telefono sveglio come relay",
+  "simple.settings.awake.hint": "Gli altri possono raggiungerti tramite questo telefono solo finché il processore è attivo. Consuma batteria. Solo con l'inoltro attivo."
 }

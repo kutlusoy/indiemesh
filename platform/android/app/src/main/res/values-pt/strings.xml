@@ -86,7 +86,7 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_service_paused_battery" formatted="false">Em pausa para poupar bateria</string>
     <string name="simple_service_counts" formatted="false">Ligados diretamente: {direct} · Alcançáveis: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">Pausar com bateria fraca</string>
-    <string name="simple_settings_guard_hint" formatted="false">Abaixo de 15 % sem carregar e no modo de poupança. Continua ao carregar.</string>
+    <string name="simple_settings_guard_hint" formatted="false">Abaixo de 15 por cento sem carregador, em poupança de energia e quando o telemóvel aquece muito. Continua ao carregar ou ao arrefecer.</string>
     <string name="simple_tray_open" formatted="false">Abrir IndieMesh</string>
     <string name="simple_tray_quit" formatted="false">Sair</string>
     <string name="simple_scan_hint" formatted="false">Aponta a câmara para o código da outra pessoa.</string>
@@ -197,4 +197,10 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_add_ip_hint" formatted="false">Ou digite o endereço IP público de alguém para entrar num grupo distante, por exemplo outra aldeia: 1.2.3.4 ou 1.2.3.4:47474. Não é guardado como contacto; depois de ligado, mais pessoas são encontradas sozinhas.</string>
     <string name="simple_settings_battery" formatted="false">Permitir nas definições da bateria</string>
     <string name="simple_settings_battery_hint" formatted="false">Alguns telemóveis param as aplicações em segundo plano para poupar bateria. Escolha esta aplicação e defina sem restrições para a ligação continuar.</string>
+    <string name="simple_service_paused_wifi" formatted="false">Em pausa: sem Wi-Fi</string>
+    <string name="simple_service_paused_heat" formatted="false">Em pausa: o telemóvel está demasiado quente</string>
+    <string name="simple_settings_wifi" formatted="false">Só com Wi-Fi</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Fica em pausa com dados móveis para não custar nada. Uma rede sem internet, como o hotspot de uma aldeia, continua a contar como Wi-Fi.</string>
+    <string name="simple_settings_awake" formatted="false">Manter o telemóvel acordado como relay</string>
+    <string name="simple_settings_awake_hint" formatted="false">Os outros só chegam a si através deste telemóvel enquanto o processador estiver a funcionar. Gasta bateria. Só com o reencaminhamento ligado.</string>
 </resources>

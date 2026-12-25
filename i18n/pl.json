@@ -82,7 +82,7 @@
   "simple.service.paused_battery": "Wstrzymano, aby oszczędzać baterię",
   "simple.service.counts": "Połączeni bezpośrednio: {direct} · Osiągalni: {reachable}",
   "simple.settings.guard": "Wstrzymaj przy niskiej baterii",
-  "simple.settings.guard.hint": "Poniżej 15 procent bez ładowania i w trybie oszczędzania. Wznawia się podczas ładowania.",
+  "simple.settings.guard.hint": "Poniżej 15 procent bez ładowania, w trybie oszczędzania energii i gdy telefon mocno się nagrzeje. Wznawia się podczas ładowania lub po ostygnięciu.",
   "simple.tray.open": "Otwórz IndieMesh",
   "simple.tray.quit": "Zakończ",
   "simple.scan.hint": "Skieruj aparat na kod drugiej osoby.",
@@ -192,5 +192,11 @@
   "expert.socks.hint": "Inne programy używają 127.0.0.1 i tego portu jako proxy SOCKS5 (niech proxy rozwiązuje nazwy). Usługa osoby jest dostępna jako usługa.ADRES.indie, na przykład mysql.xxxx.indie; ukośnik w nazwie usługi zapisuje się jako dwa myślniki. Strony internetowe wymagają node'a bramy, którego jeszcze nie znajduje się automatycznie.",
   "simple.add.ip.hint": "Albo wpisz publiczny adres IP kogoś, aby połączyć się z odległą grupą, na przykład z inną wsią: 1.2.3.4 lub 1.2.3.4:47474. Nie jest zapisywany jako kontakt; po połączeniu kolejne osoby znajdą się same.",
   "simple.settings.battery": "Zezwól w ustawieniach baterii",
-  "simple.settings.battery.hint": "Niektóre telefony zatrzymują aplikacje w tle, aby oszczędzać baterię. Wybierz tę aplikację i ustaw bez ograniczeń, aby połączenie działało dalej."
+  "simple.settings.battery.hint": "Niektóre telefony zatrzymują aplikacje w tle, aby oszczędzać baterię. Wybierz tę aplikację i ustaw bez ograniczeń, aby połączenie działało dalej.",
+  "simple.service.paused_wifi": "Wstrzymano: brak Wi-Fi",
+  "simple.service.paused_heat": "Wstrzymano: telefon jest zbyt gorący",
+  "simple.settings.wifi": "Tylko przez Wi-Fi",
+  "simple.settings.wifi.hint": "Wstrzymuje przy danych komórkowych, żeby nic nie kosztowało. Sieć bez internetu, na przykład hotspot we wsi, nadal liczy się jako Wi-Fi.",
+  "simple.settings.awake": "Utrzymuj telefon w gotowości jako przekaźnik",
+  "simple.settings.awake.hint": "Inni mogą dotrzeć do Ciebie przez ten telefon tylko wtedy, gdy działa jego procesor. Zużywa baterię. Tylko gdy przekazywanie jest włączone."
 }

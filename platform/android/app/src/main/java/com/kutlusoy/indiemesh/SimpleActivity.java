@@ -1806,6 +1806,14 @@ public final class SimpleActivity extends Activity {
             prefs().edit().putBoolean("guard", on).apply();
             if (!on) SimpleHost.get().setBatteryPaused(false);
         });
+        CheckBox wifiOnly = check(network, t("simple.settings.wifi"));
+        hint(network, t("simple.settings.wifi.hint"));
+        wifiOnly.setChecked(prefs().getBoolean("wifi_only", true));
+        wifiOnly.setOnCheckedChangeListener((b, on) -> prefs().edit().putBoolean("wifi_only", on).apply());
+        CheckBox awake = check(network, t("simple.settings.awake"));
+        hint(network, t("simple.settings.awake.hint"));
+        awake.setChecked(prefs().getBoolean("awake", false));
+        awake.setOnCheckedChangeListener((b, on) -> prefs().edit().putBoolean("awake", on).apply());
         LinearLayout profile = section(page);
         text(profile, t("simple.settings.nick"));
         EditText nick = field(profile, t("simple.settings.nick"), false);

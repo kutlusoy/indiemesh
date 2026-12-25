@@ -82,7 +82,7 @@
   "simple.service.paused_battery": "Gepauzeerd om batterij te sparen",
   "simple.service.counts": "Direct verbonden: {direct} · Bereikbaar: {reachable}",
   "simple.settings.guard": "Pauzeren bij lage batterij",
-  "simple.settings.guard.hint": "Onder 15 procent zonder lader en in batterijbesparing. Gaat door bij opladen.",
+  "simple.settings.guard.hint": "Onder 15 procent zonder lader, in energiebesparing en als de telefoon heel heet wordt. Gaat door bij opladen of na afkoelen.",
   "simple.tray.open": "IndieMesh openen",
   "simple.tray.quit": "Afsluiten",
   "simple.scan.hint": "Richt de camera op de code van de ander.",
@@ -192,5 +192,11 @@
   "expert.socks.hint": "Andere programma's gebruiken 127.0.0.1 en deze poort als SOCKS5-proxy (laat de proxy namen oplossen). Een dienst van iemand bereik je als dienst.ADRES.indie, bijvoorbeeld mysql.xxxx.indie; een schuine streep in de dienstnaam schrijf je als twee streepjes. Internetsites hebben een gateway-node nodig, die nog niet automatisch wordt gevonden.",
   "simple.add.ip.hint": "Of voer het openbare IP-adres van iemand in om je met een verre groep te verbinden, bijvoorbeeld een ander dorp: 1.2.3.4 of 1.2.3.4:47474. Het wordt niet als contact bewaard; na de verbinding worden meer mensen vanzelf gevonden.",
   "simple.settings.battery": "Toestaan in de batterij-instellingen",
-  "simple.settings.battery.hint": "Sommige telefoons stoppen apps op de achtergrond om stroom te besparen. Kies deze app en zet hem op geen beperking, zodat de verbinding blijft werken."
+  "simple.settings.battery.hint": "Sommige telefoons stoppen apps op de achtergrond om stroom te besparen. Kies deze app en zet hem op geen beperking, zodat de verbinding blijft werken.",
+  "simple.service.paused_wifi": "Gepauzeerd: geen wifi",
+  "simple.service.paused_heat": "Gepauzeerd: de telefoon is te heet",
+  "simple.settings.wifi": "Alleen via wifi",
+  "simple.settings.wifi.hint": "Pauzeert op mobiele data, zodat het niets kost. Een netwerk zonder internet, zoals een dorpshotspot, telt nog steeds als wifi.",
+  "simple.settings.awake": "Telefoon wakker houden als relay",
+  "simple.settings.awake.hint": "Anderen bereiken je via deze telefoon alleen zolang de processor draait. Kost batterij. Alleen als doorgeven aan staat."
 }

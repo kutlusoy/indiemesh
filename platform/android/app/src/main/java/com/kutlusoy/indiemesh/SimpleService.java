@@ -11,6 +11,9 @@ import android.content.Intent;
 import android.content.IntentFilter;
 import android.content.pm.ServiceInfo;
 import android.graphics.drawable.Icon;
+import android.net.ConnectivityManager;
+import android.net.Network;
+import android.net.NetworkCapabilities;
 import android.os.BatteryManager;
 import android.os.Build;
 import android.os.IBinder;
@@ -94,28 +97,79 @@ public final class SimpleService extends Service {
         return START_STICKY;
     }
 
-    /** Pauses on a low battery, resumes when charging or recovered. */
-    private void guard() {
+    private boolean lowBattery;
+    private boolean hot;
+    private String why = "simple.service.paused_battery";
+    private PowerManager.WakeLock awake;
+
+    /** Pauses on a low battery, when too hot and on mobile data (if chosen); resumes when that is over. */
+    private synchronized void guard() {
         SimpleHost host = SimpleHost.get();
-        boolean on = getSharedPreferences("simple", MODE_PRIVATE).getBoolean("guard", true);
+        android.content.SharedPreferences prefs = getSharedPreferences("simple", MODE_PRIVATE);
+        boolean wifiOnly = prefs.getBoolean("wifi_only", true) && onMobileData();
+        if (wifiOnly) {
+            why = "simple.service.paused_wifi";
+            host.setBatteryPaused(true);
+            return;
+        }
         Intent battery = registerReceiver(null, new IntentFilter(Intent.ACTION_BATTERY_CHANGED));
-        if (!on || battery == null) {
+        if (!prefs.getBoolean("guard", true) || battery == null) {
+            lowBattery = false;
+            hot = false;
             host.setBatteryPaused(false);
             return;
         }
         int scale = Math.max(1, battery.getIntExtra(BatteryManager.EXTRA_SCALE, 100));
         int level = battery.getIntExtra(BatteryManager.EXTRA_LEVEL, 100) * 100 / scale;
         boolean charging = battery.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) != 0;
-        boolean saver = getSystemService(PowerManager.class).isPowerSaveMode();
-        boolean paused = host.batteryPaused();
-        if (!paused) paused = !charging && (level <= LOW || saver);
-        else if (charging || (level >= OK && !saver)) paused = false;
-        host.setBatteryPaused(paused);
+        PowerManager power = getSystemService(PowerManager.class);
+        boolean saver = power.isPowerSaveMode();
+        if (!lowBattery) lowBattery = !charging && (level <= LOW || saver);
+        else if (charging || (level >= OK && !saver)) lowBattery = false;
+        if (Build.VERSION.SDK_INT >= 29) {
+            int heat = power.getCurrentThermalStatus();
+            if (heat >= PowerManager.THERMAL_STATUS_SEVERE) hot = true;
+            else if (heat <= PowerManager.THERMAL_STATUS_LIGHT) hot = false;
+        }
+        why = hot && !lowBattery ? "simple.service.paused_heat" : "simple.service.paused_battery";
+        host.setBatteryPaused(lowBattery || hot);
+    }
+
+    /** True when the only network is the mobile one (a Wi-Fi without internet still counts as Wi-Fi). */
+    private boolean onMobileData() {
+        ConnectivityManager manager = getSystemService(ConnectivityManager.class);
+        Network active = manager == null ? null : manager.getActiveNetwork();
+        NetworkCapabilities caps = active == null ? null : manager.getNetworkCapabilities(active);
+        if (caps == null) return false;
+        return caps.hasTransport(NetworkCapabilities.TRANSPORT_CELLULAR)
+                && !caps.hasTransport(NetworkCapabilities.TRANSPORT_WIFI)
+                && !caps.hasTransport(NetworkCapabilities.TRANSPORT_ETHERNET);
+    }
+
+    /** Holds the processor awake while the phone relays for others, if chosen. */
+    private void keepAwake() {
+        SimpleHost host = SimpleHost.get();
+        boolean wanted = false;
+        if (getSharedPreferences("simple", MODE_PRIVATE).getBoolean("awake", false)
+                && !host.paused() && host.running()) {
+            SimpleHost.Answer home = host.ask("home");
+            wanted = home != null && "1".equals(home.field("relay"));
+        }
+        if (wanted && awake == null) {
+            awake = getSystemService(PowerManager.class).newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "indiemesh:relay");
+            awake.setReferenceCounted(false);
+            awake.acquire();
+        } else if (!wanted && awake != null) {
+            if (awake.isHeld()) awake.release();
+            awake = null;
+        }
     }
 
     /** Every few seconds: the state in the notification, and a node that stopped is started again. */
     private void supervise() {
         SimpleHost host = SimpleHost.get();
+        guard();
+        keepAwake();
         if (!host.paused() && !host.running()) {
             if (holding) {
                 holding = false;
@@ -154,7 +208,7 @@ public final class SimpleService extends Service {
         if (host.userPaused()) {
             line = SimpleText.get(this, "simple.service.paused");
         } else if (host.batteryPaused()) {
-            line = SimpleText.get(this, "simple.service.paused_battery");
+            line = SimpleText.get(this, why);
         } else {
             SimpleHost.Answer home = host.ask("home");
             line = home == null ? SimpleText.get(this, "simple.error.no_node")
@@ -251,6 +305,10 @@ public final class SimpleService extends Service {
             } catch (IllegalArgumentException ignored) {
                 // Already gone.
             }
+        }
+        if (awake != null) {
+            if (awake.isHeld()) awake.release();
+            awake = null;
         }
         if (holding) {
             holding = false;

@@ -86,7 +86,7 @@
     <string name="simple_service_paused_battery" formatted="false">電池節約のため一時停止中</string>
     <string name="simple_service_counts" formatted="false">直接接続: {direct} · 到達可能: {reachable}</string>
     <string name="simple_settings_guard" formatted="false">電池が少ないときは一時停止</string>
-    <string name="simple_settings_guard_hint" formatted="false">充電していない状態で15％未満、または省電力モードのとき。充電すると再開します。</string>
+    <string name="simple_settings_guard_hint" formatted="false">充電していない状態で15パーセント未満のとき、省電力モードのとき、端末がとても熱いときに一時停止します。充電中や冷えると再開します。</string>
     <string name="simple_tray_open" formatted="false">IndieMesh を開く</string>
     <string name="simple_tray_quit" formatted="false">終了</string>
     <string name="simple_scan_hint" formatted="false">相手のコードにカメラを向けてください。</string>
@@ -197,4 +197,10 @@
     <string name="simple_add_ip_hint" formatted="false">または、遠く離れたグループ（たとえば別の村）につながるために、相手の公開IPアドレスを入力します: 1.2.3.4 または 1.2.3.4:47474。連絡先としては保存されません。つながると、ほかの人は自動で見つかります。</string>
     <string name="simple_settings_battery" formatted="false">バッテリー設定で許可する</string>
     <string name="simple_settings_battery_hint" formatted="false">一部のスマートフォンは節電のためバックグラウンドのアプリを止めます。このアプリを選び、制限なしに設定すると、接続が続きます。</string>
+    <string name="simple_service_paused_wifi" formatted="false">一時停止：Wi-Fi なし</string>
+    <string name="simple_service_paused_heat" formatted="false">一時停止：端末が熱くなりすぎています</string>
+    <string name="simple_settings_wifi" formatted="false">Wi-Fi のときだけ</string>
+    <string name="simple_settings_wifi_hint" formatted="false">モバイルデータでは一時停止し、料金がかかりません。村のホットスポットのようなインターネットのないネットワークは、引き続き Wi-Fi として扱われます。</string>
+    <string name="simple_settings_awake" formatted="false">中継のため端末を起こしておく</string>
+    <string name="simple_settings_awake_hint" formatted="false">このスマートフォンのプロセッサが動いている間だけ、他の人が経由できます。電池を消費します。中継がオンのときだけ働きます。</string>
 </resources>

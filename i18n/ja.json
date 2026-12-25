@@ -82,7 +82,7 @@
   "simple.service.paused_battery": "電池節約のため一時停止中",
   "simple.service.counts": "直接接続: {direct} · 到達可能: {reachable}",
   "simple.settings.guard": "電池が少ないときは一時停止",
-  "simple.settings.guard.hint": "充電していない状態で15％未満、または省電力モードのとき。充電すると再開します。",
+  "simple.settings.guard.hint": "充電していない状態で15パーセント未満のとき、省電力モードのとき、端末がとても熱いときに一時停止します。充電中や冷えると再開します。",
   "simple.tray.open": "IndieMesh を開く",
   "simple.tray.quit": "終了",
   "simple.scan.hint": "相手のコードにカメラを向けてください。",
@@ -192,5 +192,11 @@
   "expert.socks.hint": "他のプログラムは 127.0.0.1 とこのポートを SOCKS5 プロキシとして設定します（名前解決はプロキシに任せます）。相手のサービスには サービス名.アドレス.indie（例: mysql.xxxx.indie）で接続します。サービス名のスラッシュはハイフン2つで書きます。インターネットのサイトにはゲートウェイのノードが必要で、まだ自動では見つかりません。",
   "simple.add.ip.hint": "または、遠く離れたグループ（たとえば別の村）につながるために、相手の公開IPアドレスを入力します: 1.2.3.4 または 1.2.3.4:47474。連絡先としては保存されません。つながると、ほかの人は自動で見つかります。",
   "simple.settings.battery": "バッテリー設定で許可する",
-  "simple.settings.battery.hint": "一部のスマートフォンは節電のためバックグラウンドのアプリを止めます。このアプリを選び、制限なしに設定すると、接続が続きます。"
+  "simple.settings.battery.hint": "一部のスマートフォンは節電のためバックグラウンドのアプリを止めます。このアプリを選び、制限なしに設定すると、接続が続きます。",
+  "simple.service.paused_wifi": "一時停止：Wi-Fi なし",
+  "simple.service.paused_heat": "一時停止：端末が熱くなりすぎています",
+  "simple.settings.wifi": "Wi-Fi のときだけ",
+  "simple.settings.wifi.hint": "モバイルデータでは一時停止し、料金がかかりません。村のホットスポットのようなインターネットのないネットワークは、引き続き Wi-Fi として扱われます。",
+  "simple.settings.awake": "中継のため端末を起こしておく",
+  "simple.settings.awake.hint": "このスマートフォンのプロセッサが動いている間だけ、他の人が経由できます。電池を消費します。中継がオンのときだけ働きます。"
 }
