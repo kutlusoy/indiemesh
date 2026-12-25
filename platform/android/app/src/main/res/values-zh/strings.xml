@@ -226,5 +226,7 @@
     <string name="expert_update_ready" formatted="false">已保存经过验证的更新:</string>
     <string name="expert_update_failed" formatted="false">更新失败,稍后会再试。</string>
     <string name="expert_update_approve" formatted="false">获取</string>
+    <string name="expert_update_install" formatted="false">安装并重启</string>
+    <string name="expert_update_installed" formatted="false">已安装。程序将重新启动。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
 </resources>

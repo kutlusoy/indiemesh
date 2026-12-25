@@ -226,5 +226,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_update_ready" formatted="false">Une mise à jour vérifiée est enregistrée :</string>
     <string name="expert_update_failed" formatted="false">La mise à jour a échoué. Nouvel essai plus tard.</string>
     <string name="expert_update_approve" formatted="false">Récupérer</string>
+    <string name="expert_update_install" formatted="false">Installer et redémarrer</string>
+    <string name="expert_update_installed" formatted="false">Installé. Le programme redémarre.</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'adresse de mise à jour doit commencer par https://</string>
 </resources>

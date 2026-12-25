@@ -114,7 +114,7 @@ private:
     QLineEdit *pubWhere_;
     QLabel *updTitle_, *updHint_, *updState_;
     QCheckBox *updAuto_;
-    QPushButton *updFetch_;
+    QPushButton *updFetch_, *updInstall_;
     bool updBusy_ = false;
     QLabel *dynTitle_, *dynHint_, *dynResult_;
     QLineEdit *dynUrl_;

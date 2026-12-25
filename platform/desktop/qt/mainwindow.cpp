@@ -764,6 +764,11 @@ QWidget *MainWindow::buildSettings() {
     updState_ = label();
     updAuto_ = new QCheckBox;
     updFetch_ = new QPushButton;
+    updInstall_ = new QPushButton;
+    connect(updInstall_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (client_.request({QStringLiteral("update-install")}, &a)) notify(ControlClient::parseNote(a));
+    });
     connect(updAuto_, &QCheckBox::toggled, this, [this](bool on) {
         QString a;
         if (!updBusy_ && client_.request({QStringLiteral("update-set"), on ? QStringLiteral("on") : QStringLiteral("off")}, &a)) notify(ControlClient::parseNote(a));
@@ -787,7 +792,7 @@ QWidget *MainWindow::buildSettings() {
                        static_cast<QWidget *>(socksPort_), static_cast<QWidget *>(socksSave_), static_cast<QWidget *>(dynTitle_), static_cast<QWidget *>(dynHint_),
                        static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_),
                        static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubState_), static_cast<QWidget *>(pubSave_),
-                       static_cast<QWidget *>(updTitle_), static_cast<QWidget *>(updHint_), static_cast<QWidget *>(updAuto_), static_cast<QWidget *>(updState_), static_cast<QWidget *>(updFetch_)})
+                       static_cast<QWidget *>(updTitle_), static_cast<QWidget *>(updHint_), static_cast<QWidget *>(updAuto_), static_cast<QWidget *>(updState_), static_cast<QWidget *>(updFetch_), static_cast<QWidget *>(updInstall_)})
         svcLayout->addWidget(w);
     svcHost_->setText(QStringLiteral("127.0.0.1"));
     svcSave_->setProperty("primary", true);
@@ -995,6 +1000,7 @@ void MainWindow::applyTexts() {
     updHint_->setText(t("expert.update.hint"));
     updAuto_->setText(t("expert.update.auto"));
     updFetch_->setText(t("expert.update.approve"));
+    updInstall_->setText(t("expert.update.install"));
     socksTitle_->setText(t("expert.socks.title"));
     socksHint_->setText(t("expert.socks.hint"));
     socksPort_->setPlaceholderText(t("expert.socks.port"));
@@ -1139,9 +1145,11 @@ void MainWindow::refresh() {
                 QString text = strings_.get(QStringLiteral("expert.update.") + kind);
                 if (kind == QLatin1String("available")) text += QLatin1Char(' ') + newer;
                 else if (kind == QLatin1String("ready")) text += QLatin1Char(' ') + file;
+                else if (kind == QLatin1String("installed")) text += QLatin1Char(' ') + newer;
                 else if (kind == QLatin1String("idle")) text += QLatin1Char(' ') + running;
                 updState_->setText(text);
                 updFetch_->setVisible(kind == QLatin1String("available"));
+                updInstall_->setVisible(kind == QLatin1String("ready"));
             }
         }
         QString limitsAnswer;

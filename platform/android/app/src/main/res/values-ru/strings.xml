@@ -226,5 +226,7 @@
     <string name="expert_update_ready" formatted="false">Проверенное обновление сохранено:</string>
     <string name="expert_update_failed" formatted="false">Не удалось обновить. Попытка повторится.</string>
     <string name="expert_update_approve" formatted="false">Загрузить</string>
+    <string name="expert_update_install" formatted="false">Установить и перезапустить</string>
+    <string name="expert_update_installed" formatted="false">Установлено. Программа перезапустится.</string>
     <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
 </resources>

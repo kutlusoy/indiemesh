@@ -222,5 +222,7 @@
   "expert.update.ready": "A verified update is saved:",
   "expert.update.failed": "The update failed. It will be tried again.",
   "expert.update.approve": "Fetch it",
+  "expert.update.install": "Install and restart",
+  "expert.update.installed": "Installed. The program restarts.",
   "simple.dyndns.invalid": "The update address must start with https://"
 }

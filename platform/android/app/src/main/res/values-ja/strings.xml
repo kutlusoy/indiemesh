@@ -226,5 +226,7 @@
     <string name="expert_update_ready" formatted="false">検証済みのアップデートを保存しました:</string>
     <string name="expert_update_failed" formatted="false">アップデートに失敗しました。再試行します。</string>
     <string name="expert_update_approve" formatted="false">取得する</string>
+    <string name="expert_update_install" formatted="false">インストールして再起動</string>
+    <string name="expert_update_installed" formatted="false">インストールしました。プログラムを再起動します。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
 </resources>

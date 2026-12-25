@@ -10,6 +10,7 @@ mod config;
 
 use alloc::vec::Vec;
 use esp_bootloader_esp_idf::{
+    ota::OtaImageState,
     ota_updater::OtaUpdater,
     partitions::{
         read_partition_table, DataPartitionSubType, PartitionType, PARTITION_TABLE_MAX_LEN,
@@ -29,6 +30,7 @@ use esp_radio::{
 use im_core::identity::IdentityKey;
 use im_relay::{
     store::{self, Flash, SECTOR},
+    trial::{self, Slot as TrialSlot, Start},
     update::{Sink, Status, Updater},
     Radio, Relay, State,
 };
@@ -97,46 +99,73 @@ impl Flash for Nvs<'_, '_> {
     }
 }
 
-/// The seed and boot counter; without a usable flash the identity lasts until the next reset.
-fn saved(
+/// Runs `f` on the NVS partition (at least four sectors: identity, settings, the version floor).
+fn with_nvs<T>(
     storage: &mut esp_bootloader_esp_idf::partitions::FlashStorage<'_>,
-) -> (store::Saved, bool, Option<im_relay::config::Record>) {
+    f: impl FnOnce(&mut Nvs<'_, '_>) -> T,
+) -> Option<T> {
+    let mut table = [0u8; PARTITION_TABLE_MAX_LEN];
+    let entry = read_partition_table(storage, &mut table)
+        .ok()?
+        .find_partition(PartitionType::Data(DataPartitionSubType::Nvs))
+        .ok()??;
+    if entry.len() < 4 * SECTOR {
+        return None;
+    }
+    let region = entry.as_flash_region(storage).ok()?;
+    Some(f(&mut Nvs { region }))
+}
+
+/// What the flash holds from before: the identity, the settings chosen at flashing time and the
+/// lowest version that an update may bring.
+struct Boot {
+    saved: store::Saved,
+    record: Option<im_relay::config::Record>,
+    floor: u32,
+}
+
+/// The seed and boot counter; without a usable flash the identity lasts until the next reset.
+fn saved(storage: &mut esp_bootloader_esp_idf::partitions::FlashStorage<'_>) -> Boot {
     let fresh = || {
         let mut seed = [0u8; 32];
         entropy(&mut seed).ok()?;
         Some(seed)
     };
-    let mut table = [0u8; PARTITION_TABLE_MAX_LEN];
-    let found = read_partition_table(storage, &mut table)
-        .ok()
-        .and_then(|t| {
-            t.find_partition(PartitionType::Data(DataPartitionSubType::Nvs))
-                .ok()
-                .flatten()
-        })
-        .filter(|p| p.len() >= 2 * SECTOR);
-    if let Some(entry) = found {
-        if let Ok(region) = entry.as_flash_region(storage) {
-            let mut nvs = Nvs { region };
-            // The settings chosen at flashing time, in the third sector.
-            let mut raw = [0u8; im_relay::config::LEN];
-            let record = nvs
-                .read(2 * SECTOR, &mut raw)
-                .then(|| im_relay::config::Record::decode(&raw))
-                .flatten();
-            if let Some((saved, kept)) = store::start(&mut nvs, 0, fresh) {
-                return (saved, kept, record);
-            }
-        }
-    }
-    (
-        store::Saved {
+    let found = with_nvs(storage, |nvs| {
+        let mut raw = [0u8; im_relay::config::LEN];
+        let record = nvs
+            .read(2 * SECTOR, &mut raw)
+            .then(|| im_relay::config::Record::decode(&raw))
+            .flatten();
+        let mut bytes = [0u8; trial::FLOOR_LEN];
+        let floor = nvs
+            .read(3 * SECTOR, &mut bytes)
+            .then(|| trial::floor_decode(&bytes))
+            .flatten()
+            .unwrap_or(0);
+        (store::start(nvs, 0, fresh), record, floor)
+    });
+    let (start, record, floor) = found.unwrap_or((None, None, 0));
+    let saved = start.map_or_else(
+        || store::Saved {
             seed: fresh().expect("random"),
             boots: 1,
         },
-        false,
-        None,
-    )
+        |(saved, _kept)| saved,
+    );
+    Boot {
+        saved,
+        record,
+        floor,
+    }
+}
+
+/// An image that failed its trial is not taken again: the floor goes above its version.
+fn ban(storage: &mut esp_bootloader_esp_idf::partitions::FlashStorage<'_>, version: u32) {
+    let record = trial::floor_encode(version.saturating_add(1));
+    with_nvs(storage, |nvs| {
+        nvs.erase(3 * SECTOR) && nvs.write(3 * SECTOR, &record)
+    });
 }
 
 /// The other app partition of the OTA layout: each chunk is written to its place after its
@@ -157,8 +186,15 @@ impl Sink for Slot<'_, '_, '_> {
 }
 
 impl Slot<'_, '_, '_> {
+    /// Selects the new slot as a trial: its first start has to be confirmed.
     fn activate(&mut self) -> bool {
         self.ota.activate_next_partition().is_ok()
+            && self.ota.set_current_ota_state(OtaImageState::New).is_ok()
+    }
+
+    /// The image that runs has proved itself.
+    fn confirm(&mut self) {
+        let _ = self.ota.set_current_ota_state(OtaImageState::Valid);
     }
 }
 
@@ -174,9 +210,49 @@ fn main() -> ! {
     // With the radio on, the random numbers are true random numbers.
     let mut storage =
         esp_hal::flash::Flash::new(peripherals.FLASH, Default::default()).expect("flash");
-    let (mut saved, _kept, flashed) = saved(&mut storage);
+    let Boot {
+        mut saved,
+        record,
+        floor,
+    } = saved(&mut storage);
     // Settings written when the board was flashed win over the ones built in.
-    let record = flashed.unwrap_or_else(config::record);
+    let record = record.unwrap_or_else(config::record);
+
+    // The first start of an image that an update brought is a trial; one that was never
+    // confirmed goes back to the old slot and its version is not taken again.
+    let mut table = [0u8; PARTITION_TABLE_MAX_LEN];
+    let slot = OtaUpdater::new(&mut storage, &mut table)
+        .ok()
+        .and_then(|mut o| o.current_ota_state().ok())
+        .map_or(TrialSlot::Settled, |state| match state {
+            OtaImageState::New => TrialSlot::New,
+            OtaImageState::PendingVerify => TrialSlot::Pending,
+            _ => TrialSlot::Settled,
+        });
+    let start = trial::start(slot);
+    if start == Start::RollBack {
+        ban(&mut storage, config::update::VERSION);
+        if let Ok(mut o) = OtaUpdater::new(&mut storage, &mut table) {
+            if o.activate_next_partition().is_ok() {
+                let _ = o.set_current_ota_state(OtaImageState::Valid);
+            }
+        }
+        esp_hal::system::software_reset();
+    }
+    if start == Start::Trial {
+        if let Ok(mut o) = OtaUpdater::new(&mut storage, &mut table) {
+            let _ = o.set_current_ota_state(OtaImageState::PendingVerify);
+        }
+    }
+    let mut trying = start == Start::Trial;
+
+    // A hang resets the board, and the next start finds the trial unconfirmed.
+    let mut rtc = esp_hal::rtc_cntl::Rtc::new(peripherals.RTC_TIMER);
+    rtc.rwdt.set_timeout(
+        esp_hal::rtc_cntl::RwdtStage::Stage0,
+        esp_hal::time::Duration::from_secs(20),
+    );
+    rtc.rwdt.enable();
     if let Some(seed) = record.seed {
         saved.seed = seed;
     }
@@ -193,7 +269,6 @@ fn main() -> ! {
     .expect("relay");
 
     // Updates need the layout with two app partitions and the OTA data (tools/partitions.csv).
-    let mut table = [0u8; PARTITION_TABLE_MAX_LEN];
     let mut ota = OtaUpdater::new(&mut storage, &mut table).ok();
     let slot_size = ota
         .as_mut()
@@ -202,7 +277,7 @@ fn main() -> ! {
     let policy = Policy {
         auto_update: record.auto_update,
         version: config::update::VERSION,
-        min_version: 0,
+        min_version: floor,
         target: config::update::TARGET,
         board: config::update::BOARD,
         slot_size,
@@ -220,8 +295,16 @@ fn main() -> ! {
     loop {
         let now = Now::ms();
         relay.poll(now);
+        rtc.rwdt.feed();
         if let Some(updater) = updater.as_mut() {
-            updater.step(&mut relay, now);
+            if trying && now >= trial::CONFIRM_MS {
+                trying = false;
+                updater.sink_mut().confirm();
+            }
+            // Nothing is fetched while a new image is still on trial.
+            if !trying {
+                updater.step(&mut relay, now);
+            }
             if matches!(updater.status(), Status::Ready(_)) && !activated {
                 activated = true;
                 if updater.sink_mut().activate() {

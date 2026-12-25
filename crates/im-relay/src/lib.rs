@@ -12,6 +12,7 @@ extern crate alloc;
 
 pub mod config;
 pub mod store;
+pub mod trial;
 pub mod update;
 
 use alloc::vec::Vec;

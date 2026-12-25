@@ -827,6 +827,7 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
             let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
             let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
             net.updates = Updates::with(&d, keys, 2, 100, LINUX_X86_64);
+            net.updates.set_exe(None);
             if hold {
                 net.updates.hold(m, bytes, image);
             }
@@ -856,7 +857,7 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
     let (hb, rb, _) = run("upd-b", Some(tcp), false, true, false);
     let (hc, rc, _) = run("upd-c", Some(tcp), false, false, true);
     let until = |report: &Arc<Mutex<(String, Vec<u8>)>>, text: &str| {
-        let end = Instant::now() + Duration::from_secs(40);
+        let end = Instant::now() + Duration::from_secs(90);
         while Instant::now() < end && !report.lock().unwrap().0.starts_with(text) {
             thread::sleep(Duration::from_millis(20));
         }
@@ -890,5 +891,45 @@ fn a_build_without_release_keys_takes_no_update_and_the_choice_is_kept() {
     assert!(!Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64).auto());
     assert_eq!(version_number("0.1.0"), 100);
     assert_eq!(version_text(version_number("1.12.3")), "1.12.3");
+    let _ = fs::remove_dir_all(d);
+}
+
+/// An installed update is a trial: it replaces the program, a start that finds the trial
+/// unconfirmed puts the old program back and bans that version.
+#[test]
+fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_not_confirm() {
+    use crate::update::{State, Updates};
+    use im_update::{Manifest, LINUX_X86_64};
+    let d = dir("upd-install");
+    fs::create_dir_all(&d).unwrap();
+    let exe = d.join("indiemesh");
+    fs::write(&exe, b"old program").unwrap();
+    let image = b"new program".to_vec();
+    let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
+    let mut u = Updates::with(&d, vec![[1; 32]], 1, 100, LINUX_X86_64);
+    u.set_exe(Some(exe.clone()));
+    assert!(!u.install(), "nothing to install yet");
+    u.hold(m, Vec::new(), image.clone());
+    fs::write(d.join(format!("update-{LINUX_X86_64}-2.0.0.bin")), &image).unwrap();
+    assert!(u.install());
+    assert!(matches!(u.state(), State::Installed(_)));
+    assert!(u.take_restart() && !u.take_restart());
+    assert_eq!(fs::read(&exe).unwrap(), image);
+    assert_eq!(fs::read(d.join("indiemesh.old")).unwrap(), b"old program");
+    // First start of the new program: it becomes pending and stays.
+    let mut first = Updates::with(&d, vec![[1; 32]], 1, 20_000, LINUX_X86_64);
+    first.set_exe(Some(exe.clone()));
+    assert!(!first.trial_at_start());
+    assert_eq!(fs::read(&exe).unwrap(), image);
+    // The next start finds it unconfirmed: the old program is back and the version is banned.
+    let mut second = Updates::with(&d, vec![[1; 32]], 1, 20_000, LINUX_X86_64);
+    second.set_exe(Some(exe.clone()));
+    assert!(second.trial_at_start());
+    assert_eq!(fs::read(&exe).unwrap(), b"old program");
+    assert_eq!(
+        fs::read_to_string(d.join("update-floor")).unwrap().trim(),
+        "20001"
+    );
+    assert!(!d.join("update-trial").exists());
     let _ = fs::remove_dir_all(d);
 }

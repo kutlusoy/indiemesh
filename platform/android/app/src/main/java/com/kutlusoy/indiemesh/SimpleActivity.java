@@ -2,6 +2,7 @@ package com.kutlusoy.indiemesh;
 
 import android.app.Activity;
 import android.app.AlertDialog;
+import android.app.PendingIntent;
 import android.content.ClipData;
 import android.content.ClipboardManager;
 import android.content.Intent;
@@ -2027,6 +2028,12 @@ public final class SimpleActivity extends Activity {
                 ask(() -> SimpleHost.get().ask("update-approve"), this::note));
         style(fetchNow, true);
         fetchNow.setVisibility(View.GONE);
+        Button installNow = button(page, t("expert.update.install"), v -> {
+            String file = (String) v.getTag();
+            if (file != null && !file.isEmpty()) installPackage(file);
+        });
+        style(installNow, true);
+        installNow.setVisibility(View.GONE);
         ask(() -> SimpleHost.get().ask("update"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
             autoBox.setChecked("1".equals(answer.field("auto")));
@@ -2039,7 +2046,54 @@ public final class SimpleActivity extends Activity {
             else if ("idle".equals(updateKind)) line += " " + answer.field("running");
             updateState.setText(line);
             fetchNow.setVisibility("available".equals(updateKind) ? View.VISIBLE : View.GONE);
+            installNow.setTag(answer.field("file"));
+            installNow.setVisibility("ready".equals(updateKind) ? View.VISIBLE : View.GONE);
         });
+    }
+
+    private static final String INSTALL_RESULT = "com.kutlusoy.indiemesh.INSTALL_RESULT";
+
+    /** Hands a verified package to the system installer, which asks the owner before it installs. */
+    private void installPackage(String path) {
+        android.content.pm.PackageInstaller installer = getPackageManager().getPackageInstaller();
+        android.content.BroadcastReceiver outcome = new android.content.BroadcastReceiver() {
+            @Override public void onReceive(android.content.Context context, Intent result) {
+                int status = result.getIntExtra(android.content.pm.PackageInstaller.EXTRA_STATUS, -1);
+                if (status == android.content.pm.PackageInstaller.STATUS_PENDING_USER_ACTION) {
+                    Intent confirm = result.getParcelableExtra(Intent.EXTRA_INTENT);
+                    if (confirm != null) startActivity(confirm);
+                    return;
+                }
+                try {
+                    unregisterReceiver(this);
+                } catch (IllegalArgumentException ignored) {
+                }
+                if (status != android.content.pm.PackageInstaller.STATUS_SUCCESS) {
+                    android.widget.Toast.makeText(SimpleActivity.this, t("simple.bridge.failed"),
+                            android.widget.Toast.LENGTH_LONG).show();
+                }
+            }
+        };
+        try {
+            int sessionId = installer.createSession(new android.content.pm.PackageInstaller.SessionParams(
+                    android.content.pm.PackageInstaller.SessionParams.MODE_FULL_INSTALL));
+            try (android.content.pm.PackageInstaller.Session session = installer.openSession(sessionId);
+                 java.io.InputStream in = new java.io.FileInputStream(path);
+                 java.io.OutputStream out = session.openWrite("indiemesh", 0, -1)) {
+                byte[] buffer = new byte[65536];
+                int count;
+                while ((count = in.read(buffer)) > 0) out.write(buffer, 0, count);
+                session.fsync(out);
+                registerReceiver(outcome, new android.content.IntentFilter(INSTALL_RESULT),
+                        android.content.Context.RECEIVER_NOT_EXPORTED);
+                PendingIntent done = PendingIntent.getBroadcast(this, sessionId,
+                        new Intent(INSTALL_RESULT).setPackage(getPackageName()),
+                        PendingIntent.FLAG_MUTABLE | PendingIntent.FLAG_UPDATE_CURRENT);
+                session.commit(done.getIntentSender());
+            }
+        } catch (java.io.IOException | RuntimeException e) {
+            android.widget.Toast.makeText(this, t("simple.bridge.failed"), android.widget.Toast.LENGTH_LONG).show();
+        }
     }
 
     /** The proxy port for other programs (expert). */

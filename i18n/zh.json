@@ -222,5 +222,7 @@
   "expert.update.ready": "已保存经过验证的更新:",
   "expert.update.failed": "更新失败,稍后会再试。",
   "expert.update.approve": "获取",
+  "expert.update.install": "安装并重启",
+  "expert.update.installed": "已安装。程序将重新启动。",
   "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
 }

@@ -222,5 +222,7 @@
   "expert.update.ready": "検証済みのアップデートを保存しました:",
   "expert.update.failed": "アップデートに失敗しました。再試行します。",
   "expert.update.approve": "取得する",
+  "expert.update.install": "インストールして再起動",
+  "expert.update.installed": "インストールしました。プログラムを再起動します。",
   "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。"
 }

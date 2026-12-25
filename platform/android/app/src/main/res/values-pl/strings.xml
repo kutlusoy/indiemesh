@@ -226,5 +226,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_update_ready" formatted="false">Zapisano zweryfikowaną aktualizację:</string>
     <string name="expert_update_failed" formatted="false">Aktualizacja się nie powiodła. Spróbuję ponownie.</string>
     <string name="expert_update_approve" formatted="false">Pobierz</string>
+    <string name="expert_update_install" formatted="false">Zainstaluj i uruchom ponownie</string>
+    <string name="expert_update_installed" formatted="false">Zainstalowano. Program uruchomi się ponownie.</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
 </resources>

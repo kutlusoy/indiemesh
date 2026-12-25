@@ -222,5 +222,7 @@
   "expert.update.ready": "Проверенное обновление сохранено:",
   "expert.update.failed": "Не удалось обновить. Попытка повторится.",
   "expert.update.approve": "Загрузить",
+  "expert.update.install": "Установить и перезапустить",
+  "expert.update.installed": "Установлено. Программа перезапустится.",
   "simple.dyndns.invalid": "Адрес обновления должен начинаться с https://"
 }

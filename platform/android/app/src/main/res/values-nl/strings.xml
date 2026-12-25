@@ -226,5 +226,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_update_ready" formatted="false">Een gecontroleerde update is opgeslagen:</string>
     <string name="expert_update_failed" formatted="false">De update is mislukt. Er wordt opnieuw geprobeerd.</string>
     <string name="expert_update_approve" formatted="false">Ophalen</string>
+    <string name="expert_update_install" formatted="false">Installeren en herstarten</string>
+    <string name="expert_update_installed" formatted="false">Geïnstalleerd. Het programma start opnieuw.</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
 </resources>

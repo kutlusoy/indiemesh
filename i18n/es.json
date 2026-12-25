@@ -222,5 +222,7 @@
   "expert.update.ready": "Hay una actualización verificada guardada:",
   "expert.update.failed": "La actualización falló. Se volverá a intentar.",
   "expert.update.approve": "Descargar",
+  "expert.update.install": "Instalar y reiniciar",
+  "expert.update.installed": "Instalado. El programa se reinicia.",
   "simple.dyndns.invalid": "La dirección de actualización debe empezar por https://"
 }

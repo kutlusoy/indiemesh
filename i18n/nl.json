@@ -222,5 +222,7 @@
   "expert.update.ready": "Een gecontroleerde update is opgeslagen:",
   "expert.update.failed": "De update is mislukt. Er wordt opnieuw geprobeerd.",
   "expert.update.approve": "Ophalen",
+  "expert.update.install": "Installeren en herstarten",
+  "expert.update.installed": "Geïnstalleerd. Het programma start opnieuw.",
   "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen."
 }

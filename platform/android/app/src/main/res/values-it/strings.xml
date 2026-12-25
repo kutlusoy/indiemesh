@@ -226,5 +226,7 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="expert_update_ready" formatted="false">È salvato un aggiornamento verificato:</string>
     <string name="expert_update_failed" formatted="false">Aggiornamento non riuscito. Si riproverà.</string>
     <string name="expert_update_approve" formatted="false">Scarica</string>
+    <string name="expert_update_install" formatted="false">Installa e riavvia</string>
+    <string name="expert_update_installed" formatted="false">Installato. Il programma si riavvia.</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'indirizzo di aggiornamento deve iniziare con https://</string>
 </resources>

@@ -222,5 +222,7 @@
   "expert.update.ready": "Doğrulanmış bir güncelleme kaydedildi:",
   "expert.update.failed": "Güncelleme başarısız oldu. Yeniden denenecek.",
   "expert.update.approve": "Al",
+  "expert.update.install": "Kur ve yeniden başlat",
+  "expert.update.installed": "Kuruldu. Program yeniden başlıyor.",
   "simple.dyndns.invalid": "Güncelleme adresi https:// ile başlamalıdır."
 }

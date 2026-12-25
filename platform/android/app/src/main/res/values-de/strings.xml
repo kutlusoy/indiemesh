@@ -226,5 +226,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_update_ready" formatted="false">Ein geprüftes Update ist gespeichert:</string>
     <string name="expert_update_failed" formatted="false">Das Update ist fehlgeschlagen. Es wird erneut versucht.</string>
     <string name="expert_update_approve" formatted="false">Holen</string>
+    <string name="expert_update_install" formatted="false">Installieren und neu starten</string>
+    <string name="expert_update_installed" formatted="false">Installiert. Das Programm startet neu.</string>
     <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
 </resources>

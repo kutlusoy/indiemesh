@@ -226,5 +226,7 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_update_ready" formatted="false">Hay una actualización verificada guardada:</string>
     <string name="expert_update_failed" formatted="false">La actualización falló. Se volverá a intentar.</string>
     <string name="expert_update_approve" formatted="false">Descargar</string>
+    <string name="expert_update_install" formatted="false">Instalar y reiniciar</string>
+    <string name="expert_update_installed" formatted="false">Instalado. El programa se reinicia.</string>
     <string name="simple_dyndns_invalid" formatted="false">La dirección de actualización debe empezar por https://</string>
 </resources>

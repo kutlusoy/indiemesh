@@ -222,5 +222,7 @@
   "expert.update.ready": "Une mise à jour vérifiée est enregistrée :",
   "expert.update.failed": "La mise à jour a échoué. Nouvel essai plus tard.",
   "expert.update.approve": "Récupérer",
+  "expert.update.install": "Installer et redémarrer",
+  "expert.update.installed": "Installé. Le programme redémarre.",
   "simple.dyndns.invalid": "L'adresse de mise à jour doit commencer par https://"
 }

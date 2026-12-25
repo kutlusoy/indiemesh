@@ -256,6 +256,16 @@ impl Net {
         (self.tcp_port, self.udp_port)
     }
 
+    /// Looks at the trial of a program that an update installed (`Updates::trial_at_start`).
+    pub fn trial_at_start(&mut self) -> bool {
+        self.updates.trial_at_start()
+    }
+
+    /// An update replaced the program: the process has to start again.
+    pub fn take_restart(&mut self) -> bool {
+        self.updates.take_restart()
+    }
+
     pub fn known(&self) -> &[String] {
         &self.known
     }
@@ -934,6 +944,7 @@ impl Dialer for Net {
             State::Fetching => ("fetching", String::new()),
             State::Available(m) => ("available", version_text(m.version)),
             State::Ready(m) => ("ready", version_text(m.version)),
+            State::Installed(m) => ("installed", version_text(m.version)),
             State::Failed => ("failed", String::new()),
         };
         im_simple::command::UpdateInfo {
@@ -952,6 +963,14 @@ impl Dialer for Net {
     fn set_auto_update(&mut self, _app: &mut App, on: bool) -> Note {
         self.updates.set_auto(on);
         Note::success("simple.service.saved")
+    }
+
+    fn install_update(&mut self, _app: &mut App) -> Note {
+        if self.updates.install() {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("simple.bridge.failed")
+        }
     }
 
     fn approve_update(&mut self, _app: &mut App) -> Note {

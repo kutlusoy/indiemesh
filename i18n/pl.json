@@ -222,5 +222,7 @@
   "expert.update.ready": "Zapisano zweryfikowaną aktualizację:",
   "expert.update.failed": "Aktualizacja się nie powiodła. Spróbuję ponownie.",
   "expert.update.approve": "Pobierz",
+  "expert.update.install": "Zainstaluj i uruchom ponownie",
+  "expert.update.installed": "Zainstalowano. Program uruchomi się ponownie.",
   "simple.dyndns.invalid": "Adres aktualizacji musi zaczynać się od https://"
 }

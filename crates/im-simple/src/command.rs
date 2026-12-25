@@ -46,7 +46,7 @@ pub fn is_endpoint(text: &str) -> bool {
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
 pub struct UpdateInfo {
     pub auto: bool,
-    /// `off` (this build takes no updates), `idle`, `fetching`, `available`, `ready` or `failed`.
+    /// `off` (this build takes no updates), `idle`, `fetching`, `available`, `ready`, `installed` or `failed`.
     pub state: &'static str,
     pub running: String,
     pub newer: String,
@@ -99,6 +99,10 @@ pub trait Dialer {
         }
     }
     fn set_auto_update(&mut self, _app: &mut App, _on: bool) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// Replaces the program with the verified update and restarts it.
+    fn install_update(&mut self, _app: &mut App) -> Note {
         Note::failure("simple.bridge.failed")
     }
     /// The owner confirms the image that was reported.
@@ -186,6 +190,7 @@ pub fn run(
         }
         ("update-set", [value]) => note(&net.set_auto_update(app, *value == "on")),
         ("update-approve", []) => note(&net.approve_update(app)),
+        ("update-install", []) => note(&net.install_update(app)),
         ("public-set", [text]) => note(&net.set_public_endpoint(app, text.trim())),
         ("socks", []) => format!("ok\nsocks\t{}\n", net.socks_port()),
         ("socks-set", [port]) => match port.parse::<u16>() {

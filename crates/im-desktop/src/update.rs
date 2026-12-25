@@ -20,6 +20,12 @@ use std::{
 };
 
 const SETTING: &str = "update";
+/// `new V` after an install, `pending V` after the first start, gone once the program ran well.
+const TRIAL: &str = "update-trial";
+/// Updates below this version are not taken: the version that failed its trial plus one.
+const FLOOR: &str = "update-floor";
+/// How long a new program must run before it counts as good.
+const CONFIRM: Duration = Duration::from_secs(120);
 const ASK: Duration = Duration::from_secs(3);
 const MISSES: u32 = 30;
 const PAUSE: Duration = Duration::from_secs(60);
@@ -38,6 +44,8 @@ pub enum State {
     Available(Manifest),
     /// The verified file is kept (`Updates::file`).
     Ready(Manifest),
+    /// The program was replaced; the new one starts on the next start of the process.
+    Installed(Manifest),
     Failed,
 }
 
@@ -57,6 +65,10 @@ pub struct Updates {
     held: Option<Held>,
     pause_until: Option<Instant>,
     subscribed: bool,
+    started: Instant,
+    restart: bool,
+    /// The exe that this process runs (tests use another).
+    exe: Option<PathBuf>,
     /// When to publish the announcement of the held image next.
     announce_at: Option<Instant>,
     /// Quick repeats left after a neighbour connected: the first one can be lost while routes form.
@@ -126,13 +138,23 @@ impl Updates {
         let threshold = option_env!("IM_UPDATE_THRESHOLD")
             .and_then(|t| t.parse().ok())
             .unwrap_or(2);
-        Self::with(
+        let mut updates = Self::with(
             dir,
             keys,
             threshold,
             version_number(env!("CARGO_PKG_VERSION")),
             own_target(),
-        )
+        );
+        // The Android app has no program file of its own to replace: the system installs packages.
+        if !cfg!(target_os = "android") {
+            updates.exe = std::env::current_exe().ok();
+        }
+        updates
+    }
+
+    /// The program file that an install replaces (tests use a copy).
+    pub fn set_exe(&mut self, exe: Option<PathBuf>) {
+        self.exe = exe;
     }
 
     pub fn with(
@@ -160,6 +182,9 @@ impl Updates {
             held: None,
             pause_until: None,
             subscribed: false,
+            started: Instant::now(),
+            restart: false,
+            exe: None,
             announce_at: None,
             repeats: 0,
         }
@@ -197,6 +222,85 @@ impl Updates {
         }
     }
 
+    /// Looks at the trial of a program that an update installed. Call it once at the start: a
+    /// trial that was not confirmed (the program did not run for two minutes) puts the old
+    /// program back and bans that version; true means the process must start again.
+    pub fn trial_at_start(&mut self) -> bool {
+        let file = self.dir.join(TRIAL);
+        let Ok(text) = fs::read_to_string(&file) else {
+            return false;
+        };
+        let mut words = text.split_whitespace();
+        let (phase, version) = (
+            words.next().unwrap_or(""),
+            words
+                .next()
+                .and_then(|v| v.parse::<u32>().ok())
+                .unwrap_or(0),
+        );
+        if phase == "new" {
+            let _ = fs::write(&file, format!("pending {version}\n"));
+            return false;
+        }
+        // Pending: the last start never confirmed.
+        let _ = fs::write(
+            self.dir.join(FLOOR),
+            format!("{}\n", version.saturating_add(1)),
+        );
+        let restored = self.exe.as_ref().is_some_and(|exe| {
+            let old = old_path(exe);
+            old.exists() && fs::rename(&old, exe).is_ok()
+        });
+        let _ = fs::remove_file(&file);
+        restored
+    }
+
+    /// Whether the process was replaced by an update and has to start again (see `restart`);
+    /// asking clears it.
+    pub fn take_restart(&mut self) -> bool {
+        std::mem::take(&mut self.restart)
+    }
+
+    /// Replaces the program with the verified file: the old one stays as `<name>.old`, the new one
+    /// is a trial until it ran for two minutes. The process restarts on its own where the owner
+    /// is not at hand (`restart_due`).
+    pub fn install(&mut self) -> bool {
+        let (State::Ready(m), Some(exe)) = (self.state, self.exe.clone()) else {
+            return false;
+        };
+        let new = self.path(m.version);
+        let staged = exe.with_extension("new");
+        let old = old_path(&exe);
+        let copied = fs::copy(&new, &staged).is_ok() && {
+            #[cfg(unix)]
+            {
+                use std::os::unix::fs::PermissionsExt;
+                fs::set_permissions(&staged, fs::Permissions::from_mode(0o755)).is_ok()
+            }
+            #[cfg(not(unix))]
+            {
+                true
+            }
+        };
+        let _ = fs::remove_file(&old);
+        // A running program can be renamed on Linux and on Windows, not overwritten on Windows.
+        let swapped = copied && fs::rename(&exe, &old).is_ok() && {
+            let ok = fs::rename(&staged, &exe).is_ok();
+            if !ok {
+                let _ = fs::rename(&old, &exe);
+            }
+            ok
+        };
+        if !swapped {
+            let _ = fs::remove_file(&staged);
+            return false;
+        }
+        let _ = fs::write(self.dir.join(TRIAL), format!("new {}\n", m.version));
+        self.state = State::Installed(m);
+        self.restart = true;
+        true
+    }
+
     fn path(&self, version: u32) -> PathBuf {
         self.dir.join(format!(
             "update-{}-{}.bin",
@@ -217,7 +321,10 @@ impl Updates {
         Policy {
             auto_update: self.auto,
             version: self.version,
-            min_version: 0,
+            min_version: fs::read_to_string(self.dir.join(FLOOR))
+                .ok()
+                .and_then(|t| t.trim().parse().ok())
+                .unwrap_or(0),
             target: self.target,
             board: 0,
             slot_size: im_update::MAX_IMAGE,
@@ -248,6 +355,9 @@ impl Updates {
                 }
                 _ => {}
             }
+        }
+        if self.started.elapsed() >= CONFIRM {
+            let _ = fs::remove_file(self.dir.join(TRIAL));
         }
         if self.state == State::Failed && self.pause_until.is_some_and(|t| Instant::now() >= t) {
             self.state = State::Idle;
@@ -368,6 +478,9 @@ impl Updates {
         self.held = list.and_then(|list| Held::new(manifest_bytes, list, image));
         self.announce_at = Some(Instant::now());
         self.state = State::Ready(manifest);
+        if self.auto && self.exe.is_some() {
+            self.install();
+        }
     }
 }
 
@@ -381,5 +494,31 @@ impl Updates {
         self.held = Held::new(manifest_bytes, list, image);
         self.state = State::Ready(manifest);
         self.announce_at = Some(Instant::now());
+    }
+}
+
+fn old_path(exe: &Path) -> PathBuf {
+    let mut name = exe.as_os_str().to_owned();
+    name.push(".old");
+    PathBuf::from(name)
+}
+
+/// Starts the program again in place of this process: the same arguments, on Linux and macOS the
+/// same process id, on Windows a new process and this one ends.
+pub fn restart() {
+    let Ok(exe) = std::env::current_exe() else {
+        return;
+    };
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    #[cfg(unix)]
+    {
+        use std::os::unix::process::CommandExt;
+        let _ = std::process::Command::new(exe).args(args).exec();
+    }
+    #[cfg(not(unix))]
+    {
+        if std::process::Command::new(exe).args(args).spawn().is_ok() {
+            std::process::exit(0);
+        }
     }
 }
