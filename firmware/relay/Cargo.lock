@@ -1170,6 +1170,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-update"
+version = "0.1.0"
+dependencies = [
+ "im-core",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "indexmap"
 version = "2.15.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1191,6 +1199,7 @@ dependencies = [
  "im-core",
  "im-relay",
  "im-session",
+ "im-update",
 ]
 
 [[package]]

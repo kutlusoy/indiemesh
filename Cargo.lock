@@ -497,6 +497,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "im-update"
+version = "0.1.0"
+dependencies = [
+ "im-core",
+ "sha2 0.10.9",
+]
+
+[[package]]
 name = "inout"
 version = "0.2.6"
 source = "registry+https://github.com/rust-lang/crates.io-index"

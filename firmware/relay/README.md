@@ -21,6 +21,10 @@ Firmware for a board that is a node of IndieMesh by itself: no PC or phone neede
 | `IM_VERIFY_PER_SECOND` | 5 | signature checks per second |
 | `IM_LED_PIN` | 8 | GPIO of the status light |
 | `IM_LED_ACTIVE_LOW` | 1 | 1 if the light is on when the pin is low |
+| `IM_AUTO_UPDATE` | 0 | 1 lets the board install a newer signed image by itself; 0 only reports it (the transport is not built yet, see [IM-Radio](../../doc/IM-Radio.md#9-standalone-esp32-relay-goal-after-10)) |
+| `IM_UPDATE_KEYS` | none | up to 8 release keys, 64 hexadecimal digits each, separated by commas; without keys no update is accepted |
+| `IM_UPDATE_THRESHOLD` | 2 | how many of the keys must sign |
+| `IM_VERSION` | 1 | the version of this image; an update must be higher |
 | `IM_SEED` | none | 64 hexadecimal digits: a fixed identity for tests (everybody with the image shares it) |
 
 ## Build
