@@ -446,6 +446,47 @@ def check_compact_psk(rows):
     check(sha(b"IndieMesh/IM-0053/v1/psk-next:", psk, sym.h).hex() == rows["compact_psk_next"], "compact psk next")
 
 
+def check_update(rows):
+    secret = bytes(range(32))
+    img = b"IndieMesh test image (not firmware)\n"
+    version, target, board = 2000, 4, 0
+    chunk_hash = hashlib.sha256(img).digest()
+    list_ = chunk_hash
+    header = (
+        b"IMUP" + bytes([2]) + struct.pack(">I", version) + bytes([target])
+        + struct.pack(">H", board) + struct.pack(">I", len(img)) + bytes([12])
+        + hashlib.sha256(list_).digest() + hashlib.sha256(img).digest()
+    )
+    tag = hmac.HMAC(secret, hashes.SHA256())
+    tag.update(b"IndieMesh/IM-0060/v2/update:" + header)
+    manifest = header + tag.finalize()
+    check(len(manifest) == 113, "update manifest length")
+    check(manifest.hex() == rows["update_manifest"], "update manifest")
+    check(hashlib.sha256(manifest).hexdigest().startswith("398c637f"), "update manifest id")
+    check(list_.hex() == rows["update_list"], "update hash list")
+    announcement = struct.pack(">IBH", version, target, board) + hashlib.sha256(img).digest()
+    check(announcement.hex() == rows["update_announcement"], "update announcement")
+    topic = hashlib.sha256(b"IndieMesh/IM-0051/v1/topic-id:indiemesh/update/4").digest()[:16]
+    check(topic.hex() == rows["update_topic_esp32c6"], "update topic")
+    check(bytes([4]) + struct.pack(">I", version) + bytes([target]) == bytes.fromhex(rows["update_hello"]), "update hello")
+
+    def get(tag_byte, kind, image, index, part=0):
+        return bytes([tag_byte, kind]) + image + struct.pack(">HH", index, part)
+
+    want = bytes([target]) + bytes(31)
+    image_id = hashlib.sha256(img).digest()
+    check(get(1, 1, want, 0).hex() == rows["update_get_manifest"], "update get manifest")
+    check(get(1, 2, image_id, 0).hex() == rows["update_get_list"], "update get list")
+    check(get(1, 3, image_id, 0).hex() == rows["update_get_chunk"], "update get chunk")
+
+    def data(kind, image, total, body):
+        return bytes([2, kind]) + image + struct.pack(">HHI", 0, 0, total) + bytes([len(body)]) + body
+
+    check(data(1, want, 113, manifest).hex() == rows["update_reply_manifest"], "update reply manifest")
+    check(data(3, image_id, len(img), img).hex() == rows["update_reply_chunk"], "update reply chunk")
+    check(get(3, 3, image_id, 1).hex() == rows["update_missing"], "update missing")
+
+
 def main():
     rows = load()
     check_routing(rows)
@@ -455,6 +496,7 @@ def main():
     check_transport(rows)
     check_handshake(rows)
     check_psk_handshake(rows)
+    check_update(rows)
     if failures:
         print(f"{len(failures)} check(s) failed")
         return 1

@@ -225,3 +225,33 @@ Same test file, same seeds and entropy as the open handshake vectors (counter re
 | reliable_ack | `0000000000000002eb56de41b9167ea24f2442fd1265a0d1f583a4687d5d0d09d203252c4513f4030838` |
 | reliable_data | `00000000000000034e8c308a7a22a7513cd766acd24edcc0c5c6a622c8ad8b9942199d32a6106725ceb42852773d540fca51faea` |
 | reliable_ack | `0000000000000003ad121bbeccae1ca0ec4fdd53aa478b4f7b896f857ccb746097e047ddbd97d5d05148` |
+
+## Updates over the air (Owner-authorized updates, update transport)
+
+Executed by `crates/im-update/src/tests.rs` (module `vectors`, which reads this table) and rebuilt from the specification alone by `tools/conformance/check.py`. The owner secret is the 32 octets `00 01 .. 1f`. Integers are big endian. The tag is `HMAC-SHA256(secret, "IndieMesh/IM-0060/v2/update:" || header)`, the topic id the first 16 octets of `SHA-256("IndieMesh/IM-0051/v1/topic-id:" || name)`. A part is at most 128 octets.
+
+| Name | Hex |
+| --- | --- |
+| update_manifest | `494d555002000007d0040000000000240c2bc58160d546e1f9aaebccef78f3f7b8c0537b6319375b2a6e1d2bf79ae27662993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a2d26dbe7c9b85923f46b4b2135a0dd2857c327b4cceb8dddbb5c56b0fd8ae7d8e` |
+| update_list | `993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a2` |
+| update_announcement | `000007d0040000993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a2` |
+| update_topic_esp32c6 | `b9a143e24e968211eda2e24a8672de70` |
+| update_hello | `04000007d004` |
+| update_get_manifest | `0101040000000000000000000000000000000000000000000000000000000000000000000000` |
+| update_get_list | `0102993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a200000000` |
+| update_get_chunk | `0103993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a200000000` |
+| update_reply_manifest | `02010400000000000000000000000000000000000000000000000000000000000000000000000000007171494d555002000007d0040000000000240c2bc58160d546e1f9aaebccef78f3f7b8c0537b6319375b2a6e1d2bf79ae27662993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a2d26dbe7c9b85923f46b4b2135a0dd2857c327b4cceb8dddbb5c56b0fd8ae7d8e` |
+| update_reply_chunk | `0203993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a2000000000000002424496e6469654d657368207465737420696d61676520286e6f74206669726d77617265290a` |
+| update_missing | `0303993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a200010000` |
+
+- `update_manifest`: Manifest authorized by the owner secret (octets `00 01 .. 1f`): version 2000, target 4 (ESP32-C6), board 0, image `IndieMesh test image (not firmware)\n`; 81 octet header and the 32 octet tag (113).
+- `update_list`: Hash list of that image: SHA-256 of its one chunk.
+- `update_announcement`: Announcement: version, target, board, image hash (39).
+- `update_topic_esp32c6`: Topic id of `indiemesh/update/4`.
+- `update_hello`: Hello: tag 4, version 2000, target 4.
+- `update_get_manifest`: Get the manifest of target 4 (the image field is zero but its first octet, which names the target).
+- `update_get_list`: Get the hash list, part 0.
+- `update_get_chunk`: Get chunk 0, part 0.
+- `update_reply_manifest`: Reply with the manifest: total 113, 113 octets in this part.
+- `update_reply_chunk`: Reply with chunk 0: total 36, 36 octets.
+- `update_missing`: Missing: the question for chunk 1 (tag 3 in place of 1).

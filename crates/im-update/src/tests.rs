@@ -703,3 +703,125 @@ fn a_hello_carries_the_version_and_kind_and_nothing_else() {
     assert!(Get::decode(&bytes).is_none() && Reply::decode(&bytes).is_none());
     assert!(Hello::decode(&[1, 0, 0, 0, 0, 0]).is_none());
 }
+
+/// The telegrams of the update transport, pinned (doc/IM-Vectors.md, "Updates over the air").
+/// `tools/conformance/check.py` rebuilds every one of them from the specification alone.
+mod vectors {
+    use super::*;
+    use crate::announce::{topic, Announcement};
+    use crate::fetch::{Get, Hello, Kind, Reply};
+    use alloc::{string::String, vec};
+    use core::fmt::Write;
+
+    fn hex(bytes: &[u8]) -> String {
+        let mut s = String::new();
+        for b in bytes {
+            write!(s, "{b:02x}").unwrap();
+        }
+        s
+    }
+
+    fn all() -> Vec<(&'static str, Vec<u8>)> {
+        let secret: [u8; 32] = core::array::from_fn(|i| i as u8);
+        let img = b"IndieMesh test image (not firmware)\n";
+        let (m, list) = Manifest::for_image(img, 2000, ESP32C6, 0).unwrap();
+        let manifest = authorize(&m, &secret);
+        let mut want_manifest = [0u8; 32];
+        want_manifest[0] = ESP32C6;
+        let get = |kind, image, index| Get {
+            kind,
+            image,
+            index,
+            part: 0,
+        };
+        let data = |kind, image, total, bytes: &[u8]| Reply::Data {
+            kind,
+            image,
+            index: 0,
+            part: 0,
+            total,
+            bytes: bytes.to_vec(),
+        };
+        vec![
+            ("update_manifest", manifest.clone()),
+            ("update_list", list.clone()),
+            (
+                "update_announcement",
+                Announcement {
+                    version: 2000,
+                    target: ESP32C6,
+                    board: 0,
+                    image: m.image_hash,
+                }
+                .encode(),
+            ),
+            ("update_topic_esp32c6", topic(ESP32C6).to_vec()),
+            (
+                "update_hello",
+                Hello {
+                    version: 2000,
+                    target: ESP32C6,
+                }
+                .encode(),
+            ),
+            (
+                "update_get_manifest",
+                get(Kind::Manifest, want_manifest, 0).encode(),
+            ),
+            ("update_get_list", get(Kind::List, m.image_hash, 0).encode()),
+            (
+                "update_get_chunk",
+                get(Kind::Chunk, m.image_hash, 0).encode(),
+            ),
+            (
+                "update_reply_manifest",
+                data(Kind::Manifest, want_manifest, 113, &manifest).encode(),
+            ),
+            (
+                "update_reply_chunk",
+                data(Kind::Chunk, m.image_hash, 36, img).encode(),
+            ),
+            (
+                "update_missing",
+                Reply::Missing(get(Kind::Chunk, m.image_hash, 1)).encode(),
+            ),
+        ]
+    }
+
+    #[test]
+    fn the_telegrams_are_the_pinned_octets() {
+        let doc = include_str!("../../../doc/IM-Vectors.md");
+        let pinned = |name: &str| -> String {
+            let row = doc
+                .lines()
+                .find(|l| l.starts_with(&alloc::format!("| {name} | `")))
+                .unwrap_or_else(|| panic!("no vector {name}"));
+            row.split('`').nth(1).unwrap().into()
+        };
+        let made = all();
+        assert_eq!(made.len(), 11);
+        for (name, bytes) in made {
+            assert_eq!(hex(&bytes), pinned(name), "{name}");
+        }
+        // And the decoders accept them.
+        assert!(manifest_of(&hex_bytes(&pinned("update_manifest"))).is_ok());
+        assert!(Announcement::decode(&hex_bytes(&pinned("update_announcement"))).is_some());
+        assert!(Hello::decode(&hex_bytes(&pinned("update_hello"))).is_some());
+        for name in ["update_get_manifest", "update_get_list", "update_get_chunk"] {
+            assert!(Get::decode(&hex_bytes(&pinned(name))).is_some(), "{name}");
+        }
+        for name in [
+            "update_reply_manifest",
+            "update_reply_chunk",
+            "update_missing",
+        ] {
+            assert!(Reply::decode(&hex_bytes(&pinned(name))).is_some(), "{name}");
+        }
+    }
+
+    fn hex_bytes(text: &str) -> Vec<u8> {
+        (0..text.len() / 2)
+            .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16).unwrap())
+            .collect()
+    }
+}
