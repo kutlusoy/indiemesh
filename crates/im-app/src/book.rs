@@ -467,6 +467,32 @@ impl Payload {
         out
     }
 
+    /// Like `encode`, for a link whose frames carry at most `limit` octets: entries are left out
+    /// from the end until it fits, then the optional parts (`seen`, `reach`), so that the ports
+    /// of the sender always arrive. Fewer than five octets fit nothing.
+    pub fn encode_within(&self, limit: usize) -> Vec<u8> {
+        let mut shorter = Payload {
+            tcp_port: self.tcp_port,
+            udp_port: self.udp_port,
+            entries: self.entries[..self.entries.len().min(MAX_SHARED)].to_vec(),
+            seen: self.seen,
+            reach: self.reach,
+        };
+        loop {
+            let bytes = shorter.encode();
+            if bytes.len() <= limit {
+                return bytes;
+            }
+            if shorter.entries.pop().is_some() {
+                continue;
+            }
+            if shorter.seen.take().is_some() || shorter.reach.take().is_some() {
+                continue;
+            }
+            return bytes;
+        }
+    }
+
     pub fn decode(bytes: &[u8]) -> Option<Self> {
         let head = bytes.get(..5)?;
         let count = usize::from(head[4]);

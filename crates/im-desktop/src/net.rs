@@ -714,7 +714,8 @@ impl Net {
                     .map(|(_, open, _)| *open),
             };
             // Datagram-only links refuse it; that is fine.
-            let _ = node.send_peers(*peer, &payload.encode());
+            let limit = node.peers_limit(*peer).unwrap_or(usize::MAX);
+            let _ = node.send_peers(*peer, &payload.encode_within(limit));
             match self.sent_book.iter_mut().find(|(p, _)| p == peer) {
                 Some(entry) => entry.1 = now,
                 None => self.sent_book.push((*peer, now)),

@@ -274,3 +274,39 @@ fn a_restored_endpoint_keeps_the_identity_it_answered_as() {
     assert!(book.mark_ok_for(tcp("8.8.8.8:80"), Some(peer(3)), now));
     assert_eq!(book.kept().len(), 3);
 }
+
+#[test]
+fn a_payload_is_cut_to_the_frame_of_a_small_link() {
+    let entries: Vec<(Endpoint, u16)> = (1..=16u8)
+        .map(|n| (tcp(&format!("203.0.113.{n}:7000")), u16::from(n)))
+        .collect();
+    let payload = Payload {
+        tcp_port: 7000,
+        udp_port: 7001,
+        entries: entries.clone(),
+        seen: Some("198.51.100.7".parse().unwrap()),
+        reach: Some(true),
+    };
+    let full = payload.encode();
+    assert_eq!(payload.encode_within(usize::MAX), full);
+    for limit in [100usize, 120, 150, 200] {
+        let bytes = payload.encode_within(limit);
+        assert!(bytes.len() <= limit, "{limit}: {}", bytes.len());
+        let back = Payload::decode(&bytes).expect("a cut payload still decodes");
+        assert_eq!((back.tcp_port, back.udp_port), (7000, 7001));
+        assert_eq!(
+            back.entries[..],
+            entries[..back.entries.len()],
+            "the first ones stay"
+        );
+    }
+    // At 100 octets the entries shrink before anything else does.
+    let small = Payload::decode(&payload.encode_within(100)).unwrap();
+    assert!(small.entries.len() < 16 && small.seen.is_some() && small.reach == Some(true));
+    // With no room for an entry the address seen goes first, then the answer; the ports stay.
+    let mid = Payload::decode(&payload.encode_within(10)).unwrap();
+    assert!(mid.entries.is_empty() && mid.seen.is_none() && mid.reach == Some(true));
+    let tiny = Payload::decode(&payload.encode_within(5)).unwrap();
+    assert!(tiny.entries.is_empty() && tiny.seen.is_none() && tiny.reach.is_none());
+    assert_eq!(payload.encode_within(0).len(), 5);
+}

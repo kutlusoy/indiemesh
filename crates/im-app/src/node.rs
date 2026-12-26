@@ -455,6 +455,18 @@ impl Node {
         self.remotes.get(&peer).copied()
     }
 
+    /// The most octets of an address book payload that one frame to `peer` carries
+    /// (`Payload::encode_within`); radio links have small frames.
+    pub fn peers_limit(&self, peer: PeerId) -> Option<usize> {
+        let index = self.index(peer).ok()?;
+        Some(
+            self.peers[index]
+                .link
+                .max_frame()
+                .saturating_sub(frame::HEADER_LEN),
+        )
+    }
+
     /// Sends an address book payload (`book::Payload`) to a direct peer; the
     /// peer answers with `Event::Peers`. Only reliable links carry it.
     pub fn send_peers(&mut self, peer: PeerId, data: &[u8]) -> Result<(), Error> {
