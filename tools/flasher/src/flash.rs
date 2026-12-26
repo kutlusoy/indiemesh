@@ -137,18 +137,47 @@ impl ProgressCallbacks for Report<'_> {
     fn finish(&mut self, _skipped: bool) {}
 }
 
-/// Erases the board and writes the image (and the settings of a standalone board).
+/// The NVS partition of the default layout holds the identity, the settings and the version floor
+/// of an update; the data partition after it says which program slot starts.
+const NVS: std::ops::Range<usize> = 0x9000..0xF000;
+const OTADATA: std::ops::Range<usize> = 0xF000..0x11000;
+
+/// The parts of `image` to write when the board keeps its identity: everything except the NVS
+/// partition and the slot choice, which is erased so that the new program starts.
+pub fn keeping(len: usize) -> Vec<std::ops::Range<usize>> {
+    [0..NVS.start, OTADATA.end..len]
+        .into_iter()
+        .map(|r| r.start.min(len)..r.end.min(len))
+        .filter(|r| !r.is_empty())
+        .collect()
+}
+
+/// Writes the image (and the settings of a standalone board). With `keep` the identity, the
+/// settings and the version floor that are on the board stay; without it everything is erased
+/// first (a factory reset).
 pub fn write(
     board: &Board,
     image: &[u8],
     settings: Option<&[u8]>,
+    keep: bool,
     progress: &dyn Fn(usize, usize),
 ) -> Result<(), String> {
     let mut flasher = open(&board.port)?;
-    flasher.erase_flash().map_err(|e| format!("erasing: {e}"))?;
-    flasher
-        .write_bin_to_flash(0, image, &mut Report(progress))
-        .map_err(|e| format!("writing: {e}"))?;
+    if keep {
+        flasher
+            .erase_region(OTADATA.start as u32, (OTADATA.end - OTADATA.start) as u32)
+            .map_err(|e| format!("erasing: {e}"))?;
+        for part in keeping(image.len()) {
+            flasher
+                .write_bin_to_flash(part.start as u32, &image[part], &mut Report(progress))
+                .map_err(|e| format!("writing: {e}"))?;
+        }
+    } else {
+        flasher.erase_flash().map_err(|e| format!("erasing: {e}"))?;
+        flasher
+            .write_bin_to_flash(0, image, &mut Report(progress))
+            .map_err(|e| format!("writing: {e}"))?;
+    }
     if let Some(record) = settings {
         let mut sector = record.to_vec();
         sector.resize(SECTOR, 0xFF);
@@ -164,4 +193,24 @@ pub fn write(
         .reset_after(true, chip)
         .map_err(|e| format!("restart: {e}"))?;
     Ok(())
+}
+
+#[cfg(test)]
+mod keep_tests {
+    use super::*;
+
+    #[test]
+    fn keeping_skips_the_identity_and_the_slot_choice() {
+        assert_eq!(keeping(0x40000), vec![0..0x9000, 0x11000..0x40000]);
+        assert_eq!(keeping(0x9000), vec![0..0x9000]);
+        assert_eq!(keeping(0x10000), vec![0..0x9000]);
+        assert_eq!(keeping(0x11001), vec![0..0x9000, 0x11000..0x11001]);
+        assert!(keeping(0).is_empty());
+        // Nothing of the NVS partition is ever written.
+        for len in [0x9001usize, 0xB000, 0xF000, 0x20000] {
+            assert!(keeping(len)
+                .iter()
+                .all(|r| r.end <= 0x9000 || r.start >= 0x11000));
+        }
+    }
 }

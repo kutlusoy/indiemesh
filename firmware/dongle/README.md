@@ -35,7 +35,7 @@ Plug the board in over USB and start the flasher; it finds the board by itself, 
 
 Start the flasher of your system from the folder of the zip: `indiemesh-flasher.exe` (Windows), `indiemesh-flasher-linux` or `indiemesh-flasher-macos`. It is one small window, no Python and no other tool needed ([tools/flasher](../../tools/flasher)).
 
-The flasher looks for the board by itself, shows the chip and the port it found and writes the image only after you tick that the board may be erased, because flashing erases the whole board. Chips without an image are refused with a message.
+The flasher looks for the board by itself, shows the chip and the port it found and writes the image only after you tick that it is the board you want. A standalone relay keeps its address, its settings and its update floor by default (the program and the slot choice are rewritten, the identity is not touched; the settings file is written again); a factory reset, which also erases the address, is an unticked box with its own warning. An antenna has no identity and is always erased. Chips without an image are refused with a message.
 
 ## Limits
 

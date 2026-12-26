@@ -1074,7 +1074,7 @@ fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_
     let mut u = updates(&d, 100, LINUX_X86_64);
     u.set_exe(Some(exe.clone()));
     assert!(!u.install(), "nothing to install yet");
-    u.hold(m, Vec::new(), image.clone());
+    u.hold(m, im_update::authorize(&m, &[5; 32]), image.clone());
     fs::write(d.join(format!("update-{LINUX_X86_64}-2.0.0.bin")), &image).unwrap();
     assert!(u.install());
     assert!(matches!(u.state(), State::Installed(_)));

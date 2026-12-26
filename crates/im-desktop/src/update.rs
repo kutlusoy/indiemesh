@@ -245,6 +245,31 @@ impl Updates {
         updates
     }
 
+    /// Takes `key` as the owner secret and forgets everything the old one authorized: downloads
+    /// and a waiting approval end, held and carried images go (the files are read again and only
+    /// those that verify under the new secret come back), the state starts again. The secret is
+    /// leaked into a `'static` reference that the policy needs; a rotation is a rare, manual act.
+    fn set_owner(&mut self, key: Option<[u8; 32]>) {
+        self.owner = key.map(|k| &*Box::leak(Box::new(k)));
+        self.client = None;
+        self.pending.clear();
+        self.image.clear();
+        self.holder = None;
+        self.far = None;
+        self.far_from = None;
+        self.held = Carrier::default();
+        self.announce_at = None;
+        self.repeats = 0;
+        self.forget_partial();
+        self.state = State::Off;
+        if self.owner.is_some() && self.target != 0 {
+            self.state = State::Idle;
+        }
+        if self.owner.is_some() {
+            self.reload();
+        }
+    }
+
     /// After a start: the newest image kept in the folder is held and served again (an image
     /// that was installed is the one this program runs), as long as it still verifies.
     fn reload(&mut self) {
@@ -395,11 +420,8 @@ impl Updates {
     /// key of the Keystore). A secret already stored as a file moves into it.
     pub fn use_vault(&mut self, vault: Box<dyn Vault + Send>) {
         self.vault = Some(vault);
-        self.owner = self.read_secret().map(|k| &*Box::leak(Box::new(k)));
-        if self.owner.is_some() && self.target != 0 && self.state == State::Off {
-            self.state = State::Idle;
-            self.reload();
-        }
+        let key = self.read_secret();
+        self.set_owner(key);
     }
 
     /// The fingerprint of the owner secret, for comparing it with the flasher (never the secret).
@@ -438,10 +460,7 @@ impl Updates {
             let _ = fs::remove_file(&temp);
             return false;
         }
-        self.owner = Some(Box::leak(Box::new(key)));
-        if self.state == State::Off && self.target != 0 {
-            self.state = State::Idle;
-        }
+        self.set_owner(Some(key));
         true
     }
 
@@ -612,19 +631,33 @@ impl Updates {
             return false;
         };
         let new = self.path(m.version);
+        // What is staged is what verifies now: the kept manifest against the current owner secret,
+        // target and floor, and the image against its list, read again from the disk.
+        let (Ok(bytes), Ok(image)) = (fs::read(new.with_extension("manifest")), fs::read(&new))
+        else {
+            return false;
+        };
+        let Some((checked, _)) = self.check(bytes, image.clone(), self.target, m.version) else {
+            return false;
+        };
+        if checked != m {
+            return false;
+        }
         let staged = exe.with_extension("new");
         let old = old_path(&exe);
-        let copied = fs::copy(&new, &staged).is_ok() && {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&staged, fs::Permissions::from_mode(0o755)).is_ok()
-            }
-            #[cfg(not(unix))]
-            {
-                true
-            }
-        };
+        let copied = fs::write(&staged, &image).is_ok()
+            && fs::read(&staged).is_ok_and(|back| back == image)
+            && {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    fs::set_permissions(&staged, fs::Permissions::from_mode(0o755)).is_ok()
+                }
+                #[cfg(not(unix))]
+                {
+                    true
+                }
+            };
         let _ = fs::remove_file(&old);
         // A running program can be renamed on Linux and on Windows, not overwritten on Windows.
         let swapped = copied && fs::rename(&exe, &old).is_ok() && {
@@ -638,7 +671,13 @@ impl Updates {
             let _ = fs::remove_file(&staged);
             return false;
         }
-        let _ = fs::write(self.dir.join(TRIAL), format!("new {}\n", m.version));
+        // Without the trial record a bad program would never be put back: undo the swap.
+        if fs::write(self.dir.join(TRIAL), format!("new {}\n", m.version)).is_err() {
+            let _ = fs::rename(&exe, &staged);
+            let _ = fs::rename(&old, &exe);
+            let _ = fs::remove_file(&staged);
+            return false;
+        }
         self.state = State::Installed(m);
         self.restart = true;
         true
@@ -1166,6 +1205,80 @@ mod tests {
         );
         assert!(other.image.is_empty());
         assert!(!other.partial("manifest").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A folder with a kept image that the shared test secret authorized, and a program to replace.
+    fn kept(name: &str) -> (PathBuf, Updates, Vec<u8>) {
+        let image: Vec<u8> = (0..9_000u32).map(|i| (i * 7) as u8).collect();
+        let (m, _) = Manifest::for_image(&image, 200, LINUX_X86_64, 0).unwrap();
+        let dir = std::env::temp_dir().join(format!("im-upd-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let mut u = updates(&dir, 100, LINUX_X86_64);
+        let bin = u.path(200);
+        fs::write(&bin, &image).unwrap();
+        fs::write(
+            bin.with_extension("manifest"),
+            im_update::authorize(&m, &OWNER),
+        )
+        .unwrap();
+        u = Updates::with(&dir, 100, LINUX_X86_64);
+        assert!(matches!(u.state, State::Ready(_)));
+        let exe = dir.join("program");
+        fs::write(&exe, b"old program").unwrap();
+        u.exe = Some(exe);
+        (dir, u, image)
+    }
+
+    #[test]
+    fn an_install_replaces_the_program_with_the_verified_bytes_and_starts_a_trial() {
+        let (dir, mut u, image) = kept("install");
+        assert!(u.install());
+        let exe = u.exe.clone().unwrap();
+        assert_eq!(fs::read(&exe).unwrap(), image);
+        assert_eq!(fs::read(old_path(&exe)).unwrap(), b"old program");
+        assert!(fs::read_to_string(dir.join(TRIAL))
+            .unwrap()
+            .starts_with("new "));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn bytes_that_changed_after_the_check_are_not_installed() {
+        let (dir, mut u, mut image) = kept("changed");
+        image[100] ^= 1;
+        fs::write(u.path(200), &image).unwrap();
+        assert!(!u.install());
+        assert_eq!(fs::read(u.exe.clone().unwrap()).unwrap(), b"old program");
+        assert!(!dir.join(TRIAL).exists());
+        // A manifest that is cut or has another tag is no better.
+        let (dir2, mut v, _) = kept("tag");
+        let manifest = v.path(200).with_extension("manifest");
+        let mut bytes = fs::read(&manifest).unwrap();
+        bytes[112] ^= 1;
+        fs::write(&manifest, bytes).unwrap();
+        assert!(!v.install());
+        assert_eq!(fs::read(v.exe.clone().unwrap()).unwrap(), b"old program");
+        let _ = fs::remove_dir_all(dir);
+        let _ = fs::remove_dir_all(dir2);
+    }
+
+    #[test]
+    fn a_new_owner_secret_ends_what_the_old_one_authorized() {
+        let (dir, mut u, _) = kept("rotate");
+        assert!(u.serving() && u.file().is_some());
+        assert!(u.owner_import(&"06".repeat(32)));
+        assert_eq!(u.state, State::Idle);
+        assert!(!u.serving() && u.file().is_none());
+        assert!(
+            !u.install(),
+            "nothing the old secret authorized is installed"
+        );
+        assert_eq!(fs::read(u.exe.clone().unwrap()).unwrap(), b"old program");
+        // The same after a restart: the files are there, the new secret does not accept them.
+        let again = Updates::with(&dir, 100, LINUX_X86_64);
+        assert!(!again.serving() && again.file().is_none());
         let _ = fs::remove_dir_all(dir);
     }
 }

@@ -28,6 +28,8 @@ struct App {
     images: Images,
     antenna: bool,
     sure: bool,
+    /// Keep the identity and settings that are on the board (an update); off is a factory reset.
+    keep: bool,
     ports: Vec<String>,
     checked: Instant,
     settings: Option<Result<conf::Parsed, String>>,
@@ -65,6 +67,7 @@ impl App {
             images: Images::beside_program(),
             antenna,
             sure: false,
+            keep: true,
             ports: Vec::new(),
             checked: Instant::now() - Duration::from_secs(10),
             settings,
@@ -228,6 +231,7 @@ impl App {
 
     fn start(&mut self, board: Board) {
         let kind_antenna = self.antenna;
+        let keep = self.keep && !kind_antenna;
         let path = self.images.path(kind_antenna, &board.chip);
         let settings = match (&self.settings, kind_antenna) {
             (Some(Ok(p)), false) => Some(self.record(&p.record).encode().to_vec()),
@@ -245,7 +249,7 @@ impl App {
             s.done = 0;
             s.total = 0;
             s.finished = None;
-            s.message = "Erasing and writing. Do not unplug the board.".into();
+            s.message = "Writing. Do not unplug the board.".into();
         }
         std::thread::spawn(move || {
             let result = std::fs::read(&path)
@@ -258,7 +262,7 @@ impl App {
                         }
                         s.done = done as u32;
                     };
-                    flash::write(&board, &image, settings.as_deref(), &progress)
+                    flash::write(&board, &image, settings.as_deref(), keep, &progress)
                 });
             let mut s = shared.lock().unwrap();
             s.flashing = false;
@@ -357,9 +361,20 @@ impl eframe::App for App {
             if let Some(p) = &problem {
                 ui.colored_label(egui::Color32::LIGHT_RED, p);
             }
+            if !self.antenna {
+                ui.checkbox(
+                    &mut self.keep,
+                    "Keep the address and the version floor that are on the board (untick for a factory reset)",
+                );
+            }
+            let keeping = self.keep && !self.antenna;
             ui.checkbox(
                 &mut self.sure,
-                "This erases everything on the board. It is the board I want to use.",
+                if keeping {
+                    "It is the board I want to use."
+                } else {
+                    "This erases everything on the board, also its address. It is the board I want to use."
+                },
             );
             ui.add_space(6.0);
             let ready = board.is_some() && problem.is_none() && self.sure && !flashing && !looking;

@@ -198,11 +198,11 @@ impl<'u, 'd> Slot<'u, 'd> {
         })
     }
 
-    /// The image that runs has proved itself.
-    fn confirm(&mut self) {
-        if let Some(mut ota) = self.ota() {
-            let _ = ota.set_current_ota_state(OtaImageState::Valid);
-        }
+    /// The image that runs has proved itself; false when that could not be written, so that
+    /// the trial is not reported as over.
+    fn confirm(&mut self) -> bool {
+        self.ota()
+            .is_some_and(|mut ota| ota.set_current_ota_state(OtaImageState::Valid).is_ok())
     }
 }
 
@@ -372,6 +372,7 @@ fn main() -> ! {
     };
     let mut updater = slot_size.map(|_| Updater::new(&mut relay, policy, Slot::new(&mut storage)));
     let mut activated = false;
+    let mut confirm_retry = 0;
 
     // The pin is the board's; a wrong number panics here rather than driving something else.
     let pin = unsafe { AnyPin::steal(record.led_pin) };
@@ -381,9 +382,14 @@ fn main() -> ! {
         relay.poll(now);
         rtc.rwdt.feed();
         if let Some(updater) = updater.as_mut() {
-            if trying && now >= trial::CONFIRM_MS {
-                trying = false;
-                updater.sink_mut().confirm();
+            // A confirmation that cannot be written is tried again; the trial stays open and
+            // nothing is fetched until it is over.
+            if trying && now >= trial::CONFIRM_MS && now >= confirm_retry {
+                if updater.sink_mut().confirm() {
+                    trying = false;
+                } else {
+                    confirm_retry = now + 10_000;
+                }
             }
             // Nothing is fetched while a new image is still on trial.
             if !trying {

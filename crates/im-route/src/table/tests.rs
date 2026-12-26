@@ -337,3 +337,37 @@ fn eviction_under_table_pressure_takes_the_least_work_first() {
         .count();
     assert_eq!(weakest, 1);
 }
+
+#[test]
+fn a_verification_is_reused_only_for_the_same_signed_fields() {
+    let mut t = RouteTable::new(small()).unwrap();
+    let a = ann(1, 5, 300);
+    t.accept(A, &a, 1200, 0).unwrap();
+    assert!(t.is_verified(&a));
+    // What the wire lets a forwarder change does not matter.
+    let mut moved = a;
+    moved.metric = 10;
+    moved.hops = 9;
+    moved.path_mtu = 576;
+    assert!(t.is_verified(&moved));
+    // Every signed field and the signature do.
+    let mut sequence = a;
+    sequence.sequence += 1;
+    let mut lifetime = a;
+    lifetime.lifetime += 1;
+    let mut flags = a;
+    flags.flags ^= 1;
+    let mut nonce = a;
+    nonce.nonce ^= 1;
+    let mut signature = a;
+    signature.signature[0] ^= 1;
+    for (name, changed) in [
+        ("sequence", sequence),
+        ("lifetime", lifetime),
+        ("flags", flags),
+        ("nonce", nonce),
+        ("signature", signature),
+    ] {
+        assert!(!t.is_verified(&changed), "{name}");
+    }
+}
