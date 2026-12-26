@@ -331,6 +331,7 @@ pub fn run(
                 default.work_bits
             )
         }
+        ("limits-reset", []) => note(&app.set_limits(im_app::easy::Limits::default())),
         ("set-limits", [peers, channels, window, work]) => {
             let parsed = (
                 peers.parse(),

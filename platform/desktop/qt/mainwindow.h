@@ -108,7 +108,7 @@ private:
     QPushButton *backupFile_, *restoreFile_, *sharesButton_;
     QLineEdit *sharesNeeded_, *sharesTotal_, *limitsEdit_, *unlinkEdit_;
     QLabel *limitsInfo_;
-    QPushButton *limitsSave_, *unlinkButton_;
+    QPushButton *limitsSave_, *limitsReset_, *unlinkButton_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
     QPushButton *settingsBackup_, *dynSave_, *pubSave_;

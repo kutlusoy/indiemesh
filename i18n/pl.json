@@ -171,6 +171,7 @@
   "expert.links": "Zapamiętane połączenia",
   "expert.unlink": "Zapomnij połączenie (host:port)",
   "expert.save": "Zapisz",
+  "expert.defaults": "Przywróć domyślne",
   "simple.service.saved": "Zapisano.",
   "simple.service.down": "Zapisano. Program nie odpowiada teraz pod tym adresem.",
   "simple.service.invalid": "Sprawdź nazwę, adres i port.",

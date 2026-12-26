@@ -175,6 +175,7 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_links" formatted="false">Remembered links</string>
     <string name="expert_unlink" formatted="false">Forget a link (host:port)</string>
     <string name="expert_save" formatted="false">Save</string>
+    <string name="expert_defaults" formatted="false">Restore defaults</string>
     <string name="simple_service_saved" formatted="false">Saved.</string>
     <string name="simple_service_down" formatted="false">Saved. The program does not answer at that address right now.</string>
     <string name="simple_service_invalid" formatted="false">Please check name, address and port.</string>

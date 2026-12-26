@@ -171,6 +171,7 @@
   "expert.links": "Remembered links",
   "expert.unlink": "Forget a link (host:port)",
   "expert.save": "Save",
+  "expert.defaults": "Restore defaults",
   "simple.service.saved": "Saved.",
   "simple.service.down": "Saved. The program does not answer at that address right now.",
   "simple.service.invalid": "Please check name, address and port.",

@@ -2149,6 +2149,10 @@ public final class SimpleActivity extends Activity {
             if (n.length != 4) return;
             ask(() -> SimpleHost.get().ask("set-limits", n[0], n[1], n[2], n[3]), this::note);
         });
+        button(limitsTile, t("expert.defaults"), v -> ask(() -> SimpleHost.get().ask("limits-reset"), a -> {
+            note(a);
+            show(Screen.EXPERT);
+        }));
 
         logSection(tile(page));
         compact = false;

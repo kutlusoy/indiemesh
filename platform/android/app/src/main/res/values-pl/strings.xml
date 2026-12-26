@@ -175,6 +175,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_links" formatted="false">Zapamiętane połączenia</string>
     <string name="expert_unlink" formatted="false">Zapomnij połączenie (host:port)</string>
     <string name="expert_save" formatted="false">Zapisz</string>
+    <string name="expert_defaults" formatted="false">Przywróć domyślne</string>
     <string name="simple_service_saved" formatted="false">Zapisano.</string>
     <string name="simple_service_down" formatted="false">Zapisano. Program nie odpowiada teraz pod tym adresem.</string>
     <string name="simple_service_invalid" formatted="false">Sprawdź nazwę, adres i port.</string>

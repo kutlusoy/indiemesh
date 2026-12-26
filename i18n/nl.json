@@ -171,6 +171,7 @@
   "expert.links": "Onthouden verbindingen",
   "expert.unlink": "Verbinding vergeten (host:port)",
   "expert.save": "Opslaan",
+  "expert.defaults": "Standaardwaarden",
   "simple.service.saved": "Opgeslagen.",
   "simple.service.down": "Opgeslagen. Het programma antwoordt nu niet op dat adres.",
   "simple.service.invalid": "Controleer naam, adres en poort.",

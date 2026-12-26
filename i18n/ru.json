@@ -171,6 +171,7 @@
   "expert.links": "Запомненные связи",
   "expert.unlink": "Забыть связь (host:port)",
   "expert.save": "Сохранить",
+  "expert.defaults": "Сбросить",
   "simple.service.saved": "Сохранено.",
   "simple.service.down": "Сохранено. Сейчас программа не отвечает по этому адресу.",
   "simple.service.invalid": "Проверьте имя, адрес и порт.",

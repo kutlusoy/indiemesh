@@ -175,6 +175,7 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_links" formatted="false">Ligações memorizadas</string>
     <string name="expert_unlink" formatted="false">Esquecer uma ligação (host:port)</string>
     <string name="expert_save" formatted="false">Guardar</string>
+    <string name="expert_defaults" formatted="false">Repor predefinições</string>
     <string name="simple_service_saved" formatted="false">Guardado.</string>
     <string name="simple_service_down" formatted="false">Guardado. O programa não responde nesse endereço agora.</string>
     <string name="simple_service_invalid" formatted="false">Verifique o nome, o endereço e a porta.</string>

@@ -175,6 +175,7 @@
     <string name="expert_links" formatted="false">記憶した接続</string>
     <string name="expert_unlink" formatted="false">接続を忘れる (host:port)</string>
     <string name="expert_save" formatted="false">保存</string>
+    <string name="expert_defaults" formatted="false">初期値に戻す</string>
     <string name="simple_service_saved" formatted="false">保存しました。</string>
     <string name="simple_service_down" formatted="false">保存しました。今はそのアドレスでプログラムが応答しません。</string>
     <string name="simple_service_invalid" formatted="false">名前、アドレス、ポートを確認してください。</string>

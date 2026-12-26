@@ -175,6 +175,7 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_links" formatted="false">Conexiones recordadas</string>
     <string name="expert_unlink" formatted="false">Olvidar una conexión (host:port)</string>
     <string name="expert_save" formatted="false">Guardar</string>
+    <string name="expert_defaults" formatted="false">Restaurar valores</string>
     <string name="simple_service_saved" formatted="false">Guardado.</string>
     <string name="simple_service_down" formatted="false">Guardado. El programa no responde en esa dirección ahora.</string>
     <string name="simple_service_invalid" formatted="false">Revisa el nombre, la dirección y el puerto.</string>

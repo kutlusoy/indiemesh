@@ -175,6 +175,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_links" formatted="false">Onthouden verbindingen</string>
     <string name="expert_unlink" formatted="false">Verbinding vergeten (host:port)</string>
     <string name="expert_save" formatted="false">Opslaan</string>
+    <string name="expert_defaults" formatted="false">Standaardwaarden</string>
     <string name="simple_service_saved" formatted="false">Opgeslagen.</string>
     <string name="simple_service_down" formatted="false">Opgeslagen. Het programma antwoordt nu niet op dat adres.</string>
     <string name="simple_service_invalid" formatted="false">Controleer naam, adres en poort.</string>

@@ -175,6 +175,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_links" formatted="false">Liens mémorisés</string>
     <string name="expert_unlink" formatted="false">Oublier un lien (host:port)</string>
     <string name="expert_save" formatted="false">Enregistrer</string>
+    <string name="expert_defaults" formatted="false">Valeurs par défaut</string>
     <string name="simple_service_saved" formatted="false">Enregistré.</string>
     <string name="simple_service_down" formatted="false">Enregistré. Le programme ne répond pas à cette adresse pour le moment.</string>
     <string name="simple_service_invalid" formatted="false">Vérifiez le nom, l\'adresse et le port.</string>

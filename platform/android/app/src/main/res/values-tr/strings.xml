@@ -175,6 +175,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_links" formatted="false">Hatırlanan bağlantılar</string>
     <string name="expert_unlink" formatted="false">Bağlantıyı unut (host:port)</string>
     <string name="expert_save" formatted="false">Kaydet</string>
+    <string name="expert_defaults" formatted="false">Varsayılanlara dön</string>
     <string name="simple_service_saved" formatted="false">Kaydedildi.</string>
     <string name="simple_service_down" formatted="false">Kaydedildi. Program şu anda bu adreste yanıt vermiyor.</string>
     <string name="simple_service_invalid" formatted="false">Ad, adres ve bağlantı noktasını kontrol edin.</string>

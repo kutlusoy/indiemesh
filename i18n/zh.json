@@ -171,6 +171,7 @@
   "expert.links": "已记住的连接",
   "expert.unlink": "忘记连接 (host:port)",
   "expert.save": "保存",
+  "expert.defaults": "恢复默认值",
   "simple.service.saved": "已保存。",
   "simple.service.down": "已保存。该地址上的程序目前没有响应。",
   "simple.service.invalid": "请检查名称、地址和端口。",

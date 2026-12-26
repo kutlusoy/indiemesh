@@ -171,6 +171,7 @@
   "expert.links": "Hatırlanan bağlantılar",
   "expert.unlink": "Bağlantıyı unut (host:port)",
   "expert.save": "Kaydet",
+  "expert.defaults": "Varsayılanlara dön",
   "simple.service.saved": "Kaydedildi.",
   "simple.service.down": "Kaydedildi. Program şu anda bu adreste yanıt vermiyor.",
   "simple.service.invalid": "Ad, adres ve bağlantı noktasını kontrol edin.",

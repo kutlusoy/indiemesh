@@ -759,6 +759,7 @@ QWidget *MainWindow::buildSettings() {
     limitsInfo_ = label();
     limitsEdit_ = new QLineEdit;
     limitsSave_ = new QPushButton;
+    limitsReset_ = new QPushButton;
     unlinkEdit_ = new QLineEdit;
     unlinkButton_ = new QPushButton;
     svcPanel_ = new QWidget;
@@ -963,6 +964,13 @@ QWidget *MainWindow::buildSettings() {
         QString a;
         if (client_.request({QStringLiteral("set-limits"), n[0], n[1], n[2], n[3]}, &a)) notify(ControlClient::parseNote(a));
     });
+    connect(limitsReset_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (client_.request({QStringLiteral("limits-reset")}, &a)) {
+            notify(ControlClient::parseNote(a));
+            limitsEdit_->clear();
+        }
+    });
     connect(unlinkButton_, &QPushButton::clicked, this, [this] {
         QString a;
         if (client_.request({QStringLiteral("unlink"), unlinkEdit_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
@@ -1023,7 +1031,7 @@ QWidget *MainWindow::buildSettings() {
         backupCode_->setPlainText(client_.recoveryCode());
         showPage(BackupPage);
     });
-    return column({settingsTitle_, languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, limitsReset_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -1178,6 +1186,7 @@ void MainWindow::applyTexts() {
     svcToggle_->setText(t("expert.svc.on"));
     svcRemove_->setText(t("expert.svc.remove"));
     limitsSave_->setText(t("expert.save"));
+    limitsReset_->setText(t("expert.defaults"));
     limitsEdit_->setPlaceholderText(QStringLiteral("16 32 16384 0"));
     unlinkButton_->setText(t("expert.run"));
     unlinkEdit_->setPlaceholderText(t("expert.unlink"));
@@ -1261,7 +1270,7 @@ void MainWindow::refresh() {
     bridge_->setChecked(home.bridge);
     expertOn_ = home.expert;
     expert_->setText(strings_.get(home.expert ? QStringLiteral("simple.expert.off") : QStringLiteral("simple.settings.expert")));
-    for (QWidget *w : {static_cast<QWidget *>(limitsInfo_), static_cast<QWidget *>(limitsEdit_), static_cast<QWidget *>(limitsSave_),
+    for (QWidget *w : {static_cast<QWidget *>(limitsInfo_), static_cast<QWidget *>(limitsEdit_), static_cast<QWidget *>(limitsSave_), static_cast<QWidget *>(limitsReset_),
                        static_cast<QWidget *>(unlinkEdit_), static_cast<QWidget *>(unlinkButton_)})
         w->setVisible(home.expert);
     expertInfo_->setVisible(home.expert);

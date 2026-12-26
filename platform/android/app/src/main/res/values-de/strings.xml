@@ -175,6 +175,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_links" formatted="false">Gemerkte Verbindungen</string>
     <string name="expert_unlink" formatted="false">Verbindung vergessen (host:port)</string>
     <string name="expert_save" formatted="false">Speichern</string>
+    <string name="expert_defaults" formatted="false">Standardwerte</string>
     <string name="simple_service_saved" formatted="false">Gespeichert.</string>
     <string name="simple_service_down" formatted="false">Gespeichert. Das Programm antwortet unter dieser Adresse gerade nicht.</string>
     <string name="simple_service_invalid" formatted="false">Bitte Name, Adresse und Port prüfen.</string>

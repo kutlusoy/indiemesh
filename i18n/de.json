@@ -171,6 +171,7 @@
   "expert.links": "Gemerkte Verbindungen",
   "expert.unlink": "Verbindung vergessen (host:port)",
   "expert.save": "Speichern",
+  "expert.defaults": "Standardwerte",
   "simple.service.saved": "Gespeichert.",
   "simple.service.down": "Gespeichert. Das Programm antwortet unter dieser Adresse gerade nicht.",
   "simple.service.invalid": "Bitte Name, Adresse und Port prüfen.",

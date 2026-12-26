@@ -171,6 +171,7 @@
   "expert.links": "Liens mémorisés",
   "expert.unlink": "Oublier un lien (host:port)",
   "expert.save": "Enregistrer",
+  "expert.defaults": "Valeurs par défaut",
   "simple.service.saved": "Enregistré.",
   "simple.service.down": "Enregistré. Le programme ne répond pas à cette adresse pour le moment.",
   "simple.service.invalid": "Vérifiez le nom, l'adresse et le port.",

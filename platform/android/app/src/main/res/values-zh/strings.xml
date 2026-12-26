@@ -175,6 +175,7 @@
     <string name="expert_links" formatted="false">已记住的连接</string>
     <string name="expert_unlink" formatted="false">忘记连接 (host:port)</string>
     <string name="expert_save" formatted="false">保存</string>
+    <string name="expert_defaults" formatted="false">恢复默认值</string>
     <string name="simple_service_saved" formatted="false">已保存。</string>
     <string name="simple_service_down" formatted="false">已保存。该地址上的程序目前没有响应。</string>
     <string name="simple_service_invalid" formatted="false">请检查名称、地址和端口。</string>

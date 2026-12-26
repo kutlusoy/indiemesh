@@ -155,3 +155,30 @@ fn limits_are_saved_and_a_bad_value_is_refused() {
     assert_eq!(again.easy().limits().max_peers, 5);
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn the_limits_return_to_their_defaults_and_stay_there() {
+    use crate::command::{run, Dialer};
+    struct None_;
+    impl Dialer for None_ {
+        fn connect(&mut self, _: &mut App, _: &str) -> Note {
+            Note::failure("simple.bridge.failed")
+        }
+    }
+    let d = dir("limits-reset");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut limits = app.easy().limits();
+    let default = limits;
+    limits.max_peers = 5;
+    limits.work_bits = 4;
+    assert!(app.set_limits(limits).ok);
+    assert_ne!(app.easy().limits(), default);
+    let mut quit = false;
+    let answer = run(&mut app, &mut None_, "limits-reset", &[], &mut quit);
+    assert!(answer.starts_with("ok"), "{answer}");
+    assert_eq!(app.easy().limits(), default);
+    drop(app);
+    let again = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    assert_eq!(again.easy().limits(), default);
+    let _ = std::fs::remove_dir_all(d);
+}

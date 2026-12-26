@@ -171,6 +171,7 @@
   "expert.links": "Ligações memorizadas",
   "expert.unlink": "Esquecer uma ligação (host:port)",
   "expert.save": "Guardar",
+  "expert.defaults": "Repor predefinições",
   "simple.service.saved": "Guardado.",
   "simple.service.down": "Guardado. O programa não responde nesse endereço agora.",
   "simple.service.invalid": "Verifique o nome, o endereço e a porta.",

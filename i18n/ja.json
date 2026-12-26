@@ -171,6 +171,7 @@
   "expert.links": "記憶した接続",
   "expert.unlink": "接続を忘れる (host:port)",
   "expert.save": "保存",
+  "expert.defaults": "初期値に戻す",
   "simple.service.saved": "保存しました。",
   "simple.service.down": "保存しました。今はそのアドレスでプログラムが応答しません。",
   "simple.service.invalid": "名前、アドレス、ポートを確認してください。",

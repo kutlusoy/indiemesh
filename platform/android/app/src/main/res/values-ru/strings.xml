@@ -175,6 +175,7 @@
     <string name="expert_links" formatted="false">Запомненные связи</string>
     <string name="expert_unlink" formatted="false">Забыть связь (host:port)</string>
     <string name="expert_save" formatted="false">Сохранить</string>
+    <string name="expert_defaults" formatted="false">Сбросить</string>
     <string name="simple_service_saved" formatted="false">Сохранено.</string>
     <string name="simple_service_down" formatted="false">Сохранено. Сейчас программа не отвечает по этому адресу.</string>
     <string name="simple_service_invalid" formatted="false">Проверьте имя, адрес и порт.</string>
