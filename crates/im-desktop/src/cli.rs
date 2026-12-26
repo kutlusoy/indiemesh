@@ -41,13 +41,12 @@ pub fn parse_home(text: &Text, answer: &str) -> Option<Summary> {
             ["status", key] => summary.status = text.get(key).to_owned(),
             ["address", a] => summary.address = (*a).to_owned(),
             ["backup", b] => summary.backup_due = *b == "1",
-            ["relay", _] | ["bridge", _] | ["expert", _] | ["nick", _] | ["short", _] => {}
-            ["unread", address, count] => {
+            ["unread", address, count, ..] => {
                 summary
                     .unread
                     .push(((*address).to_owned(), count.parse().ok()?));
             }
-            ["contact", name, address, flags] => {
+            ["contact", name, address, flags, ..] => {
                 let flags: u8 = flags.parse().ok()?;
                 summary.contacts.push((
                     (*name).to_owned(),
@@ -57,7 +56,9 @@ pub fn parse_home(text: &Text, answer: &str) -> Option<Summary> {
                     flags & 4 != 0,
                 ));
             }
-            _ => return None,
+            // Lines that this reader does not know (relay, bridge, offers, ...) are skipped, so
+            // a newer daemon does not break an older command line.
+            _ => {}
         }
     }
     Some(summary)
@@ -128,6 +129,9 @@ mod tests {
         assert!(list.contains("Tom\tz.indie\tGesperrt"));
         assert!(render_status(&de, &summary).contains("Mit Nodes in der Nähe verbunden"));
         assert!(parse_home(&de, "err\tx\n").is_none());
-        assert!(parse_home(&de, "ok\nweird\n").is_none());
+        // What the daemon sends today: more lines and more fields than this reader knows.
+        let newer = "ok\nstatus\tsimple.status.nearby\naddress\tx.indie\nrelay\t1\noffers\t2\nunread\ty.indie\t3\t1\ncontact\tBerit\ty.indie\t2\t40\nfuture\tx\n";
+        assert_eq!(parse_home(&de, newer).unwrap().contacts.len(), 1);
+        assert!(parse_home(&de, "ok\nunread\ty.indie\tmany\n").is_none());
     }
 }

@@ -59,7 +59,7 @@ fn the_daemon_and_the_command_line_work_together() {
     let mut daemon = start(&d);
     let (ok, status, _) = bin(&d, &["status"]);
     assert!(
-        ok && status.contains("Nobody in reach yet") && status.contains(".indie"),
+        ok && status.contains("Contacts: 0") && status.contains(".indie"),
         "{status}"
     );
     let (_, address, _) = bin(&d, &["address"]);

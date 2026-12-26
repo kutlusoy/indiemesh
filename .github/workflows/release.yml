@@ -85,38 +85,32 @@ jobs:
             echo "A release for ${{ steps.meta.outputs.tag }} already exists" >&2
             exit 1
           fi
-      - name: Wait for the checks of this commit and require them to pass
+      - name: Wait for the checks of this commit and require every expected one to pass
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
+          # The exact set of checks that CI runs for a commit (the names of .github/workflows/ci.yml).
+          # A check that is missing, still running or not successful stops the release; nothing is waived.
+          expected='["Core (ubuntu-24.04)","Core (windows-2025)","Core (macos-15)","Core (bare metal RISC-V)","Core (static programs for boards and routers)","Core (ESP32 firmware)","Core (fuzz smoke test)","Core (vectors and checks)","Android (build and emulator test)","Desktop (Qt window, Linux)","Desktop (Qt window, Windows)"]'
           empty=0
-          mac_wait=0
           for attempt in $(seq 1 240); do
             gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs?per_page=100" > checks.json
-            others='.check_runs[] | select(.name | startswith("Release:") | not)'
-            total="$(jq "[$others] | length" checks.json)"
-            running="$(jq "[$others | select(.status != \"completed\")] | length" checks.json)"
-            failed="$(jq "[$others | select(.status == \"completed\") | select(.conclusion != \"success\" and .conclusion != \"skipped\" and .conclusion != \"neutral\")] | length" checks.json)"
-            echo "checks: $total, running: $running, failed: $failed"
-            if [ "$failed" -ne 0 ]; then
-              jq -r "$others | select(.status == \"completed\") | select(.conclusion != \"success\" and .conclusion != \"skipped\" and .conclusion != \"neutral\") | \"\(.name): \(.conclusion)\"" checks.json
+            jq --argjson want "$expected" '
+              [.check_runs[] | select(.name | startswith("Release:") | not)] as $runs
+              | {total: ($runs | length),
+                 missing: [$want[] | select(. as $n | any($runs[]; .name == $n) | not)],
+                 running: [$want[] | . as $n | $runs[] | select(.name == $n and .status != "completed") | .name],
+                 bad: [$want[] | . as $n | $runs[] | select(.name == $n and .status == "completed" and .conclusion != "success") | "\(.name): \(.conclusion)"]}' checks.json > state.json
+            total="$(jq .total state.json)"
+            echo "checks: $total, missing: $(jq '.missing | length' state.json), running: $(jq '.running | length' state.json), failed: $(jq '.bad | length' state.json)"
+            if [ "$(jq '.bad | length' state.json)" -ne 0 ]; then
+              jq -r '.bad[]' state.json
               echo "The checks of ${{ github.sha }} failed" >&2
               exit 1
             fi
-            if [ "$total" -gt 0 ] && [ "$running" -eq 0 ]; then
+            if [ "$(jq '.missing | length' state.json)" -eq 0 ] && [ "$(jq '.running | length' state.json)" -eq 0 ]; then
               exit 0
-            fi
-            # macOS runners are often scarce. When every other check passed,
-            # a macOS check that has not even started is waited for 15
-            # minutes, then the release goes on (a macOS failure still stops it).
-            other_running="$(jq "[$others | select(.status != \"completed\") | select(.name | contains(\"macos\") | not)] | length" checks.json)"
-            if [ "$total" -gt 0 ] && [ "$other_running" -eq 0 ]; then
-              mac_wait=$((mac_wait + 1))
-              if [ "$mac_wait" -ge 15 ]; then
-                echo "The macOS check did not start in time; all other checks passed. Going on." >&2
-                exit 0
-              fi
             fi
             if [ "$total" -eq 0 ]; then
               empty=$((empty + 1))
@@ -129,7 +123,8 @@ jobs:
             fi
             sleep 60
           done
-          echo "The checks of ${{ github.sha }} did not finish in time" >&2
+          echo "The expected checks of ${{ github.sha }} did not all finish and pass in time:" >&2
+          jq -r '.missing[], .running[]' state.json >&2
           exit 1
       - name: Create the draft release
         shell: bash
@@ -167,7 +162,6 @@ jobs:
           - { name: linux-armv7, os: ubuntu-24.04, target: armv7-unknown-linux-musleabihf }
           - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin }
           - { name: macos-x86_64, os: macos-15-intel, target: x86_64-apple-darwin }
-    env:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -301,7 +295,6 @@ jobs:
           - { name: linux-x86_64, os: ubuntu-24.04 }
           - { name: linux-arm64, os: ubuntu-24.04-arm }
           - { name: windows-x86_64, os: windows-2025 }
-    env:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -384,7 +377,6 @@ jobs:
     environment: android-release
     outputs:
       key: ${{ steps.sign.outputs.key }}
-    env:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

@@ -149,6 +149,10 @@ jobs:
           python3 tools/icon.py --check
           python3 -m pip install cryptography
           python3 tools/conformance/check.py
+      - name: Workflow files are valid
+        run: |
+          python3 -m pip install actionlint-py==1.7.12.25
+          actionlint .github/workflows/*.yml
 
   android:
     if: ${{ !cancelled() }}
