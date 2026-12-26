@@ -349,6 +349,9 @@ pub struct Node {
     psk_changed: bool,
     /// Contacts with a secret that last met this node in a plain session.
     unpaired: HashSet<PeerId>,
+    /// Contacts whose next dial uses the previous secret: the last one with the current secret
+    /// failed, and the answerer may have lost the renewal.
+    try_previous: HashSet<PeerId>,
     /// Secrets of radio sessions to renew once the peer has proved the session.
     unconfirmed: HashMap<PeerId, (Option<Psk>, Option<Psk>)>,
 }
@@ -413,6 +416,7 @@ impl Node {
             strict_psk: true,
             psk_changed: false,
             unpaired: HashSet::new(),
+            try_previous: HashSet::new(),
             unconfirmed: HashMap::new(),
         })
     }
@@ -502,12 +506,11 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let remote = stream.peer_addr().ok();
-        let link = match self.secret_of(expected) {
-            Some(psk) => {
-                TcpLink::initiate_open_psk(stream, &self.identity, expected, psk, timeout)?
-            }
-            None => TcpLink::initiate_open(stream, &self.identity, expected, timeout)?,
+        let made = match self.secret_of(expected) {
+            Some(psk) => TcpLink::initiate_open_psk(stream, &self.identity, expected, psk, timeout),
+            None => TcpLink::initiate_open(stream, &self.identity, expected, timeout),
         };
+        let link = self.dialed(expected, made)?;
         self.renew_psk(link.peer(), link.next_psk());
         let id = self.add_from(Link::Tcp(Box::new(link)), Some(true), remote)?;
         self.note_remote(id, remote);
@@ -590,8 +593,12 @@ impl Node {
     }
 
     fn secret_of(&self, peer: Option<PeerId>) -> Option<Psk> {
-        peer.and_then(|peer| self.psks.get(&peer))
-            .map(|p| p.current)
+        let peer = peer?;
+        let pair = self.psks.get(&peer)?;
+        match pair.previous {
+            Some(previous) if self.try_previous.contains(&peer) => Some(previous),
+            _ => Some(pair.current),
+        }
     }
 
     /// Sets the secret shared with a contact (from an invitation); sessions
@@ -658,6 +665,21 @@ impl Node {
     /// it. A secret is valid in either mode only for the contact it belongs to.
     pub fn set_strict_psk(&mut self, strict: bool) {
         self.strict_psk = strict;
+    }
+
+    /// Notes how a dial under a shared secret ended. After a failure the next dial uses the other
+    /// of the two secrets (the previous one, and the current one again after that), so a
+    /// renewal that only one side kept does not lock the pair out.
+    fn dialed<T, E>(&mut self, peer: Option<PeerId>, result: Result<T, E>) -> Result<T, E> {
+        let Some(peer) = peer else { return result };
+        if result.is_ok() {
+            self.try_previous.remove(&peer);
+        } else if self.psks.get(&peer).is_some_and(|p| p.previous.is_some())
+            && !self.try_previous.remove(&peer)
+        {
+            self.try_previous.insert(peer);
+        }
+        result
     }
 
     fn renew_or_bind_psk(&mut self, peer: PeerId, used: Option<Psk>, next: Option<Psk>) {
@@ -731,8 +753,9 @@ impl Node {
         timeout: Duration,
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
-        let psk = self.psks.get(&peer).map(|p| p.current);
-        let link = RadioLink::connect_with(port, &self.identity, peer, psk, entropy, timeout)?;
+        let psk = self.secret_of(Some(peer));
+        let made = RadioLink::connect_with(port, &self.identity, peer, psk, entropy, timeout);
+        let link = self.dialed(Some(peer), made)?;
         self.renew_psk(peer, link.next_psk());
         self.attach_radio(link)
     }
@@ -786,7 +809,7 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let remote = socket.peer_addr().ok();
-        let link = match self.secret_of(expected) {
+        let made = match self.secret_of(expected) {
             Some(psk) => UdpStreamLink::initiate_open_psk(
                 socket,
                 &self.identity,
@@ -794,9 +817,10 @@ impl Node {
                 psk,
                 mtu,
                 timeout,
-            )?,
-            None => UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?,
+            ),
+            None => UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout),
         };
+        let link = self.dialed(expected, made)?;
         self.renew_psk(link.peer(), link.next_psk());
         let id = self.add_from(Link::UdpStream(Box::new(link)), Some(true), remote)?;
         self.note_remote(id, remote);
@@ -851,12 +875,13 @@ impl Node {
         timeout: Duration,
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
-        let link = match self.secret_of(expected) {
+        let made = match self.secret_of(expected) {
             Some(psk) => {
-                UdpLink::initiate_open_psk(socket, &self.identity, expected, psk, mtu, timeout)?
+                UdpLink::initiate_open_psk(socket, &self.identity, expected, psk, mtu, timeout)
             }
-            None => UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?,
+            None => UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout),
         };
+        let link = self.dialed(expected, made)?;
         self.renew_psk(link.peer(), link.next_psk());
         self.attach_udp_datagrams(link)
     }

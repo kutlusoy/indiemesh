@@ -2048,10 +2048,9 @@ fn a_shared_secret_is_used_renewed_and_required_between_nodes() {
     });
 }
 
-/// A renewal that only the answering side kept: the caller still holds the old secret, the
-/// answerer the new one and the old one as the previous, so the next session opens and the pair
-/// agrees again. (The other way round, the caller holding a new secret that the answerer lost, does
-/// not open: it needs the policy decision REV-S2, see doc/todo.md.)
+/// A renewal that only one side kept does not lock the pair out. The caller that is behind opens
+/// at once (the answerer still accepts the previous secret); the caller that is ahead fails once
+/// and its next dial uses the previous secret, after which the pair agrees again.
 #[test]
 fn a_renewal_that_one_side_did_not_keep_does_not_break_the_pair() {
     let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
@@ -2088,6 +2087,20 @@ fn a_renewal_that_one_side_did_not_keep_does_not_break_the_pair() {
     let (c, d) = run(&mut a, &mut b);
     c.unwrap();
     d.unwrap();
+
+    // The other way round: the answerer lost the renewal, the caller holds the new secret. The
+    // first dial fails, the next one uses the previous secret, and the pair agrees again.
+    a.close_peer(idb).unwrap();
+    b.close_peer(ida).unwrap();
+    let ahead = a.psk_state()[0].1;
+    b.restore_psk(ida, old, None);
+    a.restore_psk(idb, ahead, Some(old));
+    let (c, d) = run(&mut a, &mut b);
+    assert!(c.is_err() && d.is_err());
+    let (c, d) = run(&mut a, &mut b);
+    c.unwrap();
+    d.unwrap();
+    assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
 }
 
 #[test]
