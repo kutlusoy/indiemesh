@@ -94,6 +94,36 @@ fn damaged_pieces_are_dropped_and_a_flood_stays_bounded() {
 }
 
 #[test]
+fn pieces_that_were_not_cut_by_the_layer_are_dropped_and_stale_ones_expire() {
+    let mut p = crate::pieces::Pieces::new(usize::from(SMALL.mtu));
+    let room = usize::from(SMALL.mtu) - crate::pieces::HEADER;
+    let piece = |id: u8, index: u8, count: u8, len: usize| {
+        let mut f = vec![id, (index << 4) | count];
+        f.extend(vec![9u8; len]);
+        f
+    };
+    // Longer than a frame can carry, and a first piece that does not fill its frame.
+    assert!(p.take(&piece(1, 1, 2, room + 1), 0, 0).is_none());
+    assert!(p.take(&piece(1, 0, 2, room - 1), 0, 0).is_none());
+    assert_eq!(p.open(), 0);
+    // A repeated piece changes nothing; the right pieces finish the message.
+    assert!(p.take(&piece(2, 0, 2, room), 0, 0).is_none());
+    assert!(p.take(&piece(2, 0, 2, room), 0, 0).is_none());
+    assert_eq!(p.open(), 1);
+    // Frames of other messages age it out.
+    for id in 10..40u8 {
+        assert!(p.take(&piece(id, 0, 2, room), 0, 0).is_none());
+    }
+    assert!(p.open() <= crate::pieces::OPEN);
+    assert!(
+        p.take(&piece(2, 1, 2, 5), 0, 0).is_none(),
+        "its first piece is gone"
+    );
+    // A message whole in one piece still passes.
+    assert_eq!(p.take(&piece(3, 0, 1, 5), 0, 0).unwrap().0.len(), 5);
+}
+
+#[test]
 fn a_big_enough_radio_is_not_wrapped() {
     let air = Medium::default();
     let info = Info { mtu: 200, ..SMALL };

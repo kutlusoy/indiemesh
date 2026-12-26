@@ -41,9 +41,9 @@ impl Params {
         lanes: 1,
     };
     pub const MAX: Self = Self {
-        memory_kib: 1024 * 1024,
-        passes: 10,
-        lanes: 8,
+        memory_kib: 256 * 1024,
+        passes: 6,
+        lanes: 4,
     };
     /// Default for new files: 64 MiB, three passes.
     pub const DEFAULT: Self = Self {

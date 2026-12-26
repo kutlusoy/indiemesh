@@ -11,6 +11,8 @@ pub const MAX_PIECES: usize = 8;
 pub const HEADER: usize = 2;
 /// Messages being put together at once; the oldest is dropped for a new one.
 pub const OPEN: usize = 4;
+/// A message that is not finished after this many other frames is dropped.
+const STALE: u16 = 24;
 /// The MTU shown to the layers above.
 const VIRTUAL_MAX: usize = 250;
 
@@ -25,6 +27,8 @@ struct Partial {
     pieces: Vec<Option<Vec<u8>>>,
     rssi: i8,
     snr: i8,
+    /// Frames of other messages since the last piece of this one.
+    age: u16,
 }
 
 pub struct Pieces {
@@ -83,9 +87,24 @@ impl Pieces {
         if count == 0 || count > MAX_PIECES || index >= count || payload.is_empty() {
             return None;
         }
+        // Every piece but the last fills a frame; the last has at least one octet. Anything else
+        // was not cut by `cut` and is dropped, so the whole stays within the MTU.
+        let room = self.room();
+        let shaped = if index + 1 < count {
+            payload.len() == room
+        } else {
+            payload.len() <= room
+        };
+        if !shaped {
+            return None;
+        }
         if count == 1 {
             return Some((payload.to_vec(), rssi, snr));
         }
+        for partial in &mut self.open {
+            partial.age = partial.age.saturating_add(1);
+        }
+        self.open.retain(|p| p.age < STALE);
         let at = match self
             .open
             .iter()
@@ -102,18 +121,27 @@ impl Pieces {
                     pieces: alloc::vec![None; count],
                     rssi,
                     snr,
+                    age: 0,
                 });
                 self.open.len() - 1
             }
         };
         let partial = &mut self.open[at];
-        partial.pieces[index] = Some(payload.to_vec());
+        partial.age = 0;
+        // A piece that is already in stays: a repeat never changes what was taken.
+        if partial.pieces[index].is_none() {
+            partial.pieces[index] = Some(payload.to_vec());
+        }
         partial.rssi = rssi;
         partial.snr = snr;
         if partial.pieces.iter().any(Option::is_none) {
             return None;
         }
         let done = self.open.remove(at);
+        let size: usize = done.pieces.iter().flatten().map(Vec::len).sum();
+        if size > self.mtu() {
+            return None;
+        }
         Some((
             done.pieces.into_iter().flatten().flatten().collect(),
             done.rssi,

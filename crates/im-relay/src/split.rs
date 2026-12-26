@@ -9,6 +9,8 @@ use alloc::{collections::VecDeque, vec::Vec};
 use im_radio::pieces::{needed, Pieces};
 
 /// Messages kept for the relay between two looks; a flood pushes the oldest out.
+/// Frames taken from the radio per `receive`.
+const MAX_FRAMES: usize = 16;
 const MAX_WHOLE: usize = 8;
 
 pub struct Split<R: Radio> {
@@ -61,7 +63,11 @@ impl<R: Radio> Radio for Split<R> {
         if !self.active() {
             return self.radio.receive();
         }
-        while let Some(frame) = self.radio.receive() {
+        // A flood of frames costs at most this much work per call; the rest waits for the next.
+        for _ in 0..MAX_FRAMES {
+            let Some(frame) = self.radio.receive() else {
+                break;
+            };
             if let Some((data, _, _)) = self.pieces.take(&frame, 0, 0) {
                 if self.whole.len() >= MAX_WHOLE {
                     self.whole.pop_front();
