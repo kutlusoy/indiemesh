@@ -78,3 +78,35 @@ if cmp -s "$shots/welcome.png" "$shots/home.png"; then
     echo "the screen did not change" >&2
     exit 1
 fi
+
+# More screens, as far as they can be reached by their texts. A step that finds no button only
+# leaves its picture out; the checks above are what fails the run.
+tap_text() {
+    timeout 30 "$adb" shell uiautomator dump /sdcard/ui.xml >/dev/null 2>&1 || return 1
+    point=$("$adb" exec-out cat /sdcard/ui.xml | python3 -c '
+import re, sys, xml.etree.ElementTree as ET
+want = sys.argv[1].lower()
+for node in ET.fromstring(sys.stdin.read()).iter("node"):
+    if node.get("text", "").strip().lower() == want or node.get("content-desc", "").lower() == want:
+        m = re.match(r"\[(\d+),(\d+)\]\[(\d+),(\d+)\]", node.get("bounds", ""))
+        if m:
+            a, b, c, d = map(int, m.groups())
+            print((a + c) // 2, (b + d) // 2)
+            break
+' "$1") || return 1
+    [[ -n "$point" ]] || return 1
+    "$adb" shell input tap $point
+    sleep 2
+}
+more_screens() {
+    tap_text "Contacts" && shot people
+    tap_text "Add contact" && shot add
+    "$adb" shell input keyevent KEYCODE_BACK
+    sleep 1
+    tap_text "Me" && shot me
+    tap_text "Settings" && shot settings
+    "$adb" shell input keyevent KEYCODE_BACK
+    sleep 1
+    tap_text "Chats" && tap_text "Save your account" && shot backup
+}
+more_screens || true
