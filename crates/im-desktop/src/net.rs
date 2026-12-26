@@ -602,6 +602,11 @@ impl Net {
             self.probe_done.retain(|(p, _, _)| *p != peer);
             self.probe_done.push((peer, open, Instant::now()));
         }
+        // An answer older than its use is no use; the list is bounded like the others.
+        self.probe_done
+            .retain(|(_, _, at)| at.elapsed() < PROBE_EVERY);
+        let excess = self.probe_done.len().saturating_sub(SEEN_KEPT);
+        self.probe_done.drain(..excess);
         if let Some(rx) = &self.resolving {
             match rx.try_recv() {
                 Ok(found) => {

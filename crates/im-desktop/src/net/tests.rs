@@ -1236,3 +1236,30 @@ fn an_announced_endpoint_is_verified_only_for_the_identity_that_announced_it() {
     handle.join().unwrap();
     let _ = fs::remove_dir_all(dc);
 }
+
+#[test]
+fn old_probe_answers_are_forgotten_and_the_list_is_bounded() {
+    let d = dir("probe-list");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    let peer = |n: u8| {
+        im_core::identity::IdentityKey::from_seed(&[n; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    };
+    let old = Instant::now() - Duration::from_secs(3600);
+    for n in 1..=10 {
+        net.probe_done.push((peer(n), true, old));
+    }
+    for n in 11..=60 {
+        net.probe_done.push((peer(n), true, Instant::now()));
+    }
+    net.lrip_step(&mut app);
+    assert!(net
+        .probe_done
+        .iter()
+        .all(|(_, _, at)| at.elapsed() < Duration::from_secs(600)));
+    assert_eq!(net.probe_done.len(), 32);
+    let _ = fs::remove_dir_all(d);
+}
