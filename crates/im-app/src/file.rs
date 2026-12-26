@@ -1011,7 +1011,13 @@ impl Files {
         if let Some(index) = known {
             let part = self.part(&id);
             let item = &mut self.items[index];
-            if item.info.size != size || item.hash != hash {
+            // The same transfer keeps its size, hash, name and room: a repeat that changes the
+            // context (a file moved into another room or renamed) is not the same offer.
+            if item.info.size != size
+                || item.hash != hash
+                || item.info.name != name
+                || item.info.room != room
+            {
                 let _ = node.reset(channel);
                 return;
             }

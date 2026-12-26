@@ -22,3 +22,9 @@
 /fuzz/corpus/
 tools/__pycache__/
 /tools/flasher/target/
+
+# Owner update secrets and their temporary copies never belong in the repository.
+update.secret
+update.secret.*
+*.secret
+*.secret.new

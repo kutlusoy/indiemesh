@@ -448,6 +448,30 @@ fn entries_nothing_will_use_are_forgotten_after_their_time() {
 }
 
 #[test]
+fn a_repeat_offer_that_changes_name_or_room_is_not_the_same_transfer() {
+    for (name, room, same) in [
+        ("x.png", None, true),
+        ("other.png", None, false),
+        ("x.png", Some([7u8; 16]), false),
+    ] {
+        let (mut a, mut b, pa, pb) = pair("repeat");
+        let (path, _) = source("repeat-src", 5_000);
+        let id = a.files.send(pb, "x.png", &path, 1).unwrap();
+        // B already knows this offer, under the context given here.
+        let mut known = fake(pa, id, State::Offered, 1);
+        known.info.size = a.files.items[0].info.size;
+        known.info.name = name.into();
+        known.info.room = room;
+        known.hash = a.files.items[0].hash;
+        b.files.items.push(known);
+        run(&mut a, &mut b, 1, 100, |_, _| false);
+        assert_eq!(b.files.items[0].channel.is_some(), same, "{name} {room:?}");
+        assert_eq!(b.files.items.len(), 1);
+        assert_eq!(b.files.items[0].info.name, name);
+    }
+}
+
+#[test]
 fn two_real_senders_with_one_id_cannot_overwrite_each_other() {
     let (mut a, mut b, pa, pb) = pair("two");
     let mut c = side(3, "twoc");
