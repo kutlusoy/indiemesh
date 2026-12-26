@@ -245,11 +245,14 @@ impl<'a, S: Sink> Updater<'a, S> {
 
     /// An answer of the neighbour that is asked.
     fn heard(&mut self, reply: &Reply, now_ms: u64) {
-        if let Reply::Missing(_) = reply {
-            if let Some(holder) = self.holder.take() {
-                self.lacking.push(holder);
+        if let Reply::Missing(asked) = reply {
+            // Only an answer to a question that is out counts; any other one is noise.
+            if self.pending.iter().any(|(g, _)| g == asked) {
+                if let Some(holder) = self.holder.take() {
+                    self.lacking.push(holder);
+                }
+                self.pending.clear();
             }
-            self.pending.clear();
             return;
         }
         let Reply::Data {
