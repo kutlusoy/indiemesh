@@ -24,6 +24,8 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] 3.3 On B, scan the QR code of A with the camera button. The address is filled in, confirm. A shows as online on both sides.
 - [ ] 3.4 Phone on mobile data, PC on cable: they do not find each other (expected). Enter the address by hand and connect with *Expert*: they connect only if one of them can be reached (note whether it worked).
 - [ ] 3.5 The PC window lists both phones as people nearby; add one, confirm.
+- [ ] 3.6 Empty lists: a new account shows a glyph, a hint and an "Add contact" button on Home and in Chats (Android).
+- [ ] 3.7 Last seen: close the link to a contact; the row changes from "Online" to "Last seen just now", later "5 min ago"; after a restart of the app the time is still there; a contact never connected says "Offline".
 
 ## 4. Chat and rooms
 
@@ -68,11 +70,12 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 ## 8. Expert
 
 - [ ] Expert mode asks for a confirmation. It lists neighbours and routes; with the third device in reach, the routes number goes up.
-- [ ] Limits show the defaults; saving a bad value (zero neighbours) is refused with a hint.
+- [ ] Limits show the defaults; saving a bad value (zero neighbours) is refused with a hint; "Restore defaults" puts the defaults back, also after a restart.
 - [ ] A remembered link can be forgotten.
 - [ ] Contact permissions: choose a contact, switch "May forward traffic for me" on, close the app and open it again: the switch is still on. Off again: the contact is not used as a relay.
 - [ ] Recent events: connect to a node, then see "connected to ..." at the top of the list; close the link on the other side and see "link closed".
 - [ ] Updates (PC with an owner secret): the state shows `idle` with the version; with automatic updates off and an announcement in reach it shows the newer version and a button to fetch; Windows, macOS and Android show only the reminder, without the switch.
+- [ ] Owner secret: on Android and a PC, choose an image with "Choose file" and authorize it; restart the program and the secret is still there (Android: sealed under the device key, Windows: DPAPI, Linux: Secret Service, macOS: private file).
 - [ ] Versions: the connection list shows the version behind each neighbour (`v0.1.0`), also for a standalone board once it has linked.
 
 ## 8b. ESP32 boards and the flasher
@@ -83,7 +86,7 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] Updates over the air: flash a board with the update secret (the flasher made `update.secret`; auto update on), import the same secret into a PC program, give it the image of the board kind (`owner-authorize`); the board takes the update at once, restarts on the new image and the light shows it is running; its version in the connection list goes up; pulling the power during the transfer does not break the board (it starts the old image). A second board flashed with another secret does not take it. The same steps through the tile "Relay updates (owner)" on the Expert page of the phone and of the Qt program: make or import the secret, compare the fingerprint with the flasher, authorize.
 - [ ] Resume: pull the power of a board in the middle of an update transfer and power it again; at the next announcement the transfer does not start from the first chunk (it is clearly shorter) and ends on the new image.
 - [ ] Spreading: with two boards, only the first one in reach of the PC, the second one gets the update from the first one a few minutes after the first one restarted on the new image (it announces every 5 minutes and when a neighbour appears).
-- [ ] Measure and write down: free heap with 4 and with 8 neighbours, the time of one signature check, the current of a board that only listens (the numbers decide the default neighbour limit).
+- [ ] Measure and write down: free heap with 4 and with 8 neighbours, the time of one update tag check, the current of a board that only listens (the numbers decide the default neighbour limit).
 
 ## 9. Report
 
