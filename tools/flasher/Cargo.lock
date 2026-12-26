@@ -1306,7 +1306,6 @@ dependencies = [
 name = "im-update"
 version = "0.1.0"
 dependencies = [
- "im-core",
  "sha2 0.10.9",
  "subtle",
 ]

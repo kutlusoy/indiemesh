@@ -1,4 +1,5 @@
 use super::*;
+use crate::update::Updates;
 use crate::{store::Store, text::Lang};
 use std::{
     net::Ipv4Addr,
@@ -13,6 +14,18 @@ fn dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("im-desktop-net-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     d
+}
+
+const OWNER: [u8; 32] = [5; 32];
+
+/// Updates of a program whose owner secret is the shared test one.
+fn updates(d: &Path, version: u32, target: u8) -> Updates {
+    fs::create_dir_all(d).unwrap();
+    let file = d.join("update.secret");
+    if !file.exists() {
+        fs::write(&file, "05".repeat(32)).unwrap();
+    }
+    Updates::with(d, version, target)
 }
 
 const LOCAL: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -829,22 +842,10 @@ fn a_probe_tells_an_open_port_from_a_closed_one() {
 /// and keeps the verified file, one with it off only reports it until the owner confirms.
 #[test]
 fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto() {
-    use crate::update::Updates;
-    use im_core::identity::IdentityKey;
-    use im_update::{encode, Manifest, LINUX_X86_64};
-    let signers: Vec<IdentityKey> = (21..24)
-        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-        .collect();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
+    use im_update::{Manifest, LINUX_X86_64};
     let image: Vec<u8> = (0..30_000u32).map(|i| (i * 7 + 3) as u8).collect();
     let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let bytes = encode(&m, &sigs);
+    let bytes = im_update::authorize(&m, &OWNER);
 
     let stop = Arc::new(AtomicBool::new(false));
     let approve = Arc::new(AtomicBool::new(false));
@@ -853,7 +854,7 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
     // One thread per program; each reports its state and the file it kept.
     let run = |name: &'static str, tcp: Option<u16>, hold: bool, auto: bool, wait: bool| {
         let (stop, approve, seen) = (stop.clone(), approve.clone(), seen.clone());
-        let (keys, image, m, bytes) = (keys.clone(), image.clone(), m, bytes.clone());
+        let (image, m, bytes) = (image.clone(), m, bytes.clone());
         let report = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
         let out = report.clone();
         let (tx, rx) = mpsc::channel();
@@ -861,7 +862,7 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
             let d = dir(name);
             let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
             let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
-            net.updates = Updates::with(&d, keys, 2, 100, LINUX_X86_64);
+            net.updates = updates(&d, 100, LINUX_X86_64);
             net.updates.set_exe(None);
             if hold {
                 net.updates.hold(m, bytes, image);
@@ -933,17 +934,17 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
 }
 
 #[test]
-fn a_build_without_release_keys_takes_no_update_and_the_choice_is_kept() {
-    use crate::update::{version_number, version_text, State, Updates};
+fn a_program_without_an_owner_secret_takes_no_update_and_the_choice_is_kept() {
+    use crate::update::{version_number, version_text, State};
     let d = dir("upd-off");
     fs::create_dir_all(&d).unwrap();
-    let mut u = Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64);
+    let mut u = Updates::with(&d, 100, im_update::LINUX_X86_64);
     assert_eq!(u.state(), State::Off);
     assert!(!u.auto());
     u.set_auto(true);
-    assert!(Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64).auto());
+    assert!(Updates::with(&d, 100, im_update::LINUX_X86_64).auto());
     u.set_auto(false);
-    assert!(!Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64).auto());
+    assert!(!Updates::with(&d, 100, im_update::LINUX_X86_64).auto());
     assert_eq!(version_number("0.1.0"), 100);
     assert_eq!(version_text(version_number("1.12.3")), "1.12.3");
     let _ = fs::remove_dir_all(d);
@@ -953,7 +954,7 @@ fn a_build_without_release_keys_takes_no_update_and_the_choice_is_kept() {
 /// unconfirmed puts the old program back and bans that version.
 #[test]
 fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_not_confirm() {
-    use crate::update::{State, Updates};
+    use crate::update::State;
     use im_update::{Manifest, LINUX_X86_64};
     let d = dir("upd-install");
     fs::create_dir_all(&d).unwrap();
@@ -961,7 +962,7 @@ fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_
     fs::write(&exe, b"old program").unwrap();
     let image = b"new program".to_vec();
     let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-    let mut u = Updates::with(&d, vec![[1; 32]], 1, 100, LINUX_X86_64);
+    let mut u = updates(&d, 100, LINUX_X86_64);
     u.set_exe(Some(exe.clone()));
     assert!(!u.install(), "nothing to install yet");
     u.hold(m, Vec::new(), image.clone());
@@ -972,12 +973,12 @@ fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_
     assert_eq!(fs::read(&exe).unwrap(), image);
     assert_eq!(fs::read(d.join("indiemesh.old")).unwrap(), b"old program");
     // First start of the new program: it becomes pending and stays.
-    let mut first = Updates::with(&d, vec![[1; 32]], 1, 20_000, LINUX_X86_64);
+    let mut first = updates(&d, 20_000, LINUX_X86_64);
     first.set_exe(Some(exe.clone()));
     assert!(!first.trial_at_start());
     assert_eq!(fs::read(&exe).unwrap(), image);
     // The next start finds it unconfirmed: the old program is back and the version is banned.
-    let mut second = Updates::with(&d, vec![[1; 32]], 1, 20_000, LINUX_X86_64);
+    let mut second = updates(&d, 20_000, LINUX_X86_64);
     second.set_exe(Some(exe.clone()));
     assert!(second.trial_at_start());
     assert_eq!(fs::read(&exe).unwrap(), b"old program");
@@ -992,7 +993,7 @@ fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_
 /// Windows, macOS and Android only get the reminder; boards and Linux take the image.
 #[test]
 fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
-    use crate::update::{autonomous, State, Updates};
+    use crate::update::{autonomous, State};
     use im_update::{Manifest, ANDROID, ESP32C3, LINUX_AARCH64, MACOS_AARCH64, WINDOWS_X86_64};
     for target in [ESP32C3, LINUX_AARCH64] {
         assert!(autonomous(target));
@@ -1003,7 +1004,7 @@ fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
     let d = dir("upd-notice");
     fs::create_dir_all(&d).unwrap();
     let (m, _) = Manifest::for_image(&[7; 100], 20_000, WINDOWS_X86_64, 0).unwrap();
-    let mut u = Updates::with(&d, vec![[1; 32]], 1, 100, WINDOWS_X86_64);
+    let mut u = updates(&d, 100, WINDOWS_X86_64);
     u.set_auto(true);
     u.offer(m);
     assert_eq!(u.state(), State::Notice(m));
@@ -1014,7 +1015,7 @@ fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
         State::Notice(m),
         "nothing goes on after the reminder"
     );
-    let mut l = Updates::with(&d, vec![[1; 32]], 1, 100, LINUX_AARCH64);
+    let mut l = updates(&d, 100, LINUX_AARCH64);
     l.offer(m);
     assert_eq!(l.state(), State::Available(m));
     let _ = fs::remove_dir_all(d);
@@ -1023,40 +1024,30 @@ fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
 /// A program that was restarted serves the image it kept, as long as it still verifies.
 #[test]
 fn a_restarted_program_holds_its_image_again() {
-    use crate::update::{State, Updates};
-    use im_core::identity::IdentityKey;
-    use im_update::{encode, Manifest, LINUX_X86_64};
-    let signers: Vec<IdentityKey> = (31..33)
-        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-        .collect();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
+    use crate::update::State;
+    use im_update::{Manifest, LINUX_X86_64};
     let image = vec![9u8; 5_000];
     let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
     let d = dir("upd-reload");
     fs::create_dir_all(&d).unwrap();
-    let mut first = Updates::with(&d, keys.clone(), 2, 100, LINUX_X86_64);
-    first.hold(m, encode(&m, &sigs), image.clone());
+    let mut first = updates(&d, 100, LINUX_X86_64);
+    first.hold(m, im_update::authorize(&m, &OWNER), image.clone());
     drop(first);
-    let again = Updates::with(&d, keys.clone(), 2, 100, LINUX_X86_64);
+    let again = updates(&d, 100, LINUX_X86_64);
     assert_eq!(again.state(), State::Ready(m));
     assert!(again.serving());
-    let running = Updates::with(&d, keys.clone(), 2, 20_000, LINUX_X86_64);
+    let running = updates(&d, 20_000, LINUX_X86_64);
     assert_eq!(
         running.state(),
         State::Idle,
         "the running version is not newer"
     );
     assert!(running.serving());
-    let wrong_keys = Updates::with(&d, vec![[5; 32]; 2], 2, 100, LINUX_X86_64);
+    fs::write(d.join("update.secret"), "09".repeat(32)).unwrap();
+    let other = updates(&d, 100, LINUX_X86_64);
     assert!(
-        !wrong_keys.serving(),
-        "a manifest the pinned keys do not sign is not served"
+        !other.serving(),
+        "a manifest another owner made is not served"
     );
     let _ = fs::remove_dir_all(d);
 }
@@ -1064,27 +1055,15 @@ fn a_restarted_program_holds_its_image_again() {
 /// A PC that got a release by hand carries the image of a board kind and keeps it.
 #[test]
 fn a_program_carries_the_image_of_another_kind_of_device() {
-    use crate::update::Updates;
-    use im_core::identity::IdentityKey;
     use im_update::fetch::{Client, Reply};
-    use im_update::{encode, Manifest, Policy, ESP32C3, WINDOWS_X86_64};
-    let signers: Vec<IdentityKey> = (41..43)
-        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-        .collect();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
+    use im_update::{Manifest, Policy, ESP32C3, WINDOWS_X86_64};
     let image: Vec<u8> = (0..3_000u32).map(|i| (i * 5) as u8).collect();
     let (m, _) = Manifest::for_image(&image, 20_000, ESP32C3, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
     let d = dir("upd-carry");
     fs::create_dir_all(&d).unwrap();
-    fs::write(d.join("relay.manifest"), encode(&m, &sigs)).unwrap();
+    fs::write(d.join("relay.manifest"), im_update::authorize(&m, &OWNER)).unwrap();
     fs::write(d.join("relay.bin"), &image).unwrap();
-    let mut pc = Updates::with(&d, keys.clone(), 2, 100, WINDOWS_X86_64);
+    let mut pc = updates(&d, 100, WINDOWS_X86_64);
     assert!(pc.carry(&d.join("relay.manifest"), &d.join("relay.bin")));
     fs::write(d.join("bad.bin"), b"other").unwrap();
     assert!(!pc.carry(&d.join("relay.manifest"), &d.join("bad.bin")));
@@ -1097,9 +1076,7 @@ fn a_program_carries_the_image_of_another_kind_of_device() {
         target: ESP32C3,
         board: 0,
         slot_size: im_update::MAX_IMAGE,
-        keys: Box::leak(keys.clone().into_boxed_slice()),
-        threshold: 2,
-        secret: None,
+        secret: Some(&OWNER),
     };
     let mut board = Client::new(policy);
     let mut got = Vec::new();
@@ -1130,23 +1107,22 @@ fn a_program_carries_the_image_of_another_kind_of_device() {
     ));
     // After a restart it is carried again.
     drop(pc);
-    let again = Updates::with(&d, keys, 2, 100, WINDOWS_X86_64);
+    let again = updates(&d, 100, WINDOWS_X86_64);
     assert_eq!(again.carried(), vec![m]);
     let _ = fs::remove_dir_all(d);
 }
 
-/// The owner of relays needs no release key: the secret authorizes a firmware file, the program
+/// The secret authorizes a firmware file, the program
 /// carries it for boards and serves it, and it is the same after a restart.
 #[test]
 fn an_owner_authorizes_a_board_image_with_the_secret_alone() {
-    use crate::update::Updates;
     use im_update::fetch::{Client, Reply};
     use im_update::{Policy, ESP32C6, WINDOWS_X86_64};
     let d = dir("upd-owner");
     fs::create_dir_all(&d).unwrap();
     let image: Vec<u8> = (0..5_000u32).map(|i| (i * 13 + 2) as u8).collect();
     fs::write(d.join("relay.bin"), &image).unwrap();
-    let mut pc = Updates::with(&d, Vec::new(), 2, 100, WINDOWS_X86_64);
+    let mut pc = Updates::with(&d, 100, WINDOWS_X86_64);
     assert!(pc.owner_fingerprint().is_none());
     assert!(
         !pc.authorize(&d.join("relay.bin"), ESP32C6, 0, 200),
@@ -1176,8 +1152,6 @@ fn an_owner_authorizes_a_board_image_with_the_secret_alone() {
         target: ESP32C6,
         board: 0,
         slot_size: im_update::MAX_IMAGE,
-        keys: &[],
-        threshold: 0,
         secret: Some(secret),
     };
     let mut board = Client::new(policy(Box::leak(Box::new(key))));
@@ -1204,7 +1178,7 @@ fn an_owner_authorizes_a_board_image_with_the_secret_alone() {
     assert!(stranger.on_reply(&get, &pc.serve(&get)).is_err());
     // The secret and the image are there after a restart; the file is private.
     drop(pc);
-    let again = Updates::with(&d, Vec::new(), 2, 100, WINDOWS_X86_64);
+    let again = updates(&d, 100, WINDOWS_X86_64);
     assert_eq!(again.owner_fingerprint(), Some(fingerprint));
     assert!(again.serving());
     #[cfg(unix)]
@@ -1222,27 +1196,15 @@ fn an_owner_authorizes_a_board_image_with_the_secret_alone() {
 /// A holder two hops away is reached over the mesh: the program in the middle only reports.
 #[test]
 fn an_update_is_fetched_from_a_holder_that_is_not_a_neighbour() {
-    use crate::update::Updates;
-    use im_core::identity::IdentityKey;
-    use im_update::{encode, Manifest, LINUX_X86_64};
-    let signers: Vec<IdentityKey> = (61..63)
-        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-        .collect();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
+    use im_update::{Manifest, LINUX_X86_64};
     let image: Vec<u8> = (0..12_000u32).map(|i| (i * 11 + 1) as u8).collect();
     let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let bytes = encode(&m, &sigs);
+    let bytes = im_update::authorize(&m, &OWNER);
     let stop = Arc::new(AtomicBool::new(false));
     // role: 0 holds the image, 1 sits between (hears the announcement, takes nothing), 2 wants it.
     let run = |name: &'static str, tcp: Option<u16>, role: u8| {
         let stop = stop.clone();
-        let (keys, image, m, bytes) = (keys.clone(), image.clone(), m, bytes.clone());
+        let (image, m, bytes) = (image.clone(), m, bytes.clone());
         let report = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
         let out = report.clone();
         let (tx, rx) = mpsc::channel();
@@ -1250,8 +1212,7 @@ fn an_update_is_fetched_from_a_holder_that_is_not_a_neighbour() {
             let d = dir(name);
             let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
             let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
-            let pinned = keys;
-            net.updates = Updates::with(&d, pinned, 2, 100, LINUX_X86_64);
+            net.updates = updates(&d, 100, LINUX_X86_64);
             net.updates.set_exe(None);
             if role == 0 {
                 net.updates.hold(m, bytes, image);
@@ -1374,7 +1335,6 @@ fn old_probe_answers_are_forgotten_and_the_list_is_bounded() {
 /// With a secret store the owner secret lives there and not in a file; a file from before moves in.
 #[test]
 fn the_owner_secret_moves_into_the_secret_store_and_stays_there() {
-    use crate::update::Updates;
     use im_simple::vault::Vault;
     use std::io;
     #[derive(Clone, Default)]
@@ -1394,14 +1354,14 @@ fn the_owner_secret_moves_into_the_secret_store_and_stays_there() {
     }
     let d = dir("upd-vault");
     fs::create_dir_all(&d).unwrap();
-    let mut early = Updates::with(&d, Vec::new(), 2, 100, im_update::WINDOWS_X86_64);
+    let mut early = Updates::with(&d, 100, im_update::WINDOWS_X86_64);
     assert!(early.owner_generate());
     let fingerprint = early.owner_fingerprint().unwrap();
     assert!(d.join("update.secret").exists());
     drop(early);
     // A store takes the file's secret and the file is removed.
     let store = Memory::default();
-    let mut u = Updates::with(&d, Vec::new(), 2, 100, im_update::WINDOWS_X86_64);
+    let mut u = Updates::with(&d, 100, im_update::WINDOWS_X86_64);
     u.use_vault(Box::new(store.clone()));
     assert_eq!(u.owner_fingerprint(), Some(fingerprint.clone()));
     assert_eq!(store.0.lock().unwrap().as_ref().map(Vec::len), Some(32));
@@ -1411,7 +1371,7 @@ fn the_owner_secret_moves_into_the_secret_store_and_stays_there() {
     assert!(!d.join("update.secret").exists());
     assert_eq!(store.0.lock().unwrap().clone(), Some(vec![0xab; 32]));
     // After a restart the store gives it back.
-    let mut again = Updates::with(&d, Vec::new(), 2, 100, im_update::WINDOWS_X86_64);
+    let mut again = Updates::with(&d, 100, im_update::WINDOWS_X86_64);
     assert!(again.owner_fingerprint().is_none());
     again.use_vault(Box::new(store));
     assert!(again.owner_fingerprint().is_some());

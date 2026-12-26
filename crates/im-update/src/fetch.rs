@@ -9,8 +9,8 @@ use alloc::vec::Vec;
 
 /// Octets of data in one answer: it fits a radio record with the headers of the session.
 pub const PART: usize = 128;
-/// A manifest is at most this long (header, count, three signatures).
-pub const MAX_MANIFEST: usize = crate::HEADER_LEN + 1 + crate::MAX_SIGNATURES * (1 + 64);
+/// A manifest is exactly this long.
+pub const MAX_MANIFEST: usize = crate::MANIFEST_LEN;
 const GET: u8 = 1;
 const DATA: u8 = 2;
 const MISSING: u8 = 3;

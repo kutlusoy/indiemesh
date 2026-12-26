@@ -1,7 +1,6 @@
 //! The settings of a board, kept in its flash so that they can be chosen when the board is
 //! flashed, without building the firmware again (IM-Radio: standalone relay). One record of
-//! 308 octets (format IMC2; the older IMC1 is still read, without its release keys, which no
-//! board uses any more) in the third sector of the NVS partition, written by the flasher (`tools/flasher`) from
+//! 308 octets in the third sector of the NVS partition, written by the flasher (`tools/flasher`) from
 //! a text file; the firmware falls back to the build settings when there is none or it is
 //! damaged.
 
@@ -9,9 +8,7 @@ use crate::Settings;
 use sha2::{Digest, Sha256};
 
 pub const LEN: usize = 308;
-const MAGIC: [u8; 4] = *b"IMC2";
-const MAGIC_V1: [u8; 4] = *b"IMC1";
-const OLD_MAX_KEYS: usize = 8;
+const MAGIC: [u8; 4] = *b"IMC1";
 
 const RELAY: u8 = 1;
 const LED_LOW: u8 = 2;
@@ -96,24 +93,18 @@ impl Record {
     /// Strict: the check, every range and every unused octet must be right, so a damaged or
     /// foreign record is never half used.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        let old = bytes.get(..4)? == MAGIC_V1;
-        if bytes.len() != LEN || (bytes[..4] != MAGIC && !old) {
+        if bytes.len() != LEN || bytes[..4] != MAGIC {
             return None;
         }
         if Sha256::digest(&bytes[..LEN - 4])[..4] != bytes[LEN - 4..] {
             return None;
         }
         let flags = bytes[4];
-        let known = RELAY | LED_LOW | AUTO_UPDATE | HAS_SEED | if old { 0 } else { HAS_SECRET };
-        if flags & !known != 0 || bytes[14..16] != [0, 0] {
-            return None;
-        }
-        if old {
-            // Threshold, key count and keys of IMC1: checked for range, then dropped.
-            if usize::from(bytes[13]) > OLD_MAX_KEYS {
-                return None;
-            }
-        } else if bytes[12..14] != [0, 0] || bytes[80..LEN - 4].iter().any(|b| *b != 0) {
+        let known = RELAY | LED_LOW | AUTO_UPDATE | HAS_SEED | HAS_SECRET;
+        if flags & !known != 0
+            || bytes[12..16] != [0, 0, 0, 0]
+            || bytes[80..LEN - 4].iter().any(|b| *b != 0)
+        {
             return None;
         }
         let record = Self {
@@ -132,8 +123,7 @@ impl Record {
                 .flatten(),
         };
         let unused_seed = flags & HAS_SEED == 0 && bytes[16..48].iter().any(|b| *b != 0);
-        let unused_secret =
-            !old && flags & HAS_SECRET == 0 && bytes[48..80].iter().any(|b| *b != 0);
+        let unused_secret = flags & HAS_SECRET == 0 && bytes[48..80].iter().any(|b| *b != 0);
         let zero_secret = record.secret == Some([0; 32]);
         let in_range = (1..=16).contains(&record.neighbours)
             && (1..=100).contains(&record.verify_per_second)
@@ -212,33 +202,12 @@ mod tests {
         let bytes = sample().encode();
         assert_eq!(
             &bytes[..16],
-            &[b'I', b'M', b'C', b'2', 0x1D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 0, 0, 0, 0]
+            &[b'I', b'M', b'C', b'1', 0x1D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 0, 0, 0, 0]
         );
         assert_eq!(bytes[16], 0x5A);
         assert_eq!(bytes[48], 0x11);
         assert_eq!(bytes[79], 0x11);
         assert_eq!(bytes[80], 0);
-    }
-
-    #[test]
-    fn an_old_record_is_read_without_its_keys() {
-        let mut old = [0u8; LEN];
-        old[..4].copy_from_slice(b"IMC1");
-        old[4] = RELAY | LED_LOW | AUTO_UPDATE | HAS_SEED;
-        old[5] = 12;
-        old[6] = 5;
-        old[7] = 8;
-        old[8..12].copy_from_slice(&3_000u32.to_be_bytes());
-        old[12] = 1;
-        old[13] = 1;
-        old[16..48].copy_from_slice(&[0x5A; 32]);
-        old[48..80].copy_from_slice(&[0x77; 32]);
-        let check = Sha256::digest(&old[..LEN - 4]);
-        old[LEN - 4..].copy_from_slice(&check[..4]);
-        let r = Record::decode(&old).unwrap();
-        assert_eq!(r.seed, Some([0x5A; 32]));
-        assert_eq!(r.secret, None);
-        assert!(r.auto_update);
     }
 
     #[test]

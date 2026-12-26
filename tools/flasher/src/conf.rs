@@ -122,7 +122,7 @@ mod tests {
         let out = record.encode();
         assert_eq!(
             out[..16],
-            [0x49, 0x4D, 0x43, 0x32, 0x1D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 0, 0, 0, 0]
+            [0x49, 0x4D, 0x43, 0x31, 0x1D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 0, 0, 0, 0]
         );
         assert!(out[16] == 0x5A && out[48] == 0x11 && out[79] == 0x11 && out[80] == 0);
     }
@@ -137,7 +137,6 @@ mod tests {
             "seed = 12",
             "mode = both",
             "neighbours",
-            "update_keys = 11",
         ] {
             assert!(parse(bad).is_err(), "{bad}");
         }

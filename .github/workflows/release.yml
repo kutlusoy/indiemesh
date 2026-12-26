@@ -54,18 +54,10 @@ jobs:
       version: ${{ steps.meta.outputs.version }}
       base: ${{ steps.meta.outputs.base }}
       prerelease: ${{ steps.meta.outputs.prerelease }}
-      update_keys: ${{ steps.keys.outputs.update_keys }}
-      update_threshold: ${{ steps.keys.outputs.update_threshold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
           persist-credentials: false
-      - name: Read the update keys
-        id: keys
-        shell: bash
-        run: |
-          python3 tools/update_keys.py check
-          python3 tools/update_keys.py env | sed -e 's/^IM_UPDATE_KEYS=/update_keys=/' -e 's/^IM_UPDATE_THRESHOLD=/update_threshold=/' >> "$GITHUB_OUTPUT"
       - name: Read the version from the tag
         id: meta
         shell: bash
@@ -176,8 +168,6 @@ jobs:
           - { name: macos-arm64, os: macos-15, target: aarch64-apple-darwin }
           - { name: macos-x86_64, os: macos-15-intel, target: x86_64-apple-darwin }
     env:
-      IM_UPDATE_KEYS: ${{ needs.prepare.outputs.update_keys }}
-      IM_UPDATE_THRESHOLD: ${{ needs.prepare.outputs.update_threshold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -312,8 +302,6 @@ jobs:
           - { name: linux-arm64, os: ubuntu-24.04-arm }
           - { name: windows-x86_64, os: windows-2025 }
     env:
-      IM_UPDATE_KEYS: ${{ needs.prepare.outputs.update_keys }}
-      IM_UPDATE_THRESHOLD: ${{ needs.prepare.outputs.update_threshold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -397,8 +385,6 @@ jobs:
     outputs:
       key: ${{ steps.sign.outputs.key }}
     env:
-      IM_UPDATE_KEYS: ${{ needs.prepare.outputs.update_keys }}
-      IM_UPDATE_THRESHOLD: ${{ needs.prepare.outputs.update_threshold }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:

@@ -368,8 +368,6 @@ fn main() -> ! {
         target: config::update::TARGET,
         board: config::update::BOARD,
         slot_size: slot_size.unwrap_or(0),
-        keys: &[],
-        threshold: 0,
         secret: record.secret.as_ref(),
     };
     let mut updater = slot_size.map(|_| Updater::new(&mut relay, policy, Slot::new(&mut storage)));

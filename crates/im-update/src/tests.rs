@@ -1,21 +1,14 @@
 extern crate std;
 
 use super::*;
-use im_core::identity::IdentityKey;
-
-fn key(n: u8) -> IdentityKey {
-    IdentityKey::from_seed(&[n; 32]).unwrap()
-}
-
-fn public(n: u8) -> [u8; 32] {
-    key(n).peer_id().unwrap().public_key()
-}
 
 fn image(len: usize) -> Vec<u8> {
     (0..len).map(|i| (i * 7 + 3) as u8).collect()
 }
 
-fn policy<'a>(keys: &'a [[u8; 32]], auto: bool) -> Policy<'a> {
+const SECRET: [u8; 32] = [7; 32];
+
+fn policy(auto: bool) -> Policy<'static> {
     Policy {
         auto_update: auto,
         version: 5,
@@ -23,74 +16,20 @@ fn policy<'a>(keys: &'a [[u8; 32]], auto: bool) -> Policy<'a> {
         target: ESP32C3,
         board: 9,
         slot_size: 2 << 20,
-        keys,
-        threshold: 2,
-        secret: None,
+        secret: Some(&SECRET),
     }
 }
 
-fn signed(manifest: &Manifest, signers: &[u8]) -> Vec<u8> {
-    let sigs: Vec<Signature> = signers
-        .iter()
-        .map(|n| (*n - 1, key(*n).sign(&manifest.signed_bytes())))
-        .collect();
-    encode(manifest, &sigs)
-}
-
-#[test]
-fn only_enough_valid_signatures_of_pinned_keys_count() {
-    let keys = [public(1), public(2), public(3)];
-    let (m, _) = Manifest::for_image(&image(10_000), 6, ESP32C3, 0).unwrap();
-    // Two of three: accepted.
-    assert!(matches!(
-        evaluate(&signed(&m, &[1, 3]), &policy(&keys, true)),
-        Ok(Verdict::Install(_))
-    ));
-    // One is not enough, and the same key twice does not count twice.
-    assert_eq!(
-        evaluate(&signed(&m, &[2]), &policy(&keys, true)),
-        Err(Error::Signatures)
-    );
-    let one = key(1).sign(&m.signed_bytes());
-    let twice = encode(&m, &[(0, one), (0, one)]);
-    assert_eq!(
-        evaluate(&twice, &policy(&keys, true)),
-        Err(Error::Signatures)
-    );
-    // A key that is not pinned, a signature over other bytes, an index out of range.
-    assert_eq!(
-        evaluate(&signed(&m, &[1, 9]), &policy(&keys, true)),
-        Err(Error::Signatures)
-    );
-    let mut other = m;
-    other.version = 7;
-    let wrong = encode(
-        &m,
-        &[
-            (0, key(1).sign(&other.signed_bytes())),
-            (1, key(2).sign(&other.signed_bytes())),
-        ],
-    );
-    assert_eq!(
-        evaluate(&wrong, &policy(&keys, true)),
-        Err(Error::Signatures)
-    );
-    let far = encode(&m, &[(0, key(1).sign(&m.signed_bytes())), (200, [0; 64])]);
-    assert_eq!(evaluate(&far, &policy(&keys, true)), Err(Error::Signatures));
-    // No pinned key: nothing can be trusted.
-    assert_eq!(
-        evaluate(&signed(&m, &[1, 2]), &policy(&[], true)),
-        Err(Error::NoKeys)
-    );
+fn signed(manifest: &Manifest) -> Vec<u8> {
+    authorize(manifest, &SECRET)
 }
 
 #[test]
 fn a_manifest_must_fit_the_board_and_be_newer() {
-    let keys = [public(1), public(2), public(3)];
     let img = image(5_000);
     let ok = |version, target, board| {
         let (m, _) = Manifest::for_image(&img, version, target, board).unwrap();
-        evaluate(&signed(&m, &[1, 2]), &policy(&keys, true))
+        evaluate(&signed(&m), &policy(true))
     };
     assert!(ok(6, ESP32C3, 0).is_ok());
     assert!(ok(6, ESP32C3, 9).is_ok());
@@ -99,62 +38,50 @@ fn a_manifest_must_fit_the_board_and_be_newer() {
     assert_eq!(ok(5, ESP32C3, 0), Err(Error::Old), "same version");
     assert_eq!(ok(4, ESP32C3, 0), Err(Error::Old), "rollback");
     let (m, _) = Manifest::for_image(&img, 6, ESP32C3, 0).unwrap();
-    let mut floor = policy(&keys, true);
+    let mut floor = policy(true);
     floor.min_version = 7;
-    assert_eq!(evaluate(&signed(&m, &[1, 2]), &floor), Err(Error::Old));
-    let mut small = policy(&keys, true);
+    assert_eq!(evaluate(&signed(&m), &floor), Err(Error::Old));
+    let mut small = policy(true);
     small.slot_size = 4_000;
-    assert_eq!(evaluate(&signed(&m, &[1, 2]), &small), Err(Error::TooBig));
+    assert_eq!(evaluate(&signed(&m), &small), Err(Error::TooBig));
 }
 
 #[test]
 fn a_board_without_auto_update_is_only_told() {
-    let keys = [public(1), public(2)];
     let (m, _) = Manifest::for_image(&image(3_000), 6, ESP32C3, 0).unwrap();
-    let bytes = signed(&m, &[1, 2]);
-    assert_eq!(
-        evaluate(&bytes, &policy(&keys, false)),
-        Ok(Verdict::Notify(m))
-    );
-    assert_eq!(
-        evaluate(&bytes, &policy(&keys, true)),
-        Ok(Verdict::Install(m))
-    );
-    // An unsigned manifest is refused whatever the setting says.
-    let bad = encode(&m, &[(0, [1; 64]), (1, [2; 64])]);
-    assert_eq!(
-        evaluate(&bad, &policy(&keys, false)),
-        Err(Error::Signatures)
-    );
+    let bytes = signed(&m);
+    assert_eq!(evaluate(&bytes, &policy(false)), Ok(Verdict::Notify(m)));
+    assert_eq!(evaluate(&bytes, &policy(true)), Ok(Verdict::Install(m)));
+    // A manifest with another tag is refused whatever the setting says.
+    let mut bad = bytes.clone();
+    bad[HEADER_LEN] ^= 1;
+    assert_eq!(evaluate(&bad, &policy(false)), Err(Error::Tag));
+    let mut none = policy(true);
+    none.secret = None;
+    assert_eq!(evaluate(&bytes, &none), Err(Error::NoSecret));
 }
 
 #[test]
 fn the_manifest_decoder_is_strict() {
     let (m, _) = Manifest::for_image(&image(100), 6, ESP32C3, 0).unwrap();
-    let bytes = signed(&m, &[1, 2]);
-    assert_eq!(decode(&bytes).unwrap().0, m);
+    let bytes = signed(&m);
+    assert_eq!(manifest_of(&bytes), Ok(m));
     for cut in 0..bytes.len() {
-        assert!(decode(&bytes[..cut]).is_err(), "cut {cut}");
+        assert!(manifest_of(&bytes[..cut]).is_err(), "cut {cut}");
     }
     let mut long = bytes.clone();
     long.push(0);
-    assert!(decode(&long).is_err());
+    assert!(manifest_of(&long).is_err());
     for at in [0, 4, 16] {
         let mut bad = bytes.clone();
         bad[at] ^= 1;
-        assert!(decode(&bad).is_err(), "octet {at}");
+        assert!(manifest_of(&bad).is_err(), "octet {at}");
     }
-    // Size zero or beyond the limit, no or too many signatures.
     for size in [0u32, MAX_IMAGE + 1] {
         let mut bad = bytes.clone();
         bad[12..16].copy_from_slice(&size.to_be_bytes());
-        assert!(decode(&bad).is_err());
+        assert!(manifest_of(&bad).is_err());
     }
-    let mut none = bytes[..HEADER_LEN].to_vec();
-    none.push(0);
-    assert!(decode(&none).is_err());
-    let four = encode(&m, &[(0, [0; 64]); 4]);
-    assert_eq!(decode(&four).unwrap().1.len(), MAX_SIGNATURES);
 }
 
 #[test]
@@ -216,7 +143,7 @@ fn a_pinned_manifest_has_a_fixed_form() {
     assert_eq!(h.len(), HEADER_LEN);
     assert_eq!(
         &h[..17],
-        b"IMUP\x01\x01\x02\x03\x04\x04\x05\x06\x00\x07\x08\x09\x0c"
+        b"IMUP\x02\x01\x02\x03\x04\x04\x05\x06\x00\x07\x08\x09\x0c"
     );
     assert!(h[17..49].iter().all(|b| *b == 0xAA) && h[49..].iter().all(|b| *b == 0xBB));
 }
@@ -228,7 +155,7 @@ mod fetch_tests {
     fn held(len: usize, version: u32) -> (Held, Vec<u8>) {
         let img = image(len);
         let (m, list) = Manifest::for_image(&img, version, ESP32C3, 0).unwrap();
-        let bytes = signed(&m, &[1, 2]);
+        let bytes = signed(&m);
         (Held::new(bytes, list, img.clone()).unwrap(), img)
     }
 
@@ -254,9 +181,8 @@ mod fetch_tests {
 
     #[test]
     fn a_window_of_questions_fetches_the_image_despite_losses_and_disorder() {
-        let keys = [public(1), public(2), public(3)];
         let (server, img) = held(CHUNK * 3 + 77, 6);
-        let mut client = Client::new(policy(&keys, true));
+        let mut client = Client::new(policy(true));
         let mut written = Vec::new();
         let mut round = 0usize;
         let mut done = false;
@@ -290,9 +216,8 @@ mod fetch_tests {
 
     #[test]
     fn an_image_arrives_whole_when_auto_update_is_on() {
-        let keys = [public(1), public(2), public(3)];
         let (server, img) = held(CHUNK * 3 + 77, 6);
-        let mut client = Client::new(policy(&keys, true));
+        let mut client = Client::new(policy(true));
         let (done, written) = run(&mut client, &server);
         assert!(matches!(done, Ok(Progress::Complete(m)) if m.version == 6));
         assert_eq!(written, img);
@@ -302,10 +227,9 @@ mod fetch_tests {
 
     #[test]
     fn an_interrupted_download_goes_on_where_it_stopped() {
-        let keys = [public(1), public(2), public(3)];
         let (server, img) = held(CHUNK * 4 + 77, 6);
         // The first run is cut off after two chunks; what a device keeps: manifest, list, chunks.
-        let mut first = Client::new(policy(&keys, true));
+        let mut first = Client::new(policy(true));
         let mut kept = Vec::new();
         while kept.len() < CHUNK * 2 {
             let get = first.request().unwrap();
@@ -318,8 +242,7 @@ mod fetch_tests {
         let (manifest, list) = (first.manifest_bytes().to_vec(), first.list_bytes().to_vec());
         // A half chunk at the end is ignored.
         kept.extend_from_slice(&[9; 100]);
-        let (mut second, taken) =
-            Client::resume(policy(&keys, true), &manifest, &list, &kept).unwrap();
+        let (mut second, taken) = Client::resume(policy(true), &manifest, &list, &kept).unwrap();
         assert_eq!(taken, CHUNK * 2);
         let (done, written) = run(&mut second, &server);
         assert!(matches!(done, Ok(Progress::Complete(m)) if m.version == 6));
@@ -329,15 +252,16 @@ mod fetch_tests {
         // Damaged, unsigned or no longer newer: no resume.
         let mut bad = kept.clone();
         bad[5] ^= 1;
-        assert!(Client::resume(policy(&keys, true), &manifest, &list, &bad).is_none());
-        let other = [public(7), public(8), public(9)];
-        assert!(Client::resume(policy(&other, true), &manifest, &list, &kept).is_none());
-        let mut newer = policy(&keys, true);
+        assert!(Client::resume(policy(true), &manifest, &list, &bad).is_none());
+        let mut other = policy(true);
+        other.secret = Some(&[9; 32]);
+        assert!(Client::resume(other, &manifest, &list, &kept).is_none());
+        let mut newer = policy(true);
         newer.version = 6;
         assert!(Client::resume(newer, &manifest, &list, &kept).is_none());
         // Everything in but the last chunk: the last one is asked for again.
         let all = &img[..CHUNK * 4];
-        let (mut last, taken) = Client::resume(policy(&keys, true), &manifest, &list, all).unwrap();
+        let (mut last, taken) = Client::resume(policy(true), &manifest, &list, all).unwrap();
         assert_eq!(taken, CHUNK * 4);
         assert!(last.request().is_some());
         let (done, _) = run(&mut last, &server);
@@ -346,9 +270,8 @@ mod fetch_tests {
 
     #[test]
     fn without_auto_update_nothing_is_fetched_until_the_owner_confirms() {
-        let keys = [public(1), public(2)];
         let (server, img) = held(5_000, 6);
-        let mut client = Client::new(policy(&keys, false));
+        let mut client = Client::new(policy(false));
         let (stopped, written) = run(&mut client, &server);
         assert!(matches!(stopped, Ok(Progress::Available(m)) if m.version == 6));
         assert!(written.is_empty());
@@ -364,9 +287,8 @@ mod fetch_tests {
 
     #[test]
     fn a_neighbour_that_lies_is_noticed_and_another_one_finishes_the_job() {
-        let keys = [public(1), public(2)];
         let (honest, img) = held(CHUNK + 500, 6);
-        let mut client = Client::new(policy(&keys, true));
+        let mut client = Client::new(policy(true));
         let mut written = Vec::new();
         let mut spoiled = false;
         while let Some(get) = client.request() {
@@ -399,9 +321,8 @@ mod fetch_tests {
 
     #[test]
     fn answers_that_do_not_fit_the_question_are_refused() {
-        let keys = [public(1), public(2)];
         let (server, _) = held(CHUNK + 10, 6);
-        let mut client = Client::new(policy(&keys, true));
+        let mut client = Client::new(policy(true));
         let get = client.request().unwrap();
         let good = server.serve(&get);
         // Another part, another kind, a short part, a missing object.
@@ -443,17 +364,17 @@ mod fetch_tests {
     }
 
     #[test]
-    fn an_old_or_unsigned_manifest_stops_the_fetch_at_once() {
-        let keys = [public(1), public(2)];
+    fn an_old_or_foreign_manifest_stops_the_fetch_at_once() {
         let (server, _) = held(1_000, 5);
-        let mut client = Client::new(policy(&keys, true));
+        let mut client = Client::new(policy(true));
         let (stopped, written) = run(&mut client, &server);
         assert_eq!(stopped, Err(Error::Old));
         assert!(written.is_empty());
         let (server, _) = held(1_000, 6);
-        let other_keys = [public(7), public(8)];
-        let mut client = Client::new(policy(&other_keys, true));
-        assert_eq!(run(&mut client, &server).0, Err(Error::Signatures));
+        let mut other = policy(true);
+        other.secret = Some(&[9; 32]);
+        let mut client = Client::new(other);
+        assert_eq!(run(&mut client, &server).0, Err(Error::Tag));
     }
 
     #[test]
@@ -507,8 +428,6 @@ mod announce_tests {
             target,
             board,
             slot_size: 1 << 20,
-            keys: &[],
-            threshold: 1,
             secret: None,
         }
     }
@@ -559,7 +478,7 @@ fn an_image_in_flash_is_served_like_one_in_memory() {
     use crate::fetch::{serve_stored, Get, Held, Kind, PART};
     let image: Vec<u8> = (0..20_000u32).map(|i| (i * 13 + 5) as u8).collect();
     let (m, list) = Manifest::for_image(&image, 7, ESP32C3, 0).unwrap();
-    let bytes = encode(&m, &[(0, [3u8; 64])]);
+    let bytes = signed(&m);
     let held = Held::new(bytes.clone(), list.clone(), image.clone()).unwrap();
     let mut read = |offset: u32, out: &mut [u8]| {
         let from = offset as usize;
@@ -603,13 +522,7 @@ fn a_board_goes_on_from_the_chunks_in_its_slot() {
     use crate::fetch::{Client, Held, Progress};
     let image: Vec<u8> = (0..20_000u32).map(|i| (i * 23 + 1) as u8).collect();
     let (m, list) = Manifest::for_image(&image, 7, ESP32C3, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, key(n + 31).sign(&m.signed_bytes())))
-        .collect();
-    let bytes = encode(&m, &sigs);
-    let keys: Vec<[u8; 32]> = (0..3u8)
-        .map(|n| key(n + 31).peer_id().unwrap().public_key())
-        .collect();
+    let bytes = signed(&m);
     let policy = Policy {
         auto_update: false,
         version: 1,
@@ -617,9 +530,7 @@ fn a_board_goes_on_from_the_chunks_in_its_slot() {
         target: ESP32C3,
         board: 0,
         slot_size: 1 << 20,
-        keys: &keys,
-        threshold: 2,
-        secret: None,
+        secret: Some(&SECRET),
     };
     let held = Held::new(bytes.clone(), list, image.clone()).unwrap();
     // The slot holds two good chunks, then a damaged one.
@@ -678,8 +589,6 @@ mod owner {
             target: ESP32C3,
             board: 9,
             slot_size: 2 << 20,
-            keys: &[],
-            threshold: 0,
             secret: Some(secret),
         }
     }
@@ -695,7 +604,7 @@ mod owner {
         let img = b"IndieMesh test image (not firmware)\n";
         let (m, _) = Manifest::for_image(img, 2000, ESP32C6, 0).unwrap();
         let wire = authorize(&m, &SECRET);
-        assert_eq!(wire.len(), OWNER_LEN);
+        assert_eq!(wire.len(), MANIFEST_LEN);
         assert_eq!(wire.len(), 113);
         assert_eq!(
             hex(&wire[HEADER_LEN..]),
@@ -732,10 +641,7 @@ mod owner {
     #[test]
     fn another_secret_or_a_changed_octet_is_refused() {
         let wire = authorize(&manifest(6), &SECRET);
-        assert_eq!(
-            evaluate(&wire, &owner_policy(&[7; 32])),
-            Err(Error::Signatures)
-        );
+        assert_eq!(evaluate(&wire, &owner_policy(&[7; 32])), Err(Error::Tag));
         for i in 0..wire.len() {
             let mut bad = wire.clone();
             bad[i] ^= 1;
@@ -751,15 +657,6 @@ mod owner {
             evaluate(&longer, &owner_policy(&SECRET)),
             Err(Error::Malformed)
         );
-    }
-
-    #[test]
-    fn a_board_with_a_secret_takes_no_signed_manifest_and_the_reverse() {
-        let keys = [public(1), public(2)];
-        let signed_wire = signed(&manifest(6), &[1, 2]);
-        assert!(evaluate(&signed_wire, &owner_policy(&SECRET)).is_err());
-        let wire = authorize(&manifest(6), &SECRET);
-        assert!(evaluate(&wire, &policy(&keys, true)).is_err());
     }
 
     #[test]

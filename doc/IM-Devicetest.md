@@ -72,7 +72,7 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] A remembered link can be forgotten.
 - [ ] Contact permissions: choose a contact, switch "May forward traffic for me" on, close the app and open it again: the switch is still on. Off again: the contact is not used as a relay.
 - [ ] Recent events: connect to a node, then see "connected to ..." at the top of the list; close the link on the other side and see "link closed".
-- [ ] Updates (PC with release keys in its build): the state shows `idle` with the version; with automatic updates off and an announcement in reach it shows the newer version and a button to fetch; Windows, macOS and Android show only the reminder, without the switch.
+- [ ] Updates (PC with an owner secret): the state shows `idle` with the version; with automatic updates off and an announcement in reach it shows the newer version and a button to fetch; Windows, macOS and Android show only the reminder, without the switch.
 - [ ] Versions: the connection list shows the version behind each neighbour (`v0.1.0`), also for a standalone board once it has linked.
 
 ## 8b. ESP32 boards and the flasher

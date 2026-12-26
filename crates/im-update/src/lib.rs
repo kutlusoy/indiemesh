@@ -1,48 +1,42 @@
-//! Signed firmware updates (IM-Radio: updates over the air). A manifest names one image by its
-//! hashes and is signed by release keys that the firmware pins; the image comes in chunks that
-//! are checked against a hash list one by one, so any neighbour may serve them. Nothing here
-//! touches flash or the radio: it only says whether an image may be installed and whether the
-//! bytes that arrive are the ones that were signed.
+//! Updates over the air (IM-Radio: updates over the air, owner secret). A manifest names one
+//! image by its hashes and carries the HMAC tag that the owner's secret makes over it; the image
+//! comes in chunks that are checked against a hash list one by one, so any neighbour may serve
+//! them. Nothing here touches flash or the radio: it only says whether an image may be installed
+//! and whether the bytes that arrive are the ones the owner authorized.
 //!
 //! The same for every device, boards and programs alike. The owner decides: with
 //! `Policy::auto_update` on the device installs by itself (`Verdict::Install`); off, which is the
 //! default everywhere, the manifest is still checked and reported (`Verdict::Notify`) and the
-//! owner installs by hand (a confirmation, then `Download` as for an automatic one).
+//! owner installs by hand (a confirmation, then `Download` as for an automatic one). A device
+//! without the owner secret takes nothing.
 
 #![no_std]
 
 extern crate alloc;
 
 use alloc::vec::Vec;
-use im_core::identity::{PeerId, SIGNATURE_LEN};
 use sha2::{Digest, Sha256};
 
-const LABEL: &[u8] = b"IndieMesh/IM-0060/v1/update:";
+const LABEL: &[u8] = b"IndieMesh/IM-0060/v2/update:";
 const MAGIC: [u8; 4] = *b"IMUP";
-const FORMAT: u8 = 1;
-/// The owner-authorized profile: the same header, then a 32 octet HMAC-SHA256 tag instead of
-/// signatures (IM-Radio: updates over the air, owner secret).
-const FORMAT_OWNER: u8 = 2;
-const OWNER_LABEL: &[u8] = b"IndieMesh/IM-0060/v2/update:";
-/// Octets of an owner-authorized manifest: the header and the tag.
-pub const OWNER_LEN: usize = HEADER_LEN + 32;
-/// Octets of the signed part of a manifest.
+const FORMAT: u8 = 2;
+/// Octets of the header of a manifest, which the tag covers.
 pub const HEADER_LEN: usize = 4 + 1 + 4 + 1 + 2 + 4 + 1 + 32 + 32;
+/// Octets of a manifest: the header and the 32 octet tag.
+pub const MANIFEST_LEN: usize = HEADER_LEN + 32;
 /// Chunks are 4 KiB: a flash sector, and a record of the sessions carries one.
 pub const CHUNK_LOG2: u8 = 12;
 pub const CHUNK: usize = 1 << CHUNK_LOG2;
 /// The largest image: 64 MiB, 16384 chunks, a 512 KiB hash list. A board checks the size against
 /// its image slot first, so it never reads a list larger than that slot allows.
 pub const MAX_IMAGE: u32 = 64 << 20;
-pub const MAX_SIGNATURES: usize = 3;
-pub const MAX_KEYS: usize = 8;
 
 pub const ESP32C2: u8 = 1;
 pub const ESP32C3: u8 = 2;
 pub const ESP32C5: u8 = 3;
 pub const ESP32C6: u8 = 4;
 pub const ESP32C61: u8 = 5;
-/// Programs of the desktop and the phone: the same manifest, signatures and chunk checks.
+/// Programs of the desktop and the phone: the same manifest, tag and chunk checks.
 pub const LINUX_X86_64: u8 = 16;
 pub const LINUX_AARCH64: u8 = 17;
 pub const WINDOWS_X86_64: u8 = 18;
@@ -53,8 +47,8 @@ pub const ANDROID: u8 = 20;
 pub enum Error {
     /// The manifest, a chunk or the list is not what the format allows.
     Malformed,
-    /// Fewer valid signatures from distinct pinned keys than the threshold.
-    Signatures,
+    /// The tag is not the one the owner secret makes.
+    Tag,
     /// The image is for another kind of device (chip or system).
     Target,
     /// The image is for another board.
@@ -63,8 +57,8 @@ pub enum Error {
     Old,
     /// Larger than the image slot or the format allows.
     TooBig,
-    /// No release key is pinned, so no update can be trusted.
-    NoKeys,
+    /// The device has no owner secret, so no update can be trusted.
+    NoSecret,
     /// A chunk or the whole image does not match its hash.
     Hash,
 }
@@ -83,17 +77,11 @@ pub struct Manifest {
     pub image_hash: [u8; 32],
 }
 
-pub type Signature = (u8, [u8; SIGNATURE_LEN]);
-
 impl Manifest {
     fn header(&self) -> [u8; HEADER_LEN] {
-        self.header_of(FORMAT)
-    }
-
-    fn header_of(&self, format: u8) -> [u8; HEADER_LEN] {
         let mut out = [0u8; HEADER_LEN];
         out[..4].copy_from_slice(&MAGIC);
-        out[4] = format;
+        out[4] = FORMAT;
         out[5..9].copy_from_slice(&self.version.to_be_bytes());
         out[9] = self.target;
         out[10..12].copy_from_slice(&self.board.to_be_bytes());
@@ -101,14 +89,6 @@ impl Manifest {
         out[16] = CHUNK_LOG2;
         out[17..49].copy_from_slice(&self.list_hash);
         out[49..81].copy_from_slice(&self.image_hash);
-        out
-    }
-
-    /// The bytes a release key signs.
-    pub fn signed_bytes(&self) -> Vec<u8> {
-        let mut out = Vec::with_capacity(LABEL.len() + HEADER_LEN);
-        out.extend_from_slice(LABEL);
-        out.extend_from_slice(&self.header());
         out
     }
 
@@ -145,7 +125,7 @@ impl Manifest {
     }
 }
 
-fn hmac(key: &[u8; 32], label: &[u8], header: &[u8]) -> [u8; 32] {
+fn hmac(key: &[u8; 32], header: &[u8]) -> [u8; 32] {
     let mut inner_pad = [0x36; 64];
     let mut outer_pad = [0x5c; 64];
     for (i, byte) in key.iter().enumerate() {
@@ -154,7 +134,7 @@ fn hmac(key: &[u8; 32], label: &[u8], header: &[u8]) -> [u8; 32] {
     }
     let mut inner = Sha256::new();
     inner.update(inner_pad);
-    inner.update(label);
+    inner.update(LABEL);
     inner.update(header);
     let mut outer = Sha256::new();
     outer.update(outer_pad);
@@ -162,27 +142,24 @@ fn hmac(key: &[u8; 32], label: &[u8], header: &[u8]) -> [u8; 32] {
     outer.finalize().into()
 }
 
-/// An owner-authorized manifest: the header with format 2 and the tag that the owner secret
-/// makes over it (113 octets). Anybody holding the secret can make one.
+/// The manifest as the owner authorizes it: the header and the tag that the owner secret makes
+/// over it (113 octets). Anybody holding the secret can make one.
 pub fn authorize(manifest: &Manifest, secret: &[u8; 32]) -> Vec<u8> {
-    let header = manifest.header_of(FORMAT_OWNER);
-    let mut out = Vec::with_capacity(OWNER_LEN);
+    let header = manifest.header();
+    let mut out = Vec::with_capacity(MANIFEST_LEN);
     out.extend_from_slice(&header);
-    out.extend_from_slice(&hmac(secret, OWNER_LABEL, &header));
+    out.extend_from_slice(&hmac(secret, &header));
     out
 }
 
-/// The manifest of either format, with nothing checked yet: a chunk or a list is asked for by
-/// what it says, and only `evaluate` trusts it.
+/// Strict: exactly 113 octets. Nothing is checked yet but the shape: a chunk or a list is asked
+/// for by what the manifest says, and only `evaluate` trusts it.
 pub fn manifest_of(bytes: &[u8]) -> Result<Manifest, Error> {
-    if bytes.len() == OWNER_LEN {
-        return decode_owner(bytes).map(|(m, _)| m);
+    if bytes.len() != MANIFEST_LEN {
+        return Err(Error::Malformed);
     }
-    decode(bytes).map(|(m, _)| m)
-}
-
-fn parse_header(header: &[u8], format: u8) -> Result<Manifest, Error> {
-    if header[..4] != MAGIC || header[4] != format || header[16] != CHUNK_LOG2 {
+    let header = &bytes[..HEADER_LEN];
+    if header[..4] != MAGIC || header[4] != FORMAT || header[16] != CHUNK_LOG2 {
         return Err(Error::Malformed);
     }
     let manifest = Manifest {
@@ -199,54 +176,7 @@ fn parse_header(header: &[u8], format: u8) -> Result<Manifest, Error> {
     Ok(manifest)
 }
 
-/// Strict: exactly 113 octets, format 2.
-pub fn decode_owner(bytes: &[u8]) -> Result<(Manifest, [u8; 32]), Error> {
-    if bytes.len() != OWNER_LEN {
-        return Err(Error::Malformed);
-    }
-    let manifest = parse_header(&bytes[..HEADER_LEN], FORMAT_OWNER)?;
-    let tag = bytes[HEADER_LEN..]
-        .try_into()
-        .map_err(|_| Error::Malformed)?;
-    Ok((manifest, tag))
-}
-
-/// The manifest followed by up to three signatures: a count, then key index and signature each.
-pub fn encode(manifest: &Manifest, signatures: &[Signature]) -> Vec<u8> {
-    let mut out = Vec::with_capacity(HEADER_LEN + 1 + signatures.len() * (1 + SIGNATURE_LEN));
-    out.extend_from_slice(&manifest.header());
-    let signatures = &signatures[..signatures.len().min(MAX_SIGNATURES)];
-    out.push(signatures.len() as u8);
-    for (index, signature) in signatures {
-        out.push(*index);
-        out.extend_from_slice(signature);
-    }
-    out
-}
-
-/// Strict: every octet is accounted for.
-pub fn decode(bytes: &[u8]) -> Result<(Manifest, Vec<Signature>), Error> {
-    let header = bytes.get(..HEADER_LEN).ok_or(Error::Malformed)?;
-    let manifest = parse_header(header, FORMAT)?;
-    let count = usize::from(*bytes.get(HEADER_LEN).ok_or(Error::Malformed)?);
-    if count == 0
-        || count > MAX_SIGNATURES
-        || bytes.len() != HEADER_LEN + 1 + count * (1 + SIGNATURE_LEN)
-    {
-        return Err(Error::Malformed);
-    }
-    let mut signatures = Vec::with_capacity(count);
-    for n in 0..count {
-        let at = HEADER_LEN + 1 + n * (1 + SIGNATURE_LEN);
-        let signature = bytes[at + 1..at + 1 + SIGNATURE_LEN]
-            .try_into()
-            .map_err(|_| Error::Malformed)?;
-        signatures.push((bytes[at], signature));
-    }
-    Ok((manifest, signatures))
-}
-
-/// What the running board knows and what its owner chose.
+/// What the running device knows and what its owner chose.
 #[derive(Clone, Copy, Debug)]
 pub struct Policy<'a> {
     /// Install on its own. Off (the default): a valid newer image is only reported and the
@@ -258,11 +188,7 @@ pub struct Policy<'a> {
     pub target: u8,
     pub board: u16,
     pub slot_size: u32,
-    /// The pinned release keys (at most `MAX_KEYS`) and how many distinct ones must sign.
-    pub keys: &'a [[u8; 32]],
-    pub threshold: usize,
-    /// The owner secret of a board that takes only owner-authorized manifests (format 2). With
-    /// a secret the keys are not used, and a manifest of format 1 is refused.
+    /// The owner secret. Without it nothing is accepted.
     pub secret: Option<&'a [u8; 32]>,
 }
 
@@ -274,13 +200,16 @@ pub enum Verdict {
     Notify(Manifest),
 }
 
-/// Checks a manifest against the policy. The signatures come first, so nothing about an
-/// unsigned manifest is acted on.
+/// Checks a manifest against the policy. The tag comes first, so nothing about an
+/// unauthorized manifest is acted on.
 pub fn evaluate(bytes: &[u8], policy: &Policy<'_>) -> Result<Verdict, Error> {
-    let manifest = match policy.secret {
-        Some(secret) => verify_owner(bytes, secret)?,
-        None => verify_signed(bytes, policy)?,
-    };
+    use subtle::ConstantTimeEq;
+    let secret = policy.secret.ok_or(Error::NoSecret)?;
+    let manifest = manifest_of(bytes)?;
+    let expected = hmac(secret, &bytes[..HEADER_LEN]);
+    if !bool::from(expected.ct_eq(&bytes[HEADER_LEN..])) {
+        return Err(Error::Tag);
+    }
     if manifest.target != policy.target {
         return Err(Error::Target);
     }
@@ -298,49 +227,6 @@ pub fn evaluate(bytes: &[u8], policy: &Policy<'_>) -> Result<Verdict, Error> {
     } else {
         Verdict::Notify(manifest)
     })
-}
-
-/// The manifest is of format 2 and its tag is the one the secret makes. A board with a secret
-/// takes nothing else, and no secret is no way to take this format.
-fn verify_owner(bytes: &[u8], secret: &[u8; 32]) -> Result<Manifest, Error> {
-    use subtle::ConstantTimeEq;
-    let (manifest, tag) = decode_owner(bytes)?;
-    let expected = hmac(secret, OWNER_LABEL, &bytes[..HEADER_LEN]);
-    if bool::from(expected.ct_eq(&tag)) {
-        Ok(manifest)
-    } else {
-        Err(Error::Signatures)
-    }
-}
-
-fn verify_signed(bytes: &[u8], policy: &Policy<'_>) -> Result<Manifest, Error> {
-    let (manifest, signatures) = decode(bytes)?;
-    if policy.keys.is_empty() || policy.keys.len() > MAX_KEYS || policy.threshold == 0 {
-        return Err(Error::NoKeys);
-    }
-    let signed = manifest.signed_bytes();
-    let mut used = [false; MAX_KEYS];
-    let mut valid = 0;
-    for (index, signature) in &signatures {
-        let index = usize::from(*index);
-        let Some(key) = policy.keys.get(index) else {
-            continue;
-        };
-        if used[index] {
-            continue;
-        }
-        let ok = PeerId::from_public_key(key)
-            .ok()
-            .is_some_and(|peer| peer.verify(&signed, signature).is_ok());
-        if ok {
-            used[index] = true;
-            valid += 1;
-        }
-    }
-    if valid < policy.threshold {
-        return Err(Error::Signatures);
-    }
-    Ok(manifest)
 }
 
 /// The chunks of one image arriving in order, each checked before it is written.

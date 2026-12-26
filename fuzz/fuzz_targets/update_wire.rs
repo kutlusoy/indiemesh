@@ -1,7 +1,7 @@
 #![no_main]
 use im_update::{
     announce::Announcement,
-    decode,
+    manifest_of,
     fetch::{serve_stored, Client, Get, Reply},
     Policy, ESP32C3,
 };
@@ -10,7 +10,7 @@ use libfuzzer_sys::fuzz_target;
 // What a neighbour can send to a device that updates: manifests, announcements, questions and
 // answers of the transport, and the records a board keeps in its flash.
 fuzz_target!(|data: &[u8]| {
-    let _ = decode(data);
+    let _ = manifest_of(data);
     let _ = Announcement::decode(data);
     let _ = im_relay::kept::decode(data);
     let _ = im_relay::config::Record::decode(data);
@@ -22,7 +22,7 @@ fuzz_target!(|data: &[u8]| {
         let _ = serve_stored(data, &get, &mut read);
     }
     // Answers that do not belong to the question are refused, never trusted.
-    let keys = [[1u8; 32]];
+    let secret = [1u8; 32];
     let policy = Policy {
         auto_update: true,
         version: 1,
@@ -30,8 +30,7 @@ fuzz_target!(|data: &[u8]| {
         target: ESP32C3,
         board: 0,
         slot_size: 1 << 20,
-        keys: &keys,
-        threshold: 1,
+        secret: Some(&secret),
     };
     let mut client = Client::new(policy);
     if let Some(reply) = Reply::decode(data) {

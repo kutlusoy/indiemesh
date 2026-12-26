@@ -30,6 +30,8 @@ const INFO: Info = Info {
 };
 const WAIT: Duration = Duration::from_secs(8);
 
+const OWNER: [u8; 32] = [5; 32];
+
 fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
     getrandom::fill(out).map_err(|_| EntropyError)
 }
@@ -181,53 +183,30 @@ fn with_auto_update_off_a_relay_only_reports_the_image() {
     assert!(written.is_empty());
 }
 
-/// The owner secret is all a board needs: the image comes over the radio and installs.
-#[test]
-fn a_relay_installs_an_image_its_owner_authorized() {
-    let (status, written) = fetch_with(true, false, Some(([5; 32], [5; 32])));
-    assert!(matches!(status, Status::Ready(_)));
-    assert_eq!(written.len(), 20_000);
-    let (status, written) = fetch_with(false, false, Some(([5; 32], [5; 32])));
-    assert!(matches!(status, Status::Available(m) if m.version == 9));
-    assert!(written.is_empty());
-}
-
 /// A neighbour that holds nothing answers that it lacks the image; the relay goes on to the
 /// neighbour that has it instead of waiting for the silent one.
 #[test]
 fn a_relay_skips_a_neighbour_that_lacks_the_image() {
-    let (status, written) = fetch_with(true, true, None);
+    let (status, written) = fetch_with(true, true);
     assert!(matches!(status, Status::Ready(_)));
     assert_eq!(written.len(), 20_000);
 }
 
 fn fetch(auto: bool) -> (Status, Vec<u8>) {
-    fetch_with(auto, false, None)
+    fetch_with(auto, false)
 }
 
-/// The owner authorizes with the first secret, the board holds the second.
-fn fetch_with(auto: bool, decoy: bool, owner: Option<([u8; 32], [u8; 32])>) -> (Status, Vec<u8>) {
+fn fetch_with(auto: bool, decoy: bool) -> (Status, Vec<u8>) {
     use im_app::{Event, TopicId};
     use im_update::{
         announce::{topic, Announcement},
         fetch::{Get, Held, Reply},
         Manifest, Policy, ESP32C3,
     };
-    let signers = [key(11), key(12), key(13)];
     let image: Vec<u8> = (0..20_000u32).map(|i| (i * 31 + 5) as u8).collect();
     let (m, list) = Manifest::for_image(&image, 9, ESP32C3, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let manifest = match &owner {
-        Some((secret, _)) => im_update::authorize(&m, secret),
-        None => im_update::encode(&m, &sigs),
-    };
+    let manifest = im_update::authorize(&m, &OWNER);
     let held = Held::new(manifest, list, image.clone()).unwrap();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
     let policy = Policy {
         auto_update: auto,
         version: 1,
@@ -235,9 +214,7 @@ fn fetch_with(auto: bool, decoy: bool, owner: Option<([u8; 32], [u8; 32])>) -> (
         target: ESP32C3,
         board: 0,
         slot_size: 1 << 20,
-        keys: Box::leak(keys.into_boxed_slice()),
-        threshold: 2,
-        secret: owner.map(|(_, board)| &*Box::leak(Box::new(board))),
+        secret: Some(&OWNER),
     };
 
     let air = Medium::default();
@@ -325,7 +302,6 @@ fn a_relay_ignores_announcements_that_are_not_for_it() {
     let relay_port = Port(dongle(&air));
     let handle = thread::spawn(move || {
         let mut relay = Relay::new(key(3), settings(), relay_port, entropy, 1 << 18).unwrap();
-        let keys = [[1u8; 32]];
         let policy = Policy {
             auto_update: true,
             version: 5,
@@ -333,9 +309,7 @@ fn a_relay_ignores_announcements_that_are_not_for_it() {
             target: ESP32C3,
             board: 0,
             slot_size: 1 << 20,
-            keys: &keys,
-            threshold: 1,
-            secret: None,
+            secret: Some(&OWNER),
         };
         let mut updater = Updater::new(&mut relay, policy, Slot(Vec::new()));
         let start = Instant::now();
@@ -390,20 +364,9 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
         fetch::{Client, Progress, Reply},
         Manifest, Policy, ESP32C3,
     };
-    let signers = [key(11), key(12)];
     let image: Vec<u8> = (0..20_000u32).map(|i| (i * 17 + 9) as u8).collect();
     let (m, _) = Manifest::for_image(&image, 9, ESP32C3, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let manifest = im_update::encode(&m, &sigs);
-    let keys: &'static [[u8; 32]] = Box::leak(
-        signers
-            .iter()
-            .map(|k| k.peer_id().unwrap().public_key())
-            .collect::<Vec<_>>()
-            .into_boxed_slice(),
-    );
+    let manifest = im_update::authorize(&m, &OWNER);
     let on_board = Policy {
         auto_update: false,
         version: 9,
@@ -411,9 +374,7 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
         target: ESP32C3,
         board: 0,
         slot_size: 1 << 20,
-        keys,
-        threshold: 2,
-        secret: None,
+        secret: Some(&OWNER),
     };
     let air = Medium::default();
     let stop = Arc::new(AtomicBool::new(false));
@@ -501,20 +462,9 @@ fn a_board_goes_on_with_a_download_after_a_restart() {
         fetch::{Get, Held, Kind},
         Manifest, Policy, CHUNK, ESP32C3,
     };
-    let signers = [key(11), key(12)];
     let image: Vec<u8> = (0..30_000u32).map(|i| (i * 29 + 3) as u8).collect();
     let (m, list) = Manifest::for_image(&image, 9, ESP32C3, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let held = Held::new(im_update::encode(&m, &sigs), list, image.clone()).unwrap();
-    let keys: &'static [[u8; 32]] = Box::leak(
-        signers
-            .iter()
-            .map(|k| k.peer_id().unwrap().public_key())
-            .collect::<Vec<_>>()
-            .into_boxed_slice(),
-    );
+    let held = Held::new(im_update::authorize(&m, &OWNER), list, image.clone()).unwrap();
     let policy = Policy {
         auto_update: true,
         version: 1,
@@ -522,9 +472,7 @@ fn a_board_goes_on_with_a_download_after_a_restart() {
         target: ESP32C3,
         board: 0,
         slot_size: 1 << 20,
-        keys,
-        threshold: 2,
-        secret: None,
+        secret: Some(&OWNER),
     };
     let announcement = Announcement {
         version: 9,

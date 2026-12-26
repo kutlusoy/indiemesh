@@ -47,7 +47,7 @@ const REPEATS: u8 = 6;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum State {
-    /// No release key is pinned in this build, or no update exists for this system.
+    /// No owner secret is held, or no update exists for this system.
     Off,
     Idle,
     Fetching,
@@ -67,8 +67,6 @@ pub struct Updates {
     /// Whether this kind of system fetches and installs images itself (see `autonomous`).
     full: bool,
     auto: bool,
-    keys: &'static [[u8; 32]],
-    threshold: usize,
     version: u32,
     target: u8,
     client: Option<Client<'static>>,
@@ -179,40 +177,9 @@ fn own_target() -> u8 {
     }
 }
 
-/// The release keys of this build: `IM_UPDATE_KEYS` at build time, up to 8 of 64 hexadecimal
-/// digits, separated by commas. None: no update is ever accepted.
-fn build_keys() -> Vec<[u8; 32]> {
-    option_env!("IM_UPDATE_KEYS")
-        .unwrap_or("")
-        .split(',')
-        .filter_map(|k| {
-            let k = k.trim();
-            let bytes: Option<Vec<u8>> = (k.len() == 64)
-                .then(|| {
-                    (0..32)
-                        .map(|i| u8::from_str_radix(&k[2 * i..2 * i + 2], 16).ok())
-                        .collect()
-                })
-                .flatten();
-            bytes.and_then(|b| b.try_into().ok())
-        })
-        .take(im_update::MAX_KEYS)
-        .collect()
-}
-
 impl Updates {
     pub fn new(dir: &Path) -> Self {
-        let keys = build_keys();
-        let threshold = option_env!("IM_UPDATE_THRESHOLD")
-            .and_then(|t| t.parse().ok())
-            .unwrap_or(2);
-        let mut updates = Self::with(
-            dir,
-            keys,
-            threshold,
-            version_number(env!("CARGO_PKG_VERSION")),
-            own_target(),
-        );
+        let mut updates = Self::with(dir, version_number(env!("CARGO_PKG_VERSION")), own_target());
         // The secret of the owner goes to the secret store of the system, in the person's own
         // data folder only (the same rule as for the identity).
         let own = im_simple::store::data_dir().is_ok_and(|d| d == dir)
@@ -236,21 +203,12 @@ impl Updates {
         self.exe = exe;
     }
 
-    pub fn with(
-        dir: &Path,
-        keys: Vec<[u8; 32]>,
-        threshold: usize,
-        version: u32,
-        target: u8,
-    ) -> Self {
-        let off = keys.is_empty() || target == 0;
+    pub fn with(dir: &Path, version: u32, target: u8) -> Self {
         let auto = fs::read_to_string(dir.join(SETTING)).is_ok_and(|t| t.trim() == "auto");
         let mut updates = Self {
             dir: dir.to_path_buf(),
             full: autonomous(target),
             auto,
-            keys: Box::leak(keys.into_boxed_slice()),
-            threshold,
             version,
             target,
             client: None,
@@ -258,7 +216,7 @@ impl Updates {
             turn: 0,
             misses: 0,
             image: Vec::new(),
-            state: if off { State::Off } else { State::Idle },
+            state: State::Off,
             held: Carrier::default(),
             holder: None,
             far: None,
@@ -281,7 +239,7 @@ impl Updates {
         if updates.owner.is_some() && target != 0 {
             updates.state = State::Idle;
         }
-        if !off || updates.owner.is_some() {
+        if updates.owner.is_some() {
             updates.reload();
         }
         updates
@@ -323,7 +281,7 @@ impl Updates {
         self.reload_carried();
     }
 
-    /// A signed manifest and its image that pass the pinned keys for `target` (the version is
+    /// A signed manifest and its image that carry the owner's tag for `target` (the version is
     /// not compared: the image is only kept and passed on).
     fn check(
         &self,
@@ -333,12 +291,10 @@ impl Updates {
         version: u32,
     ) -> Option<(Manifest, Held)> {
         let m = manifest_of(&bytes).ok()?;
-        let owned = bytes.len() == im_update::OWNER_LEN;
         let mut policy = Policy {
             version: version.checked_sub(1)?,
             target,
             board: m.board,
-            secret: if owned { self.owner } else { None },
             ..self.policy()
         };
         if target != self.target {
@@ -380,7 +336,7 @@ impl Updates {
     }
 
     /// Takes the signed image of another kind of device (an ESP32 board, say) from a release, to
-    /// bring it to such devices nearby: checked against the pinned keys, kept and announced.
+    /// bring it to such devices nearby: checked against the owner secret, kept and announced.
     pub fn carry(&mut self, manifest: &Path, image: &Path) -> bool {
         self.try_carry(manifest, image).is_some()
     }
@@ -442,6 +398,7 @@ impl Updates {
         self.owner = self.read_secret().map(|k| &*Box::leak(Box::new(k)));
         if self.owner.is_some() && self.target != 0 && self.state == State::Off {
             self.state = State::Idle;
+            self.reload();
         }
     }
 
@@ -482,7 +439,7 @@ impl Updates {
             return false;
         }
         self.owner = Some(Box::leak(Box::new(key)));
-        if self.state == State::Off {
+        if self.state == State::Off && self.target != 0 {
             self.state = State::Idle;
         }
         true
@@ -714,9 +671,7 @@ impl Updates {
             target: self.target,
             board: 0,
             slot_size: im_update::MAX_IMAGE,
-            keys: self.keys,
-            threshold: self.threshold,
-            secret: None,
+            secret: self.owner,
         }
     }
 
@@ -789,7 +744,7 @@ impl Updates {
         let Some(a) = Announcement::decode(payload) else {
             return;
         };
-        if self.state == State::Idle && !self.keys.is_empty() && a.worth_asking(&self.policy()) {
+        if self.state == State::Idle && a.worth_asking(&self.policy()) {
             self.pending.clear();
             self.misses = 0;
             self.image.clear();
@@ -1131,31 +1086,32 @@ impl Updates {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use im_core::identity::IdentityKey;
-    use im_update::{encode, fetch::Held, LINUX_X86_64};
+    use im_update::{fetch::Held, LINUX_X86_64};
+
+    const OWNER: [u8; 32] = [5; 32];
+
+    /// Updates of a program whose owner secret is the shared test one.
+    fn updates(d: &Path, version: u32, target: u8) -> Updates {
+        fs::create_dir_all(d).unwrap();
+        let file = d.join("update.secret");
+        if !file.exists() {
+            fs::write(&file, "05".repeat(32)).unwrap();
+        }
+        Updates::with(d, version, target)
+    }
 
     /// A download that was cut off is taken up again where it stopped, after a restart.
     #[test]
     fn an_interrupted_download_resumes_after_a_restart() {
-        let signers: Vec<IdentityKey> = (51..53)
-            .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-            .collect();
-        let keys: Vec<[u8; 32]> = signers
-            .iter()
-            .map(|k| k.peer_id().unwrap().public_key())
-            .collect();
         let image: Vec<u8> = (0..20_000u32).map(|i| (i * 3) as u8).collect();
         let (m, list) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-        let sigs: Vec<_> = (0..2u8)
-            .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-            .collect();
-        let bytes = encode(&m, &sigs);
+        let bytes = im_update::authorize(&m, &OWNER);
         let server = Held::new(bytes, list, image.clone()).unwrap();
         let dir = std::env::temp_dir().join(format!("im-upd-resume-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
-        let mut first = Updates::with(&dir, keys.clone(), 2, 100, LINUX_X86_64);
+        let mut first = updates(&dir, 100, LINUX_X86_64);
         first.set_auto(true);
         let a = Announcement {
             version: m.version,
@@ -1163,7 +1119,10 @@ mod tests {
             board: 0,
             image: m.image_hash,
         };
-        let holder = signers[0].peer_id().unwrap();
+        let holder = im_core::identity::IdentityKey::from_seed(&[51; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap();
         first.hear(&a.encode(), holder);
         assert_eq!(first.state, State::Fetching);
         // Answer by hand until two chunks are in and kept, then "crash".
@@ -1185,7 +1144,7 @@ mod tests {
         let before = first.image.len();
         drop(first);
 
-        let mut again = Updates::with(&dir, keys.clone(), 2, 100, LINUX_X86_64);
+        let mut again = updates(&dir, 100, LINUX_X86_64);
         again.set_auto(true);
         again.hear(&a.encode(), holder);
         assert_eq!(again.state, State::Fetching);
@@ -1195,7 +1154,7 @@ mod tests {
             before as u64
         );
         // An announcement of another image does not take up the old partial download.
-        let mut other = Updates::with(&dir, keys, 2, 100, LINUX_X86_64);
+        let mut other = updates(&dir, 100, LINUX_X86_64);
         other.hear(
             &Announcement {
                 image: [1; 32],
