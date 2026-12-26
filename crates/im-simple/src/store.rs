@@ -15,6 +15,7 @@ const STATE: &str = "state.bin";
 /// store that does not answer then stops the start instead of making a new
 /// identity.
 const IN_VAULT: &str = "identity.vault";
+const SECRETS_IN_VAULT: &str = "contacts.vault";
 
 /// The data folder of the current user, from the environment.
 pub fn data_dir() -> io::Result<PathBuf> {
@@ -41,6 +42,8 @@ pub const BACKUP_PREFIX: &str = "indiemesh-backup:";
 pub struct Store {
     dir: PathBuf,
     vault: Option<Box<dyn Vault + Send>>,
+    /// The shared secrets of paired contacts, kept apart from `state.bin`.
+    secrets: Option<Box<dyn Vault + Send>>,
 }
 
 /// An identity loaded or made by `Store::identity`.
@@ -81,14 +84,29 @@ impl Store {
             && std::env::var_os("INDIEMESH_DIR").is_none()
             && std::env::var_os("INDIEMESH_IDENTITY").is_none_or(|v| v != "file");
         let vault = own.then(|| vault::system(&dir)).flatten();
-        Self::open_with(dir, vault)
+        let secrets = own
+            .then(|| vault::system_for(&dir, "contact-secrets"))
+            .flatten();
+        Ok(Self::open_with(dir, vault)?.with_secret_vault(secrets))
     }
 
     /// A store whose identity is sealed under `key`, held by the host.
     pub fn with_key(dir: impl Into<PathBuf>, key: [u8; 32]) -> io::Result<Self> {
         let dir = dir.into();
         let vault = Box::new(vault::Sealed::new(&dir, key));
-        Self::open_with(dir, Some(vault))
+        let secrets = Box::new(vault::Sealed::named(
+            &dir,
+            key,
+            "contacts.sealed",
+            b"IndieMesh/contacts/v1",
+        ));
+        Ok(Self::open_with(dir, Some(vault))?.with_secret_vault(Some(secrets)))
+    }
+
+    /// Keeps the shared secrets of contacts in `vault` instead of in the state file.
+    pub fn with_secret_vault(mut self, vault: Option<Box<dyn Vault + Send>>) -> Self {
+        self.secrets = vault;
+        self
     }
 
     pub fn open_with(
@@ -99,7 +117,11 @@ impl Store {
         fs::create_dir_all(&dir)?;
         #[cfg(unix)]
         fs::set_permissions(&dir, std::os::unix::fs::PermissionsExt::from_mode(0o700))?;
-        Ok(Self { dir, vault })
+        Ok(Self {
+            dir,
+            vault,
+            secrets: None,
+        })
     }
 
     pub fn dir(&self) -> &Path {
@@ -254,6 +276,10 @@ impl Store {
         self.write_identity(&display[..], true)
             .map_err(RestoreError::Io)?;
         let _ = fs::remove_file(self.dir.join(STATE));
+        if let Some(vault) = &self.secrets {
+            let _ = vault.clear();
+        }
+        let _ = fs::remove_file(self.dir.join(SECRETS_IN_VAULT));
         Ok(())
     }
 
@@ -305,6 +331,44 @@ impl Store {
         };
         IdentityKey::from_seed(&seed).map_err(|_| RestoreError::Code)?;
         Ok(seed)
+    }
+
+    /// The record of contact secrets from the secret store: `None` when they are not kept there.
+    /// A store that holds them but does not answer is an error, never an empty answer: the next
+    /// save would otherwise overwrite them.
+    pub fn load_secrets(&self) -> io::Result<Option<Vec<u8>>> {
+        let Some(vault) = &self.secrets else {
+            return Ok(None);
+        };
+        if !self.dir.join(SECRETS_IN_VAULT).exists() {
+            return Ok(None);
+        }
+        match vault.load() {
+            Ok(Some(bytes)) => Ok(Some(bytes)),
+            _ => Err(io::Error::other(
+                "the shared secrets of the contacts are in the secret store, which did not give them; nothing was changed",
+            )),
+        }
+    }
+
+    /// Puts the record into the secret store, read back before it counts. False when the
+    /// secrets stay in the state file (no secret store, or nothing to keep yet).
+    pub fn save_secrets(&self, record: &[u8]) -> bool {
+        let Some(vault) = &self.secrets else {
+            return false;
+        };
+        let marker = self.dir.join(SECRETS_IN_VAULT);
+        if record.is_empty() && !marker.exists() {
+            return false;
+        }
+        let record = if record.is_empty() {
+            &[0, 0][..]
+        } else {
+            record
+        };
+        vault.save(record).is_ok()
+            && matches!(vault.load(), Ok(Some(back)) if back == record)
+            && fs::write(&marker, b"").is_ok()
     }
 
     pub fn load_state(&self) -> io::Result<Option<Vec<u8>>> {

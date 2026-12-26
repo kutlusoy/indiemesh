@@ -37,6 +37,12 @@ const FAR: Duration = Duration::from_secs(40);
 const HOLDER_TRIES: u32 = 3;
 const MISSES: u32 = 30;
 const PAUSE: Duration = Duration::from_secs(60);
+/// A package that failed this often is not fetched again for `SHUNNED`; at most `REMEMBERED`
+/// failed packages are kept, so a stream of invented announcements costs a few attempts and no
+/// memory.
+const FAILURES: u32 = 3;
+const SHUNNED: Duration = Duration::from_secs(3600);
+const REMEMBERED: usize = 16;
 /// A holder repeats its announcement now and then, and soon after a neighbour connects.
 const REANNOUNCE: Duration = Duration::from_secs(600);
 const AFTER_CONNECT: Duration = Duration::from_secs(2);
@@ -73,6 +79,8 @@ pub struct Updates {
     pending: Vec<(Get, Instant)>,
     turn: usize,
     misses: u32,
+    /// Packages whose fetch failed: the package id, how often and when last.
+    failed: Vec<([u8; 32], u32, Instant)>,
     image: Vec<u8>,
     state: State,
     held: Carrier,
@@ -218,6 +226,7 @@ impl Updates {
             pending: Vec::new(),
             turn: 0,
             misses: 0,
+            failed: Vec::new(),
             image: Vec::new(),
             state: State::Off,
             held: Carrier::default(),
@@ -351,8 +360,14 @@ impl Updates {
             if path.extension().is_none_or(|e| e != "manifest") {
                 continue;
             }
-            let (Ok(bytes), Ok(image)) = (fs::read(&path), fs::read(path.with_extension("bin")))
-            else {
+            let image_path = path.with_extension("bin");
+            let small = |p: &Path| {
+                fs::metadata(p).is_ok_and(|m| m.len() <= u64::from(im_update::MAX_IMAGE))
+            };
+            if !small(&path) || !small(&image_path) {
+                continue;
+            }
+            let (Ok(bytes), Ok(image)) = (fs::read(&path), fs::read(&image_path)) else {
                 continue;
             };
             let Some(m) = manifest_of(&bytes).ok() else {
@@ -387,6 +402,14 @@ impl Updates {
     fn keep_carried(&self, m: Manifest, bytes: &[u8], data: &[u8]) -> Option<()> {
         let dir = self.carry_dir();
         let stem = format!("{}-{}-{}", m.target, m.board, version_text(m.version));
+        // Only the newest image of a kind of device stays on disk.
+        let kind = format!("{}-{}-", m.target, m.board);
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(&kind) && !name.starts_with(&format!("{stem}.")) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
         fs::create_dir_all(&dir)
             .and_then(|()| fs::write(dir.join(format!("{stem}.manifest")), bytes))
             .and_then(|()| fs::write(dir.join(format!("{stem}.bin")), data))
@@ -802,7 +825,7 @@ impl Updates {
         let Some(a) = Announcement::decode(payload) else {
             return;
         };
-        if self.state == State::Idle && a.worth_asking(&self.policy()) {
+        if self.state == State::Idle && a.worth_asking(&self.policy()) && !self.shunned(&a.image) {
             self.pending.clear();
             self.misses = 0;
             self.image.clear();
@@ -928,10 +951,34 @@ impl Updates {
         }
     }
 
+    fn shunned(&self, package: &[u8; 32]) -> bool {
+        self.failed
+            .iter()
+            .any(|(p, n, at)| p == package && *n >= FAILURES && at.elapsed() < SHUNNED)
+    }
+
+    fn remember_failure(&mut self, package: [u8; 32]) {
+        if let Some(entry) = self.failed.iter_mut().find(|(p, ..)| *p == package) {
+            if entry.2.elapsed() >= SHUNNED {
+                entry.1 = 0;
+            }
+            entry.1 += 1;
+            entry.2 = Instant::now();
+            return;
+        }
+        if self.failed.len() >= REMEMBERED {
+            self.failed.remove(0);
+        }
+        self.failed.push((package, 1, Instant::now()));
+    }
+
     fn miss(&mut self) {
         self.turn += 1;
         self.misses += 1;
         if self.misses > MISSES {
+            if let Some(package) = self.client.as_ref().map(|c| c.package()) {
+                self.remember_failure(package);
+            }
             self.client = None;
             self.state = State::Failed;
             self.pause_until = Some(Instant::now() + PAUSE);
@@ -1352,6 +1399,80 @@ mod tests {
         // The same after a restart: the files are there, the new secret does not accept them.
         let again = Updates::with(&dir, 100, LINUX_X86_64);
         assert!(!again.serving() && again.file().is_none());
+        let _ = fs::remove_dir_all(dir);
+    }
+    fn holder() -> PeerId {
+        im_core::identity::IdentityKey::from_seed(&[51; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    }
+
+    /// An announcement for a package that never delivers is tried a few times, then ignored for
+    /// a while; invented ones fill no memory beyond the list.
+    #[test]
+    fn a_package_that_keeps_failing_is_not_asked_for_again_and_again() {
+        let dir = std::env::temp_dir().join(format!("im-upd-shun-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut u = updates(&dir, 100, LINUX_X86_64);
+        u.set_auto(true);
+        let announce = |package: [u8; 32]| {
+            Announcement {
+                version: 200,
+                target: LINUX_X86_64,
+                board: 0,
+                image: package,
+            }
+            .encode()
+        };
+        for round in 0..FAILURES {
+            u.hear(&announce([9; 32]), holder());
+            assert_eq!(u.state, State::Fetching, "round {round}");
+            for _ in 0..=MISSES {
+                u.miss();
+            }
+            assert_eq!(u.state, State::Failed);
+            u.state = State::Idle;
+        }
+        u.hear(&announce([9; 32]), holder());
+        assert_eq!(u.state, State::Idle, "shunned after {FAILURES} failures");
+        // Another package is still tried, and the list stays small.
+        u.hear(&announce([8; 32]), holder());
+        assert_eq!(u.state, State::Fetching);
+        u.state = State::Idle;
+        for n in 0..40u8 {
+            u.client = Some(Client::new(u.policy(), [n; 32]));
+            for _ in 0..=MISSES {
+                u.miss();
+            }
+            u.misses = 0;
+        }
+        assert!(u.failed.len() <= REMEMBERED);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Only the newest image of a kind of device stays in the carry folder, and a device carries
+    /// images for a few kinds only.
+    #[test]
+    fn carried_images_are_bounded() {
+        let dir = std::env::temp_dir().join(format!("im-upd-carry-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let u = updates(&dir, 100, LINUX_X86_64);
+        for version in [1, 2, 3] {
+            let image = vec![version as u8; 300];
+            let (m, _) = Manifest::for_image(&image, version, 7, 0).unwrap();
+            u.keep_carried(m, b"manifest", &image).unwrap();
+        }
+        let files: Vec<_> = fs::read_dir(u.carry_dir()).unwrap().flatten().collect();
+        assert_eq!(files.len(), 2, "one manifest and one image");
+        let mut carrier = im_update::fetch::Carrier::default();
+        for target in 1..=20u8 {
+            let image = vec![target; 300];
+            let (m, list) = Manifest::for_image(&image, 5, target, 0).unwrap();
+            let bytes = im_update::authorize(&m, &OWNER);
+            carrier.add(Held::new(bytes, list, image).unwrap());
+        }
+        assert_eq!(carrier.manifests().len(), im_update::fetch::MAX_KINDS);
         let _ = fs::remove_dir_all(dir);
     }
 }

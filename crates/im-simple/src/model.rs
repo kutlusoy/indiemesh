@@ -140,6 +140,15 @@ impl App {
             None => Easy::start(identity, Settings::default()).map_err(node_error)?,
         };
         let mut easy = easy;
+        // Contact secrets live in the secret store when there is one; a state file from before
+        // holds them itself and is moved over by the save below.
+        let moved = store.load_secrets()?;
+        if let Some(record) = &moved {
+            easy.load_secrets(record)
+                .map_err(|_| io::Error::other("the shared secrets of the contacts are damaged"))?;
+        } else if store.save_secrets(&easy.secrets()) {
+            let _ = store.save_state(&easy.save_without_secrets());
+        }
         easy.set_file_dir(store.dir().join("files"))
             .map_err(|_| io::Error::other("files"))?;
         Ok(Self {
@@ -389,7 +398,12 @@ impl App {
     }
 
     fn persist(&self) {
-        let _ = self.store.save_state(&self.easy.save());
+        let state = if self.store.save_secrets(&self.easy.secrets()) {
+            self.easy.save_without_secrets()
+        } else {
+            self.easy.save()
+        };
+        let _ = self.store.save_state(&state);
     }
 
     pub fn home(&self) -> Home {

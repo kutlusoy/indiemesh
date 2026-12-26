@@ -182,3 +182,66 @@ fn the_limits_return_to_their_defaults_and_stay_there() {
     assert_eq!(again.easy().limits(), default);
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn the_secrets_of_paired_contacts_stay_out_of_the_state_file() {
+    let d = dir("secrets-apart");
+    let key = [7u8; 32];
+    let other = address_of_other();
+    let secret = "5a".repeat(32);
+    let mut app = App::open(Store::with_key(&d, key).unwrap(), Lang::En).unwrap();
+    assert!(app.add_contact(&format!("{other}?k={secret}"), "Berit").ok);
+    assert!(app.easy().is_paired(&other));
+    let state = std::fs::read(d.join("state.bin")).unwrap();
+    let needle = [0x5a; 32];
+    assert!(
+        !state.windows(32).any(|w| w == needle),
+        "secret in state.bin"
+    );
+    assert!(d.join("contacts.vault").exists());
+    assert!(!std::fs::read(d.join("contacts.sealed"))
+        .unwrap()
+        .windows(32)
+        .any(|w| w == needle));
+    drop(app);
+    let app = App::open(Store::with_key(&d, key).unwrap(), Lang::En).unwrap();
+    assert!(app.easy().is_paired(&other), "back after a restart");
+    drop(app);
+    // A store that holds them but cannot open them stops the start; nothing is overwritten.
+    assert!(App::open(Store::with_key(&d, [8u8; 32]).unwrap(), Lang::En).is_err());
+    let _ = std::fs::remove_dir_all(d);
+}
+
+#[test]
+fn secrets_in_an_older_state_file_move_to_the_store_on_the_next_start() {
+    let d = dir("secrets-move");
+    let other = address_of_other();
+    let secret = "5a".repeat(32);
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    assert!(app.add_contact(&format!("{other}?k={secret}"), "Berit").ok);
+    drop(app);
+    let needle = [0x5a; 32];
+    assert!(std::fs::read(d.join("state.bin"))
+        .unwrap()
+        .windows(32)
+        .any(|w| w == needle));
+    // The same folder, now with a store for secrets.
+    let key = [7u8; 32];
+    let _ = std::fs::remove_file(d.join("identity.sealed"));
+    let store =
+        Store::open(&d)
+            .unwrap()
+            .with_secret_vault(Some(Box::new(crate::vault::Sealed::named(
+                &d,
+                key,
+                "contacts.sealed",
+                b"IndieMesh/contacts/v1",
+            ))));
+    let app = App::open(store, Lang::En).unwrap();
+    assert!(app.easy().is_paired(&other));
+    assert!(!std::fs::read(d.join("state.bin"))
+        .unwrap()
+        .windows(32)
+        .any(|w| w == needle));
+    let _ = std::fs::remove_dir_all(d);
+}

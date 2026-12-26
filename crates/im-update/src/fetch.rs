@@ -307,6 +307,9 @@ pub fn serve_stored(
     }
 }
 
+/// Kinds of device (targets) a device carries images for at most.
+pub const MAX_KINDS: usize = 8;
+
 /// Everything a device holds for the neighbours: its own image and the images of other kinds of
 /// device that it only carries (a PC that brings an ESP32 image to boards nearby).
 #[derive(Default)]
@@ -315,9 +318,18 @@ pub struct Carrier {
 }
 
 impl Carrier {
-    /// A newer image of the same kind of device replaces the older one.
+    /// A newer image of the same kind of device replaces the older one; no more than `MAX_KINDS`
+    /// kinds are held.
     pub fn add(&mut self, held: Held) {
         let Some(new) = held.manifest() else { return };
+        if self.held.len() >= MAX_KINDS
+            && !self
+                .held
+                .iter()
+                .any(|h| h.manifest().is_some_and(|m| m.target == new.target))
+        {
+            return;
+        }
         self.held.retain(|h| {
             h.manifest()
                 .is_some_and(|m| m.target != new.target || m.version > new.version)

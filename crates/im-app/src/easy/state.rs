@@ -78,6 +78,57 @@ impl Easy {
     /// The state to keep. It contains labels and addresses of contacts, so
     /// the platform stores it like other private application data.
     pub fn save(&self) -> Vec<u8> {
+        self.save_with(true)
+    }
+
+    /// The same without the shared secrets of paired contacts, which a host keeps apart in its
+    /// secret store (`secrets`, `load_secrets`).
+    pub fn save_without_secrets(&self) -> Vec<u8> {
+        self.save_with(false)
+    }
+
+    /// The shared secrets of paired contacts as one record: count, then contact, current secret,
+    /// a flag and the previous one. Empty when there is none.
+    pub fn secrets(&self) -> Vec<u8> {
+        let psks = self.node.psk_state();
+        let mut out = Vec::new();
+        if psks.is_empty() {
+            return out;
+        }
+        out.extend_from_slice(&(psks.len() as u16).to_be_bytes());
+        for (peer, current, previous) in psks {
+            out.extend_from_slice(peer.as_bytes());
+            out.extend_from_slice(&current);
+            out.push(u8::from(previous.is_some()));
+            out.extend_from_slice(&previous.unwrap_or([0; 32]));
+        }
+        out
+    }
+
+    /// Takes the record that `secrets` made (an empty one is nothing).
+    pub fn load_secrets(&mut self, bytes: &[u8]) -> Result<(), EasyError> {
+        let mut r = Reader(bytes);
+        if bytes.is_empty() {
+            return Ok(());
+        }
+        let s = |e| EasyError::State(e);
+        let count = usize::from(r.u16().map_err(s)?);
+        if count > MAX_CONTACTS {
+            return Err(s(StateError::Contact));
+        }
+        for _ in 0..count {
+            let id = r.take(PEER_ID_LEN).map_err(s)?;
+            let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
+            let current: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
+            let has_previous = r.u8().map_err(s)? == 1;
+            let previous: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
+            self.node
+                .restore_psk(peer, current, has_previous.then_some(previous));
+        }
+        Ok(())
+    }
+
+    fn save_with(&self, with_secrets: bool) -> Vec<u8> {
         let mut flags = 0;
         let chat = self.chat.save();
         let chat = if self.chat.chats().is_empty() && self.chat.waiting_total() == 0 {
@@ -138,16 +189,14 @@ impl Easy {
         }
         // Shared secrets of paired contacts (post-quantum draft): count, then
         // contact, current secret, and the previous one when there is one.
-        let psks = self.node.psk_state();
-        if !psks.is_empty() {
+        let record = if with_secrets {
+            self.secrets()
+        } else {
+            Vec::new()
+        };
+        if !record.is_empty() {
             out.push(PSKS);
-            out.extend_from_slice(&(psks.len() as u16).to_be_bytes());
-            for (peer, current, previous) in psks {
-                out.extend_from_slice(peer.as_bytes());
-                out.extend_from_slice(&current);
-                out.push(u8::from(previous.is_some()));
-                out.extend_from_slice(&previous.unwrap_or([0; 32]));
-            }
+            out.extend_from_slice(&record);
         }
         let list = match &self.files {
             Some(files) => files.save(),
