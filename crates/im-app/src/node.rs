@@ -1510,6 +1510,14 @@ impl Node {
         }
     }
 
+    /// Announces the gateway capability or stops doing so while running (no effect without
+    /// routing).
+    pub fn set_gateway_flag(&mut self, on: bool) {
+        if let Some(routing) = &mut self.routing {
+            routing.router.set_gateway(on);
+        }
+    }
+
     /// Destinations that announce the gateway capability, nearest first. This
     /// is what the network claims; `best_gateway` is what the local trust
     /// store authorizes.

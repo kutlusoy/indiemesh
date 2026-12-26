@@ -76,6 +76,13 @@ pub trait Dialer {
     fn set_socks(&mut self, _app: &mut App, _port: u16) -> Note {
         Note::failure("simple.bridge.failed")
     }
+    /// Whether this computer lets contacts reach the internet through it.
+    fn gateway_offer(&self) -> bool {
+        false
+    }
+    fn set_gateway_offer(&mut self, _app: &mut App, _on: bool) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
     /// The saved update address of the dynamic DNS service, empty when none is set.
     fn dyndns(&self) -> String {
         String::new()
@@ -263,6 +270,8 @@ pub fn run(
             Ok(port) => note(&net.set_socks(app, port)),
             Err(_) => err("simple.service.invalid"),
         },
+        ("gateway-offer", []) => format!("ok\ngateway-offer\t{}\n", u8::from(net.gateway_offer())),
+        ("gateway-offer-set", [value]) => note(&net.set_gateway_offer(app, *value == "1")),
         ("services", []) => {
             let mut out = String::from("ok\n");
             for s in net.services() {

@@ -669,6 +669,81 @@ fn the_proxy_answers_network_unreachable_while_no_gateway_is_known() {
 }
 
 #[test]
+fn a_contact_reaches_the_gateway_of_a_pc_through_the_proxy_and_the_policy_answers() {
+    use std::io::{Read, Write};
+    let (da, db) = (dir("gate-a"), dir("gate-b"));
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let (tx, rx) = mpsc::channel();
+    let (add_tx, add_rx) = mpsc::channel::<String>();
+    let dir_a = da.clone();
+    let server = thread::spawn(move || {
+        let mut a = App::open(Store::open(&dir_a).unwrap(), Lang::En).unwrap();
+        let mut na = Net::start(&dir_a, &mut a, LOCAL, None).unwrap();
+        assert!(!na.gateway_offer(), "off unless turned on");
+        assert!(na.set_gateway_offer(&mut a, true).ok);
+        assert!(na.gateway_offer());
+        tx.send((na.ports().0, a.home().my_address)).unwrap();
+        while !flag.load(Ordering::Relaxed) {
+            if let Ok(text) = add_rx.try_recv() {
+                a.easy_mut().add_contact(&text, "B").unwrap();
+            }
+            let events = a.tick(Duration::from_millis(2));
+            na.step(&mut a);
+            na.bridge(&mut a, &events);
+        }
+    });
+    let (tcp, address) = rx.recv().unwrap();
+    let mut b = App::open(Store::open(&db).unwrap(), Lang::En).unwrap();
+    let mut nb = Net::start(&db, &mut b, LOCAL, None).unwrap();
+    b.easy_mut().add_contact(&address, "A").unwrap();
+    b.easy_mut()
+        .set_contact_caps(&address, false, true)
+        .unwrap();
+    add_tx.send(b.home().my_address).unwrap();
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    assert!(nb.set_socks(&mut b, port).ok);
+    assert!(nb.connect(&mut b, &format!("127.0.0.1:{tcp}")).ok);
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    stream.set_nonblocking(true).unwrap();
+    // A private address on port 80: the gateway must refuse it, which proves the whole way.
+    let out = [5, 1, 0, 5, 1, 0, 1, 127, 0, 0, 1, 0, 80];
+    stream.write_all(&out).unwrap();
+    let mut got = Vec::new();
+    let mut buf = [0; 64];
+    let end = Instant::now() + Duration::from_secs(25);
+    while Instant::now() < end {
+        if let Ok(n) = stream.read(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        // Network unreachable (3) means no gateway yet: keep asking.
+        if got.len() >= 12 && got[3] != 3 {
+            break;
+        }
+        if got.len() >= 12 {
+            got.clear();
+            stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            stream.set_nonblocking(true).unwrap();
+            stream.write_all(&out).unwrap();
+        }
+        let events = b.tick(Duration::from_millis(2));
+        nb.step(&mut b);
+        nb.bridge(&mut b, &events);
+    }
+    stop.store(true, Ordering::Relaxed);
+    server.join().unwrap();
+    assert_eq!(
+        got.get(3).copied(),
+        Some(2),
+        "not allowed expected: {got:?}"
+    );
+    let _ = fs::remove_dir_all(da);
+    let _ = fs::remove_dir_all(db);
+}
+
+#[test]
 fn the_dynamic_dns_address_is_kept_and_only_https_is_taken() {
     let dir = std::env::temp_dir().join(format!("im-dyndns-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);

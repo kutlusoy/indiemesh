@@ -118,6 +118,7 @@ How the window, the command line and other local programs talk to the daemon. It
 | `connect` | `host:port` or `udp:host:port` | note |
 | `expose` | service name, loopback `host:port` | note (saved in the service list) |
 | `socks`, `socks-set` | none; port (0 = off) | `socks`, port; note |
+| `gateway-offer`, `gateway-offer-set` | none; `1` or `0` | `gateway-offer`, flag; note |
 | `services` | none | lines `service`, mesh name, name (escaped), host, port, `1` for everybody, `1` when on |
 | `service-save` | old mesh name (empty for a new entry), name (escaped), host, port, mesh name, `contacts` or `everyone` | note; saved but down gives `simple.service.down` |
 | `service-enable` | mesh name, `1` or `0` | note |

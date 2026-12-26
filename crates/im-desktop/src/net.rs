@@ -11,7 +11,7 @@ use crate::{
 use im_app::{
     book::{self, Book, Endpoint, Payload},
     bridge::{Config as BridgeConfig, Dial},
-    gateway::client::Client as GatewayClient,
+    gateway::{client::Client as GatewayClient, Config as GatewayConfig, Gateway},
     socks::{Config as SocksConfig, Proxy},
     Event, Node,
 };
@@ -25,7 +25,7 @@ use std::{
     fs, io,
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket},
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{mpsc, Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -38,6 +38,7 @@ const WAITING: &str = "waiting.txt";
 const MAX_WAITING: usize = 8;
 const WAIT_EVERY: Duration = Duration::from_secs(20);
 const SOCKS: &str = "socks";
+const GATEWAY_OFFER: &str = "gateway-offer";
 const DYNDNS: &str = "dyndns";
 const PUBLIC_FILE: &str = "public";
 /// How often the own public address is published and the ones heard are taken into the book.
@@ -138,6 +139,8 @@ pub struct Net {
     socks: Option<Proxy>,
     /// Picks the gateway that the proxy sends other host names to.
     gateways: GatewayClient,
+    /// Serves the internet to contacts while on (off unless the user turned it on).
+    offer: Option<(Gateway, Arc<Mutex<Vec<PeerId>>>)>,
     gateway_faults: u64,
     clock: Instant,
     socks_port: u16,
@@ -265,6 +268,7 @@ impl Net {
             services: Services::load(dir),
             socks: None,
             gateways: GatewayClient::new(),
+            offer: None,
             gateway_faults: 0,
             clock: Instant::now(),
             socks_port: 0,
@@ -284,6 +288,9 @@ impl Net {
         };
         let mut net = net;
         net.load_book();
+        if read_text(dir, GATEWAY_OFFER).is_some_and(|t| t.trim() == "1") {
+            net.start_offer(app, true);
+        }
         if let Some(port) = read_text(dir, SOCKS).and_then(|t| t.trim().parse::<u16>().ok()) {
             let _ = net.bind_socks(port);
         }
@@ -427,7 +434,7 @@ impl Net {
         if self.services.any_live() {
             caps |= beacon::SERVICES;
         }
-        if app.easy().settings().internet_bridge {
+        if self.offer.is_some() {
             caps |= beacon::GATEWAY;
         }
         beacons.set_caps(caps);
@@ -981,12 +988,26 @@ impl Net {
         if after != before {
             self.note_log(format!("update {}", self.update_info().state));
         }
+        if let Some((_, allowed)) = &self.offer {
+            if let Ok(mut list) = allowed.lock() {
+                *list = app
+                    .easy()
+                    .contacts()
+                    .iter()
+                    .filter(|c| !c.blocked)
+                    .filter_map(|c| c.address.to_peer_id().ok())
+                    .collect();
+            }
+        }
         let contacts = if self.socks.is_some() {
             app.easy().contacts()
         } else {
             Vec::new()
         };
         let (node, store) = app.easy_mut().parts_mut();
+        if let Some((gateway, _)) = &mut self.offer {
+            gateway.poll(node, events);
+        }
         if let Some(proxy) = &mut self.socks {
             proxy.set_names(
                 contacts
@@ -1006,6 +1027,30 @@ impl Net {
                 let _ = node.connect_routed(Node::dest_of(&peer), Some(peer));
             }
             dial.poll(node, events);
+        }
+    }
+
+    /// Turns the internet gateway for contacts on or off: ports 80 and 443, no private
+    /// destinations, and only people in the contact list who are not blocked.
+    fn start_offer(&mut self, app: &mut App, on: bool) {
+        let node = app.easy_mut().node_mut();
+        node.set_gateway_flag(on);
+        if on {
+            node.accept_routed(|_| true);
+            if self.offer.is_none() {
+                let allowed: Arc<Mutex<Vec<PeerId>>> = Arc::default();
+                let list = allowed.clone();
+                let gateway = Gateway::new(GatewayConfig::default(), move |peer| {
+                    list.lock().is_ok_and(|l| l.contains(&peer))
+                });
+                self.offer = Some((gateway, allowed));
+            }
+        } else if let Some((mut gateway, _)) = self.offer.take() {
+            // Running sessions end now, not when they would time out.
+            let ended = app.easy_mut().node_mut();
+            for peer in ended.peers().collect::<Vec<_>>() {
+                gateway.revoke(ended, peer);
+            }
         }
     }
 
@@ -1266,6 +1311,16 @@ impl Dialer for Net {
 
     fn approve_update(&mut self, _app: &mut App) -> Note {
         self.updates.approve();
+        Note::success("simple.service.saved")
+    }
+
+    fn gateway_offer(&self) -> bool {
+        self.offer.is_some()
+    }
+
+    fn set_gateway_offer(&mut self, app: &mut App, on: bool) -> Note {
+        self.start_offer(app, on);
+        let _ = fs::write(self.dir.join(GATEWAY_OFFER), if on { "1\n" } else { "0\n" });
         Note::success("simple.service.saved")
     }
 
