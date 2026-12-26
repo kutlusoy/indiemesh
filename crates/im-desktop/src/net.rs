@@ -814,30 +814,59 @@ impl Net {
     }
 
     /// The endpoints that answered are kept across restarts, one per line:
-    /// `tcp` or `udp`, then the address.
+    /// `tcp` or `udp`, the address and, when it answered as one identity, that identity's
+    /// public key in hexadecimal.
     fn save_book(&self) {
         let text: String = self
             .book
-            .verified()
+            .kept()
             .iter()
-            .map(|e| format!("{} {}\n", if e.udp { "udp" } else { "tcp" }, e.addr))
+            .map(|(e, owner)| {
+                let who = owner
+                    .map(|p| {
+                        let hex: String =
+                            p.public_key().iter().map(|b| format!("{b:02x}")).collect();
+                        format!(" {hex}")
+                    })
+                    .unwrap_or_default();
+                format!("{} {}{who}\n", if e.udp { "udp" } else { "tcp" }, e.addr)
+            })
             .collect();
         let _ = fs::write(self.dir.join(BOOK_FILE), text);
     }
 
     fn load_book(&mut self) {
+        fn peer_of_hex(hex: &str) -> Option<PeerId> {
+            let bytes: Vec<u8> = (hex.len() == 64)
+                .then(|| {
+                    (0..32)
+                        .map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok())
+                        .collect()
+                })
+                .flatten()?;
+            PeerId::from_public_key(&bytes.try_into().ok()?).ok()
+        }
         let text = fs::read_to_string(self.dir.join(BOOK_FILE)).unwrap_or_default();
         let now = Instant::now();
         for line in text.lines().take(book::MAX_ENTRIES) {
-            let Some((kind, addr)) = line.split_once(' ') else {
+            let mut words = line.split(' ');
+            let (Some(kind), Some(addr)) = (words.next(), words.next()) else {
                 continue;
             };
+            let owner = match words.next() {
+                None => None,
+                Some(hex) => match peer_of_hex(hex) {
+                    Some(peer) => Some(peer),
+                    None => continue,
+                },
+            };
             if let (Ok(addr), true) = (addr.parse(), matches!(kind, "tcp" | "udp")) {
-                self.book.restore(
+                self.book.restore_owned(
                     Endpoint {
                         addr,
                         udp: kind == "udp",
                     },
+                    owner,
                     now,
                 );
             }

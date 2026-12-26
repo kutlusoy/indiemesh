@@ -255,3 +255,22 @@ fn an_endpoint_is_verified_only_for_its_owner() {
     }
     assert_eq!(book.len(), 0);
 }
+
+#[test]
+fn a_restored_endpoint_keeps_the_identity_it_answered_as() {
+    let mut book = Book::default();
+    let now = Instant::now();
+    book.restore_owned(tcp("8.8.8.8:80"), Some(peer(1)), now);
+    book.restore_owned(tcp("8.8.8.8:80"), Some(peer(1)), now);
+    book.restore_owned(tcp("8.8.8.8:80"), Some(peer(2)), now);
+    assert_eq!(
+        book.kept(),
+        vec![
+            (tcp("8.8.8.8:80"), Some(peer(1))),
+            (tcp("8.8.8.8:80"), Some(peer(2)))
+        ]
+    );
+    // Another identity that answers there gets its own entry; the restored ones stay as they were.
+    assert!(book.mark_ok_for(tcp("8.8.8.8:80"), Some(peer(3)), now));
+    assert_eq!(book.kept().len(), 3);
+}

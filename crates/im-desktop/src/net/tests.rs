@@ -1300,6 +1300,22 @@ fn an_announced_endpoint_is_verified_only_for_the_identity_that_announced_it() {
     }
     assert!(client.easy().node().peers().any(|p| p == sp));
     assert_eq!(net.book.verified(), vec![endpoint]);
+    // After a restart the endpoint is back with the identity it answered as.
+    drop((net, client));
+    let mut second = App::open(Store::open(&dc).unwrap(), Lang::En).unwrap();
+    let restarted = Net::start(&dc, &mut second, LOCAL, None).unwrap();
+    assert_eq!(restarted.book.kept(), vec![(endpoint, Some(sp))]);
+    // A line with a damaged identity is skipped, not read as an endpoint without owner.
+    let file = fs::read_to_string(dc.join(super::BOOK_FILE)).unwrap();
+    fs::write(
+        dc.join(super::BOOK_FILE),
+        format!("{file}tcp 127.0.0.1:9 zz\n"),
+    )
+    .unwrap();
+    drop((restarted, second));
+    let mut third = App::open(Store::open(&dc).unwrap(), Lang::En).unwrap();
+    let again = Net::start(&dc, &mut third, LOCAL, None).unwrap();
+    assert_eq!(again.book.kept(), vec![(endpoint, Some(sp))]);
     stop.store(true, Ordering::Relaxed);
     handle.join().unwrap();
     let _ = fs::remove_dir_all(dc);

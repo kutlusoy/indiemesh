@@ -312,22 +312,41 @@ impl Book {
             .collect()
     }
 
+    /// The same with the identity each one answered as, for the file that survives a restart.
+    pub fn kept(&self) -> Vec<(Endpoint, Option<PeerId>)> {
+        self.entries
+            .iter()
+            .filter(|e| e.ok.is_some())
+            .map(|e| (e.endpoint, e.owner))
+            .collect()
+    }
+
     /// Puts back an endpoint that answered before the restart. It counts as
     /// verified but old, so it is tried first and passed on only while fresh.
     pub fn restore(&mut self, endpoint: Endpoint, now: Instant) {
+        self.restore_owned(endpoint, None, now);
+    }
+
+    /// Like `restore`, for an endpoint that answered as `owner`: it is dialled for that identity
+    /// again and counts as verified only if it answers as that identity.
+    pub fn restore_owned(&mut self, endpoint: Endpoint, owner: Option<PeerId>, now: Instant) {
         if endpoint.addr.port() == 0
             || never(endpoint.addr.ip())
             || self.entries.len() >= MAX_ENTRIES
         {
             return;
         }
-        if self.entries.iter().any(|e| e.endpoint == endpoint) {
+        if self
+            .entries
+            .iter()
+            .any(|e| e.endpoint == endpoint && e.owner == owner)
+        {
             return;
         }
         self.entries.push(Entry {
             endpoint,
             source: None,
-            owner: None,
+            owner,
             seen: now,
             ok: Some(
                 now.checked_sub(Duration::from_secs(24 * 3600))
