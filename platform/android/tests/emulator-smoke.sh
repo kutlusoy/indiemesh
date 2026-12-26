@@ -105,6 +105,9 @@ more_screens() {
     sleep 1
     tap_text "Me" && shot me
     tap_text "Settings" && shot settings
+    tap_text "What you offer" && shot offers
+    "$adb" shell input keyevent KEYCODE_BACK
+    sleep 1
     "$adb" shell input keyevent KEYCODE_BACK
     sleep 1
     tap_text "Chats" && tap_text "Save your account" && shot backup
