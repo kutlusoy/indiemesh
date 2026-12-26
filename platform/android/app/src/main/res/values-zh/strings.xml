@@ -280,4 +280,14 @@
     <string name="expert_limits_title" formatted="false">限制</string>
     <string name="expert_limits_hint" formatted="false">此设备为他人承担多少。只有在明白原因时才修改；默认值适合大多数设备。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
+    <string name="simple_offers_title" formatted="false">你提供的服务</string>
+    <string name="simple_offers_intro" formatted="false">选择本设备为他人做什么。每个开关都可以随时更改。</string>
+    <string name="simple_offers_internet" formatted="false">与联系人共享我的网络</string>
+    <string name="simple_offers_internet_hint" formatted="false">你的联系人可以通过你的网络打开网页。只允许网页端口，绝不涉及你的家庭网络。他们的流量从你的地址发出，因此只与你信任的人共享。</string>
+    <string name="simple_offers_programs" formatted="false">本设备上的程序</string>
+    <string name="simple_offers_programs_hint" formatted="false">你向他人开放的程序，例如网页或数据库。可在专家模式中添加或修改。</string>
+    <string name="simple_offers_none" formatted="false">尚未提供任何程序。</string>
+    <string name="simple_offers_contacts" formatted="false">仅联系人</string>
+    <string name="simple_offers_everyone" formatted="false">所有人</string>
+    <string name="simple_offers_pc" formatted="false">共享网络和程序适用于电脑（Windows、Linux、macOS）。手机按上方设置帮助他人互相联系。</string>
 </resources>

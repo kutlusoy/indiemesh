@@ -280,4 +280,14 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_limits_title" formatted="false">Límites</string>
     <string name="expert_limits_hint" formatted="false">Cuánto lleva este dispositivo para otros. Cámbialos solo si sabes por qué; los valores por defecto sirven para casi todos.</string>
     <string name="simple_dyndns_invalid" formatted="false">La dirección de actualización debe empezar por https://</string>
+    <string name="simple_offers_title" formatted="false">Lo que ofreces</string>
+    <string name="simple_offers_intro" formatted="false">Elige lo que este dispositivo hace por otros. Puedes cambiar cada interruptor en cualquier momento.</string>
+    <string name="simple_offers_internet" formatted="false">Compartir mi internet con contactos</string>
+    <string name="simple_offers_internet_hint" formatted="false">Tus contactos pueden abrir páginas web a través de tu conexión. Solo se permiten puertos web y nunca tu red doméstica. Su tráfico sale desde tu dirección, así que compártelo solo con quien confíes.</string>
+    <string name="simple_offers_programs" formatted="false">Programas de este dispositivo</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programas que pusiste a disposición de otros, como una página web o una base de datos. Añádelos o cámbialos en el modo experto.</string>
+    <string name="simple_offers_none" formatted="false">Aún no ofreces programas.</string>
+    <string name="simple_offers_contacts" formatted="false">solo contactos</string>
+    <string name="simple_offers_everyone" formatted="false">todos</string>
+    <string name="simple_offers_pc" formatted="false">Compartir internet y programas funciona en ordenadores (Windows, Linux, macOS). Un teléfono ayuda a otros a alcanzarse, como se ajusta arriba.</string>
 </resources>

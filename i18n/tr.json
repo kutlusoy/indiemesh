@@ -275,5 +275,15 @@
   "expert.apps.hint": "Bu cihazdaki bir programı başkalarına sunun (ad ve yerel ana makine:port) veya başka birinin programını bu cihazın bir portunda görünür kılın (adres, ad, port). İkisi için de internet gerekmez.",
   "expert.limits.title": "Sınırlar",
   "expert.limits.hint": "Bu cihazın başkaları için ne kadar taşıdığı. Nedenini biliyorsanız değiştirin; varsayılanlar çoğu cihaza uyar.",
-  "simple.dyndns.invalid": "Güncelleme adresi https:// ile başlamalıdır."
+  "simple.dyndns.invalid": "Güncelleme adresi https:// ile başlamalıdır.",
+  "simple.offers.title": "Neler sunuyorsun",
+  "simple.offers.intro": "Bu cihazın başkaları için ne yapacağını seç. Her anahtarı istediğin zaman değiştirebilirsin.",
+  "simple.offers.internet": "İnternetimi kişilerle paylaş",
+  "simple.offers.internet.hint": "Kişilerin bağlantın üzerinden web sayfaları açabilir. Yalnızca web portlarına izin verilir, ev ağına asla. Trafikleri senin adresinden çıkar, bu yüzden yalnızca güvendiğin kişilerle paylaş.",
+  "simple.offers.programs": "Bu cihazdaki programlar",
+  "simple.offers.programs.hint": "Başkalarına açtığın programlar, örneğin bir web sayfası ya da veritabanı. Eklemek veya değiştirmek için uzman kipini kullan.",
+  "simple.offers.none": "Henüz sunulan program yok.",
+  "simple.offers.contacts": "yalnızca kişiler",
+  "simple.offers.everyone": "herkes",
+  "simple.offers.pc": "İnternet ve program paylaşımı bilgisayarlarda (Windows, Linux, macOS) çalışır. Telefon, yukarıda ayarlandığı gibi başkalarının birbirine ulaşmasına yardım eder."
 }

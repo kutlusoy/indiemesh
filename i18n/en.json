@@ -275,5 +275,15 @@
   "expert.apps.hint": "Offer a program of this device to others (name and local host:port), or make the program of another person appear on a port of this device (address, name, port). No internet is needed for either.",
   "expert.limits.title": "Limits",
   "expert.limits.hint": "How much this device carries for others. Change them only if you know why; the defaults suit most devices.",
-  "simple.dyndns.invalid": "The update address must start with https://"
+  "simple.dyndns.invalid": "The update address must start with https://",
+  "simple.offers.title": "What you offer",
+  "simple.offers.intro": "Choose what this device does for others. You can change each switch at any time.",
+  "simple.offers.internet": "Share my internet with contacts",
+  "simple.offers.internet.hint": "Your contacts can open web pages through your connection. Only web ports are allowed and never your home network. Their traffic leaves from your address, so share only with people you trust.",
+  "simple.offers.programs": "Programs on this device",
+  "simple.offers.programs.hint": "Programs you made available to others, such as a web page or a database. Add or change them in expert mode.",
+  "simple.offers.none": "No programs offered yet.",
+  "simple.offers.contacts": "contacts only",
+  "simple.offers.everyone": "everybody",
+  "simple.offers.pc": "Sharing internet and programs works on computers (Windows, Linux, macOS). A phone helps others reach each other, as set above."
 }

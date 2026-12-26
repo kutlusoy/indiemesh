@@ -1314,6 +1314,10 @@ impl Dialer for Net {
         Note::success("simple.service.saved")
     }
 
+    fn can_offer(&self) -> bool {
+        true
+    }
+
     fn gateway_offer(&self) -> bool {
         self.offer.is_some()
     }

@@ -275,5 +275,15 @@
   "expert.apps.hint": "Bied een programma van dit apparaat aan anderen aan (naam en lokale host:poort) of laat het programma van een ander verschijnen op een poort van dit apparaat (adres, naam, poort). Beide hebben geen internet nodig.",
   "expert.limits.title": "Grenzen",
   "expert.limits.hint": "Hoeveel dit apparaat voor anderen draagt. Wijzig dit alleen als je weet waarom; de standaardwaarden passen bij de meeste apparaten.",
-  "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen."
+  "simple.dyndns.invalid": "Het updateadres moet met https:// beginnen.",
+  "simple.offers.title": "Wat je aanbiedt",
+  "simple.offers.intro": "Kies wat dit apparaat voor anderen doet. Je kunt elke schakelaar altijd wijzigen.",
+  "simple.offers.internet": "Mijn internet delen met contacten",
+  "simple.offers.internet.hint": "Je contacten kunnen webpagina’s openen via jouw verbinding. Alleen webpoorten zijn toegestaan en nooit je thuisnetwerk. Hun verkeer gaat vanaf jouw adres uit, deel dus alleen met mensen die je vertrouwt.",
+  "simple.offers.programs": "Programma’s op dit apparaat",
+  "simple.offers.programs.hint": "Programma’s die je voor anderen beschikbaar maakte, zoals een webpagina of een database. Toevoegen of wijzigen kan in de expertmodus.",
+  "simple.offers.none": "Nog geen programma’s aangeboden.",
+  "simple.offers.contacts": "alleen contacten",
+  "simple.offers.everyone": "iedereen",
+  "simple.offers.pc": "Internet en programma’s delen werkt op computers (Windows, Linux, macOS). Een telefoon helpt anderen elkaar te bereiken, zoals hierboven ingesteld."
 }

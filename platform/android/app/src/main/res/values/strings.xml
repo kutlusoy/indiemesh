@@ -280,4 +280,14 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_limits_title" formatted="false">Limits</string>
     <string name="expert_limits_hint" formatted="false">How much this device carries for others. Change them only if you know why; the defaults suit most devices.</string>
     <string name="simple_dyndns_invalid" formatted="false">The update address must start with https://</string>
+    <string name="simple_offers_title" formatted="false">What you offer</string>
+    <string name="simple_offers_intro" formatted="false">Choose what this device does for others. You can change each switch at any time.</string>
+    <string name="simple_offers_internet" formatted="false">Share my internet with contacts</string>
+    <string name="simple_offers_internet_hint" formatted="false">Your contacts can open web pages through your connection. Only web ports are allowed and never your home network. Their traffic leaves from your address, so share only with people you trust.</string>
+    <string name="simple_offers_programs" formatted="false">Programs on this device</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programs you made available to others, such as a web page or a database. Add or change them in expert mode.</string>
+    <string name="simple_offers_none" formatted="false">No programs offered yet.</string>
+    <string name="simple_offers_contacts" formatted="false">contacts only</string>
+    <string name="simple_offers_everyone" formatted="false">everybody</string>
+    <string name="simple_offers_pc" formatted="false">Sharing internet and programs works on computers (Windows, Linux, macOS). A phone helps others reach each other, as set above.</string>
 </resources>

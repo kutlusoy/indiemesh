@@ -1,5 +1,6 @@
 #pragma once
 #include <QMainWindow>
+#include "switchbutton.h"
 #include <QMap>
 #include <QProcess>
 #include <QTimer>
@@ -22,7 +23,7 @@ class QSystemTrayIcon;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage, RoomsPage };
+    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage, RoomsPage, OffersPage };
 
     MainWindow(const QString &dataDir, const QString &lang);
     ~MainWindow() override;
@@ -62,6 +63,7 @@ private:
     QWidget *buildRestore();
     QWidget *buildSettings();
     QWidget *buildRooms();
+    QWidget *buildOffers();
     void refreshRooms();
     void applyTexts();
     void notify(const Note &note);
@@ -136,7 +138,12 @@ private:
     void updateDynDns();
     void showDynResult();
     QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
-    QCheckBox *relay_, *bridge_, *background_;
+    QCheckBox *bridge_, *background_;
+    SwitchButton *relay_, *internet_;
+    QLabel *offersTitle_, *offersIntro_, *internetHint_, *programsTitle_, *programsHint_, *offersNote_;
+    QWidget *internetTile_, *programsTile_, *programsRows_;
+    QPushButton *offersButton_, *offersBack_;
+    void refreshOffers();
     QPushButton *expert_;
     bool expertOn_ = false;
     QWidget *svcPanel_;

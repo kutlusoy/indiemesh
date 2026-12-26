@@ -280,4 +280,14 @@
     <string name="expert_limits_title" formatted="false">上限</string>
     <string name="expert_limits_hint" formatted="false">この端末が他の人のために担う量。理由がわかる場合のみ変更してください。初期値でほとんどの端末に適しています。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
+    <string name="simple_offers_title" formatted="false">提供するもの</string>
+    <string name="simple_offers_intro" formatted="false">この端末が他の人のために行うことを選びます。各スイッチはいつでも切り替えられます。</string>
+    <string name="simple_offers_internet" formatted="false">連絡先とインターネットを共有する</string>
+    <string name="simple_offers_internet_hint" formatted="false">連絡先があなたの回線でWebページを開けます。許可されるのはWeb用のポートだけで、自宅のネットワークには届きません。通信はあなたのアドレスから出るため、信頼できる人とだけ共有してください。</string>
+    <string name="simple_offers_programs" formatted="false">この端末のプログラム</string>
+    <string name="simple_offers_programs_hint" formatted="false">Webページやデータベースなど、他の人に公開したプログラムです。追加や変更はエキスパートモードで行います。</string>
+    <string name="simple_offers_none" formatted="false">提供中のプログラムはまだありません。</string>
+    <string name="simple_offers_contacts" formatted="false">連絡先のみ</string>
+    <string name="simple_offers_everyone" formatted="false">全員</string>
+    <string name="simple_offers_pc" formatted="false">インターネットやプログラムの共有はパソコン（Windows、Linux、macOS）で使えます。スマートフォンは、上の設定のとおり互いのつながりを手助けします。</string>
 </resources>

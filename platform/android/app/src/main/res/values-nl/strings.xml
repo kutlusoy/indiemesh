@@ -280,4 +280,14 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_limits_title" formatted="false">Grenzen</string>
     <string name="expert_limits_hint" formatted="false">Hoeveel dit apparaat voor anderen draagt. Wijzig dit alleen als je weet waarom; de standaardwaarden passen bij de meeste apparaten.</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
+    <string name="simple_offers_title" formatted="false">Wat je aanbiedt</string>
+    <string name="simple_offers_intro" formatted="false">Kies wat dit apparaat voor anderen doet. Je kunt elke schakelaar altijd wijzigen.</string>
+    <string name="simple_offers_internet" formatted="false">Mijn internet delen met contacten</string>
+    <string name="simple_offers_internet_hint" formatted="false">Je contacten kunnen webpagina’s openen via jouw verbinding. Alleen webpoorten zijn toegestaan en nooit je thuisnetwerk. Hun verkeer gaat vanaf jouw adres uit, deel dus alleen met mensen die je vertrouwt.</string>
+    <string name="simple_offers_programs" formatted="false">Programma’s op dit apparaat</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programma’s die je voor anderen beschikbaar maakte, zoals een webpagina of een database. Toevoegen of wijzigen kan in de expertmodus.</string>
+    <string name="simple_offers_none" formatted="false">Nog geen programma’s aangeboden.</string>
+    <string name="simple_offers_contacts" formatted="false">alleen contacten</string>
+    <string name="simple_offers_everyone" formatted="false">iedereen</string>
+    <string name="simple_offers_pc" formatted="false">Internet en programma’s delen werkt op computers (Windows, Linux, macOS). Een telefoon helpt anderen elkaar te bereiken, zoals hierboven ingesteld.</string>
 </resources>

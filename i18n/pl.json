@@ -275,5 +275,15 @@
   "expert.apps.hint": "Udostępnij program z tego urządzenia innym (nazwa i lokalny host:port) albo pokaż program innej osoby na porcie tego urządzenia (adres, nazwa, port). Żadne nie wymaga internetu.",
   "expert.limits.title": "Limity",
   "expert.limits.hint": "Ile to urządzenie dźwiga dla innych. Zmieniaj tylko, jeśli wiesz dlaczego; wartości domyślne pasują do większości urządzeń.",
-  "simple.dyndns.invalid": "Adres aktualizacji musi zaczynać się od https://"
+  "simple.dyndns.invalid": "Adres aktualizacji musi zaczynać się od https://",
+  "simple.offers.title": "Co oferujesz",
+  "simple.offers.intro": "Wybierz, co to urządzenie robi dla innych. Każdy przełącznik możesz zmienić w dowolnej chwili.",
+  "simple.offers.internet": "Udostępnij mój internet kontaktom",
+  "simple.offers.internet.hint": "Twoje kontakty mogą otwierać strony przez Twoje łącze. Dozwolone są tylko porty WWW, nigdy sieć domowa. Ich ruch wychodzi z Twojego adresu, więc udostępniaj tylko zaufanym osobom.",
+  "simple.offers.programs": "Programy na tym urządzeniu",
+  "simple.offers.programs.hint": "Programy udostępnione innym, na przykład strona WWW lub baza danych. Dodasz je lub zmienisz w trybie eksperta.",
+  "simple.offers.none": "Nie oferujesz jeszcze żadnych programów.",
+  "simple.offers.contacts": "tylko kontakty",
+  "simple.offers.everyone": "wszyscy",
+  "simple.offers.pc": "Udostępnianie internetu i programów działa na komputerach (Windows, Linux, macOS). Telefon pomaga innym się łączyć, jak ustawiono wyżej."
 }

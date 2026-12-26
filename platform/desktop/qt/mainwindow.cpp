@@ -38,6 +38,7 @@
 #include <QStackedWidget>
 #include <QSystemTrayIcon>
 #include <QThread>
+#include "switchbutton.h"
 #include <QHBoxLayout>
 #include <QPainter>
 #include <QFrame>
@@ -165,12 +166,13 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildRestore());
     stack_->addWidget(buildSettings());
     stack_->addWidget(buildRooms());
-    for (QLabel *l : {relayHint_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, nickLabel_, languageLabel_, themeLabel_, styleLabel_})
+    stack_->addWidget(buildOffers());
+    for (QLabel *l : {relayHint_, offersIntro_, internetHint_, programsHint_, offersNote_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, nickLabel_, languageLabel_, themeLabel_, styleLabel_})
         l->setProperty("muted", true);
     // One main action per page, back and later are quiet.
     for (QPushButton *b : {start_, addConfirm_, restoreConfirm_, backupDone_, nickSave_, roomCreate_, roomJoin_, contactChat_, limitsSave_})
         b->setProperty("primary", true);
-    for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, backupLater_})
+    for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, offersBack_, backupLater_})
         b->setProperty("ghost", true);
     for (QLabel *l : {nearbyTitle_, contactAddress_, contactState_, roomInfo_, restoreError_, addError_})
         l->setProperty("muted", true);
@@ -749,8 +751,11 @@ QWidget *MainWindow::buildRestore() {
 
 QWidget *MainWindow::buildSettings() {
     settingsTitle_ = label(true);
-    relay_ = new QCheckBox;
-    relayHint_ = label();
+    offersButton_ = new QPushButton;
+    connect(offersButton_, &QPushButton::clicked, this, [this] {
+        refreshOffers();
+        showPage(OffersPage);
+    });
     bridge_ = new QCheckBox;
     background_ = new QCheckBox;
     expert_ = new QPushButton;
@@ -984,8 +989,7 @@ QWidget *MainWindow::buildSettings() {
     nickSave_ = new QPushButton;
     settingsBack_ = new QPushButton;
     connect(nickSave_, &QPushButton::clicked, this, [this] { notify(client_.setNick(nickEdit_->text().trimmed())); });
-    connect(relay_, &QCheckBox::clicked, this, [this](bool on) { client_.setRelay(on); });
-    connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expertOn_); });
+        connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expertOn_); });
     connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
     connect(expert_, &QPushButton::clicked, this, [this] {
         const bool on = !expertOn_;
@@ -1031,7 +1035,7 @@ QWidget *MainWindow::buildSettings() {
         backupCode_->setPlainText(client_.recoveryCode());
         showPage(BackupPage);
     });
-    return column({settingsTitle_, languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_, relay_, relayHint_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, limitsReset_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
+    return column({settingsTitle_, languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_, offersButton_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, limitsReset_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -1094,8 +1098,17 @@ void MainWindow::applyTexts() {
     restoreBack_->setText(t("simple.dialog.back"));
     settingsTitle_->setText(t("simple.settings.title"));
     settingsBackup_->setText(t("simple.backup.title"));
+    offersButton_->setText(t("simple.offers.title"));
+    offersTitle_->setText(t("simple.offers.title"));
+    offersIntro_->setText(t("simple.offers.intro"));
     relay_->setText(t("simple.settings.relay"));
     relayHint_->setText(t("simple.settings.relay.hint"));
+    internet_->setText(t("simple.offers.internet"));
+    internetHint_->setText(t("simple.offers.internet.hint"));
+    programsTitle_->setText(t("simple.offers.programs"));
+    programsHint_->setText(t("simple.offers.programs.hint"));
+    offersNote_->setText(t("simple.offers.pc"));
+    offersBack_->setText(t("simple.dialog.back"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
     background_->setToolTip(t("simple.settings.background.hint"));
@@ -1593,6 +1606,88 @@ QStringList MainWindow::missingTexts() {
                 missing << QStringLiteral("line edit without placeholder on page %1").arg(i);
     }
     return missing;
+}
+
+QWidget *MainWindow::buildOffers() {
+    offersTitle_ = label(true);
+    offersIntro_ = label();
+    relay_ = new SwitchButton;
+    relayHint_ = label();
+    internet_ = new SwitchButton;
+    internetHint_ = label();
+    programsTitle_ = label();
+    programsHint_ = label();
+    offersNote_ = label();
+    programsRows_ = new QWidget;
+    auto *rows = new QVBoxLayout(programsRows_);
+    rows->setContentsMargins(0, 0, 0, 0);
+    offersBack_ = new QPushButton;
+    connect(relay_, &QAbstractButton::clicked, this, [this](bool on) { client_.setRelay(on); });
+    connect(internet_, &QAbstractButton::clicked, this, [this](bool on) {
+        QString a;
+        if (client_.request({QStringLiteral("gateway-offer-set"), on ? QStringLiteral("1") : QStringLiteral("0")}, &a)) notify(ControlClient::parseNote(a));
+        refreshOffers();
+    });
+    connect(offersBack_, &QPushButton::clicked, this, [this] { showPage(SettingsPage); });
+    internetTile_ = new QWidget;
+    auto *internetLayout = new QVBoxLayout(internetTile_);
+    internetLayout->setContentsMargins(0, 0, 0, 0);
+    internetLayout->addWidget(internet_);
+    internetLayout->addWidget(internetHint_);
+    programsTile_ = new QWidget;
+    auto *programsLayout = new QVBoxLayout(programsTile_);
+    programsLayout->setContentsMargins(0, 0, 0, 0);
+    programsLayout->addWidget(programsTitle_);
+    programsLayout->addWidget(programsHint_);
+    programsLayout->addWidget(programsRows_);
+    return column({offersTitle_, offersIntro_, relay_, relayHint_, internetTile_, programsTile_, offersNote_, offersBack_});
+}
+
+// What this device can offer is asked each time the page opens; a phone offers only to relay.
+void MainWindow::refreshOffers() {
+    relay_->setChecked(last_.relay);
+    bool can = false;
+    QString answer;
+    if (client_.request({QStringLiteral("gateway-offer")}, &answer)) {
+        for (const QString &line : answer.split(QLatin1Char('\n'))) {
+            const QStringList f = line.split(QLatin1Char('\t'));
+            if (f.size() >= 3 && f.at(0) == QLatin1String("gateway-offer")) {
+                internet_->setChecked(f.at(1) == QLatin1String("1"));
+                can = f.at(2) == QLatin1String("1");
+            }
+        }
+    }
+    internetTile_->setVisible(can);
+    programsTile_->setVisible(can);
+    offersNote_->setVisible(!can);
+    auto *rows = programsRows_->layout();
+    while (QLayoutItem *item = rows->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    if (!can || !client_.request({QStringLiteral("services")}, &answer)) return;
+    int count = 0;
+    for (const QString &line : answer.split(QLatin1Char('\n'))) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() < 7 || f.at(0) != QLatin1String("service")) continue;
+        ++count;
+        const QString who = strings_.get(f.at(5) == QLatin1String("1") ? QStringLiteral("simple.offers.everyone") : QStringLiteral("simple.offers.contacts"));
+        auto *row = new SwitchButton;
+        row->setText(QStringLiteral("%1 (%2)").arg(svcUnescape(f.at(2)), who));
+        row->setChecked(f.at(6) == QLatin1String("1"));
+        const QString mesh = f.at(1);
+        connect(row, &QAbstractButton::clicked, this, [this, mesh](bool on) {
+            QString a;
+            client_.request({QStringLiteral("service-enable"), mesh, on ? QStringLiteral("1") : QStringLiteral("0")}, &a);
+        });
+        rows->addWidget(row);
+    }
+    if (count == 0) {
+        auto *none = label();
+        none->setText(strings_.get(QStringLiteral("simple.offers.none")));
+        none->setProperty("muted", true);
+        rows->addWidget(none);
+    }
 }
 
 // The service list is rebuilt only when it changed, so a selection and a half typed form survive the refresh.

@@ -20,6 +20,7 @@ add_executable(indiemesh-gui
   background.cpp
   background.h
   mainwindow.cpp
+  switchbutton.h
   chatwindow.cpp
   mainwindow.h
   controlclient.cpp

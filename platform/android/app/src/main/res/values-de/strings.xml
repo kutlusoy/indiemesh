@@ -280,4 +280,14 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_limits_title" formatted="false">Grenzen</string>
     <string name="expert_limits_hint" formatted="false">Wie viel dieses Gerät für andere trägt. Nur ändern, wenn du weißt warum; die Standardwerte passen für die meisten Geräte.</string>
     <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
+    <string name="simple_offers_title" formatted="false">Was du anbietest</string>
+    <string name="simple_offers_intro" formatted="false">Wähle, was dieses Gerät für andere tut. Du kannst jeden Schalter jederzeit ändern.</string>
+    <string name="simple_offers_internet" formatted="false">Mein Internet mit Kontakten teilen</string>
+    <string name="simple_offers_internet_hint" formatted="false">Deine Kontakte können Webseiten über deinen Anschluss öffnen. Erlaubt sind nur Web-Ports und nie dein Heimnetz. Ihr Verkehr geht von deiner Adresse aus, teile also nur mit Menschen, denen du vertraust.</string>
+    <string name="simple_offers_programs" formatted="false">Programme auf diesem Gerät</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programme, die du anderen bereitgestellt hast, etwa eine Webseite oder eine Datenbank. Hinzufügen und ändern geht im Expertenmodus.</string>
+    <string name="simple_offers_none" formatted="false">Noch keine Programme angeboten.</string>
+    <string name="simple_offers_contacts" formatted="false">nur Kontakte</string>
+    <string name="simple_offers_everyone" formatted="false">alle</string>
+    <string name="simple_offers_pc" formatted="false">Internet und Programme teilen geht auf Computern (Windows, Linux, macOS). Ein Telefon hilft anderen, sich zu erreichen, wie oben eingestellt.</string>
 </resources>

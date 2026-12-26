@@ -275,5 +275,15 @@
   "expert.apps.hint": "把此设备上的程序提供给他人（名称和本地 主机:端口），或让他人的程序出现在此设备的某个端口上（地址、名称、端口）。两者都不需要互联网。",
   "expert.limits.title": "限制",
   "expert.limits.hint": "此设备为他人承担多少。只有在明白原因时才修改；默认值适合大多数设备。",
-  "simple.dyndns.invalid": "更新地址必须以 https:// 开头。"
+  "simple.dyndns.invalid": "更新地址必须以 https:// 开头。",
+  "simple.offers.title": "你提供的服务",
+  "simple.offers.intro": "选择本设备为他人做什么。每个开关都可以随时更改。",
+  "simple.offers.internet": "与联系人共享我的网络",
+  "simple.offers.internet.hint": "你的联系人可以通过你的网络打开网页。只允许网页端口，绝不涉及你的家庭网络。他们的流量从你的地址发出，因此只与你信任的人共享。",
+  "simple.offers.programs": "本设备上的程序",
+  "simple.offers.programs.hint": "你向他人开放的程序，例如网页或数据库。可在专家模式中添加或修改。",
+  "simple.offers.none": "尚未提供任何程序。",
+  "simple.offers.contacts": "仅联系人",
+  "simple.offers.everyone": "所有人",
+  "simple.offers.pc": "共享网络和程序适用于电脑（Windows、Linux、macOS）。手机按上方设置帮助他人互相联系。"
 }

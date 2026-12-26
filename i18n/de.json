@@ -275,5 +275,15 @@
   "expert.apps.hint": "Ein Programm dieses Geräts anderen anbieten (Name und lokales Host:Port) oder das Programm einer anderen Person auf einem Port dieses Geräts erscheinen lassen (Adresse, Name, Port). Beides braucht kein Internet.",
   "expert.limits.title": "Grenzen",
   "expert.limits.hint": "Wie viel dieses Gerät für andere trägt. Nur ändern, wenn du weißt warum; die Standardwerte passen für die meisten Geräte.",
-  "simple.dyndns.invalid": "Die Update-Adresse muss mit https:// beginnen."
+  "simple.dyndns.invalid": "Die Update-Adresse muss mit https:// beginnen.",
+  "simple.offers.title": "Was du anbietest",
+  "simple.offers.intro": "Wähle, was dieses Gerät für andere tut. Du kannst jeden Schalter jederzeit ändern.",
+  "simple.offers.internet": "Mein Internet mit Kontakten teilen",
+  "simple.offers.internet.hint": "Deine Kontakte können Webseiten über deinen Anschluss öffnen. Erlaubt sind nur Web-Ports und nie dein Heimnetz. Ihr Verkehr geht von deiner Adresse aus, teile also nur mit Menschen, denen du vertraust.",
+  "simple.offers.programs": "Programme auf diesem Gerät",
+  "simple.offers.programs.hint": "Programme, die du anderen bereitgestellt hast, etwa eine Webseite oder eine Datenbank. Hinzufügen und ändern geht im Expertenmodus.",
+  "simple.offers.none": "Noch keine Programme angeboten.",
+  "simple.offers.contacts": "nur Kontakte",
+  "simple.offers.everyone": "alle",
+  "simple.offers.pc": "Internet und Programme teilen geht auf Computern (Windows, Linux, macOS). Ein Telefon hilft anderen, sich zu erreichen, wie oben eingestellt."
 }

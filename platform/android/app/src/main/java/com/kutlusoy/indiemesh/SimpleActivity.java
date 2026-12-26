@@ -56,7 +56,7 @@ public final class SimpleActivity extends Activity {
     private int sharesTotal = 3;
     private EditText restoreCode;
 
-    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, EXPERT, LINKS }
+    private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, OFFERS, EXPERT, LINKS }
 
     private static final long REFRESH_MS = 2_000;
 
@@ -415,6 +415,7 @@ public final class SimpleActivity extends Activity {
                 show(Screen.HOME);
                 break;
             case EXPERT:
+            case OFFERS:
                 show(Screen.SETTINGS);
                 break;
             case RESTORE:
@@ -709,6 +710,7 @@ public final class SimpleActivity extends Activity {
             case BACKUP: backup(); break;
             case SHARES: shares(); break;
             case SETTINGS: settings(); break;
+            case OFFERS: offers(); break;
             case EXPERT: expert(); break;
             case LINKS: links(); break;
         }
@@ -2047,8 +2049,7 @@ public final class SimpleActivity extends Activity {
                     }).show();
         });
         LinearLayout network = section(page);
-        CheckBox relay = check(network, t("simple.settings.relay"));
-        hint(network, t("simple.settings.relay.hint"));
+        button(network, t("simple.offers.title"), v -> show(Screen.OFFERS));
         CheckBox bridge = check(network, t("simple.settings.bridge"));
         CheckBox background = check(network, t("simple.settings.background"));
         hint(network, t("simple.settings.background.hint"));
@@ -2097,11 +2098,8 @@ public final class SimpleActivity extends Activity {
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.SETTINGS) return;
             nick.setText(answer.field("nick"));
-            relay.setChecked("1".equals(answer.field("relay")));
             bridge.setChecked("1".equals(answer.field("bridge")));
             final boolean expertOn = "1".equals(answer.field("expert"));
-            relay.setOnCheckedChangeListener((b, on) ->
-                    ask(() -> SimpleHost.get().ask("relay", on ? "1" : "0"), a -> { }));
             bridge.setOnCheckedChangeListener((b, on) -> ask(
                     () -> SimpleHost.get().ask("settings", on ? "1" : "0", expertOn ? "1" : "0"),
                     a -> { }));
@@ -2653,6 +2651,73 @@ public final class SimpleActivity extends Activity {
         params.topMargin = dp(12);
         page.addView(card, params);
         return card;
+    }
+
+    /** A switch with its explanation under it; the state is set by the caller, then the listener. */
+    private android.widget.Switch toggle(LinearLayout page, String label, String explanation) {
+        android.widget.Switch item = new android.widget.Switch(this);
+        item.setText(label);
+        item.setTextColor(ink());
+        item.setTextSize(16);
+        item.setPadding(0, dp(6), 0, dp(2));
+        page.addView(item, new LinearLayout.LayoutParams(-1, -2));
+        if (!explanation.isEmpty()) hint(page, explanation);
+        return item;
+    }
+
+    /** What this device does for others, each as a switch with a plain explanation. */
+    private void offers() {
+        LinearLayout page = page();
+        title(page, t("simple.offers.title"));
+        hint(page, t("simple.offers.intro"));
+        LinearLayout relayTile = section(page);
+        android.widget.Switch relay = toggle(relayTile, t("simple.settings.relay"), t("simple.settings.relay.hint"));
+        LinearLayout internetTile = section(page);
+        android.widget.Switch internet = toggle(internetTile, t("simple.offers.internet"), t("simple.offers.internet.hint"));
+        LinearLayout programs = section(page);
+        text(programs, t("simple.offers.programs"));
+        hint(programs, t("simple.offers.programs.hint"));
+        LinearLayout rows = new LinearLayout(this);
+        rows.setOrientation(LinearLayout.VERTICAL);
+        programs.addView(rows, new LinearLayout.LayoutParams(-1, -2));
+        LinearLayout note = section(page);
+        hint(note, t("simple.offers.pc"));
+        internetTile.setVisibility(View.GONE);
+        programs.setVisibility(View.GONE);
+        setScreen(scroll(page));
+        ask(() -> SimpleHost.get().ask("home"), answer -> {
+            if (answer == null || screen != Screen.OFFERS) return;
+            relay.setChecked("1".equals(answer.field("relay")));
+            relay.setOnCheckedChangeListener((b, on) ->
+                    ask(() -> SimpleHost.get().ask("relay", on ? "1" : "0"), a -> { }));
+        });
+        ask(() -> SimpleHost.get().ask("gateway-offer"), answer -> {
+            if (answer == null || screen != Screen.OFFERS) return;
+            for (String[] line : answer.lines) {
+                if (line.length < 3 || !line[0].equals("gateway-offer") || !line[2].equals("1")) continue;
+                note.setVisibility(View.GONE);
+                internetTile.setVisibility(View.VISIBLE);
+                programs.setVisibility(View.VISIBLE);
+                internet.setChecked(line[1].equals("1"));
+                internet.setOnCheckedChangeListener((b, on) ->
+                        ask(() -> SimpleHost.get().ask("gateway-offer-set", on ? "1" : "0"), a -> { }));
+                ask(() -> SimpleHost.get().ask("services"), list -> {
+                    if (list == null || screen != Screen.OFFERS) return;
+                    int count = 0;
+                    for (String[] s : list.lines) {
+                        if (s.length < 7 || !s[0].equals("service")) continue;
+                        count++;
+                        final String key = s[1];
+                        String who = t(s[5].equals("1") ? "simple.offers.everyone" : "simple.offers.contacts");
+                        android.widget.Switch row = toggle(rows, unescape(s[2]) + " (" + who + ")", "");
+                        row.setChecked(s[6].equals("1"));
+                        row.setOnCheckedChangeListener((b, on) ->
+                                ask(() -> SimpleHost.get().ask("service-enable", key, on ? "1" : "0"), a -> { }));
+                    }
+                    if (count == 0) hint(rows, t("simple.offers.none"));
+                });
+            }
+        });
     }
 
     private CheckBox check(LinearLayout page, String label) {

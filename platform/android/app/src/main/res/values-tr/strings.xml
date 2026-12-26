@@ -280,4 +280,14 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_limits_title" formatted="false">Sınırlar</string>
     <string name="expert_limits_hint" formatted="false">Bu cihazın başkaları için ne kadar taşıdığı. Nedenini biliyorsanız değiştirin; varsayılanlar çoğu cihaza uyar.</string>
     <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
+    <string name="simple_offers_title" formatted="false">Neler sunuyorsun</string>
+    <string name="simple_offers_intro" formatted="false">Bu cihazın başkaları için ne yapacağını seç. Her anahtarı istediğin zaman değiştirebilirsin.</string>
+    <string name="simple_offers_internet" formatted="false">İnternetimi kişilerle paylaş</string>
+    <string name="simple_offers_internet_hint" formatted="false">Kişilerin bağlantın üzerinden web sayfaları açabilir. Yalnızca web portlarına izin verilir, ev ağına asla. Trafikleri senin adresinden çıkar, bu yüzden yalnızca güvendiğin kişilerle paylaş.</string>
+    <string name="simple_offers_programs" formatted="false">Bu cihazdaki programlar</string>
+    <string name="simple_offers_programs_hint" formatted="false">Başkalarına açtığın programlar, örneğin bir web sayfası ya da veritabanı. Eklemek veya değiştirmek için uzman kipini kullan.</string>
+    <string name="simple_offers_none" formatted="false">Henüz sunulan program yok.</string>
+    <string name="simple_offers_contacts" formatted="false">yalnızca kişiler</string>
+    <string name="simple_offers_everyone" formatted="false">herkes</string>
+    <string name="simple_offers_pc" formatted="false">İnternet ve program paylaşımı bilgisayarlarda (Windows, Linux, macOS) çalışır. Telefon, yukarıda ayarlandığı gibi başkalarının birbirine ulaşmasına yardım eder.</string>
 </resources>

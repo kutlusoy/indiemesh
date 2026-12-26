@@ -76,6 +76,11 @@ pub trait Dialer {
     fn set_socks(&mut self, _app: &mut App, _port: u16) -> Note {
         Note::failure("simple.bridge.failed")
     }
+    /// Whether this device can offer an internet gateway and its programs at all (a computer can,
+    /// a phone does not).
+    fn can_offer(&self) -> bool {
+        false
+    }
     /// Whether this computer lets contacts reach the internet through it.
     fn gateway_offer(&self) -> bool {
         false
@@ -270,7 +275,11 @@ pub fn run(
             Ok(port) => note(&net.set_socks(app, port)),
             Err(_) => err("simple.service.invalid"),
         },
-        ("gateway-offer", []) => format!("ok\ngateway-offer\t{}\n", u8::from(net.gateway_offer())),
+        ("gateway-offer", []) => format!(
+            "ok\ngateway-offer\t{}\t{}\n",
+            u8::from(net.gateway_offer()),
+            u8::from(net.can_offer())
+        ),
         ("gateway-offer-set", [value]) => note(&net.set_gateway_offer(app, *value == "1")),
         ("services", []) => {
             let mut out = String::from("ok\n");

@@ -275,5 +275,15 @@
   "expert.apps.hint": "Proposez un programme de cet appareil aux autres (nom et hôte:port local) ou faites apparaître le programme d'une autre personne sur un port de cet appareil (adresse, nom, port). Ni l'un ni l'autre ne demande internet.",
   "expert.limits.title": "Limites",
   "expert.limits.hint": "Ce que cet appareil porte pour les autres. Ne les changez que si vous savez pourquoi; les valeurs par défaut conviennent à la plupart des appareils.",
-  "simple.dyndns.invalid": "L'adresse de mise à jour doit commencer par https://"
+  "simple.dyndns.invalid": "L'adresse de mise à jour doit commencer par https://",
+  "simple.offers.title": "Ce que vous offrez",
+  "simple.offers.intro": "Choisissez ce que cet appareil fait pour les autres. Vous pouvez changer chaque interrupteur à tout moment.",
+  "simple.offers.internet": "Partager mon internet avec mes contacts",
+  "simple.offers.internet.hint": "Vos contacts peuvent ouvrir des pages web via votre connexion. Seuls les ports web sont permis, jamais votre réseau domestique. Leur trafic part de votre adresse : ne partagez qu’avec des personnes de confiance.",
+  "simple.offers.programs": "Programmes de cet appareil",
+  "simple.offers.programs.hint": "Programmes que vous avez mis à disposition, comme une page web ou une base de données. Ajoutez-les ou modifiez-les en mode expert.",
+  "simple.offers.none": "Aucun programme proposé pour l’instant.",
+  "simple.offers.contacts": "contacts seulement",
+  "simple.offers.everyone": "tout le monde",
+  "simple.offers.pc": "Le partage d’internet et de programmes fonctionne sur ordinateur (Windows, Linux, macOS). Un téléphone aide les autres à se joindre, comme réglé plus haut."
 }

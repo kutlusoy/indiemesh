@@ -280,4 +280,14 @@
     <string name="expert_limits_title" formatted="false">Ограничения</string>
     <string name="expert_limits_hint" formatted="false">Сколько это устройство несёт для других. Меняйте, только если знаете зачем; значения по умолчанию подходят большинству устройств.</string>
     <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
+    <string name="simple_offers_title" formatted="false">Что вы предлагаете</string>
+    <string name="simple_offers_intro" formatted="false">Выберите, что это устройство делает для других. Каждый переключатель можно изменить в любой момент.</string>
+    <string name="simple_offers_internet" formatted="false">Делиться моим интернетом с контактами</string>
+    <string name="simple_offers_internet_hint" formatted="false">Ваши контакты смогут открывать веб-страницы через ваше подключение. Разрешены только веб-порты, домашняя сеть недоступна. Их трафик выходит с вашего адреса, поэтому делитесь только с теми, кому доверяете.</string>
+    <string name="simple_offers_programs" formatted="false">Программы на этом устройстве</string>
+    <string name="simple_offers_programs_hint" formatted="false">Программы, которые вы сделали доступными другим, например веб-страница или база данных. Добавлять и менять их можно в режиме эксперта.</string>
+    <string name="simple_offers_none" formatted="false">Пока нет предложенных программ.</string>
+    <string name="simple_offers_contacts" formatted="false">только контакты</string>
+    <string name="simple_offers_everyone" formatted="false">все</string>
+    <string name="simple_offers_pc" formatted="false">Делиться интернетом и программами можно на компьютерах (Windows, Linux, macOS). Телефон помогает другим находить друг друга, как настроено выше.</string>
 </resources>

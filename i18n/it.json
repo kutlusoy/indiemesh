@@ -275,5 +275,15 @@
   "expert.apps.hint": "Offri un programma di questo dispositivo agli altri (nome e host:porta locale) oppure fai comparire il programma di un'altra persona su una porta di questo dispositivo (indirizzo, nome, porta). Nessuno dei due richiede internet.",
   "expert.limits.title": "Limiti",
   "expert.limits.hint": "Quanto questo dispositivo porta per gli altri. Cambiali solo se sai perché; i valori predefiniti vanno bene per la maggior parte.",
-  "simple.dyndns.invalid": "L'indirizzo di aggiornamento deve iniziare con https://"
+  "simple.dyndns.invalid": "L'indirizzo di aggiornamento deve iniziare con https://",
+  "simple.offers.title": "Cosa offri",
+  "simple.offers.intro": "Scegli cosa fa questo dispositivo per gli altri. Puoi cambiare ogni interruttore in qualsiasi momento.",
+  "simple.offers.internet": "Condividi il mio internet con i contatti",
+  "simple.offers.internet.hint": "I tuoi contatti possono aprire pagine web tramite la tua connessione. Sono ammesse solo le porte web e mai la rete di casa. Il loro traffico esce dal tuo indirizzo: condividi solo con chi ti fidi.",
+  "simple.offers.programs": "Programmi su questo dispositivo",
+  "simple.offers.programs.hint": "Programmi che hai reso disponibili agli altri, come una pagina web o un database. Aggiungili o modificali in modalità esperto.",
+  "simple.offers.none": "Nessun programma offerto finora.",
+  "simple.offers.contacts": "solo contatti",
+  "simple.offers.everyone": "tutti",
+  "simple.offers.pc": "La condivisione di internet e programmi funziona sui computer (Windows, Linux, macOS). Un telefono aiuta gli altri a raggiungersi, come impostato sopra."
 }

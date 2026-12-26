@@ -280,4 +280,14 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_limits_title" formatted="false">Limites</string>
     <string name="expert_limits_hint" formatted="false">Ce que cet appareil porte pour les autres. Ne les changez que si vous savez pourquoi; les valeurs par défaut conviennent à la plupart des appareils.</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'adresse de mise à jour doit commencer par https://</string>
+    <string name="simple_offers_title" formatted="false">Ce que vous offrez</string>
+    <string name="simple_offers_intro" formatted="false">Choisissez ce que cet appareil fait pour les autres. Vous pouvez changer chaque interrupteur à tout moment.</string>
+    <string name="simple_offers_internet" formatted="false">Partager mon internet avec mes contacts</string>
+    <string name="simple_offers_internet_hint" formatted="false">Vos contacts peuvent ouvrir des pages web via votre connexion. Seuls les ports web sont permis, jamais votre réseau domestique. Leur trafic part de votre adresse : ne partagez qu’avec des personnes de confiance.</string>
+    <string name="simple_offers_programs" formatted="false">Programmes de cet appareil</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programmes que vous avez mis à disposition, comme une page web ou une base de données. Ajoutez-les ou modifiez-les en mode expert.</string>
+    <string name="simple_offers_none" formatted="false">Aucun programme proposé pour l’instant.</string>
+    <string name="simple_offers_contacts" formatted="false">contacts seulement</string>
+    <string name="simple_offers_everyone" formatted="false">tout le monde</string>
+    <string name="simple_offers_pc" formatted="false">Le partage d’internet et de programmes fonctionne sur ordinateur (Windows, Linux, macOS). Un téléphone aide les autres à se joindre, comme réglé plus haut.</string>
 </resources>

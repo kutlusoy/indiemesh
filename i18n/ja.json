@@ -275,5 +275,15 @@
   "expert.apps.hint": "この端末のプログラムを他の人に提供する（名前とローカルのホスト:ポート）、または他の人のプログラムをこの端末のポートに表示する（アドレス、名前、ポート）。どちらもインターネットは不要です。",
   "expert.limits.title": "上限",
   "expert.limits.hint": "この端末が他の人のために担う量。理由がわかる場合のみ変更してください。初期値でほとんどの端末に適しています。",
-  "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。"
+  "simple.dyndns.invalid": "更新アドレスは https:// で始まる必要があります。",
+  "simple.offers.title": "提供するもの",
+  "simple.offers.intro": "この端末が他の人のために行うことを選びます。各スイッチはいつでも切り替えられます。",
+  "simple.offers.internet": "連絡先とインターネットを共有する",
+  "simple.offers.internet.hint": "連絡先があなたの回線でWebページを開けます。許可されるのはWeb用のポートだけで、自宅のネットワークには届きません。通信はあなたのアドレスから出るため、信頼できる人とだけ共有してください。",
+  "simple.offers.programs": "この端末のプログラム",
+  "simple.offers.programs.hint": "Webページやデータベースなど、他の人に公開したプログラムです。追加や変更はエキスパートモードで行います。",
+  "simple.offers.none": "提供中のプログラムはまだありません。",
+  "simple.offers.contacts": "連絡先のみ",
+  "simple.offers.everyone": "全員",
+  "simple.offers.pc": "インターネットやプログラムの共有はパソコン（Windows、Linux、macOS）で使えます。スマートフォンは、上の設定のとおり互いのつながりを手助けします。"
 }

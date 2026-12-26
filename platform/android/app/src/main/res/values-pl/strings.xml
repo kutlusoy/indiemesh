@@ -280,4 +280,14 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_limits_title" formatted="false">Limity</string>
     <string name="expert_limits_hint" formatted="false">Ile to urządzenie dźwiga dla innych. Zmieniaj tylko, jeśli wiesz dlaczego; wartości domyślne pasują do większości urządzeń.</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
+    <string name="simple_offers_title" formatted="false">Co oferujesz</string>
+    <string name="simple_offers_intro" formatted="false">Wybierz, co to urządzenie robi dla innych. Każdy przełącznik możesz zmienić w dowolnej chwili.</string>
+    <string name="simple_offers_internet" formatted="false">Udostępnij mój internet kontaktom</string>
+    <string name="simple_offers_internet_hint" formatted="false">Twoje kontakty mogą otwierać strony przez Twoje łącze. Dozwolone są tylko porty WWW, nigdy sieć domowa. Ich ruch wychodzi z Twojego adresu, więc udostępniaj tylko zaufanym osobom.</string>
+    <string name="simple_offers_programs" formatted="false">Programy na tym urządzeniu</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programy udostępnione innym, na przykład strona WWW lub baza danych. Dodasz je lub zmienisz w trybie eksperta.</string>
+    <string name="simple_offers_none" formatted="false">Nie oferujesz jeszcze żadnych programów.</string>
+    <string name="simple_offers_contacts" formatted="false">tylko kontakty</string>
+    <string name="simple_offers_everyone" formatted="false">wszyscy</string>
+    <string name="simple_offers_pc" formatted="false">Udostępnianie internetu i programów działa na komputerach (Windows, Linux, macOS). Telefon pomaga innym się łączyć, jak ustawiono wyżej.</string>
 </resources>
