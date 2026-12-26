@@ -139,7 +139,9 @@ private:
     void showDynResult();
     QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
     QCheckBox *bridge_, *background_;
-    SwitchButton *relay_, *internet_;
+    SwitchButton *relay_, *internet_, *proxy_;
+    QLabel *proxyHint_;
+    QWidget *proxyTile_;
     QLabel *offersTitle_, *offersIntro_, *internetHint_, *programsTitle_, *programsHint_, *offersNote_;
     QWidget *internetTile_, *programsTile_, *programsRows_;
     QPushButton *offersButton_, *offersBack_;

@@ -285,5 +285,7 @@
   "simple.offers.none": "Nog geen programma’s aangeboden.",
   "simple.offers.contacts": "alleen contacten",
   "simple.offers.everyone": "iedereen",
-  "simple.offers.pc": "Internet en programma’s delen werkt op computers (Windows, Linux, macOS). Een telefoon helpt anderen elkaar te bereiken, zoals hierboven ingesteld."
+  "simple.offers.pc": "Internet en programma’s delen werkt op computers (Windows, Linux, macOS). Een telefoon helpt anderen elkaar te bereiken, zoals hierboven ingesteld.",
+  "simple.offers.proxy": "Programma’s op deze computer het netwerk laten gebruiken",
+  "simple.offers.proxy.hint": "Een programma dat een SOCKS5-proxy kan gebruiken (browser, databasetool) bereikt hier mensen en programma’s via 127.0.0.1 poort 1080. Alleen deze computer kan hem gebruiken."
 }

@@ -290,4 +290,6 @@
     <string name="simple_offers_contacts" formatted="false">только контакты</string>
     <string name="simple_offers_everyone" formatted="false">все</string>
     <string name="simple_offers_pc" formatted="false">Делиться интернетом и программами можно на компьютерах (Windows, Linux, macOS). Телефон помогает другим находить друг друга, как настроено выше.</string>
+    <string name="simple_offers_proxy" formatted="false">Разрешить программам на этом компьютере пользоваться сетью</string>
+    <string name="simple_offers_proxy_hint" formatted="false">Программа, умеющая работать через прокси SOCKS5 (браузер, инструмент для баз данных), попадёт к людям и программам здесь через 127.0.0.1, порт 1080. Пользоваться им может только этот компьютер.</string>
 </resources>

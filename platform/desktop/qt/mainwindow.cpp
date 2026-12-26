@@ -1105,6 +1105,8 @@ void MainWindow::applyTexts() {
     relayHint_->setText(t("simple.settings.relay.hint"));
     internet_->setText(t("simple.offers.internet"));
     internetHint_->setText(t("simple.offers.internet.hint"));
+    proxy_->setText(t("simple.offers.proxy"));
+    proxyHint_->setText(t("simple.offers.proxy.hint"));
     programsTitle_->setText(t("simple.offers.programs"));
     programsHint_->setText(t("simple.offers.programs.hint"));
     offersNote_->setText(t("simple.offers.pc"));
@@ -1629,6 +1631,23 @@ QWidget *MainWindow::buildOffers() {
         refreshOffers();
     });
     connect(offersBack_, &QPushButton::clicked, this, [this] { showPage(SettingsPage); });
+    proxy_ = new SwitchButton;
+    proxyHint_ = label();
+    proxyHint_->setProperty("muted", true);
+    connect(proxy_, &QAbstractButton::clicked, this, [this](bool on) {
+        QString a;
+        const bool ok = client_.request({QStringLiteral("socks-set"), on ? QStringLiteral("1080") : QStringLiteral("0")}, &a);
+        const Note note = ok ? ControlClient::parseNote(a) : Note{false, QStringLiteral("simple.error.retry"), {}};
+        if (!note.ok) {
+            proxy_->setChecked(!on);
+            notify(note);
+        }
+    });
+    proxyTile_ = new QWidget;
+    auto *proxyLayout = new QVBoxLayout(proxyTile_);
+    proxyLayout->setContentsMargins(0, 0, 0, 0);
+    proxyLayout->addWidget(proxy_);
+    proxyLayout->addWidget(proxyHint_);
     internetTile_ = new QWidget;
     auto *internetLayout = new QVBoxLayout(internetTile_);
     internetLayout->setContentsMargins(0, 0, 0, 0);
@@ -1640,7 +1659,7 @@ QWidget *MainWindow::buildOffers() {
     programsLayout->addWidget(programsTitle_);
     programsLayout->addWidget(programsHint_);
     programsLayout->addWidget(programsRows_);
-    return column({offersTitle_, offersIntro_, relay_, relayHint_, internetTile_, programsTile_, offersNote_, offersBack_});
+    return column({offersTitle_, offersIntro_, relay_, relayHint_, internetTile_, proxyTile_, programsTile_, offersNote_, offersBack_});
 }
 
 // What this device can offer is asked each time the page opens; a phone offers only to relay.
@@ -1658,6 +1677,13 @@ void MainWindow::refreshOffers() {
         }
     }
     internetTile_->setVisible(can);
+    proxyTile_->setVisible(can);
+    if (can && client_.request({QStringLiteral("socks")}, &answer)) {
+        for (const QString &line : answer.split(QLatin1Char('\n'))) {
+            const QStringList f = line.split(QLatin1Char('\t'));
+            if (f.size() >= 2 && f.at(0) == QLatin1String("socks")) proxy_->setChecked(f.at(1) != QLatin1String("0"));
+        }
+    }
     programsTile_->setVisible(can);
     offersNote_->setVisible(!can);
     auto *rows = programsRows_->layout();

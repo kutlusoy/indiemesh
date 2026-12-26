@@ -290,4 +290,6 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_offers_contacts" formatted="false">tylko kontakty</string>
     <string name="simple_offers_everyone" formatted="false">wszyscy</string>
     <string name="simple_offers_pc" formatted="false">Udostępnianie internetu i programów działa na komputerach (Windows, Linux, macOS). Telefon pomaga innym się łączyć, jak ustawiono wyżej.</string>
+    <string name="simple_offers_proxy" formatted="false">Pozwól programom na tym komputerze korzystać z sieci</string>
+    <string name="simple_offers_proxy_hint" formatted="false">Program, który obsługuje proxy SOCKS5 (przeglądarka, narzędzie bazodanowe), dociera tu do ludzi i programów przez 127.0.0.1 port 1080. Korzystać może tylko ten komputer.</string>
 </resources>

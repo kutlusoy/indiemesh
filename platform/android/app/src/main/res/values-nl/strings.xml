@@ -290,4 +290,6 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_offers_contacts" formatted="false">alleen contacten</string>
     <string name="simple_offers_everyone" formatted="false">iedereen</string>
     <string name="simple_offers_pc" formatted="false">Internet en programma’s delen werkt op computers (Windows, Linux, macOS). Een telefoon helpt anderen elkaar te bereiken, zoals hierboven ingesteld.</string>
+    <string name="simple_offers_proxy" formatted="false">Programma’s op deze computer het netwerk laten gebruiken</string>
+    <string name="simple_offers_proxy_hint" formatted="false">Een programma dat een SOCKS5-proxy kan gebruiken (browser, databasetool) bereikt hier mensen en programma’s via 127.0.0.1 poort 1080. Alleen deze computer kan hem gebruiken.</string>
 </resources>

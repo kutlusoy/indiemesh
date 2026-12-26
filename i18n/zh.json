@@ -285,5 +285,7 @@
   "simple.offers.none": "尚未提供任何程序。",
   "simple.offers.contacts": "仅联系人",
   "simple.offers.everyone": "所有人",
-  "simple.offers.pc": "共享网络和程序适用于电脑（Windows、Linux、macOS）。手机按上方设置帮助他人互相联系。"
+  "simple.offers.pc": "共享网络和程序适用于电脑（Windows、Linux、macOS）。手机按上方设置帮助他人互相联系。",
+  "simple.offers.proxy": "允许本电脑上的程序使用网络",
+  "simple.offers.proxy.hint": "能使用 SOCKS5 代理的程序（浏览器、数据库工具）可通过 127.0.0.1 端口 1080 在此访问他人和程序。只有本电脑能使用。"
 }

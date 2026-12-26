@@ -285,5 +285,7 @@
   "simple.offers.none": "Henüz sunulan program yok.",
   "simple.offers.contacts": "yalnızca kişiler",
   "simple.offers.everyone": "herkes",
-  "simple.offers.pc": "İnternet ve program paylaşımı bilgisayarlarda (Windows, Linux, macOS) çalışır. Telefon, yukarıda ayarlandığı gibi başkalarının birbirine ulaşmasına yardım eder."
+  "simple.offers.pc": "İnternet ve program paylaşımı bilgisayarlarda (Windows, Linux, macOS) çalışır. Telefon, yukarıda ayarlandığı gibi başkalarının birbirine ulaşmasına yardım eder.",
+  "simple.offers.proxy": "Bu bilgisayardaki programların ağı kullanmasına izin ver",
+  "simple.offers.proxy.hint": "SOCKS5 proxy kullanabilen bir program (tarayıcı, veritabanı aracı) burada insanlara ve programlara 127.0.0.1 port 1080 üzerinden ulaşır. Yalnızca bu bilgisayar kullanabilir."
 }

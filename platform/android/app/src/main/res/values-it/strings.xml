@@ -290,4 +290,6 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_offers_contacts" formatted="false">solo contatti</string>
     <string name="simple_offers_everyone" formatted="false">tutti</string>
     <string name="simple_offers_pc" formatted="false">La condivisione di internet e programmi funziona sui computer (Windows, Linux, macOS). Un telefono aiuta gli altri a raggiungersi, come impostato sopra.</string>
+    <string name="simple_offers_proxy" formatted="false">Lascia che i programmi di questo computer usino la rete</string>
+    <string name="simple_offers_proxy_hint" formatted="false">Un programma che sa usare un proxy SOCKS5 (browser, strumento database) raggiunge qui persone e programmi tramite 127.0.0.1 porta 1080. Solo questo computer può usarlo.</string>
 </resources>

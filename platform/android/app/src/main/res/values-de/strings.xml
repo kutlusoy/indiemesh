@@ -290,4 +290,6 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_offers_contacts" formatted="false">nur Kontakte</string>
     <string name="simple_offers_everyone" formatted="false">alle</string>
     <string name="simple_offers_pc" formatted="false">Internet und Programme teilen geht auf Computern (Windows, Linux, macOS). Ein Telefon hilft anderen, sich zu erreichen, wie oben eingestellt.</string>
+    <string name="simple_offers_proxy" formatted="false">Programme auf diesem Computer das Netz nutzen lassen</string>
+    <string name="simple_offers_proxy_hint" formatted="false">Ein Programm, das einen SOCKS5-Proxy nutzen kann (Browser, Datenbank-Werkzeug), erreicht hier Menschen und Programme über 127.0.0.1 Port 1080. Nur dieser Computer kann ihn nutzen.</string>
 </resources>

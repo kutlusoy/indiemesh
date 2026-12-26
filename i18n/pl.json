@@ -285,5 +285,7 @@
   "simple.offers.none": "Nie oferujesz jeszcze żadnych programów.",
   "simple.offers.contacts": "tylko kontakty",
   "simple.offers.everyone": "wszyscy",
-  "simple.offers.pc": "Udostępnianie internetu i programów działa na komputerach (Windows, Linux, macOS). Telefon pomaga innym się łączyć, jak ustawiono wyżej."
+  "simple.offers.pc": "Udostępnianie internetu i programów działa na komputerach (Windows, Linux, macOS). Telefon pomaga innym się łączyć, jak ustawiono wyżej.",
+  "simple.offers.proxy": "Pozwól programom na tym komputerze korzystać z sieci",
+  "simple.offers.proxy.hint": "Program, który obsługuje proxy SOCKS5 (przeglądarka, narzędzie bazodanowe), dociera tu do ludzi i programów przez 127.0.0.1 port 1080. Korzystać może tylko ten komputer."
 }

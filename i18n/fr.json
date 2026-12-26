@@ -285,5 +285,7 @@
   "simple.offers.none": "Aucun programme proposé pour l’instant.",
   "simple.offers.contacts": "contacts seulement",
   "simple.offers.everyone": "tout le monde",
-  "simple.offers.pc": "Le partage d’internet et de programmes fonctionne sur ordinateur (Windows, Linux, macOS). Un téléphone aide les autres à se joindre, comme réglé plus haut."
+  "simple.offers.pc": "Le partage d’internet et de programmes fonctionne sur ordinateur (Windows, Linux, macOS). Un téléphone aide les autres à se joindre, comme réglé plus haut.",
+  "simple.offers.proxy": "Laisser les programmes de cet ordinateur utiliser le réseau",
+  "simple.offers.proxy.hint": "Un programme qui sait utiliser un proxy SOCKS5 (navigateur, outil de base de données) joint ici des personnes et des programmes via 127.0.0.1 port 1080. Seul cet ordinateur peut l’utiliser."
 }

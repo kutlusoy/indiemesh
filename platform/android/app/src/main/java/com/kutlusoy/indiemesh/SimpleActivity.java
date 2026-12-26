@@ -2674,6 +2674,8 @@ public final class SimpleActivity extends Activity {
         android.widget.Switch relay = toggle(relayTile, t("simple.settings.relay"), t("simple.settings.relay.hint"));
         LinearLayout internetTile = section(page);
         android.widget.Switch internet = toggle(internetTile, t("simple.offers.internet"), t("simple.offers.internet.hint"));
+        LinearLayout proxyTile = section(page);
+        android.widget.Switch proxy = toggle(proxyTile, t("simple.offers.proxy"), t("simple.offers.proxy.hint"));
         LinearLayout programs = section(page);
         text(programs, t("simple.offers.programs"));
         hint(programs, t("simple.offers.programs.hint"));
@@ -2683,6 +2685,7 @@ public final class SimpleActivity extends Activity {
         LinearLayout note = section(page);
         hint(note, t("simple.offers.pc"));
         internetTile.setVisibility(View.GONE);
+        proxyTile.setVisibility(View.GONE);
         programs.setVisibility(View.GONE);
         setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
@@ -2697,6 +2700,15 @@ public final class SimpleActivity extends Activity {
                 if (line.length < 3 || !line[0].equals("gateway-offer") || !line[2].equals("1")) continue;
                 note.setVisibility(View.GONE);
                 internetTile.setVisibility(View.VISIBLE);
+                proxyTile.setVisibility(View.VISIBLE);
+                ask(() -> SimpleHost.get().ask("socks"), port -> {
+                    if (port == null || screen != Screen.OFFERS) return;
+                    proxy.setChecked(!"0".equals(port.field("socks")));
+                    proxy.setOnCheckedChangeListener((b, on) ->
+                            ask(() -> SimpleHost.get().ask("socks-set", on ? "1080" : "0"), a -> {
+                                if (a == null || !a.ok) b.setChecked(!on);
+                            }));
+                });
                 programs.setVisibility(View.VISIBLE);
                 internet.setChecked(line[1].equals("1"));
                 internet.setOnCheckedChangeListener((b, on) ->
