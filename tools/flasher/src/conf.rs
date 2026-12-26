@@ -1,14 +1,14 @@
 //! The settings file of a standalone board (tools/relay.conf.example) as the record the firmware
 //! reads (im_relay::config::Record); the same rules as the old relay_config.py.
 
-use im_relay::config::{Record, MAX_KEYS};
+use im_relay::config::Record;
 
 pub struct Parsed {
     pub antenna: Option<bool>,
     pub record: Record,
 }
 
-const NAMES: [&str; 11] = [
+const NAMES: [&str; 9] = [
     "mode",
     "relay",
     "neighbours",
@@ -17,8 +17,6 @@ const NAMES: [&str; 11] = [
     "led_pin",
     "led_active_low",
     "auto_update",
-    "update_keys",
-    "update_threshold",
     "seed",
 ];
 
@@ -78,19 +76,6 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
         "antenna" => true,
         _ => return Err("mode: standalone or antenna".into()),
     };
-    let keys = get("update_keys", "")
-        .split(',')
-        .map(str::trim)
-        .filter(|k| !k.is_empty())
-        .map(|k| key("update_keys", k))
-        .collect::<Result<Vec<_>, _>>()?;
-    if keys.len() > MAX_KEYS {
-        return Err("update_keys: at most 8".into());
-    }
-    let threshold = number("update_threshold", &get("update_threshold", "2"), 1, 8)? as u8;
-    if !keys.is_empty() && usize::from(threshold) > keys.len() {
-        return Err("update_threshold: not more than the number of keys".into());
-    }
     let seed = get("seed", "");
     let record = Record {
         relay: yes("relay", &get("relay", "yes"))?,
@@ -101,13 +86,12 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
         verify_per_second: number("verify_per_second", &get("verify_per_second", "5"), 1, 100)?
             as u8,
         beacon_ms: number("beacon_ms", &get("beacon_ms", "3000"), 500, 600_000)?,
-        threshold,
         seed: if seed.is_empty() {
             None
         } else {
             Some(key("seed", &seed)?)
         },
-        keys,
+        secret: None,
     };
     Ok(Parsed {
         antenna: Some(antenna),
@@ -130,19 +114,17 @@ mod tests {
     fn every_setting_reaches_the_record_like_the_firmware_test() {
         let text = format!(
             "relay = yes\nauto_update = yes\nled_active_low = no\nled_pin = 2\nneighbours = 3\n\
-             verify_per_second = 7\nbeacon_ms = 4000\nupdate_threshold = 2\nseed = {}\n\
-             update_keys = {},{},{}\n",
+             verify_per_second = 7\nbeacon_ms = 4000\nseed = {}\n",
             "5a".repeat(32),
-            "11".repeat(32),
-            "22".repeat(32),
-            "33".repeat(32)
         );
-        let out = parse(&text).unwrap().record.encode();
+        let mut record = parse(&text).unwrap().record;
+        record.secret = Some([0x11; 32]);
+        let out = record.encode();
         assert_eq!(
             out[..16],
-            [0x49, 0x4D, 0x43, 0x31, 0x0D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 2, 3, 0, 0]
+            [0x49, 0x4D, 0x43, 0x32, 0x1D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 0, 0, 0, 0]
         );
-        assert!(out[16] == 0x5A && out[48] == 0x11 && out[80] == 0x22 && out[112] == 0x33);
+        assert!(out[16] == 0x5A && out[48] == 0x11 && out[79] == 0x11 && out[80] == 0);
     }
 
     #[test]
@@ -155,10 +137,9 @@ mod tests {
             "seed = 12",
             "mode = both",
             "neighbours",
+            "update_keys = 11",
         ] {
             assert!(parse(bad).is_err(), "{bad}");
         }
-        let one = format!("update_keys = {}\nupdate_threshold = 2", "11".repeat(32));
-        assert!(parse(&one).is_err());
     }
 }

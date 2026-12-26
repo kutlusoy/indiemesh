@@ -848,9 +848,11 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
 
     let stop = Arc::new(AtomicBool::new(false));
     let approve = Arc::new(AtomicBool::new(false));
+    // What each program has learned of the versions of its neighbours.
+    let seen = Arc::new(Mutex::new(Vec::<(&'static str, u32, bool)>::new()));
     // One thread per program; each reports its state and the file it kept.
     let run = |name: &'static str, tcp: Option<u16>, hold: bool, auto: bool, wait: bool| {
-        let (stop, approve) = (stop.clone(), approve.clone());
+        let (stop, approve, seen) = (stop.clone(), approve.clone(), seen.clone());
         let (keys, image, m, bytes) = (keys.clone(), image.clone(), m, bytes.clone());
         let report = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
         let out = report.clone();
@@ -881,6 +883,13 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
                     format!("{:?}", net.updates.state()),
                     kept.unwrap_or_default(),
                 );
+                for n in app.easy().network().0 {
+                    if let Some((v, behind)) = net.updates.version_of(n.peer) {
+                        let mut seen = seen.lock().unwrap();
+                        seen.retain(|(who, _, _)| *who != name);
+                        seen.push((name, v, behind));
+                    }
+                }
             }
             let _ = fs::remove_dir_all(d);
         });
@@ -904,6 +913,19 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
     approve.store(true, Ordering::Relaxed);
     assert!(until(&rc, "Ready"), "{:?}", rc.lock().unwrap().0);
     assert_eq!(rc.lock().unwrap().1, image);
+    // Every program told its version (100) to its neighbours; the holder of a newer image sees
+    // that the others are behind it.
+    let seen = seen.lock().unwrap().clone();
+    for who in ["upd-a", "upd-b", "upd-c"] {
+        assert!(
+            seen.iter().any(|(w, v, _)| *w == who && *v == 100),
+            "{seen:?}"
+        );
+    }
+    assert!(
+        seen.iter().any(|(w, _, behind)| *w == "upd-a" && *behind),
+        "{seen:?}"
+    );
     stop.store(true, Ordering::Relaxed);
     for h in [ha, hb, hc] {
         h.join().unwrap();
@@ -1077,6 +1099,7 @@ fn a_program_carries_the_image_of_another_kind_of_device() {
         slot_size: im_update::MAX_IMAGE,
         keys: Box::leak(keys.clone().into_boxed_slice()),
         threshold: 2,
+        secret: None,
     };
     let mut board = Client::new(policy);
     let mut got = Vec::new();
@@ -1109,6 +1132,90 @@ fn a_program_carries_the_image_of_another_kind_of_device() {
     drop(pc);
     let again = Updates::with(&d, keys, 2, 100, WINDOWS_X86_64);
     assert_eq!(again.carried(), vec![m]);
+    let _ = fs::remove_dir_all(d);
+}
+
+/// The owner of relays needs no release key: the secret authorizes a firmware file, the program
+/// carries it for boards and serves it, and it is the same after a restart.
+#[test]
+fn an_owner_authorizes_a_board_image_with_the_secret_alone() {
+    use crate::update::Updates;
+    use im_update::fetch::{Client, Reply};
+    use im_update::{Policy, ESP32C6, WINDOWS_X86_64};
+    let d = dir("upd-owner");
+    fs::create_dir_all(&d).unwrap();
+    let image: Vec<u8> = (0..5_000u32).map(|i| (i * 13 + 2) as u8).collect();
+    fs::write(d.join("relay.bin"), &image).unwrap();
+    let mut pc = Updates::with(&d, Vec::new(), 2, 100, WINDOWS_X86_64);
+    assert!(pc.owner_fingerprint().is_none());
+    assert!(
+        !pc.authorize(&d.join("relay.bin"), ESP32C6, 0, 200),
+        "no secret yet"
+    );
+    assert!(!pc.owner_import("zz"));
+    assert!(pc.owner_generate());
+    let fingerprint = pc.owner_fingerprint().unwrap();
+    assert_eq!(fingerprint.len(), 16);
+    let secret = pc.owner_reveal().unwrap();
+    assert_eq!(secret.len(), 64);
+    assert!(
+        !pc.owner_generate(),
+        "a stored secret is never replaced by a new one"
+    );
+    assert!(pc.authorize(&d.join("relay.bin"), ESP32C6, 0, 200));
+    assert!(pc.serving());
+    // A board that holds the same secret takes the image; one with another secret does not.
+    let mut key = [0u8; 32];
+    for (n, byte) in key.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&secret[2 * n..2 * n + 2], 16).unwrap();
+    }
+    let policy = |secret: &'static [u8; 32]| Policy {
+        auto_update: true,
+        version: 100,
+        min_version: 0,
+        target: ESP32C6,
+        board: 0,
+        slot_size: im_update::MAX_IMAGE,
+        keys: &[],
+        threshold: 0,
+        secret: Some(secret),
+    };
+    let mut board = Client::new(policy(Box::leak(Box::new(key))));
+    let mut got = Vec::new();
+    for _ in 0..200 {
+        let Some(get) = board.request() else { break };
+        let reply = pc.serve(&get);
+        assert!(!matches!(reply, Reply::Missing(_)));
+        match board.on_reply(&get, &reply).unwrap() {
+            im_update::fetch::Progress::Complete(_) => {
+                got.extend(board.take_chunk().unwrap());
+                break;
+            }
+            _ => {
+                if let Some(c) = board.take_chunk() {
+                    got.extend(c);
+                }
+            }
+        }
+    }
+    assert_eq!(got, image);
+    let mut stranger = Client::new(policy(Box::leak(Box::new([9u8; 32]))));
+    let get = stranger.request().unwrap();
+    assert!(stranger.on_reply(&get, &pc.serve(&get)).is_err());
+    // The secret and the image are there after a restart; the file is private.
+    drop(pc);
+    let again = Updates::with(&d, Vec::new(), 2, 100, WINDOWS_X86_64);
+    assert_eq!(again.owner_fingerprint(), Some(fingerprint));
+    assert!(again.serving());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(d.join("update.secret"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0);
+    }
     let _ = fs::remove_dir_all(d);
 }
 

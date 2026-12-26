@@ -1308,6 +1308,7 @@ version = "0.1.0"
 dependencies = [
  "im-core",
  "sha2 0.10.9",
+ "subtle",
 ]
 
 [[package]]
@@ -1339,8 +1340,10 @@ version = "0.1.0"
 dependencies = [
  "eframe",
  "espflash",
+ "getrandom",
  "im-relay",
  "serialport",
+ "sha2 0.10.9",
 ]
 
 [[package]]

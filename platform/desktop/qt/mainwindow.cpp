@@ -1323,7 +1323,7 @@ void MainWindow::refresh() {
             text += QStringLiteral("\n\n") + strings_.get(QStringLiteral("expert.neighbours"));
             for (const QString &line : answer.split(QLatin1Char('\n'))) {
                 const QStringList f = line.split(QLatin1Char('\t'));
-                if (f.size() >= 3 && f.at(0) == QLatin1String("neighbour")) text += QStringLiteral("\n") + f.at(1) + QStringLiteral("  ") + (f.size() >= 4 ? f.at(3) + QStringLiteral(" ") : QString()) + f.at(2);
+                if (f.size() >= 3 && f.at(0) == QLatin1String("neighbour")) text += QStringLiteral("\n") + f.at(1) + QStringLiteral("  ") + (f.size() >= 4 ? f.at(3) + QStringLiteral(" ") : QString()) + f.at(2) + (f.size() >= 5 && !f.at(4).isEmpty() ? QStringLiteral(" v") + f.at(4) : QString());
                 if (f.size() == 2 && f.at(0) == QLatin1String("routes")) text += QStringLiteral("\n") + strings_.get(QStringLiteral("expert.routes")) + QStringLiteral(": ") + f.at(1);
             }
         }

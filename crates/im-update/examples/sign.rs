@@ -168,6 +168,7 @@ fn main() {
                 threshold: threshold
                     .parse()
                     .unwrap_or_else(|_| fail("threshold: a whole number")),
+                secret: None,
             };
             match im_update::evaluate(&bytes, &policy) {
                 Ok(_) => println!("valid: version {}, {} octets", m.version, m.size),

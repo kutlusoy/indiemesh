@@ -1152,6 +1152,58 @@ impl Dialer for Net {
         }
     }
 
+    fn peer_version(&self, peer: im_core::identity::PeerId) -> Option<(String, bool)> {
+        self.updates
+            .version_of(peer)
+            .map(|(v, behind)| (crate::update::version_text(v), behind))
+    }
+
+    fn owner_fingerprint(&self) -> Option<String> {
+        self.updates.owner_fingerprint()
+    }
+
+    fn owner_reveal(&self) -> Option<String> {
+        self.updates.owner_reveal()
+    }
+
+    fn owner_generate(&mut self) -> Note {
+        if self.updates.owner_generate() {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("simple.bridge.failed")
+        }
+    }
+
+    fn owner_import(&mut self, hex: &str) -> Note {
+        if self.updates.owner_import(hex) {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("simple.bridge.failed")
+        }
+    }
+
+    fn owner_authorize(&mut self, file: &str, target: &str, board: &str, version: &str) -> Note {
+        let parsed = (
+            crate::update::target_code(target),
+            board.parse::<u16>(),
+            crate::update::version_number(version),
+        );
+        match parsed {
+            (Some(target), Ok(board), version)
+                if version > 0
+                    && self.updates.authorize(
+                        std::path::Path::new(file),
+                        target,
+                        board,
+                        version,
+                    ) =>
+            {
+                Note::success("simple.service.saved")
+            }
+            _ => Note::failure("simple.bridge.failed"),
+        }
+    }
+
     fn approve_update(&mut self, _app: &mut App) -> Note {
         self.updates.approve();
         Note::success("simple.service.saved")

@@ -25,6 +25,7 @@ fn policy<'a>(keys: &'a [[u8; 32]], auto: bool) -> Policy<'a> {
         slot_size: 2 << 20,
         keys,
         threshold: 2,
+        secret: None,
     }
 }
 
@@ -508,6 +509,7 @@ mod announce_tests {
             slot_size: 1 << 20,
             keys: &[],
             threshold: 1,
+            secret: None,
         }
     }
 
@@ -617,6 +619,7 @@ fn a_board_goes_on_from_the_chunks_in_its_slot() {
         slot_size: 1 << 20,
         keys: &keys,
         threshold: 2,
+        secret: None,
     };
     let held = Held::new(bytes.clone(), list, image.clone()).unwrap();
     // The slot holds two good chunks, then a damaged one.
@@ -651,4 +654,155 @@ fn a_board_goes_on_from_the_chunks_in_its_slot() {
         ..policy
     };
     assert!(Client::resume_list(newer, &bytes).is_none());
+}
+
+mod owner {
+    use super::*;
+    use sha2::{Digest, Sha256};
+
+    const SECRET: [u8; 32] = {
+        let mut k = [0u8; 32];
+        let mut i = 0;
+        while i < 32 {
+            k[i] = i as u8;
+            i += 1;
+        }
+        k
+    };
+
+    fn owner_policy(secret: &[u8; 32]) -> Policy<'_> {
+        Policy {
+            auto_update: true,
+            version: 5,
+            min_version: 0,
+            target: ESP32C3,
+            board: 9,
+            slot_size: 2 << 20,
+            keys: &[],
+            threshold: 0,
+            secret: Some(secret),
+        }
+    }
+
+    fn manifest(version: u32) -> Manifest {
+        Manifest::for_image(&image(9000), version, ESP32C3, 9)
+            .unwrap()
+            .0
+    }
+
+    #[test]
+    fn matches_the_independent_vector() {
+        let img = b"IndieMesh test image (not firmware)\n";
+        let (m, _) = Manifest::for_image(img, 2000, ESP32C6, 0).unwrap();
+        let wire = authorize(&m, &SECRET);
+        assert_eq!(wire.len(), OWNER_LEN);
+        assert_eq!(wire.len(), 113);
+        assert_eq!(
+            hex(&wire[HEADER_LEN..]),
+            "d26dbe7c9b85923f46b4b2135a0dd2857c327b4cceb8dddbb5c56b0fd8ae7d8e"
+        );
+        assert_eq!(
+            hex(&Sha256::digest(&wire)),
+            "398c637f8b3761c8bac0af99187f8a0ddd1bbc6f4d85a58fd6e6e7027b5ec430"
+        );
+    }
+
+    fn hex(bytes: &[u8]) -> alloc::string::String {
+        use core::fmt::Write;
+        let mut s = alloc::string::String::new();
+        for b in bytes {
+            write!(s, "{b:02x}").unwrap();
+        }
+        s
+    }
+
+    #[test]
+    fn the_owner_secret_authorizes_and_installs() {
+        let wire = authorize(&manifest(6), &SECRET);
+        assert_eq!(
+            evaluate(&wire, &owner_policy(&SECRET)),
+            Ok(Verdict::Install(manifest(6)))
+        );
+        let mut off = owner_policy(&SECRET);
+        off.auto_update = false;
+        assert_eq!(evaluate(&wire, &off), Ok(Verdict::Notify(manifest(6))));
+        assert_eq!(manifest_of(&wire), Ok(manifest(6)));
+    }
+
+    #[test]
+    fn another_secret_or_a_changed_octet_is_refused() {
+        let wire = authorize(&manifest(6), &SECRET);
+        assert_eq!(
+            evaluate(&wire, &owner_policy(&[7; 32])),
+            Err(Error::Signatures)
+        );
+        for i in 0..wire.len() {
+            let mut bad = wire.clone();
+            bad[i] ^= 1;
+            assert!(evaluate(&bad, &owner_policy(&SECRET)).is_err(), "octet {i}");
+        }
+        assert_eq!(
+            evaluate(&wire[..112], &owner_policy(&SECRET)),
+            Err(Error::Malformed)
+        );
+        let mut longer = wire.clone();
+        longer.push(0);
+        assert_eq!(
+            evaluate(&longer, &owner_policy(&SECRET)),
+            Err(Error::Malformed)
+        );
+    }
+
+    #[test]
+    fn a_board_with_a_secret_takes_no_signed_manifest_and_the_reverse() {
+        let keys = [public(1), public(2)];
+        let signed_wire = signed(&manifest(6), &[1, 2]);
+        assert!(evaluate(&signed_wire, &owner_policy(&SECRET)).is_err());
+        let wire = authorize(&manifest(6), &SECRET);
+        assert!(evaluate(&wire, &policy(&keys, true)).is_err());
+    }
+
+    #[test]
+    fn the_same_image_of_two_owners_has_two_ids() {
+        let a = authorize(&manifest(6), &SECRET);
+        let b = authorize(&manifest(6), &[9; 32]);
+        assert_ne!(Sha256::digest(&a), Sha256::digest(&b));
+    }
+
+    #[test]
+    fn old_wrong_target_and_too_big_are_refused_as_before() {
+        let p = owner_policy(&SECRET);
+        assert_eq!(
+            evaluate(&authorize(&manifest(5), &SECRET), &p),
+            Err(Error::Old)
+        );
+        let other = Manifest::for_image(&image(9000), 6, ESP32C6, 9).unwrap().0;
+        assert_eq!(
+            evaluate(&authorize(&other, &SECRET), &p),
+            Err(Error::Target)
+        );
+        let mut small = owner_policy(&SECRET);
+        small.slot_size = 100;
+        assert_eq!(
+            evaluate(&authorize(&manifest(6), &SECRET), &small),
+            Err(Error::TooBig)
+        );
+    }
+}
+
+#[test]
+fn a_hello_carries_the_version_and_kind_and_nothing_else() {
+    use crate::fetch::{Get, Hello, Reply};
+    let hello = Hello {
+        version: 20_100,
+        target: ESP32C6,
+    };
+    let bytes = hello.encode();
+    assert_eq!(bytes.len(), 6);
+    assert_eq!(Hello::decode(&bytes), Some(hello));
+    assert!(Hello::decode(&bytes[..5]).is_none());
+    assert!(Hello::decode(&[bytes.as_slice(), &[0]].concat()).is_none());
+    // It is not mistaken for a question or an answer, nor they for it.
+    assert!(Get::decode(&bytes).is_none() && Reply::decode(&bytes).is_none());
+    assert!(Hello::decode(&[1, 0, 0, 0, 0, 0]).is_none());
 }

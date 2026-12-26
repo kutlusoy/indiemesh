@@ -725,7 +725,8 @@ public final class SimpleActivity extends Activity {
                 TextView how = new TextView(this);
                 how.setTextSize(14);
                 how.setTextColor(muted());
-                how.setText(row[2].isEmpty() ? t("simple.links." + row[3]) : t("simple.links." + row[3]) + " \u00B7 " + row[2]);
+                String via = row[2].isEmpty() ? t("simple.links." + row[3]) : t("simple.links." + row[3]) + " \u00B7 " + row[2];
+                how.setText(row.length >= 5 && !row[4].isEmpty() ? via + " \u00B7 v" + row[4] : via);
                 cell.addView(how);
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
                 params.setMargins(0, 0, 0, dp(8));
@@ -2162,7 +2163,7 @@ public final class SimpleActivity extends Activity {
             if (answer == null || screen != Screen.EXPERT) return;
             StringBuilder out = new StringBuilder();
             for (String[] line : answer.lines) {
-                if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line.length >= 4 ? line[3] + " " : "").append(line[2]).append('\n');
+                if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line.length >= 4 ? line[3] + " " : "").append(line[2]).append(line.length >= 5 && !line[4].isEmpty() ? " v" + line[4] : "").append('\n');
             }
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
             network.setText(out.toString());

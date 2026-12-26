@@ -57,7 +57,6 @@ pub const LED_ACTIVE_LOW: bool = number(option_env!("IM_LED_ACTIVE_LOW"), 1) != 
 
 /// The build settings as a record: what the board runs with when its flash holds none.
 pub fn record() -> im_relay::config::Record {
-    let keys = update::KEYS;
     im_relay::config::Record {
         relay: number(option_env!("IM_RELAY"), 1) != 0,
         auto_update: update::AUTO,
@@ -66,18 +65,17 @@ pub fn record() -> im_relay::config::Record {
         neighbours: number(option_env!("IM_NEIGHBOURS"), 12).clamp(1, 16) as u8,
         verify_per_second: number(option_env!("IM_VERIFY_PER_SECOND"), 5).clamp(1, 100) as u8,
         beacon_ms: number(option_env!("IM_BEACON_MS"), 3_000).clamp(500, 600_000) as u32,
-        threshold: update::THRESHOLD as u8,
         seed: SEED,
-        keys: keys.0[..keys.1].to_vec(),
+        secret: None,
     }
 }
 
 /// Updates over the air (IM-Radio: updates over the air): the owner's choices that the check of
-/// `im-update` takes. The runtime record of the flasher replaces the auto update switch, the
-/// keys and the threshold.
+/// `im-update` takes. The runtime record of the flasher replaces the auto update switch and holds
+/// the owner secret, which a build never carries.
 #[allow(dead_code)]
 pub mod update {
-    use super::{nibble, number, text};
+    use super::number;
 
     /// The kind of device of this build, as the manifests name it.
     #[cfg(feature = "esp32c2")]
@@ -99,34 +97,4 @@ pub mod update {
     pub const AUTO: bool = number(option_env!("IM_AUTO_UPDATE"), 0) != 0;
     /// `IM_VERSION`: the version of this image, a whole number that goes up with every release.
     pub const VERSION: u32 = number(option_env!("IM_VERSION"), 1) as u32;
-    /// `IM_UPDATE_THRESHOLD`: how many of the pinned keys must sign (default 2).
-    pub const THRESHOLD: usize = number(option_env!("IM_UPDATE_THRESHOLD"), 2) as usize;
-
-    /// `IM_UPDATE_KEYS`: up to 8 release keys, 64 hexadecimal digits each, separated by commas.
-    /// Without keys no update is ever accepted.
-    pub const KEYS: ([[u8; 32]; im_update::MAX_KEYS], usize) = {
-        let bytes = text(option_env!("IM_UPDATE_KEYS"));
-        let mut keys = [[0u8; 32]; im_update::MAX_KEYS];
-        let mut count = 0;
-        let mut i = 0;
-        while i < bytes.len() {
-            assert!(count < im_update::MAX_KEYS, "too many update keys");
-            assert!(
-                i + 64 <= bytes.len(),
-                "an update key needs 64 hexadecimal digits"
-            );
-            let mut n = 0;
-            while n < 32 {
-                keys[count][n] = nibble(bytes[i + 2 * n]) << 4 | nibble(bytes[i + 2 * n + 1]);
-                n += 1;
-            }
-            count += 1;
-            i += 64;
-            if i < bytes.len() {
-                assert!(bytes[i] == b',', "update keys are separated by commas");
-                i += 1;
-            }
-        }
-        (keys, count)
-    };
 }

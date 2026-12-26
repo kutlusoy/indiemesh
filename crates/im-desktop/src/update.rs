@@ -10,11 +10,11 @@ use im_app::{Event, Node, TopicId};
 use im_core::identity::PeerId;
 use im_update::{
     announce::{topic, Announcement},
-    decode,
-    fetch::{Carrier, Client, Get, Held, Progress, Reply},
-    Manifest, Policy, Verdict,
+    fetch::{Carrier, Client, Get, Held, Hello, Progress, Reply},
+    manifest_of, Manifest, Policy, Verdict,
 };
 use std::{
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -97,7 +97,14 @@ pub struct Updates {
     repeats: u8,
     /// Neighbours at the last poll.
     neighbours: usize,
+    /// The version and kind each neighbour told (`Hello`), for the owner to see who is behind.
+    versions: HashMap<PeerId, (u32, u8)>,
+    greeted: HashSet<PeerId>,
+    /// The owner secret of relay updates (`update.secret`), when this device is its owner's.
+    owner: Option<&'static [u8; 32]>,
 }
+
+const SECRET: &str = "update.secret";
 
 /// `major.minor.patch` as one number that grows with the version.
 pub fn version_number(text: &str) -> u32 {
@@ -146,6 +153,11 @@ pub fn target_name(target: u8) -> &'static str {
         im_update::ANDROID => "android",
         _ => "other",
     }
+}
+
+/// The code of a kind of device from its name (`target_name`), as the owner types it.
+pub fn target_code(name: &str) -> Option<u8> {
+    (1..=im_update::ANDROID).find(|t| target_name(*t) == name)
 }
 
 fn own_target() -> u8 {
@@ -246,8 +258,15 @@ impl Updates {
             announce_at: None,
             repeats: 0,
             neighbours: 0,
+            versions: HashMap::new(),
+            greeted: HashSet::new(),
+            owner: None,
         };
-        if !off {
+        updates.owner = updates.read_secret().map(|k| &*Box::leak(Box::new(k)));
+        if updates.owner.is_some() && target != 0 {
+            updates.state = State::Idle;
+        }
+        if !off || updates.owner.is_some() {
             updates.reload();
         }
         updates
@@ -298,9 +317,13 @@ impl Updates {
         target: u8,
         version: u32,
     ) -> Option<(Manifest, Held)> {
+        let m = manifest_of(&bytes).ok()?;
+        let owned = bytes.len() == im_update::OWNER_LEN;
         let mut policy = Policy {
             version: version.checked_sub(1)?,
             target,
+            board: m.board,
+            secret: if owned { self.owner } else { None },
             ..self.policy()
         };
         if target != self.target {
@@ -331,7 +354,7 @@ impl Updates {
             else {
                 continue;
             };
-            let Some((m, _)) = decode(&bytes).ok() else {
+            let Some(m) = manifest_of(&bytes).ok() else {
                 continue;
             };
             if let Some((_, held)) = self.check(bytes, image, m.target, m.version) {
@@ -352,18 +375,139 @@ impl Updates {
             return None;
         }
         let (bytes, data) = (fs::read(manifest).ok()?, fs::read(image).ok()?);
-        let (m, _) = decode(&bytes).ok()?;
+        let m = manifest_of(&bytes).ok()?;
         let (m, held) = self.check(bytes.clone(), data.clone(), m.target, m.version)?;
-        let dir = self.carry_dir();
-        let stem = format!("{}-{}", m.target, version_text(m.version));
-        fs::create_dir_all(&dir)
-            .and_then(|()| fs::write(dir.join(format!("{stem}.manifest")), &bytes))
-            .and_then(|()| fs::write(dir.join(format!("{stem}.bin")), &data))
-            .ok()?;
+        self.keep_carried(m, &bytes, &data)?;
         self.held.add(held);
+        self.announce_now();
+        Some(())
+    }
+
+    fn keep_carried(&self, m: Manifest, bytes: &[u8], data: &[u8]) -> Option<()> {
+        let dir = self.carry_dir();
+        let stem = format!("{}-{}-{}", m.target, m.board, version_text(m.version));
+        fs::create_dir_all(&dir)
+            .and_then(|()| fs::write(dir.join(format!("{stem}.manifest")), bytes))
+            .and_then(|()| fs::write(dir.join(format!("{stem}.bin")), data))
+            .ok()
+    }
+
+    /// Announces at once and repeats quickly: for an image that was just taken, or neighbours
+    /// that are behind.
+    fn announce_now(&mut self) {
         self.announce_at = Some(Instant::now());
         self.repeats = REPEATS;
-        Some(())
+    }
+
+    fn read_secret(&self) -> Option<[u8; 32]> {
+        parse_secret(&fs::read_to_string(self.dir.join(SECRET)).ok()?)
+    }
+
+    /// The fingerprint of the owner secret, for comparing it with the flasher (never the secret).
+    pub fn owner_fingerprint(&self) -> Option<String> {
+        self.owner.map(fingerprint)
+    }
+
+    /// The secret as 64 hexadecimal digits, for the owner to copy to the flasher.
+    pub fn owner_reveal(&self) -> Option<String> {
+        self.owner.map(secret_hex)
+    }
+
+    /// Makes the owner secret (a new one never replaces a stored one: that takes `owner_import`
+    /// after the owner has seen the warning).
+    pub fn owner_generate(&mut self) -> bool {
+        if self.owner.is_some() {
+            return false;
+        }
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key).is_ok() && key != [0; 32] && self.owner_import(&secret_hex(&key))
+    }
+
+    /// Stores the secret given as 64 hexadecimal digits. The old file stays when writing fails.
+    pub fn owner_import(&mut self, text: &str) -> bool {
+        let Some(key) = parse_secret(text.trim()) else {
+            return false;
+        };
+        let (path, temp) = (self.dir.join(SECRET), self.dir.join("update.secret.new"));
+        let written =
+            write_private(&temp, &secret_hex(&key)).and_then(|()| fs::rename(&temp, &path));
+        if written.is_err() {
+            let _ = fs::remove_file(&temp);
+            return false;
+        }
+        self.owner = Some(Box::leak(Box::new(key)));
+        if self.state == State::Off {
+            self.state = State::Idle;
+        }
+        true
+    }
+
+    /// The owner authorizes a firmware file for boards of `target` (and `board`, 0 for every
+    /// one) at `version`, keeps it and announces it to everybody near at once.
+    pub fn authorize(&mut self, image: &Path, target: u8, board: u16, version: u32) -> bool {
+        let Some(secret) = self.owner else {
+            return false;
+        };
+        let Ok(data) = fs::read(image) else {
+            return false;
+        };
+        let Some((m, _)) = Manifest::for_image(&data, version, target, board) else {
+            return false;
+        };
+        let bytes = im_update::authorize(&m, secret);
+        let Some((m, held)) = self.check(bytes.clone(), data.clone(), target, version) else {
+            return false;
+        };
+        if self.keep_carried(m, &bytes, &data).is_none() {
+            return false;
+        }
+        self.held.add(held);
+        self.announce_now();
+        true
+    }
+
+    /// The version a neighbour told, as text, and whether it is older than the newest image
+    /// that is held for its kind of device.
+    pub fn version_of(&self, peer: PeerId) -> Option<(u32, bool)> {
+        let (version, target) = *self.versions.get(&peer)?;
+        let behind = self
+            .held
+            .manifests()
+            .iter()
+            .any(|m| m.target == target && m.version > version);
+        Some((version, behind))
+    }
+
+    /// Tells every new neighbour this device's version and takes theirs. A neighbour that is
+    /// behind the image held here is told at once (a new announcement).
+    fn greet(&mut self, node: &mut Node, events: &[Event]) {
+        let peers: HashSet<PeerId> = node.peers().collect();
+        self.greeted.retain(|p| peers.contains(p));
+        self.versions.retain(|p, _| peers.contains(p));
+        let hello = Hello {
+            version: self.version,
+            target: self.target,
+        }
+        .encode();
+        for peer in &peers {
+            if self.greeted.insert(*peer) {
+                let _ = node.send_update(*peer, &hello);
+            }
+        }
+        for event in events {
+            if let Event::Update { peer, data } = event {
+                let Some(h) = Hello::decode(data) else {
+                    continue;
+                };
+                if !peers.contains(peer) {
+                    continue;
+                }
+                self.versions.insert(*peer, (h.version, h.target));
+                if self.version_of(*peer).is_some_and(|(_, behind)| behind) {
+                    self.announce_now();
+                }
+            }
+        }
     }
 
     #[cfg(test)]
@@ -526,11 +670,13 @@ impl Updates {
             slot_size: im_update::MAX_IMAGE,
             keys: self.keys,
             threshold: self.threshold,
+            secret: None,
         }
     }
 
     /// Call it after every `App::tick` with the events it returned.
     pub fn poll(&mut self, node: &mut Node, events: &[Event]) {
+        self.greet(node, events);
         if self.state == State::Off {
             return;
         }
@@ -597,7 +743,7 @@ impl Updates {
         let Some(a) = Announcement::decode(payload) else {
             return;
         };
-        if self.state == State::Idle && a.worth_asking(&self.policy()) {
+        if self.state == State::Idle && !self.keys.is_empty() && a.worth_asking(&self.policy()) {
             self.pending.clear();
             self.misses = 0;
             self.image.clear();
@@ -858,6 +1004,47 @@ impl Updates {
         self.state = State::Ready(manifest);
         self.announce_at = Some(Instant::now());
     }
+}
+
+fn parse_secret(text: &str) -> Option<[u8; 32]> {
+    let text = text.trim_end_matches(['\r', '\n']);
+    if text.len() != 64 || !text.is_ascii() {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (n, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * n..2 * n + 2], 16).ok()?;
+    }
+    (out != [0; 32]).then_some(out)
+}
+
+fn secret_hex(key: &[u8; 32]) -> String {
+    key.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The first 8 octets of SHA-256 of the secret, 16 hexadecimal digits.
+fn fingerprint(key: &[u8; 32]) -> String {
+    use sha2::{Digest, Sha256};
+    secret_hex_of(&Sha256::digest(key)[..8])
+}
+
+fn secret_hex_of(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A new file that only its owner may read (on Unix; elsewhere the folder of the program data).
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
 }
 
 fn old_path(exe: &Path) -> PathBuf {

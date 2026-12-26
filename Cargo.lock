@@ -417,6 +417,7 @@ dependencies = [
  "im-simple",
  "im-update",
  "serialport",
+ "sha2 0.10.9",
  "windows-service",
 ]
 
@@ -506,6 +507,7 @@ dependencies = [
  "getrandom",
  "im-core",
  "sha2 0.10.9",
+ "subtle",
 ]
 
 [[package]]

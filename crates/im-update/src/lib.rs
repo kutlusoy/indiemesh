@@ -20,6 +20,12 @@ use sha2::{Digest, Sha256};
 const LABEL: &[u8] = b"IndieMesh/IM-0060/v1/update:";
 const MAGIC: [u8; 4] = *b"IMUP";
 const FORMAT: u8 = 1;
+/// The owner-authorized profile: the same header, then a 32 octet HMAC-SHA256 tag instead of
+/// signatures (IM-Radio: updates over the air, owner secret).
+const FORMAT_OWNER: u8 = 2;
+const OWNER_LABEL: &[u8] = b"IndieMesh/IM-0060/v2/update:";
+/// Octets of an owner-authorized manifest: the header and the tag.
+pub const OWNER_LEN: usize = HEADER_LEN + 32;
 /// Octets of the signed part of a manifest.
 pub const HEADER_LEN: usize = 4 + 1 + 4 + 1 + 2 + 4 + 1 + 32 + 32;
 /// Chunks are 4 KiB: a flash sector, and a record of the sessions carries one.
@@ -81,9 +87,13 @@ pub type Signature = (u8, [u8; SIGNATURE_LEN]);
 
 impl Manifest {
     fn header(&self) -> [u8; HEADER_LEN] {
+        self.header_of(FORMAT)
+    }
+
+    fn header_of(&self, format: u8) -> [u8; HEADER_LEN] {
         let mut out = [0u8; HEADER_LEN];
         out[..4].copy_from_slice(&MAGIC);
-        out[4] = FORMAT;
+        out[4] = format;
         out[5..9].copy_from_slice(&self.version.to_be_bytes());
         out[9] = self.target;
         out[10..12].copy_from_slice(&self.board.to_be_bytes());
@@ -135,6 +145,72 @@ impl Manifest {
     }
 }
 
+fn hmac(key: &[u8; 32], label: &[u8], header: &[u8]) -> [u8; 32] {
+    let mut inner_pad = [0x36; 64];
+    let mut outer_pad = [0x5c; 64];
+    for (i, byte) in key.iter().enumerate() {
+        inner_pad[i] ^= byte;
+        outer_pad[i] ^= byte;
+    }
+    let mut inner = Sha256::new();
+    inner.update(inner_pad);
+    inner.update(label);
+    inner.update(header);
+    let mut outer = Sha256::new();
+    outer.update(outer_pad);
+    outer.update(inner.finalize());
+    outer.finalize().into()
+}
+
+/// An owner-authorized manifest: the header with format 2 and the tag that the owner secret
+/// makes over it (113 octets). Anybody holding the secret can make one.
+pub fn authorize(manifest: &Manifest, secret: &[u8; 32]) -> Vec<u8> {
+    let header = manifest.header_of(FORMAT_OWNER);
+    let mut out = Vec::with_capacity(OWNER_LEN);
+    out.extend_from_slice(&header);
+    out.extend_from_slice(&hmac(secret, OWNER_LABEL, &header));
+    out
+}
+
+/// The manifest of either format, with nothing checked yet: a chunk or a list is asked for by
+/// what it says, and only `evaluate` trusts it.
+pub fn manifest_of(bytes: &[u8]) -> Result<Manifest, Error> {
+    if bytes.len() == OWNER_LEN {
+        return decode_owner(bytes).map(|(m, _)| m);
+    }
+    decode(bytes).map(|(m, _)| m)
+}
+
+fn parse_header(header: &[u8], format: u8) -> Result<Manifest, Error> {
+    if header[..4] != MAGIC || header[4] != format || header[16] != CHUNK_LOG2 {
+        return Err(Error::Malformed);
+    }
+    let manifest = Manifest {
+        version: u32::from_be_bytes(header[5..9].try_into().map_err(|_| Error::Malformed)?),
+        target: header[9],
+        board: u16::from_be_bytes([header[10], header[11]]),
+        size: u32::from_be_bytes(header[12..16].try_into().map_err(|_| Error::Malformed)?),
+        list_hash: header[17..49].try_into().map_err(|_| Error::Malformed)?,
+        image_hash: header[49..81].try_into().map_err(|_| Error::Malformed)?,
+    };
+    if manifest.size == 0 || manifest.size > MAX_IMAGE {
+        return Err(Error::Malformed);
+    }
+    Ok(manifest)
+}
+
+/// Strict: exactly 113 octets, format 2.
+pub fn decode_owner(bytes: &[u8]) -> Result<(Manifest, [u8; 32]), Error> {
+    if bytes.len() != OWNER_LEN {
+        return Err(Error::Malformed);
+    }
+    let manifest = parse_header(&bytes[..HEADER_LEN], FORMAT_OWNER)?;
+    let tag = bytes[HEADER_LEN..]
+        .try_into()
+        .map_err(|_| Error::Malformed)?;
+    Ok((manifest, tag))
+}
+
 /// The manifest followed by up to three signatures: a count, then key index and signature each.
 pub fn encode(manifest: &Manifest, signatures: &[Signature]) -> Vec<u8> {
     let mut out = Vec::with_capacity(HEADER_LEN + 1 + signatures.len() * (1 + SIGNATURE_LEN));
@@ -151,20 +227,7 @@ pub fn encode(manifest: &Manifest, signatures: &[Signature]) -> Vec<u8> {
 /// Strict: every octet is accounted for.
 pub fn decode(bytes: &[u8]) -> Result<(Manifest, Vec<Signature>), Error> {
     let header = bytes.get(..HEADER_LEN).ok_or(Error::Malformed)?;
-    if header[..4] != MAGIC || header[4] != FORMAT || header[16] != CHUNK_LOG2 {
-        return Err(Error::Malformed);
-    }
-    let manifest = Manifest {
-        version: u32::from_be_bytes(header[5..9].try_into().map_err(|_| Error::Malformed)?),
-        target: header[9],
-        board: u16::from_be_bytes([header[10], header[11]]),
-        size: u32::from_be_bytes(header[12..16].try_into().map_err(|_| Error::Malformed)?),
-        list_hash: header[17..49].try_into().map_err(|_| Error::Malformed)?,
-        image_hash: header[49..81].try_into().map_err(|_| Error::Malformed)?,
-    };
-    if manifest.size == 0 || manifest.size > MAX_IMAGE {
-        return Err(Error::Malformed);
-    }
+    let manifest = parse_header(header, FORMAT)?;
     let count = usize::from(*bytes.get(HEADER_LEN).ok_or(Error::Malformed)?);
     if count == 0
         || count > MAX_SIGNATURES
@@ -198,6 +261,9 @@ pub struct Policy<'a> {
     /// The pinned release keys (at most `MAX_KEYS`) and how many distinct ones must sign.
     pub keys: &'a [[u8; 32]],
     pub threshold: usize,
+    /// The owner secret of a board that takes only owner-authorized manifests (format 2). With
+    /// a secret the keys are not used, and a manifest of format 1 is refused.
+    pub secret: Option<&'a [u8; 32]>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -211,6 +277,43 @@ pub enum Verdict {
 /// Checks a manifest against the policy. The signatures come first, so nothing about an
 /// unsigned manifest is acted on.
 pub fn evaluate(bytes: &[u8], policy: &Policy<'_>) -> Result<Verdict, Error> {
+    let manifest = match policy.secret {
+        Some(secret) => verify_owner(bytes, secret)?,
+        None => verify_signed(bytes, policy)?,
+    };
+    if manifest.target != policy.target {
+        return Err(Error::Target);
+    }
+    if manifest.board != 0 && manifest.board != policy.board {
+        return Err(Error::Board);
+    }
+    if manifest.version <= policy.version || manifest.version < policy.min_version {
+        return Err(Error::Old);
+    }
+    if manifest.size > policy.slot_size {
+        return Err(Error::TooBig);
+    }
+    Ok(if policy.auto_update {
+        Verdict::Install(manifest)
+    } else {
+        Verdict::Notify(manifest)
+    })
+}
+
+/// The manifest is of format 2 and its tag is the one the secret makes. A board with a secret
+/// takes nothing else, and no secret is no way to take this format.
+fn verify_owner(bytes: &[u8], secret: &[u8; 32]) -> Result<Manifest, Error> {
+    use subtle::ConstantTimeEq;
+    let (manifest, tag) = decode_owner(bytes)?;
+    let expected = hmac(secret, OWNER_LABEL, &bytes[..HEADER_LEN]);
+    if bool::from(expected.ct_eq(&tag)) {
+        Ok(manifest)
+    } else {
+        Err(Error::Signatures)
+    }
+}
+
+fn verify_signed(bytes: &[u8], policy: &Policy<'_>) -> Result<Manifest, Error> {
     let (manifest, signatures) = decode(bytes)?;
     if policy.keys.is_empty() || policy.keys.len() > MAX_KEYS || policy.threshold == 0 {
         return Err(Error::NoKeys);
@@ -237,23 +340,7 @@ pub fn evaluate(bytes: &[u8], policy: &Policy<'_>) -> Result<Verdict, Error> {
     if valid < policy.threshold {
         return Err(Error::Signatures);
     }
-    if manifest.target != policy.target {
-        return Err(Error::Target);
-    }
-    if manifest.board != 0 && manifest.board != policy.board {
-        return Err(Error::Board);
-    }
-    if manifest.version <= policy.version || manifest.version < policy.min_version {
-        return Err(Error::Old);
-    }
-    if manifest.size > policy.slot_size {
-        return Err(Error::TooBig);
-    }
-    Ok(if policy.auto_update {
-        Verdict::Install(manifest)
-    } else {
-        Verdict::Notify(manifest)
-    })
+    Ok(manifest)
 }
 
 /// The chunks of one image arriving in order, each checked before it is written.

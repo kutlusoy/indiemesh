@@ -1,21 +1,23 @@
 //! The settings of a board, kept in its flash so that they can be chosen when the board is
 //! flashed, without building the firmware again (IM-Radio: standalone relay). One record of
-//! 308 octets in the third sector of the NVS partition, written by the flasher (`tools/flasher`) from
+//! 308 octets (format IMC2; the older IMC1 is still read, without its release keys, which no
+//! board uses any more) in the third sector of the NVS partition, written by the flasher (`tools/flasher`) from
 //! a text file; the firmware falls back to the build settings when there is none or it is
 //! damaged.
 
 use crate::Settings;
-use alloc::vec::Vec;
 use sha2::{Digest, Sha256};
 
 pub const LEN: usize = 308;
-const MAGIC: [u8; 4] = *b"IMC1";
-pub const MAX_KEYS: usize = 8;
+const MAGIC: [u8; 4] = *b"IMC2";
+const MAGIC_V1: [u8; 4] = *b"IMC1";
+const OLD_MAX_KEYS: usize = 8;
 
 const RELAY: u8 = 1;
 const LED_LOW: u8 = 2;
 const AUTO_UPDATE: u8 = 4;
 const HAS_SEED: u8 = 8;
+const HAS_SECRET: u8 = 16;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Record {
@@ -32,12 +34,11 @@ pub struct Record {
     pub verify_per_second: u8,
     /// Beacon interval in milliseconds, 500 to 600000.
     pub beacon_ms: u32,
-    /// How many of the update keys must sign, 1 to the number of keys.
-    pub threshold: u8,
     /// A fixed identity instead of the one made at the first start.
     pub seed: Option<[u8; 32]>,
-    /// Release keys that updates must be signed by, at most eight.
-    pub keys: Vec<[u8; 32]>,
+    /// The owner secret that authorizes updates (IM-Releases: owner-authorized updates). Without
+    /// it the board installs nothing, whatever `auto_update` says.
+    pub secret: Option<[u8; 32]>,
 }
 
 impl Default for Record {
@@ -50,9 +51,8 @@ impl Default for Record {
             neighbours: 12,
             verify_per_second: 5,
             beacon_ms: 3_000,
-            threshold: 2,
             seed: None,
-            keys: Vec::new(),
+            secret: None,
         }
     }
 }
@@ -74,18 +74,19 @@ impl Record {
         if self.seed.is_some() {
             flags |= HAS_SEED;
         }
+        if self.secret.is_some() {
+            flags |= HAS_SECRET;
+        }
         out[4] = flags;
         out[5] = self.neighbours;
         out[6] = self.verify_per_second;
         out[7] = self.led_pin;
         out[8..12].copy_from_slice(&self.beacon_ms.to_be_bytes());
-        out[12] = self.threshold;
-        out[13] = self.keys.len().min(MAX_KEYS) as u8;
         if let Some(seed) = &self.seed {
             out[16..48].copy_from_slice(seed);
         }
-        for (n, key) in self.keys.iter().take(MAX_KEYS).enumerate() {
-            out[48 + 32 * n..80 + 32 * n].copy_from_slice(key);
+        if let Some(secret) = &self.secret {
+            out[48..80].copy_from_slice(secret);
         }
         let check = Sha256::digest(&out[..LEN - 4]);
         out[LEN - 4..].copy_from_slice(&check[..4]);
@@ -95,18 +96,24 @@ impl Record {
     /// Strict: the check, every range and every unused octet must be right, so a damaged or
     /// foreign record is never half used.
     pub fn decode(bytes: &[u8]) -> Option<Self> {
-        if bytes.len() != LEN || bytes[..4] != MAGIC {
+        let old = bytes.get(..4)? == MAGIC_V1;
+        if bytes.len() != LEN || (bytes[..4] != MAGIC && !old) {
             return None;
         }
         if Sha256::digest(&bytes[..LEN - 4])[..4] != bytes[LEN - 4..] {
             return None;
         }
         let flags = bytes[4];
-        if flags & !(RELAY | LED_LOW | AUTO_UPDATE | HAS_SEED) != 0 || bytes[14..16] != [0, 0] {
+        let known = RELAY | LED_LOW | AUTO_UPDATE | HAS_SEED | if old { 0 } else { HAS_SECRET };
+        if flags & !known != 0 || bytes[14..16] != [0, 0] {
             return None;
         }
-        let count = usize::from(bytes[13]);
-        if count > MAX_KEYS {
+        if old {
+            // Threshold, key count and keys of IMC1: checked for range, then dropped.
+            if usize::from(bytes[13]) > OLD_MAX_KEYS {
+                return None;
+            }
+        } else if bytes[12..14] != [0, 0] || bytes[80..LEN - 4].iter().any(|b| *b != 0) {
             return None;
         }
         let record = Self {
@@ -117,21 +124,21 @@ impl Record {
             verify_per_second: bytes[6],
             led_pin: bytes[7],
             beacon_ms: u32::from_be_bytes(bytes[8..12].try_into().ok()?),
-            threshold: bytes[12],
             seed: (flags & HAS_SEED != 0)
                 .then(|| bytes[16..48].try_into().ok())
                 .flatten(),
-            keys: (0..count)
-                .map(|n| bytes[48 + 32 * n..80 + 32 * n].try_into().ok())
-                .collect::<Option<Vec<_>>>()?,
+            secret: (flags & HAS_SECRET != 0)
+                .then(|| bytes[48..80].try_into().ok())
+                .flatten(),
         };
         let unused_seed = flags & HAS_SEED == 0 && bytes[16..48].iter().any(|b| *b != 0);
-        let unused_keys = bytes[48 + 32 * count..LEN - 4].iter().any(|b| *b != 0);
+        let unused_secret =
+            !old && flags & HAS_SECRET == 0 && bytes[48..80].iter().any(|b| *b != 0);
+        let zero_secret = record.secret == Some([0; 32]);
         let in_range = (1..=16).contains(&record.neighbours)
             && (1..=100).contains(&record.verify_per_second)
-            && (500..=600_000).contains(&record.beacon_ms)
-            && (record.keys.is_empty() || (1..=count).contains(&usize::from(record.threshold)));
-        (in_range && !unused_seed && !unused_keys).then_some(record)
+            && (500..=600_000).contains(&record.beacon_ms);
+        (in_range && !unused_seed && !unused_secret && !zero_secret).then_some(record)
     }
 
     /// The router and relay settings this record asks for.
@@ -158,9 +165,8 @@ mod tests {
             neighbours: 3,
             verify_per_second: 7,
             beacon_ms: 4_000,
-            threshold: 2,
             seed: Some([0x5A; 32]),
-            keys: alloc::vec![[0x11; 32], [0x22; 32], [0x33; 32]],
+            secret: Some([0x11; 32]),
         }
     }
 
@@ -191,19 +197,12 @@ mod tests {
             |r: &mut Record| r.neighbours = 17,
             |r: &mut Record| r.verify_per_second = 0,
             |r: &mut Record| r.beacon_ms = 100,
-            |r: &mut Record| r.threshold = 0,
-            |r: &mut Record| r.threshold = 4,
+            |r: &mut Record| r.secret = Some([0; 32]),
         ] {
             let mut r = sample();
             change(&mut r);
             assert!(Record::decode(&r.encode()).is_none());
         }
-        // Without keys the threshold means nothing.
-        let r = Record {
-            threshold: 0,
-            ..Record::default()
-        };
-        assert!(Record::decode(&r.encode()).is_some());
     }
 
     #[test]
@@ -213,13 +212,33 @@ mod tests {
         let bytes = sample().encode();
         assert_eq!(
             &bytes[..16],
-            &[b'I', b'M', b'C', b'1', 0x0D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 2, 3, 0, 0]
+            &[b'I', b'M', b'C', b'2', 0x1D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 0, 0, 0, 0]
         );
         assert_eq!(bytes[16], 0x5A);
         assert_eq!(bytes[48], 0x11);
-        assert_eq!(bytes[80], 0x22);
-        assert_eq!(bytes[112], 0x33);
-        assert_eq!(bytes[144], 0);
+        assert_eq!(bytes[79], 0x11);
+        assert_eq!(bytes[80], 0);
+    }
+
+    #[test]
+    fn an_old_record_is_read_without_its_keys() {
+        let mut old = [0u8; LEN];
+        old[..4].copy_from_slice(b"IMC1");
+        old[4] = RELAY | LED_LOW | AUTO_UPDATE | HAS_SEED;
+        old[5] = 12;
+        old[6] = 5;
+        old[7] = 8;
+        old[8..12].copy_from_slice(&3_000u32.to_be_bytes());
+        old[12] = 1;
+        old[13] = 1;
+        old[16..48].copy_from_slice(&[0x5A; 32]);
+        old[48..80].copy_from_slice(&[0x77; 32]);
+        let check = Sha256::digest(&old[..LEN - 4]);
+        old[LEN - 4..].copy_from_slice(&check[..4]);
+        let r = Record::decode(&old).unwrap();
+        assert_eq!(r.seed, Some([0x5A; 32]));
+        assert_eq!(r.secret, None);
+        assert!(r.auto_update);
     }
 
     #[test]

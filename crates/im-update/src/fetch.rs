@@ -4,7 +4,7 @@
 //! answers with `serve`. Nothing a neighbour says is believed before the signature and the
 //! hashes have been checked, so any neighbour may be asked, and another one when one fails.
 
-use crate::{decode, evaluate, Download, Error, Manifest, Policy, Verdict, CHUNK};
+use crate::{evaluate, manifest_of, Download, Error, Manifest, Policy, Verdict, CHUNK};
 use alloc::vec::Vec;
 
 /// Octets of data in one answer: it fits a radio record with the headers of the session.
@@ -14,6 +14,32 @@ pub const MAX_MANIFEST: usize = crate::HEADER_LEN + 1 + crate::MAX_SIGNATURES * 
 const GET: u8 = 1;
 const DATA: u8 = 2;
 const MISSING: u8 = 3;
+const HELLO: u8 = 4;
+
+/// What a device tells each neighbour about itself: the version it runs and its kind, so that
+/// everybody can see who has the newest one. Nothing is trusted from it but the display.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Hello {
+    pub version: u32,
+    pub target: u8,
+}
+
+impl Hello {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(6);
+        out.push(HELLO);
+        out.extend_from_slice(&self.version.to_be_bytes());
+        out.push(self.target);
+        out
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        (bytes.len() == 6 && bytes[0] == HELLO).then(|| Self {
+            version: u32::from_be_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]),
+            target: bytes[5],
+        })
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Kind {
@@ -152,7 +178,7 @@ impl Held {
     /// `manifest` is the signed manifest of `image`, `list` its chunk hashes. Nothing is
     /// trusted here: a node that serves a bad image only wastes the time of the others.
     pub fn new(manifest: Vec<u8>, list: Vec<u8>, image: Vec<u8>) -> Option<Self> {
-        let (m, _) = decode(&manifest).ok()?;
+        let m = manifest_of(&manifest).ok()?;
         Some(Self {
             target: m.target,
             image_hash: m.image_hash,
@@ -164,7 +190,7 @@ impl Held {
 
     /// What the signed manifest of the held image says.
     pub fn manifest(&self) -> Option<crate::Manifest> {
-        decode(&self.manifest).ok().map(|(m, _)| m)
+        manifest_of(&self.manifest).ok()
     }
 
     pub fn serve(&self, get: &Get) -> Reply {
@@ -210,7 +236,7 @@ pub fn serve_stored(
 ) -> Reply {
     use sha2::{Digest, Sha256};
     let missing = Reply::Missing(*get);
-    let Ok((m, _)) = decode(manifest) else {
+    let Ok(m) = manifest_of(manifest) else {
         return missing;
     };
     let start = usize::from(get.part) * PART;

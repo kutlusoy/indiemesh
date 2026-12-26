@@ -116,6 +116,38 @@ pub trait Dialer {
     fn carry_update(&mut self, _app: &mut App, _manifest: &str, _image: &str) -> Note {
         Note::failure("simple.bridge.failed")
     }
+    /// The version a neighbour told (`Hello`) as text, and whether it is behind the newest image
+    /// that is held for its kind of device.
+    fn peer_version(&self, _peer: im_core::identity::PeerId) -> Option<(String, bool)> {
+        None
+    }
+    /// The fingerprint of the owner secret of relay updates, when there is one.
+    fn owner_fingerprint(&self) -> Option<String> {
+        None
+    }
+    /// The secret as 64 hexadecimal digits, for the owner to copy to the flasher.
+    fn owner_reveal(&self) -> Option<String> {
+        None
+    }
+    /// Makes the owner secret (`owner-secret-new`); a stored one is never replaced this way.
+    fn owner_generate(&mut self) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// Stores a secret given as 64 hexadecimal digits (`owner-secret-import HEX`).
+    fn owner_import(&mut self, _hex: &str) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// Authorizes a firmware file for boards and offers it to everybody near
+    /// (`owner-authorize FILE TARGET BOARD VERSION`).
+    fn owner_authorize(
+        &mut self,
+        _file: &str,
+        _target: &str,
+        _board: &str,
+        _version: &str,
+    ) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
     /// The owner confirms the image that was reported.
     fn approve_update(&mut self, _app: &mut App) -> Note {
         Note::failure("simple.bridge.failed")
@@ -207,6 +239,19 @@ pub fn run(
                     .map(|c| format!("carry\t{c}\n"))
                     .collect::<String>()
             )
+        }
+        ("owner-secret", []) => format!(
+            "ok\nfingerprint\t{}\n",
+            net.owner_fingerprint().unwrap_or_default()
+        ),
+        ("owner-secret-reveal", []) => match net.owner_reveal() {
+            Some(hex) => format!("ok\nsecret\t{hex}\n"),
+            None => err("simple.error.retry"),
+        },
+        ("owner-secret-new", []) => note(&net.owner_generate()),
+        ("owner-secret-import", [hex]) => note(&net.owner_import(hex)),
+        ("owner-authorize", [file, target, board, version]) => {
+            note(&net.owner_authorize(file, target, board, version))
         }
         ("update-set", [value]) => note(&net.set_auto_update(app, *value == "on")),
         ("update-carry", [manifest, image]) => note(&net.carry_update(app, manifest, image)),
@@ -311,9 +356,11 @@ pub fn run(
             for n in list {
                 let name = n.name.replace(['\t', '\n', '\r'], " ");
                 let remote = n.remote.map(|r| r.to_string()).unwrap_or_default();
+                let (version, behind) = net.peer_version(n.peer).unwrap_or_default();
                 out.push_str(&format!(
-                    "neighbour\t{name}\t{remote}\t{}\n",
-                    n.kind.as_str()
+                    "neighbour\t{name}\t{remote}\t{}\t{version}\t{}\n",
+                    n.kind.as_str(),
+                    u8::from(behind)
                 ));
             }
             out

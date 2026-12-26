@@ -181,20 +181,32 @@ fn with_auto_update_off_a_relay_only_reports_the_image() {
     assert!(written.is_empty());
 }
 
+/// The owner secret is all a board needs: the image comes over the radio and installs.
+#[test]
+fn a_relay_installs_an_image_its_owner_authorized() {
+    let (status, written) = fetch_with(true, false, Some(([5; 32], [5; 32])));
+    assert!(matches!(status, Status::Ready(_)));
+    assert_eq!(written.len(), 20_000);
+    let (status, written) = fetch_with(false, false, Some(([5; 32], [5; 32])));
+    assert!(matches!(status, Status::Available(m) if m.version == 9));
+    assert!(written.is_empty());
+}
+
 /// A neighbour that holds nothing answers that it lacks the image; the relay goes on to the
 /// neighbour that has it instead of waiting for the silent one.
 #[test]
 fn a_relay_skips_a_neighbour_that_lacks_the_image() {
-    let (status, written) = fetch_with(true, true);
+    let (status, written) = fetch_with(true, true, None);
     assert!(matches!(status, Status::Ready(_)));
     assert_eq!(written.len(), 20_000);
 }
 
 fn fetch(auto: bool) -> (Status, Vec<u8>) {
-    fetch_with(auto, false)
+    fetch_with(auto, false, None)
 }
 
-fn fetch_with(auto: bool, decoy: bool) -> (Status, Vec<u8>) {
+/// The owner authorizes with the first secret, the board holds the second.
+fn fetch_with(auto: bool, decoy: bool, owner: Option<([u8; 32], [u8; 32])>) -> (Status, Vec<u8>) {
     use im_app::{Event, TopicId};
     use im_update::{
         announce::{topic, Announcement},
@@ -207,7 +219,11 @@ fn fetch_with(auto: bool, decoy: bool) -> (Status, Vec<u8>) {
     let sigs: Vec<_> = (0..2u8)
         .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
         .collect();
-    let held = Held::new(im_update::encode(&m, &sigs), list, image.clone()).unwrap();
+    let manifest = match &owner {
+        Some((secret, _)) => im_update::authorize(&m, secret),
+        None => im_update::encode(&m, &sigs),
+    };
+    let held = Held::new(manifest, list, image.clone()).unwrap();
     let keys: Vec<[u8; 32]> = signers
         .iter()
         .map(|k| k.peer_id().unwrap().public_key())
@@ -221,6 +237,7 @@ fn fetch_with(auto: bool, decoy: bool) -> (Status, Vec<u8>) {
         slot_size: 1 << 20,
         keys: Box::leak(keys.into_boxed_slice()),
         threshold: 2,
+        secret: owner.map(|(_, board)| &*Box::leak(Box::new(board))),
     };
 
     let air = Medium::default();
@@ -318,6 +335,7 @@ fn a_relay_ignores_announcements_that_are_not_for_it() {
             slot_size: 1 << 20,
             keys: &keys,
             threshold: 1,
+            secret: None,
         };
         let mut updater = Updater::new(&mut relay, policy, Slot(Vec::new()));
         let start = Instant::now();
@@ -348,7 +366,13 @@ fn a_relay_ignores_announcements_that_are_not_for_it() {
         let _ = a.publish(TopicId::from_bytes(topic(ESP32C3)), &old.encode());
         let _ = a.publish(TopicId::from_bytes(topic(ESP32C3)), &other.encode());
         for event in a.poll(Duration::from_millis(20)) {
-            assert!(!matches!(event, Event::Update { .. }), "asked for an image");
+            // The board greets its neighbour with its version; it must not ask for an image.
+            if let Event::Update { data, .. } = event {
+                assert!(
+                    im_update::fetch::Get::decode(&data).is_none(),
+                    "asked for an image"
+                );
+            }
         }
     }
     stop.store(true, Ordering::Relaxed);
@@ -389,6 +413,7 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
         slot_size: 1 << 20,
         keys,
         threshold: 2,
+        secret: None,
     };
     let air = Medium::default();
     let stop = Arc::new(AtomicBool::new(false));
@@ -499,6 +524,7 @@ fn a_board_goes_on_with_a_download_after_a_restart() {
         slot_size: 1 << 20,
         keys,
         threshold: 2,
+        secret: None,
     };
     let announcement = Announcement {
         version: 9,
