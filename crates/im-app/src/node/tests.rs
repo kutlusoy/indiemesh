@@ -2048,6 +2048,48 @@ fn a_shared_secret_is_used_renewed_and_required_between_nodes() {
     });
 }
 
+/// A renewal that only the answering side kept: the caller still holds the old secret, the
+/// answerer the new one and the old one as the previous, so the next session opens and the pair
+/// agrees again. (The other way round, the caller holding a new secret that the answerer lost, does
+/// not open: it needs the policy decision REV-S2, see doc/todo.md.)
+#[test]
+fn a_renewal_that_one_side_did_not_keep_does_not_break_the_pair() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let old = [3u8; 32];
+    let run = |a: &mut Node, b: &mut Node| {
+        let (left, right) = sockets();
+        thread::scope(|scope| {
+            let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+            let connected = a.connect_tcp(left, Some(idb), WAIT);
+            (connected, accepted.join().unwrap())
+        })
+    };
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    a.set_psk(idb, old);
+    b.set_psk(ida, old);
+    let (c, d) = run(&mut a, &mut b);
+    c.unwrap();
+    d.unwrap();
+    let new = a.psk_state()[0].1;
+    assert_ne!(new, old);
+    a.close_peer(idb).unwrap();
+    b.close_peer(ida).unwrap();
+    // One side restarts from the state it saved before the renewal.
+    a.restore_psk(idb, old, None);
+    let (c, d) = run(&mut a, &mut b);
+    c.unwrap();
+    d.unwrap();
+    assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
+    assert!(!a.needs_repair(idb) && !b.needs_repair(ida));
+    // And the pair goes on.
+    a.close_peer(idb).unwrap();
+    b.close_peer(ida).unwrap();
+    let (c, d) = run(&mut a, &mut b);
+    c.unwrap();
+    d.unwrap();
+}
+
 #[test]
 fn a_pairing_code_binds_the_first_contact_that_uses_it() {
     let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
