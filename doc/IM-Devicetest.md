@@ -23,6 +23,7 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] 3.2 Add B from the list: a question "Add ...?" with the address appears; confirm. B is now a contact with a green status dot.
 - [ ] 3.3 On B, scan the QR code of A with the camera button. The address is filled in, confirm. A shows as online on both sides.
 - [ ] 3.4 Phone on mobile data, PC on cable: they do not find each other (expected). Enter the address by hand and connect with *Expert*: they connect only if one of them can be reached (note whether it worked).
+- [ ] 3.5b Two PCs on one network with IPv6 (a router with IPv6 off or a cable between them): they find each other even if the IPv4 broadcast is blocked (for example `ip addr` shows only `fe80::` addresses on the link).
 - [ ] 3.5 The PC window lists both phones as people nearby; add one, confirm.
 - [ ] 3.6 Empty lists: a new account shows a glyph, a hint and an "Add contact" button on Home and in Chats (Android).
 - [ ] 3.7 Last seen: close the link to a contact; the row changes from "Online" to "Last seen just now", later "5 min ago"; after a restart of the app the time is still there; a contact never connected says "Offline".

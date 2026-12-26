@@ -6,12 +6,13 @@
 //! own limits bound.
 //!
 //! The IP carrier is a UDP datagram to the broadcast address of every
-//! interface, so cable and Wi-Fi use the same code. Radio carriers send the
+//! interface (IPv4) and to the all-nodes group `ff02::1` of every interface with a link-local IPv6
+//! address, on the port after the IPv4 one, so cable and Wi-Fi use the same code. Radio carriers send the
 //! same twelve octets as a broadcast frame (IM-Radio: radio).
 
 use std::{
     io,
-    net::{IpAddr, Ipv4Addr, SocketAddr, UdpSocket},
+    net::{IpAddr, Ipv4Addr, Ipv6Addr, SocketAddr, SocketAddrV6, UdpSocket},
     time::{Duration, Instant},
     vec::Vec,
 };
@@ -73,6 +74,8 @@ impl Beacon {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct Heard {
     pub ip: IpAddr,
+    /// The interface of a link-local IPv6 address, else 0.
+    pub scope: u32,
     pub caps: u8,
     pub tcp_port: u16,
     pub udp_port: u16,
@@ -80,14 +83,34 @@ pub struct Heard {
 }
 
 impl Heard {
+    fn at(&self, port: u16) -> SocketAddr {
+        match self.ip {
+            IpAddr::V6(ip) => SocketAddr::V6(SocketAddrV6::new(ip, port, 0, self.scope)),
+            ip => SocketAddr::new(ip, port),
+        }
+    }
+
     pub fn udp(&self) -> Option<SocketAddr> {
-        (self.udp_port != 0).then(|| SocketAddr::new(self.ip, self.udp_port))
+        (self.udp_port != 0).then(|| self.at(self.udp_port))
     }
 
     pub fn tcp(&self) -> Option<SocketAddr> {
-        (self.tcp_port != 0).then(|| SocketAddr::new(self.ip, self.tcp_port))
+        (self.tcp_port != 0).then(|| self.at(self.tcp_port))
+    }
+
+    /// The neighbour offers to be a way to the internet.
+    pub fn gateway(&self) -> bool {
+        self.caps & GATEWAY != 0
     }
 }
+
+/// A source that may send a beacon over IPv6: a link-local address (`fe80::/10`).
+fn link_local(ip: &Ipv6Addr) -> bool {
+    ip.segments()[0] & 0xffc0 == 0xfe80
+}
+
+/// The group every IPv6 node on a link listens to.
+const ALL_NODES: Ipv6Addr = Ipv6Addr::new(0xff02, 0, 0, 0, 0, 0, 0, 1);
 
 #[derive(Clone, Debug)]
 pub struct Config {
@@ -104,6 +127,8 @@ pub struct Config {
     pub max_heard: usize,
     /// Datagrams read per `poll`, so a flood cannot hold the loop.
     pub max_per_poll: usize,
+    /// Also beacon over IPv6 link-local, on `port + 1` (not when `port` is 0).
+    pub v6: bool,
 }
 
 impl Default for Config {
@@ -116,6 +141,7 @@ impl Default for Config {
             lifetime: Duration::from_secs(180),
             max_heard: 64,
             max_per_poll: 16,
+            v6: true,
         }
     }
 }
@@ -124,9 +150,27 @@ pub struct Beacons {
     config: Config,
     me: Beacon,
     socket: UdpSocket,
+    /// The IPv6 socket, when the host has one that can be used.
+    socket6: Option<UdpSocket>,
     last_sent: Option<Instant>,
     quiet: bool,
     heard: Vec<(Heard, Instant)>,
+}
+
+/// The interfaces that have a link-local IPv6 address, by index.
+fn interfaces6() -> Vec<u32> {
+    let Ok(interfaces) = if_addrs::get_if_addrs() else {
+        return Vec::new();
+    };
+    let mut out = Vec::new();
+    for interface in interfaces {
+        if let (if_addrs::IfAddr::V6(v6), Some(index)) = (&interface.addr, interface.index) {
+            if link_local(&v6.ip) && !out.contains(&index) {
+                out.push(index);
+            }
+        }
+    }
+    out
 }
 
 fn interface_targets(port: u16) -> Vec<SocketAddr> {
@@ -165,6 +209,12 @@ impl Beacons {
         let socket = UdpSocket::bind(SocketAddr::from(([0, 0, 0, 0], config.port)))?;
         socket.set_nonblocking(true)?;
         socket.set_broadcast(true)?;
+        let socket6 = (config.v6 && config.port != 0)
+            .then(|| {
+                UdpSocket::bind(SocketAddr::from(([0u16; 8], config.port.wrapping_add(1)))).ok()
+            })
+            .flatten()
+            .filter(|s| s.set_nonblocking(true).is_ok());
         Ok(Self {
             config,
             me: Beacon {
@@ -174,6 +224,7 @@ impl Beacons {
                 nonce,
             },
             socket,
+            socket6,
             last_sent: None,
             quiet: false,
             heard: Vec::new(),
@@ -223,15 +274,33 @@ impl Beacons {
             for target in targets {
                 let _ = self.socket.send_to(&packet, target);
             }
+            if let Some(socket) = &self.socket6 {
+                let port = self.config.port.wrapping_add(1);
+                for index in interfaces6() {
+                    // Joining again is refused when it is done already; that is fine.
+                    let _ = socket.join_multicast_v6(&ALL_NODES, index);
+                    let _ = socket.send_to(&packet, SocketAddrV6::new(ALL_NODES, port, 0, index));
+                }
+            }
         }
         let lifetime = self.config.lifetime;
         self.heard
             .retain(|(_, at)| now.duration_since(*at) < lifetime);
         let mut fresh = Vec::new();
         let mut buffer = [0u8; 64];
-        for _ in 0..self.config.max_per_poll {
-            let Ok((n, from)) = self.socket.recv_from(&mut buffer) else {
-                break;
+        for turn in 0..2 * self.config.max_per_poll {
+            let socket = if turn % 2 == 0 {
+                Some(&self.socket)
+            } else {
+                self.socket6.as_ref()
+            };
+            let Some(Ok((n, from))) = socket.map(|s| s.recv_from(&mut buffer)) else {
+                continue;
+            };
+            let scope = match from {
+                SocketAddr::V6(v6) if link_local(v6.ip()) => v6.scope_id(),
+                SocketAddr::V6(_) => continue,
+                SocketAddr::V4(_) => 0,
             };
             let Some(beacon) = Beacon::decode(&buffer[..n]) else {
                 continue;
@@ -241,6 +310,7 @@ impl Beacons {
             }
             let heard = Heard {
                 ip: from.ip(),
+                scope,
                 caps: beacon.caps,
                 tcp_port: beacon.tcp_port,
                 udp_port: beacon.udp_port,
@@ -249,7 +319,7 @@ impl Beacons {
             if let Some(entry) = self
                 .heard
                 .iter_mut()
-                .find(|(h, _)| h.ip == heard.ip && h.nonce == heard.nonce)
+                .find(|(h, _)| h.ip == heard.ip && h.scope == heard.scope && h.nonce == heard.nonce)
             {
                 *entry = (heard, now);
             } else {

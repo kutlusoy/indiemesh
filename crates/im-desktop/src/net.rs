@@ -419,6 +419,9 @@ impl Net {
         if self.services.any_live() {
             caps |= beacon::SERVICES;
         }
+        if app.easy().settings().internet_bridge {
+            caps |= beacon::GATEWAY;
+        }
         beacons.set_caps(caps);
         for heard in beacons.poll(now) {
             if let Some(endpoint) = heard.udp() {
