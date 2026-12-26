@@ -27,6 +27,7 @@ private:
     void send();
     void clear();
     void sendFile(const QString &path);
+    void stage(const QString &path);
     void reloadFiles();
     void fileAction(const QString &command);
     void dragEnterEvent(QDragEnterEvent *event) override;
@@ -42,6 +43,7 @@ private:
     QLineEdit *input_;
     QPushButton *send_, *clear_, *share_, *attach_, *ping_, *accept_, *decline_, *save_;
     QListWidget *files_;
+    QListWidget *tray_;
     QList<QPair<qint64, QString>> fileLog_;
     QTimer timer_;
     int shown_ = -1;

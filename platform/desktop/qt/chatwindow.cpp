@@ -69,6 +69,9 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     files_ = new QListWidget;
     files_->setMaximumHeight(110);
     files_->setVisible(false);
+    tray_ = new QListWidget;
+    tray_->setMaximumHeight(72);
+    tray_->setVisible(false);
     accept_ = new QPushButton;
     decline_ = new QPushButton;
     save_ = new QPushButton;
@@ -87,6 +90,7 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     share_->setProperty("ghost", true);
     column->addWidget(log_, 1);
     column->addWidget(files_);
+    column->addWidget(tray_);
     auto *fileRow = new QHBoxLayout;
     fileRow->addWidget(accept_);
     fileRow->addWidget(decline_);
@@ -106,7 +110,11 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     });
     connect(attach_, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(this, strings_.get(QStringLiteral("simple.file.attach")));
-        if (!path.isEmpty()) sendFile(path);
+        if (!path.isEmpty()) stage(path);
+    });
+    connect(tray_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        delete tray_->takeItem(tray_->row(item));
+        tray_->setVisible(tray_->count() > 0);
     });
     connect(ping_, &QPushButton::clicked, this, [this] {
         QString answer;
@@ -141,6 +149,13 @@ void ChatWindow::applyTexts() {
 
 void ChatWindow::send() {
     const QString text = input_->text().trimmed();
+    // Picked files go first, then the text; they wait in the tray until Send.
+    while (tray_->count() > 0) {
+        QListWidgetItem *item = tray_->takeItem(0);
+        sendFile(item->data(Qt::UserRole).toString());
+        delete item;
+    }
+    tray_->setVisible(false);
     if (text.isEmpty()) return;
     QString answer;
     if (!client_.request({room_ ? QStringLiteral("room-send") : QStringLiteral("chat-send"), address_, escape(text)}, &answer)) return;
@@ -170,6 +185,13 @@ void ChatWindow::clear() {
     reload();
 }
 
+void ChatWindow::stage(const QString &path) {
+    auto *item = new QListWidgetItem(QFileInfo(path).fileName() + QStringLiteral("   \u2715"));
+    item->setData(Qt::UserRole, path);
+    tray_->addItem(item);
+    tray_->setVisible(true);
+}
+
 void ChatWindow::sendFile(const QString &path) {
     QString answer;
     if (!client_.request({room_ ? QStringLiteral("room-file-send") : QStringLiteral("file-send"), address_, path}, &answer)) return;
@@ -184,7 +206,7 @@ void ChatWindow::dragEnterEvent(QDragEnterEvent *event) {
 
 void ChatWindow::dropEvent(QDropEvent *event) {
     for (const QUrl &url : event->mimeData()->urls()) {
-        if (url.isLocalFile()) sendFile(url.toLocalFile());
+        if (url.isLocalFile()) stage(url.toLocalFile());
     }
 }
 
