@@ -334,6 +334,8 @@ pub struct Node {
     events: VecDeque<Event>,
     routing: Option<Routing>,
     handshakes: BTreeMap<DestId, Handshake>,
+    /// The contact of a routed dial under a shared secret, to note how it ended.
+    dialing: BTreeMap<DestId, PeerId>,
     accept_policy: Option<Box<dyn Fn(PeerId) -> bool + Send>>,
     /// Identities the local trust store prefers as forwarders.
     relay_preferred: HashSet<PeerId>,
@@ -406,6 +408,7 @@ impl Node {
             events: VecDeque::new(),
             routing: None,
             handshakes: BTreeMap::new(),
+            dialing: BTreeMap::new(),
             accept_policy: None,
             relay_preferred: HashSet::new(),
             dial_backoff: HashMap::new(),
@@ -680,6 +683,13 @@ impl Node {
             self.try_previous.insert(peer);
         }
         result
+    }
+
+    /// A routed dial under a shared secret ended: the same rule as for the other dials.
+    fn routed_dial_ended(&mut self, dest: DestId, ok: bool) {
+        if let Some(peer) = self.dialing.remove(&dest) {
+            let _ = self.dialed(Some(peer), if ok { Ok(()) } else { Err(()) });
+        }
     }
 
     fn renew_or_bind_psk(&mut self, peer: PeerId, used: Option<Psk>, next: Option<Psk>) {
@@ -1847,6 +1857,7 @@ impl Node {
         for dest in expired {
             if let Some(handshake) = self.handshakes.remove(&dest) {
                 if handshake.initiated() {
+                    self.routed_dial_ended(dest, false);
                     self.push_event(Event::RoutedFailed(dest));
                 }
             }
@@ -1943,12 +1954,14 @@ impl Node {
             Step::Failed => {
                 if let Some(handshake) = self.handshakes.remove(&source) {
                     if handshake.initiated() {
+                        self.routed_dial_ended(source, false);
                         self.push_event(Event::RoutedFailed(source));
                     }
                 }
             }
             Step::Done(session, proof, renewal) => {
                 self.handshakes.remove(&source);
+                self.routed_dial_ended(source, true);
                 let peer_id = session.peer();
                 if let Some((used, next)) = renewal {
                     self.renew_or_bind_psk(peer_id, Some(used), Some(next));
@@ -2125,6 +2138,9 @@ impl Node {
         }
         let psk = self.secret_of(expected);
         let (handshake, first) = Handshake::initiate(&self.identity, expected, psk, now)?;
+        if let (Some(peer), Some(_)) = (expected, psk) {
+            self.dialing.insert(dest, peer);
+        }
         self.handshakes.insert(dest, handshake);
         self.send_mesh(&dest, first, 0);
         self.route_step();

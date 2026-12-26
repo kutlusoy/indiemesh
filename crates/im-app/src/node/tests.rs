@@ -877,6 +877,33 @@ mod routing {
         assert_ne!(nodes[0].psk_state()[0].1, secret);
     }
 
+    #[test]
+    fn a_routed_dial_that_is_ahead_of_the_answerer_succeeds_with_the_previous_secret() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].peer_id(), nodes[2].peer_id());
+        let (old, new) = ([9u8; 32], [8u8; 32]);
+        // C lost the renewal: it holds the old secret only; A holds the new one and the old.
+        nodes[0].restore_psk(c, new, Some(old));
+        nodes[2].restore_psk(a, old, None);
+        nodes[2].accept_routed(|_| true);
+        let dest = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&dest)));
+        nodes[0].connect_routed(dest, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(
+            !events[0].contains(&Event::Connected(c)),
+            "C does not know the new secret"
+        );
+        // The unanswered handshake ends by its timeout (20 s, not waited for here).
+        nodes[0].handshakes.remove(&dest);
+        nodes[0].routed_dial_ended(dest, false);
+        nodes[0].connect_routed(dest, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(events[0].contains(&Event::Connected(c)));
+        assert_eq!(nodes[0].psk_state()[0].1, nodes[2].psk_state()[0].1);
+    }
+
     /// A asks C for a routed session. `prepare` sets up the secrets and returns the one A names
     /// for C (none: a plain call). True if the session was refused on both sides.
     fn routed_refused(prepare: impl Fn(&mut [Node; 3]) -> Option<[u8; 32]>) -> bool {
