@@ -1186,3 +1186,53 @@ fn an_update_is_fetched_from_a_holder_that_is_not_a_neighbour() {
         h.join().unwrap();
     }
 }
+
+#[test]
+fn an_announced_endpoint_is_verified_only_for_the_identity_that_announced_it() {
+    let (dl, dc) = (dir("owner-listener"), dir("owner-client"));
+    let mut server = App::open(Store::open(&dl).unwrap(), Lang::En).unwrap();
+    let mut client = App::open(Store::open(&dc).unwrap(), Lang::En).unwrap();
+    let sp = server.easy().node().peer_id();
+    let other = Node::new(
+        im_core::identity::IdentityKey::from_seed(&[77; 32]).unwrap(),
+        im_app::Config::default(),
+    )
+    .unwrap()
+    .peer_id();
+    let mut server_net = Net::start(&dl, &mut server, LOCAL, None).unwrap();
+    let ports = server_net.ports();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let handle = thread::spawn(move || {
+        while !flag.load(Ordering::Relaxed) {
+            server.tick(Duration::from_millis(5));
+            server_net.step(&mut server);
+        }
+        let _ = fs::remove_dir_all(dl);
+    });
+    let mut net = Net::start(&dc, &mut client, LOCAL, None).unwrap();
+    let endpoint = Endpoint {
+        addr: format!("127.0.0.1:{}", ports.0).parse().unwrap(),
+        udp: false,
+    };
+    net.book.set_retry(Duration::ZERO);
+    net.book_wait = Duration::ZERO;
+    // Somebody else claims the endpoint of the server: it answers, but not as that identity.
+    assert!(net.book.learn_owned(other, endpoint, true, Instant::now()));
+    net.book_step(&mut client);
+    assert!(client.easy().node().peers().next().is_none());
+    assert!(net.book.verified().is_empty());
+    // The server announces it itself: it is dialled for that identity and verified.
+    assert!(net.book.learn_owned(sp, endpoint, true, Instant::now()));
+    let end = Instant::now() + Duration::from_secs(10);
+    while !client.easy().node().peers().any(|p| p == sp) && Instant::now() < end {
+        net.book_wait = Duration::ZERO;
+        net.book_step(&mut client);
+        thread::sleep(Duration::from_millis(300));
+    }
+    assert!(client.easy().node().peers().any(|p| p == sp));
+    assert_eq!(net.book.verified(), vec![endpoint]);
+    stop.store(true, Ordering::Relaxed);
+    handle.join().unwrap();
+    let _ = fs::remove_dir_all(dc);
+}

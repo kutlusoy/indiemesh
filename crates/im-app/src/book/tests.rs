@@ -222,3 +222,36 @@ fn restored_endpoints_are_verified_but_old() {
     assert!(shared[0].1 >= 1000 || shared[0].1 == 0);
     assert_eq!(book.next_dial(&[], now, false), Some(tcp("8.8.8.8:80")));
 }
+
+#[test]
+fn an_endpoint_is_verified_only_for_its_owner() {
+    let now = Instant::now();
+    let mut book = Book::default();
+    book.set_retry(Duration::ZERO);
+    let e = tcp("8.8.8.8:80");
+    assert!(book.learn_owned(peer(1), e, false, now));
+    // Another identity claiming the same endpoint gets its own entry.
+    assert!(book.learn_owned(peer(2), e, false, now));
+    assert_eq!(book.len(), 2);
+    assert!(book.verified().is_empty());
+    let mut book = Book::default();
+    assert!(book.learn_owned(peer(1), e, false, now));
+    assert!(book.verified().is_empty());
+    assert!(book.mark_ok_for(e, Some(peer(1)), now));
+    assert_eq!(book.verified(), vec![e]);
+    // A hint without an owner that is claimed later gets the owner and keeps one entry.
+    let mut book = Book::default();
+    assert!(book.learn(peer(9), e, false, now));
+    assert!(book.learn_owned(peer(1), e, false, now));
+    assert_eq!(book.len(), 1);
+    assert_eq!(book.next_target(&[], now, false), Some((e, Some(peer(1)))));
+    // Failures count against the owner's entry.
+    for _ in 0..10 {
+        book.mark_fail_for(e, Some(peer(2)), now);
+    }
+    assert_eq!(book.len(), 1);
+    for _ in 0..10 {
+        book.mark_fail_for(e, Some(peer(1)), now);
+    }
+    assert_eq!(book.len(), 0);
+}

@@ -83,6 +83,9 @@ fn seed() -> u64 {
 struct Entry {
     endpoint: Endpoint,
     source: Option<PeerId>,
+    /// The identity that announced this endpoint as its own (a signed service record, or a
+    /// neighbour naming its own port): a dial expects exactly that identity.
+    owner: Option<PeerId>,
     seen: Instant,
     ok: Option<Instant>,
     fails: u8,
@@ -123,11 +126,45 @@ impl Book {
     /// private network: only then may it name private addresses, so a peer on
     /// the internet cannot make this node probe a home network.
     pub fn learn(&mut self, source: PeerId, endpoint: Endpoint, lan: bool, now: Instant) -> bool {
+        self.take(source, None, endpoint, lan, now)
+    }
+
+    /// Like `learn`, for an endpoint that `owner` announced as its own. Only that identity may
+    /// verify it. Two identities naming the same endpoint get one entry each.
+    pub fn learn_owned(
+        &mut self,
+        owner: PeerId,
+        endpoint: Endpoint,
+        lan: bool,
+        now: Instant,
+    ) -> bool {
+        self.take(owner, Some(owner), endpoint, lan, now)
+    }
+
+    fn take(
+        &mut self,
+        source: PeerId,
+        owner: Option<PeerId>,
+        endpoint: Endpoint,
+        lan: bool,
+        now: Instant,
+    ) -> bool {
         let ip = endpoint.addr.ip();
         if endpoint.addr.port() == 0 || never(ip) || (!lan && !is_public(ip)) {
             return false;
         }
-        if let Some(entry) = self.entries.iter_mut().find(|e| e.endpoint == endpoint) {
+        let same = |e: &Entry| e.endpoint == endpoint && (owner.is_none() || e.owner == owner);
+        if let Some(entry) = self.entries.iter_mut().find(|e| same(e)) {
+            entry.seen = now;
+            return true;
+        }
+        // An unowned hint that is claimed now gets its owner.
+        if let Some(entry) = owner.and_then(|_| {
+            self.entries
+                .iter_mut()
+                .find(|e| e.endpoint == endpoint && e.owner.is_none())
+        }) {
+            entry.owner = owner;
             entry.seen = now;
             return true;
         }
@@ -150,6 +187,7 @@ impl Book {
         self.entries.push(Entry {
             endpoint,
             source: Some(source),
+            owner,
             seen: now,
             ok: None,
             fails: 0,
@@ -179,7 +217,16 @@ impl Book {
     /// A handshake with this endpoint worked. True if it was not verified
     /// before, which is news for the neighbours.
     pub fn mark_ok(&mut self, endpoint: Endpoint, now: Instant) -> bool {
-        if let Some(entry) = self.entries.iter_mut().find(|e| e.endpoint == endpoint) {
+        self.mark_ok_for(endpoint, None, now)
+    }
+
+    /// The same for a dial that expected `owner` and met it: only the announcer verifies.
+    pub fn mark_ok_for(&mut self, endpoint: Endpoint, owner: Option<PeerId>, now: Instant) -> bool {
+        if let Some(entry) = self
+            .entries
+            .iter_mut()
+            .find(|e| e.endpoint == endpoint && e.owner == owner)
+        {
             let news = entry.ok.is_none();
             entry.ok = Some(now);
             entry.fails = 0;
@@ -192,6 +239,7 @@ impl Book {
         self.entries.push(Entry {
             endpoint,
             source: None,
+            owner,
             seen: now,
             ok: Some(now),
             fails: 0,
@@ -202,7 +250,15 @@ impl Book {
 
     /// A dial failed; after a few failures the entry is forgotten.
     pub fn mark_fail(&mut self, endpoint: Endpoint, now: Instant) {
-        if let Some(i) = self.entries.iter().position(|e| e.endpoint == endpoint) {
+        self.mark_fail_for(endpoint, None, now);
+    }
+
+    pub fn mark_fail_for(&mut self, endpoint: Endpoint, owner: Option<PeerId>, now: Instant) {
+        if let Some(i) = self
+            .entries
+            .iter()
+            .position(|e| e.endpoint == endpoint && e.owner == owner)
+        {
             let entry = &mut self.entries[i];
             entry.fails += 1;
             entry.tried = Some(now);
@@ -271,6 +327,7 @@ impl Book {
         self.entries.push(Entry {
             endpoint,
             source: None,
+            owner: None,
             seen: now,
             ok: Some(
                 now.checked_sub(Duration::from_secs(24 * 3600))
@@ -292,6 +349,16 @@ impl Book {
         now: Instant,
         far_only: bool,
     ) -> Option<Endpoint> {
+        self.next_target(connected, now, far_only).map(|t| t.0)
+    }
+
+    /// Like `next_dial`, with the identity that announced the endpoint, if any.
+    pub fn next_target(
+        &mut self,
+        connected: &[SocketAddr],
+        now: Instant,
+        far_only: bool,
+    ) -> Option<(Endpoint, Option<PeerId>)> {
         let used: Vec<Prefix> = connected.iter().map(|a| prefix(a.ip())).collect();
         let best = self
             .entries
@@ -312,7 +379,7 @@ impl Book {
             })
             .map(|(i, _)| i)?;
         self.entries[best].tried = Some(now);
-        Some(self.entries[best].endpoint)
+        Some((self.entries[best].endpoint, self.entries[best].owner))
     }
 }
 

@@ -660,7 +660,7 @@ impl Net {
         let mut learned = false;
         for (peer, endpoint) in node.heard_endpoints() {
             if peer != me {
-                learned |= self.book.learn(peer, endpoint, false, now);
+                learned |= self.book.learn_owned(peer, endpoint, false, now);
             }
         }
         self.book_news |= learned;
@@ -718,7 +718,7 @@ impl Net {
         }
         let mut connected: Vec<SocketAddr> = peers.iter().filter_map(|p| node.remote(*p)).collect();
         connected.extend(self.advertised.iter().flat_map(|(_, a)| *a));
-        let Some(endpoint) = self.book.next_dial(&connected, now, !want) else {
+        let Some((endpoint, owner)) = self.book.next_target(&connected, now, !want) else {
             return;
         };
         self.last_book_dial = now;
@@ -730,9 +730,17 @@ impl Net {
         let mut byte = [0u8; 1];
         let _ = getrandom::fill(&mut byte);
         self.book_wait = self.book_dial_every + self.book_dial_every * u32::from(byte[0]) / 256;
-        match self.dial_endpoint(app, &endpoint.text(), BOOK_DIAL_TIMEOUT) {
+        // An endpoint that an identity announced is dialled for that identity and counts as
+        // verified only if it answers; any other answer is a failure of this hint.
+        let dialled = match owner {
+            Some(owner) => {
+                dial(app, &endpoint.text(), Some(owner), BOOK_DIAL_TIMEOUT).map(|_| owner)
+            }
+            None => self.dial_endpoint(app, &endpoint.text(), BOOK_DIAL_TIMEOUT),
+        };
+        match dialled {
             Ok(peer) => {
-                self.verified(endpoint, now);
+                self.verified_for(endpoint, owner, now);
                 if rotate {
                     self.far.push((peer, now));
                     while self.far.len() > FAR_LINKS {
@@ -741,7 +749,7 @@ impl Net {
                     }
                 }
             }
-            Err(()) => self.book.mark_fail(endpoint, now),
+            Err(()) => self.book.mark_fail_for(endpoint, owner, now),
         }
     }
 
@@ -784,7 +792,11 @@ impl Net {
     }
 
     fn verified(&mut self, endpoint: Endpoint, now: Instant) {
-        if self.book.mark_ok(endpoint, now) {
+        self.verified_for(endpoint, None, now);
+    }
+
+    fn verified_for(&mut self, endpoint: Endpoint, owner: Option<PeerId>, now: Instant) {
+        if self.book.mark_ok_for(endpoint, owner, now) {
             self.book_news = true;
             self.save_book();
         }
@@ -865,7 +877,8 @@ impl Net {
             None => self.advertised.push((peer, own)),
         }
         for (addr, udp) in [(own[0], false), (own[1], true)] {
-            self.book.learn(peer, Endpoint { addr, udp }, lan, now);
+            self.book
+                .learn_owned(peer, Endpoint { addr, udp }, lan, now);
         }
         for (endpoint, _age) in payload.entries {
             self.book.learn(peer, endpoint, lan, now);
