@@ -75,6 +75,7 @@ For people who want to know how it works. Every document covers one area.
 | [IM-Releases](doc/IM-Releases.md) | Versions, releases and the wire format freeze |
 | [IM-PostQuantum](doc/IM-PostQuantum.md) | Draft: quantum resistant identity and handshake from hashes and symmetric keys, with measurements |
 | [IM-Vectors](doc/IM-Vectors.md), [todo](doc/todo.md) | Test vectors for other implementations, open work |
+| [Review request](doc/Review-Request.md) | What an outside review should look at, and what is still open |
 
 ## License
 
