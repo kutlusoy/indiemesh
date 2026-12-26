@@ -212,6 +212,10 @@ fn only_public_addresses_are_public() {
         "ff02::1",
         "::ffff:10.0.0.1",
         "::ffff:127.0.0.1",
+        "64:ff9b::7f00:1",
+        "64:ff9b::a00:1",
+        "2002:7f00:1::1",
+        "2002:c0a8:101::1",
         "192.0.2.1",
     ] {
         assert!(!is_public(ip.parse().unwrap()), "{ip}");
@@ -221,6 +225,7 @@ fn only_public_addresses_are_public() {
         "8.8.8.8",
         "2606:4700::1111",
         "::ffff:8.8.8.8",
+        "64:ff9b::808:808",
     ] {
         assert!(is_public(ip.parse().unwrap()), "{ip}");
     }
@@ -410,6 +415,24 @@ fn a_session_ends_when_the_client_is_no_longer_admitted() {
     let channel = tunnel.channel();
     assert!(rig.until(|rig| rig.events.contains(&Event::Reset(channel))));
     assert_eq!(rig.gateway.sessions(), 0);
+}
+
+#[test]
+fn connector_threads_are_counted_also_after_their_session_ended_and_bound_new_ones() {
+    use std::sync::atomic::Ordering;
+    let echo = echo_server();
+    let mut rig = Rig::new(Config {
+        max_connecting: 2,
+        ..open_policy()
+    });
+    let (_tunnel, status) = rig.connect(&Target::Addr(echo));
+    assert_eq!(status, Status::Ok);
+    assert!(rig.until(|rig| rig.gateway.workers.load(Ordering::Relaxed) == 0));
+    // Two connectors that are still busy (a hung name lookup) hold all places, whether or not
+    // their sessions are still there.
+    rig.gateway.workers.store(2, Ordering::Relaxed);
+    let (_second, status) = rig.connect(&Target::Addr(echo));
+    assert_eq!(status, Status::Busy);
 }
 
 #[test]

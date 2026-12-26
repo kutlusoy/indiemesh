@@ -16,7 +16,10 @@ use std::{
     collections::HashMap,
     io::{self, Read, Write},
     net::{IpAddr, Ipv4Addr, Ipv6Addr, Shutdown, SocketAddr, TcpStream, ToSocketAddrs},
-    sync::mpsc,
+    sync::{
+        atomic::{AtomicUsize, Ordering},
+        mpsc, Arc,
+    },
     thread,
     time::{Duration, Instant},
 };
@@ -194,6 +197,21 @@ pub fn is_public(ip: IpAddr) -> bool {
             Some(v4) => is_public(IpAddr::V4(v4)),
             None => {
                 let s = ip.segments();
+                // NAT64 (64:ff9b::/96) and 6to4 (2002::/16) carry an IPv4 address that decides.
+                let embedded = |hi: u16, lo: u16| {
+                    IpAddr::V4(std::net::Ipv4Addr::new(
+                        (hi >> 8) as u8,
+                        hi as u8,
+                        (lo >> 8) as u8,
+                        lo as u8,
+                    ))
+                };
+                if s[..6] == [0x64, 0xff9b, 0, 0, 0, 0] {
+                    return is_public(embedded(s[6], s[7]));
+                }
+                if s[0] == 0x2002 {
+                    return is_public(embedded(s[1], s[2]));
+                }
                 !(ip.is_loopback()
                     || ip.is_unspecified()
                     || ip.is_multicast()
@@ -336,6 +354,18 @@ pub struct Gateway {
     sessions: HashMap<ChannelId, Session>,
     buckets: HashMap<PeerId, Bucket>,
     stats: Stats,
+    /// Connector threads that are still running, also those of sessions that ended meanwhile:
+    /// a hung name lookup holds its place, so the number of threads stays bounded.
+    workers: Arc<AtomicUsize>,
+}
+
+/// Counts a running connector thread until it ends, whatever way it ends.
+struct Worker(Arc<AtomicUsize>);
+
+impl Drop for Worker {
+    fn drop(&mut self) {
+        self.0.fetch_sub(1, Ordering::Relaxed);
+    }
 }
 
 enum Next {
@@ -357,6 +387,7 @@ impl Gateway {
             config,
             admit: Box::new(admit),
             sessions: HashMap::new(),
+            workers: Arc::new(AtomicUsize::new(0)),
             buckets: HashMap::new(),
             stats: Stats::default(),
         }
@@ -592,15 +623,23 @@ impl Gateway {
             .values()
             .filter(|s| matches!(s.state, State::Connecting { .. }))
             .count();
-        if connecting >= self.config.max_connecting {
+        if connecting >= self.config.max_connecting
+            || self.workers.load(Ordering::Relaxed) >= self.config.max_connecting
+        {
             return (self.conclude(node, channel, Status::Busy), Next::Keep);
         }
         let (tx, rx) = mpsc::channel();
         let policy = self.config.policy.clone();
         let timeout = self.config.connect_timeout;
-        thread::spawn(move || {
+        self.workers.fetch_add(1, Ordering::Relaxed);
+        let worker = Worker(self.workers.clone());
+        let spawned = thread::Builder::new().spawn(move || {
+            let _worker = worker;
             let _ = tx.send(connect(&target, &policy, timeout));
         });
+        if spawned.is_err() {
+            return (self.conclude(node, channel, Status::Busy), Next::Keep);
+        }
         (State::Connecting { rx, pending }, Next::Keep)
     }
 
@@ -762,9 +801,17 @@ fn connect(target: &Target, policy: &Policy, timeout: Duration) -> Connected {
     if allowed.is_empty() {
         return Err(Status::Denied);
     }
+    // One deadline for all addresses together, so a name with many of them cannot hold a
+    // connector for a multiple of the time.
+    let deadline = Instant::now() + timeout;
     let mut timed_out = false;
     for address in allowed {
-        match TcpStream::connect_timeout(&address, timeout) {
+        let left = deadline.saturating_duration_since(Instant::now());
+        if left.is_zero() {
+            timed_out = true;
+            break;
+        }
+        match TcpStream::connect_timeout(&address, left) {
             Ok(stream) => return Ok(stream),
             Err(e) if e.kind() == io::ErrorKind::TimedOut => timed_out = true,
             Err(_) => {}
