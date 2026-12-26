@@ -973,8 +973,18 @@ impl Net {
         if after != before {
             self.note_log(format!("update {}", self.update_info().state));
         }
+        let contacts = if self.socks.is_some() {
+            app.easy().contacts()
+        } else {
+            Vec::new()
+        };
         let node = app.easy_mut().node_mut();
         if let Some(proxy) = &mut self.socks {
+            proxy.set_names(
+                contacts
+                    .iter()
+                    .filter_map(|c| Some((c.label.as_str(), c.address.to_peer_id().ok()?))),
+            );
             proxy.poll(node, events);
         }
         for (dial, tried) in &mut self.dialed {
