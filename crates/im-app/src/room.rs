@@ -494,6 +494,12 @@ impl Rooms {
     pub fn poll(&mut self, node: &mut Node, events: &[Event], now_ms: u64) {
         let before = self.rooms.len();
         self.rooms.retain(|r| r.invite.end_ms > now_ms);
+        // Members not heard for a while and retry times that have passed are no use any more.
+        for room in &mut self.rooms {
+            room.members
+                .retain(|_, t| now_ms.saturating_sub(*t) < MEMBER_TTL_MS);
+        }
+        self.retry_at.retain(|_, t| *t > now_ms);
         if self.rooms.len() != before {
             self.subscribed = false;
             self.changed = true;

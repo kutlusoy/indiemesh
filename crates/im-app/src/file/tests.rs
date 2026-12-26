@@ -335,3 +335,99 @@ fn the_saved_list_keeps_the_room() {
     a.files.clear_room(&ROOM);
     assert!(a.files.list_room(&ROOM).is_empty());
 }
+
+fn fake(peer: PeerId, id: FileId, state: State, time_ms: u64) -> Item {
+    Item {
+        info: Info {
+            id,
+            peer,
+            outgoing: false,
+            name: "x.bin".into(),
+            size: 10,
+            state,
+            done: 0,
+            time_ms,
+            room: None,
+            recipients: 0,
+            delivered: 0,
+        },
+        hash: [0; 32],
+        channel: None,
+        stage: Stage::Idle,
+        tx: Vec::new(),
+        rx: Vec::new(),
+        accepted: false,
+        file: None,
+        read: 0,
+        retry_at: 0,
+        tries: 0,
+        closing: false,
+    }
+}
+
+#[test]
+fn an_id_that_another_transfer_uses_is_not_served() {
+    let (mut a, mut b, pa, pb) = pair("clash");
+    let (path, _) = source("clash-src", 5_000);
+    let id = a.files.send(pb, "x.png", &path, 1).unwrap();
+    // B already has an outgoing transfer under the same id (a sender chose it on purpose).
+    let own = b.files.send(pa, "y.png", &path, 1).unwrap();
+    b.files.items[0].info.id = id;
+    let _ = own;
+    run(&mut a, &mut b, 1, 600, |_, _| false);
+    assert_ne!(state(&a, &id), State::Done);
+    assert_eq!(b.files.items.len(), 1);
+    assert!(b.files.items[0].info.outgoing);
+    // The same id from another sender is no different.
+    b.files.items.clear();
+    b.files
+        .items
+        .push(fake(key(9).peer_id().unwrap(), id, State::Done, 1));
+    run(&mut a, &mut b, 700, 600, |_, _| false);
+    assert_ne!(state(&a, &id), State::Done);
+    assert_eq!(b.files.items.len(), 1);
+}
+
+#[test]
+fn the_list_is_bounded_and_old_refused_entries_make_way() {
+    let (mut a, mut b, pa, pb) = pair("cap");
+    let other = key(9).peer_id().unwrap();
+    for n in 0..MAX_ITEMS {
+        let id = (n as u64).to_be_bytes();
+        b.files.items.push(fake(other, id, State::Done, 1000));
+    }
+    let (path, _) = source("cap-src", 5_000);
+    let id = a.files.send(pb, "x.bin", &path, 1).unwrap();
+    run(&mut a, &mut b, 1, 600, |_, _| false);
+    assert_eq!(b.files.items.len(), MAX_ITEMS);
+    assert!(b.files.list(&pa).is_empty());
+    assert_ne!(state(&a, &id), State::Done);
+    // An old refused entry is dropped for the new offer.
+    b.files.items[5].info.state = State::Refused;
+    b.files.items[5].info.time_ms = 1;
+    run(&mut a, &mut b, 20_000, 1500, |_, b| {
+        b.files.info(&id).is_some()
+    });
+    assert_eq!(b.files.items.len(), MAX_ITEMS);
+    assert!(b.files.info(&id).is_some());
+}
+
+#[test]
+fn entries_nothing_will_use_are_forgotten_after_their_time() {
+    let (mut a, mut b, _, _) = pair("prune");
+    let other = key(9).peer_id().unwrap();
+    b.files
+        .items
+        .push(fake(other, [1; 8], State::Refused, 1000));
+    b.files
+        .items
+        .push(fake(other, [2; 8], State::Offered, 1000));
+    b.files.items.push(fake(other, [3; 8], State::Done, 1000));
+    let day = 24 * 3600 * 1000;
+    run(&mut a, &mut b, 2 * day, 3, |_, _| false);
+    assert!(b.files.info(&[1; 8]).is_none());
+    assert!(b.files.info(&[2; 8]).is_some(), "an offer waits a week");
+    run(&mut a, &mut b, 8 * day + 1000, 3, |_, _| false);
+    assert!(b.files.info(&[2; 8]).is_none());
+    assert!(b.files.info(&[3; 8]).is_some(), "a received file stays");
+}

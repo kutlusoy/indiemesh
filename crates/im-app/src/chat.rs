@@ -340,6 +340,7 @@ impl Chat {
         now_ms: u64,
     ) {
         let _ = node.listen(service());
+        self.retry_at.retain(|_, t| *t > now_ms);
         for event in events {
             match event {
                 Event::Incoming {

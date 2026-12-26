@@ -222,3 +222,16 @@ fn members_two_hops_apart_reach_each_other_through_a_relay_that_knows_nothing() 
     ]));
     assert!(b.rooms.list(0).is_empty());
 }
+
+#[test]
+fn members_not_heard_for_a_while_are_forgotten() {
+    let (mut a, mut b) = (side(1), side(2));
+    join(&mut a.node, &mut b.node);
+    let invite = a.rooms.create("Picnic", 1, NOW).unwrap();
+    b.rooms.join(&invite.link(), NOW).unwrap();
+    run(&mut [&mut a, &mut b], NOW, 800, |_| false);
+    assert!(!a.rooms.rooms[0].members.is_empty());
+    let stop = NOW + 5 * MEMBER_TTL_MS;
+    a.rooms.poll(&mut a.node, &[], stop);
+    assert!(a.rooms.rooms[0].members.is_empty());
+}
