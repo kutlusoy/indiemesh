@@ -149,6 +149,9 @@ pub struct Contact {
     pub repair: bool,
     /// Silenced here: no alert sound for its messages. A local choice, nobody is told.
     pub muted: bool,
+    /// When a contact that is not connected now was last connected (seconds since 1970),
+    /// kept on this device only; nobody is told.
+    pub last_seen: Option<u64>,
 }
 
 /// When to offer the backup (IM-Clients: simple mode): after first use, then every
@@ -237,6 +240,7 @@ pub struct Easy {
     rooms: Rooms,
     files: Option<Files>,
     muted: HashSet<PeerId>,
+    last_online: HashMap<PeerId, u64>,
     /// Saved list of transfers, taken in by `set_file_dir`.
     saved_files: Vec<u8>,
 }
@@ -293,6 +297,7 @@ impl Easy {
             rooms: Rooms::new(),
             files: None,
             muted: HashSet::new(),
+            last_online: HashMap::new(),
             saved_files: Vec::new(),
         })
     }
@@ -318,6 +323,7 @@ impl Easy {
             rooms: Rooms::new(),
             files: None,
             muted: HashSet::new(),
+            last_online: HashMap::new(),
             saved_files: Vec::new(),
         })
     }
@@ -1010,6 +1016,9 @@ impl Easy {
                     online: online.contains(&peer),
                     repair: self.node.needs_repair(peer),
                     muted: self.muted.contains(&peer),
+                    last_seen: (!online.contains(&peer))
+                        .then(|| self.last_online.get(&peer).copied())
+                        .flatten(),
                 }
             })
             .collect();
@@ -1042,6 +1051,13 @@ impl Easy {
         self.server.poll(&mut self.node, events);
         for event in events {
             if let Event::PeerClosed(peer) = event {
+                if self
+                    .trust
+                    .get(peer)
+                    .is_some_and(|e| e.level() == Level::Verified)
+                {
+                    self.last_online.insert(*peer, seconds());
+                }
                 self.asked.remove(peer);
                 self.queries.retain(|query| query.peer() != *peer);
             }

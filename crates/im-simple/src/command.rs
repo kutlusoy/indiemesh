@@ -763,13 +763,20 @@ fn home(app: &App) -> String {
             u8::from(app.easy().is_muted(&address))
         ));
     }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
     for row in home.contacts {
         let flags = u8::from(row.blocked)
             | (u8::from(row.online) << 1)
             | (u8::from(row.repair) << 2)
             | (u8::from(row.muted) << 3);
         let name = row.name.replace(['\t', '\n', '\r'], " ");
-        out.push_str(&format!("contact\t{name}\t{}\t{flags}\n", row.address));
+        let ago = row
+            .last_seen
+            .map(|t| format!("\t{}", now.saturating_sub(t)))
+            .unwrap_or_default();
+        out.push_str(&format!("contact\t{name}\t{}\t{flags}{ago}\n", row.address));
     }
     out
 }

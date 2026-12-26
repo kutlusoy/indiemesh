@@ -89,6 +89,8 @@ pub struct Row {
     pub online: bool,
     pub repair: bool,
     pub muted: bool,
+    /// Seconds since 1970 when the contact was last connected, if it is not now.
+    pub last_seen: Option<u64>,
 }
 
 /// Everything the home screen shows.
@@ -524,6 +526,7 @@ fn row(contact: Contact) -> Row {
         online: contact.online,
         repair: contact.repair,
         muted: contact.muted,
+        last_seen: contact.last_seen,
     }
 }
 

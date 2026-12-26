@@ -26,6 +26,8 @@ const FILES: u8 = b'F';
 const MUTED: u8 = b'M';
 /// Marks the optional section after it: what a contact may do beyond messages (relay, gateway).
 const CAPS: u8 = b'C';
+/// Marks the optional last section: when each contact was last connected.
+const SEEN: u8 = b'S';
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -179,6 +181,31 @@ impl Easy {
                 out.push(bits);
             }
         }
+        // Contacts connected now were last seen now; the others keep what was noted at the close.
+        let now = super::seconds();
+        let online: Vec<PeerId> = self.node.peers().collect();
+        let mut seen: Vec<(PeerId, u64)> = self
+            .trust
+            .entries()
+            .filter(|e| e.level() == Level::Verified)
+            .filter_map(|e| {
+                let peer = e.peer();
+                if online.contains(&peer) {
+                    Some((peer, now))
+                } else {
+                    self.last_online.get(&peer).map(|t| (peer, *t))
+                }
+            })
+            .collect();
+        if !seen.is_empty() {
+            seen.sort_by_key(|(p, _)| *p.as_bytes());
+            out.push(SEEN);
+            out.extend_from_slice(&(seen.len() as u16).to_be_bytes());
+            for (peer, time) in seen {
+                out.extend_from_slice(peer.as_bytes());
+                out.extend_from_slice(&time.to_be_bytes());
+            }
+        }
         out
     }
 
@@ -313,6 +340,19 @@ impl Easy {
                 easy.trust
                     .trust_verified(peer, caps)
                     .map_err(|_| s(StateError::Contact))?;
+            }
+        }
+        if r.0.first() == Some(&SEEN) {
+            r.take(1).map_err(s)?;
+            let count = usize::from(r.u16().map_err(s)?);
+            if count > MAX_CONTACTS {
+                return Err(s(StateError::Contact));
+            }
+            for _ in 0..count {
+                let id = r.take(PEER_ID_LEN).map_err(s)?;
+                let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
+                let time = r.u64().map_err(s)?;
+                easy.last_online.insert(peer, time);
             }
         }
         if !r.0.is_empty() {

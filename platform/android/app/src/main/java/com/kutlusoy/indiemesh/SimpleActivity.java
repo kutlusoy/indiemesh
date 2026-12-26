@@ -643,6 +643,21 @@ public final class SimpleActivity extends Activity {
         setContentView(Edge.wrap(this, view, bg(), !night()));
     }
 
+    /** "Last seen 5 min ago" for a contact row that carries the seconds, else plain "Offline". */
+    private String seenText(String[] line) {
+        if (line.length < 5 || line[4].isEmpty()) return t("simple.contact.offline");
+        long ago = Math.max(0, parse(line[4]));
+        String when;
+        java.util.Map<String, String> n = new java.util.HashMap<>();
+        if (ago < 90) when = t("simple.ago.now");
+        else if (ago < 3600) { n.put("n", String.valueOf(ago / 60)); when = SimpleText.get(this, "simple.ago.minutes", n); }
+        else if (ago < 86400) { n.put("n", String.valueOf(ago / 3600)); when = SimpleText.get(this, "simple.ago.hours", n); }
+        else { n.put("n", String.valueOf(ago / 86400)); when = SimpleText.get(this, "simple.ago.days", n); }
+        n = new java.util.HashMap<>();
+        n.put("when", when);
+        return SimpleText.get(this, "simple.contact.seen", n);
+    }
+
     private void show(Screen next) {
         ui.removeCallbacks(refresh);
         ui.removeCallbacks(chatRefresh);
@@ -972,7 +987,7 @@ public final class SimpleActivity extends Activity {
                 int flags = parse(line[3]);
                 String state = (flags & 1) != 0 ? t("simple.contact.blocked")
                         : (flags & 4) != 0 ? t("simple.contact.repair")
-                        : (flags & 2) != 0 ? t("simple.contact.online") : t("simple.contact.offline");
+                        : (flags & 2) != 0 ? t("simple.contact.online") : seenText(line);
                 if ((flags & 8) != 0) state += " \u2022 \uD83D\uDD15";
                 String name = line[1];
                 String who = line[2];
@@ -1315,9 +1330,11 @@ public final class SimpleActivity extends Activity {
             boolean online = false;
             boolean repair = false;
             boolean muted = false;
+            String offline = t("simple.contact.offline");
             for (String[] line : answer.lines) {
                 if (line.length >= 4 && line[0].equals("contact") && line[2].equals(contactAddress)) {
                     int flags = parse(line[3]);
+                    offline = seenText(line);
                     blocked = (flags & 1) != 0;
                     online = (flags & 2) != 0;
                     repair = (flags & 4) != 0;
@@ -1330,7 +1347,7 @@ public final class SimpleActivity extends Activity {
                     () -> SimpleHost.get().ask(switchTo, contactAddress), a -> show(Screen.CONTACT)));
             state.setText(blocked ? t("simple.contact.blocked")
                     : repair ? t("simple.contact.repair")
-                    : online ? t("simple.contact.online") : t("simple.contact.offline"));
+                    : online ? t("simple.contact.online") : offline);
             if (blocked) {
                 toggle.setText(t("simple.contact.unblock"));
                 toggle.setOnClickListener(v ->

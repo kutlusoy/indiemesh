@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">还没有联系人。请使用下方的“添加联系人”。</string>
     <string name="simple_contact_online" formatted="false">在线</string>
     <string name="simple_contact_offline" formatted="false">不在范围内</string>
+    <string name="simple_contact_seen" formatted="false">最后在线 {when}</string>
+    <string name="simple_ago_now" formatted="false">刚刚</string>
+    <string name="simple_ago_minutes" formatted="false">{n} 分钟前</string>
+    <string name="simple_ago_hours" formatted="false">{n} 小时前</string>
+    <string name="simple_ago_days" formatted="false">{n} 天前</string>
     <string name="simple_contact_repair" formatted="false">未受保护。请当面重新配对。</string>
     <string name="simple_contact_blocked" formatted="false">已屏蔽</string>
     <string name="simple_contact_rename" formatted="false">重命名</string>

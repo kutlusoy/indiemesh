@@ -144,10 +144,10 @@ short<TAB><own short form>
 backup<TAB>1
 bridge<TAB>0
 expert<TAB>0
-contact<TAB><name><TAB><address>.indie<TAB><flags>
+contact<TAB><name><TAB><address>.indie<TAB><flags>[<TAB><ago>]
 ```
 
-`flags`: 1 blocked, 2 online. An unknown command is `err` TAB `simple.error.retry`; a request that is too long, not UTF-8 or without a valid token is closed without an answer.
+`flags`: 1 blocked, 2 online, 4 pair again, 8 muted. `ago` (only when known): seconds since the contact was last connected; it is left out when the contact is online or was never seen. The time is kept on this device only (state section `S`), nobody is told; the apps show "Last seen 5 min ago" in place of "Offline" (keys `simple.contact.seen`, `simple.ago.*`). An unknown command is `err` TAB `simple.error.retry`; a request that is too long, not UTF-8 or without a valid token is closed without an answer.
 
 ## 4. Android
 

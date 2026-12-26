@@ -1241,6 +1241,19 @@ void MainWindow::showCode() {
     pair_->setText(strings_.get(pairing_ ? QStringLiteral("simple.pair.hide") : QStringLiteral("simple.pair.show")));
 }
 
+QString MainWindow::contactState(const Contact &c) const {
+    if (c.blocked) return strings_.get(QStringLiteral("simple.contact.blocked"));
+    if (c.repair) return strings_.get(QStringLiteral("simple.contact.repair"));
+    if (c.online) return strings_.get(QStringLiteral("simple.contact.online"));
+    if (c.ago < 0) return strings_.get(QStringLiteral("simple.contact.offline"));
+    QString when;
+    if (c.ago < 90) when = strings_.get(QStringLiteral("simple.ago.now"));
+    else if (c.ago < 3600) when = strings_.format(QStringLiteral("simple.ago.minutes"), {{QStringLiteral("n"), int(c.ago / 60)}});
+    else if (c.ago < 86400) when = strings_.format(QStringLiteral("simple.ago.hours"), {{QStringLiteral("n"), int(c.ago / 3600)}});
+    else when = strings_.format(QStringLiteral("simple.ago.days"), {{QStringLiteral("n"), int(c.ago / 86400)}});
+    return strings_.format(QStringLiteral("simple.contact.seen"), {{QStringLiteral("when"), when}});
+}
+
 void MainWindow::refresh() {
     const Home home = client_.home();
     if (!home.valid) {
@@ -1414,10 +1427,7 @@ void MainWindow::refresh() {
         list_->clear();
         list_->clear();
         for (const Contact &c : home.contacts) {
-            const QString state = strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
-                                                        : c.repair ? QStringLiteral("simple.contact.repair")
-                                                        : c.online ? QStringLiteral("simple.contact.online")
-                                                                   : QStringLiteral("simple.contact.offline"));
+            const QString state = contactState(c);
             const QString news = c.unread > 0
                 ? strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), c.unread}}) + QStringLiteral(" \u2022 ")
                 : QString();
@@ -1468,10 +1478,7 @@ void MainWindow::openContact(int row) {
     const Contact &c = last_.contacts.at(row);
     contactName_->setText(c.name);
     contactAddress_->setText(c.address);
-    contactState_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.blocked")
-                                                  : c.repair ? QStringLiteral("simple.contact.repair")
-                                                  : c.online ? QStringLiteral("simple.contact.online")
-                                                             : QStringLiteral("simple.contact.offline")));
+    contactState_->setText(contactState(c));
     contactBlock_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.unblock") : QStringLiteral("simple.contact.block")));
     showPage(ContactPage);
 }

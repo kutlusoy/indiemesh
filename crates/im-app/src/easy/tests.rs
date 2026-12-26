@@ -528,3 +528,29 @@ fn what_a_contact_may_do_is_a_local_choice_and_survives_a_restart() {
     assert!(b.contact_caps("unknown").is_err());
     assert!(a.set_contact_caps(&address_of(5), true, false).is_err());
 }
+
+#[test]
+fn a_contact_shows_when_it_was_last_connected_and_the_time_is_kept() {
+    let mut a = Easy::start(identity(1), Settings::default()).unwrap();
+    let mut b = Easy::start(identity(2), Settings::default()).unwrap();
+    a.add_contact(&address_of(2), "Berit").unwrap();
+    assert_eq!(a.contacts()[0].last_seen, None, "never connected");
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0].contacts()[0].online));
+    assert_eq!(a.contacts()[0].last_seen, None, "online now");
+    let peer = identity(2).peer_id().unwrap();
+    a.node_mut().close_peer(peer).unwrap();
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[0].contacts()[0].online));
+    let seen = a.contacts()[0]
+        .last_seen
+        .expect("last seen after the close");
+    assert!(seen > 1_700_000_000);
+    // The time survives a restart; a contact never connected stays without one.
+    a.add_contact(&address_of(3), "Ünal").unwrap();
+    let again = Easy::restore(identity(1), &a.save()).unwrap();
+    let list = again.contacts();
+    let berit = list.iter().find(|c| c.label == "Berit").unwrap();
+    let unal = list.iter().find(|c| c.label == "Ünal").unwrap();
+    assert_eq!(berit.last_seen, Some(seen));
+    assert_eq!(unal.last_seen, None);
+}

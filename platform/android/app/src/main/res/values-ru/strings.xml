@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Контактов пока нет. Нажмите «Добавить контакт» ниже.</string>
     <string name="simple_contact_online" formatted="false">В сети</string>
     <string name="simple_contact_offline" formatted="false">Вне зоны досягаемости</string>
+    <string name="simple_contact_seen" formatted="false">Был в сети {when}</string>
+    <string name="simple_ago_now" formatted="false">только что</string>
+    <string name="simple_ago_minutes" formatted="false">{n} мин назад</string>
+    <string name="simple_ago_hours" formatted="false">{n} ч назад</string>
+    <string name="simple_ago_days" formatted="false">{n} дн. назад</string>
     <string name="simple_contact_repair" formatted="false">Не защищено. Свяжитесь заново лично.</string>
     <string name="simple_contact_blocked" formatted="false">Заблокирован</string>
     <string name="simple_contact_rename" formatted="false">Переименовать</string>

@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Aún no hay contactos. Usa «Añadir contacto» abajo.</string>
     <string name="simple_contact_online" formatted="false">En línea</string>
     <string name="simple_contact_offline" formatted="false">Fuera de alcance</string>
+    <string name="simple_contact_seen" formatted="false">Visto por última vez {when}</string>
+    <string name="simple_ago_now" formatted="false">ahora mismo</string>
+    <string name="simple_ago_minutes" formatted="false">hace {n} min</string>
+    <string name="simple_ago_hours" formatted="false">hace {n} h</string>
+    <string name="simple_ago_days" formatted="false">hace {n} días</string>
     <string name="simple_contact_repair" formatted="false">Sin protección. Vuelve a emparejar en persona.</string>
     <string name="simple_contact_blocked" formatted="false">Bloqueado</string>
     <string name="simple_contact_rename" formatted="false">Renombrar</string>

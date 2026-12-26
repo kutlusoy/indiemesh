@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">No contacts yet. Use \"Add contact\" below.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Not in reach</string>
+    <string name="simple_contact_seen" formatted="false">Last seen {when}</string>
+    <string name="simple_ago_now" formatted="false">just now</string>
+    <string name="simple_ago_minutes" formatted="false">{n} min ago</string>
+    <string name="simple_ago_hours" formatted="false">{n} h ago</string>
+    <string name="simple_ago_days" formatted="false">{n} days ago</string>
     <string name="simple_contact_repair" formatted="false">Not protected. Pair again in person.</string>
     <string name="simple_contact_blocked" formatted="false">Blocked</string>
     <string name="simple_contact_rename" formatted="false">Rename</string>

@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Henüz kişi yok. Aşağıdaki \"Kişi ekle\"yi kullanın.</string>
     <string name="simple_contact_online" formatted="false">Çevrimiçi</string>
     <string name="simple_contact_offline" formatted="false">Menzil dışında</string>
+    <string name="simple_contact_seen" formatted="false">Son görülme {when}</string>
+    <string name="simple_ago_now" formatted="false">az önce</string>
+    <string name="simple_ago_minutes" formatted="false">{n} dk önce</string>
+    <string name="simple_ago_hours" formatted="false">{n} sa önce</string>
+    <string name="simple_ago_days" formatted="false">{n} gün önce</string>
     <string name="simple_contact_repair" formatted="false">Korumasız. Yüz yüze yeniden eşleştirin.</string>
     <string name="simple_contact_blocked" formatted="false">Engellendi</string>
     <string name="simple_contact_rename" formatted="false">Yeniden adlandır</string>

@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Brak kontaktów. Użyj poniżej „Dodaj kontakt”.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Poza zasięgiem</string>
+    <string name="simple_contact_seen" formatted="false">Ostatnio widziany {when}</string>
+    <string name="simple_ago_now" formatted="false">przed chwilą</string>
+    <string name="simple_ago_minutes" formatted="false">{n} min temu</string>
+    <string name="simple_ago_hours" formatted="false">{n} godz. temu</string>
+    <string name="simple_ago_days" formatted="false">{n} dni temu</string>
     <string name="simple_contact_repair" formatted="false">Brak ochrony. Sparujcie się ponownie osobiście.</string>
     <string name="simple_contact_blocked" formatted="false">Zablokowany</string>
     <string name="simple_contact_rename" formatted="false">Zmień nazwę</string>

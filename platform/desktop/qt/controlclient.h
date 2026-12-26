@@ -20,6 +20,8 @@ struct Contact {
     bool online = false;
     bool repair = false;
     int unread = 0;
+    // Seconds since the contact was last connected; -1 when never or online now.
+    qint64 ago = -1;
 };
 
 // One line of the message list: the newest message of a conversation.

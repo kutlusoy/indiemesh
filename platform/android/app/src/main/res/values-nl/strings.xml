@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Nog geen contacten. Gebruik hieronder \"Contact toevoegen\".</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Buiten bereik</string>
+    <string name="simple_contact_seen" formatted="false">Laatst gezien {when}</string>
+    <string name="simple_ago_now" formatted="false">zojuist</string>
+    <string name="simple_ago_minutes" formatted="false">{n} min geleden</string>
+    <string name="simple_ago_hours" formatted="false">{n} u geleden</string>
+    <string name="simple_ago_days" formatted="false">{n} dagen geleden</string>
     <string name="simple_contact_repair" formatted="false">Niet beschermd. Koppel opnieuw in persoon.</string>
     <string name="simple_contact_blocked" formatted="false">Geblokkeerd</string>
     <string name="simple_contact_rename" formatted="false">Hernoemen</string>

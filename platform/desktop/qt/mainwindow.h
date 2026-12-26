@@ -53,6 +53,7 @@ private slots:
     void showCode();
 
 private:
+    QString contactState(const Contact &c) const;
     QWidget *buildWelcome();
     QWidget *buildHome();
     QWidget *buildAdd();
