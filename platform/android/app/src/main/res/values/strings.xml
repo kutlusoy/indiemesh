@@ -292,4 +292,6 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_offers_pc" formatted="false">Sharing internet and programs works on computers (Windows, Linux, macOS). A phone helps others reach each other, as set above.</string>
     <string name="simple_offers_proxy" formatted="false">Let programs on this computer use the network</string>
     <string name="simple_offers_proxy_hint" formatted="false">A program that can use a SOCKS5 proxy (a browser, a database tool) reaches people and programs here through 127.0.0.1 port 1080. Only this computer can use it.</string>
+    <string name="expert_owner_exists" formatted="false">A secret is already stored. Importing replaces it, and relays that were flashed keep the old one. Press Import again to replace it.</string>
+    <string name="simple_restore_preview" formatted="false">This code opens the account {address}. Is that your account? Press Restore again to continue.</string>
 </resources>

@@ -292,4 +292,6 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_offers_pc" formatted="false">Compartir internet y programas funciona en ordenadores (Windows, Linux, macOS). Un teléfono ayuda a otros a alcanzarse, como se ajusta arriba.</string>
     <string name="simple_offers_proxy" formatted="false">Dejar que los programas de este ordenador usen la red</string>
     <string name="simple_offers_proxy_hint" formatted="false">Un programa que pueda usar un proxy SOCKS5 (navegador, herramienta de base de datos) alcanza aquí personas y programas por 127.0.0.1 puerto 1080. Solo este ordenador puede usarlo.</string>
+    <string name="expert_owner_exists" formatted="false">Ya hay un secreto guardado. Importar lo reemplaza, y los relays ya flasheados conservan el antiguo. Pulsa Importar otra vez para reemplazarlo.</string>
+    <string name="simple_restore_preview" formatted="false">Este código abre la cuenta {address}. ¿Es tu cuenta? Pulsa Restaurar otra vez para continuar.</string>
 </resources>

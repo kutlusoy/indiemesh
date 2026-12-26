@@ -739,12 +739,19 @@ public final class SimpleActivity extends Activity {
         EditText password = field(page, t("simple.restore.password"), false);
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         TextView message = text(page, "");
+        // The first press says which address the code opens; the second press with it restores.
+        final String[] previewed = {""};
         style(button(page, t("simple.restore.start"), v -> {
             String typed = code.getText().toString();
             if (typed.trim().startsWith("indiemesh-backup:")) typed = typed.trim() + " " + password.getText();
             final String secret = typed;
-            ask(() -> SimpleHost.get().restore(this, secret), answer -> {
-                if (answer.ok) {
+            final boolean confirmed = secret.equals(previewed[0]);
+            ask(() -> SimpleHost.get().restore(this, confirmed ? secret : "preview:" + secret), answer -> {
+                if (answer.ok && "simple.restore.preview".equals(answer.key)) {
+                    previewed[0] = secret;
+                    message.setText(SimpleText.get(this, answer));
+                } else if (answer.ok) {
+                    previewed[0] = "";
                     code.setText("");
                     openAndShowHome();
                     note(answer);
@@ -2451,10 +2458,22 @@ public final class SimpleActivity extends Activity {
         refresh.run();
         style(button(page, t("expert.owner.generate"), v ->
                 ask(() -> SimpleHost.get().ask("owner-secret-new"), answer -> { note(answer); refresh.run(); })), true);
+        // A stored secret is replaced only after a second press with the same text.
+        final String[] replacing = {""};
         style(button(page, t("expert.owner.import"), v -> {
             String hex = secret.getText().toString().trim();
-            secret.setText("");
-            ask(() -> SimpleHost.get().ask("owner-secret-import", hex), answer -> { note(answer); refresh.run(); });
+            final boolean replace = hex.equals(replacing[0]);
+            ask(() -> replace ? SimpleHost.get().ask("owner-secret-import", hex, "replace")
+                    : SimpleHost.get().ask("owner-secret-import", hex), answer -> {
+                if (answer != null && !answer.ok && "expert.owner.exists".equals(answer.key)) {
+                    replacing[0] = hex;
+                } else {
+                    replacing[0] = "";
+                    secret.setText("");
+                }
+                note(answer);
+                refresh.run();
+            });
         }), false);
         style(button(page, t("expert.owner.reveal"), v ->
                 ask(() -> SimpleHost.get().ask("owner-secret-reveal"), answer -> {

@@ -127,6 +127,8 @@ private:
     QPushButton *updFetch_, *updInstall_;
     QLabel *ownTitle_, *ownHint_, *ownState_;
     QLineEdit *ownSecret_, *ownFile_, *ownTarget_;
+    // What was shown and has to be confirmed by pressing the button again.
+    QString ownReplace_, restorePreviewed_;
     QPushButton *ownChoose_, *ownGenerate_, *ownImport_, *ownReveal_, *ownAuthorize_;
     bool updBusy_ = false;
     QLabel *dynTitle_, *dynHint_, *dynResult_;

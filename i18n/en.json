@@ -287,5 +287,7 @@
   "simple.offers.everyone": "everybody",
   "simple.offers.pc": "Sharing internet and programs works on computers (Windows, Linux, macOS). A phone helps others reach each other, as set above.",
   "simple.offers.proxy": "Let programs on this computer use the network",
-  "simple.offers.proxy.hint": "A program that can use a SOCKS5 proxy (a browser, a database tool) reaches people and programs here through 127.0.0.1 port 1080. Only this computer can use it."
+  "simple.offers.proxy.hint": "A program that can use a SOCKS5 proxy (a browser, a database tool) reaches people and programs here through 127.0.0.1 port 1080. Only this computer can use it.",
+  "expert.owner.exists": "A secret is already stored. Importing replaces it, and relays that were flashed keep the old one. Press Import again to replace it.",
+  "simple.restore.preview": "This code opens the account {address}. Is that your account? Press Restore again to continue."
 }

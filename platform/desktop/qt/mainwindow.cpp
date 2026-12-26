@@ -850,7 +850,18 @@ QWidget *MainWindow::buildSettings() {
     connect(ownImport_, &QPushButton::clicked, this, [this] {
         QString a;
         ownState_->setProperty("shown", false);
-        if (client_.request({QStringLiteral("owner-secret-import"), ownSecret_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
+        const QString hex = ownSecret_->text().trimmed();
+        // A stored secret is replaced only after the second press with the same text.
+        QStringList request{QStringLiteral("owner-secret-import"), hex};
+        if (ownReplace_ == hex) request << QStringLiteral("replace");
+        if (!client_.request(request, &a)) return;
+        const Note note = ControlClient::parseNote(a);
+        notify(note);
+        if (!note.ok && note.key == QLatin1String("expert.owner.exists")) {
+            ownReplace_ = hex;
+            return;
+        }
+        ownReplace_.clear();
         ownSecret_->clear();
     });
     connect(ownReveal_, &QPushButton::clicked, this, [this] {
@@ -1567,6 +1578,20 @@ void MainWindow::toggleBackground(bool on) {
 void MainWindow::restoreAccount() {
     QString code = restoreCode_->text().trimmed();
     if (code.startsWith(QStringLiteral("indiemesh-backup:"))) code += QLatin1Char(' ') + restorePassword_->text();
+    // First press: say which address the code opens. The second press with the same code restores.
+    if (restorePreviewed_ != code) {
+        QProcess q;
+        q.start(nodeProgram(), {QStringLiteral("--data-dir"), client_.dataDir(), QStringLiteral("restore-address"), code});
+        if (!q.waitForFinished(10000) || q.exitCode() != 0) {
+            restoreError_->setText(strings_.get(QStringLiteral("simple.restore.wrong")));
+            return;
+        }
+        const QString address = QString::fromUtf8(q.readAllStandardOutput()).trimmed();
+        restoreError_->setText(strings_.get(QStringLiteral("simple.restore.preview")).replace(QStringLiteral("{address}"), address));
+        restorePreviewed_ = code;
+        return;
+    }
+    restorePreviewed_.clear();
     // The node belongs to the old account: stop ours, restore, start again.
     if (ownNode_ && client_.running()) {
         client_.quit();

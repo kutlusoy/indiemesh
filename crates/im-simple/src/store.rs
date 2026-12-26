@@ -249,6 +249,27 @@ impl Store {
     /// file text and its password (`indiemesh-backup:HEX PASSWORD`). The
     /// saved state is removed: it belongs to the old identity.
     pub fn restore_identity(&self, code: &str) -> Result<(), RestoreError> {
+        let seed = Self::seed_of(code)?;
+        let display = im_backup::code::display(&seed);
+        self.write_identity(&display[..], true)
+            .map_err(RestoreError::Io)?;
+        let _ = fs::remove_file(self.dir.join(STATE));
+        Ok(())
+    }
+
+    /// The address that a recovery code (or backup file text) opens, without changing anything:
+    /// shown before a restore, so that shares of different splits or a wrong file are noticed.
+    pub fn preview_identity(code: &str) -> Result<String, RestoreError> {
+        let seed = Self::seed_of(code)?;
+        let peer = IdentityKey::from_seed(&seed)
+            .and_then(|k| k.peer_id())
+            .map_err(|_| RestoreError::Code)?;
+        Ok(im_app::easy::host_text(
+            &im_core::address::Address::from_peer_id(&peer),
+        ))
+    }
+
+    fn seed_of(code: &str) -> Result<im_backup::Seed, RestoreError> {
         let code = code.trim();
         let seed = match code.strip_prefix(BACKUP_PREFIX) {
             Some(rest) => {
@@ -283,11 +304,7 @@ impl Store {
             }
         };
         IdentityKey::from_seed(&seed).map_err(|_| RestoreError::Code)?;
-        let display = im_backup::code::display(&seed);
-        self.write_identity(&display[..], true)
-            .map_err(RestoreError::Io)?;
-        let _ = fs::remove_file(self.dir.join(STATE));
-        Ok(())
+        Ok(seed)
     }
 
     pub fn load_state(&self) -> io::Result<Option<Vec<u8>>> {
@@ -348,6 +365,25 @@ mod tests {
             );
         }
         let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn a_code_tells_its_address_before_anything_is_restored() {
+        let (a, b) = (temp("preview-a"), temp("preview-b"));
+        let (one, two) = (Store::open(&a).unwrap(), Store::open(&b).unwrap());
+        let key = one.identity().unwrap().key;
+        let mine = two.identity().unwrap().key.peer_id().unwrap();
+        let shown = Store::preview_identity(&one.recovery_code().unwrap()).unwrap();
+        let address = im_core::address::Address::from_peer_id(&key.peer_id().unwrap());
+        assert_eq!(shown, im_app::easy::host_text(&address));
+        assert!(Store::preview_identity("not a code").is_err());
+        // Nothing was changed by looking.
+        assert_eq!(two.identity().unwrap().key.peer_id().unwrap(), mine);
+        let note =
+            crate::model::App::restore(&two, &format!("preview:{}", one.recovery_code().unwrap()));
+        assert!(note.ok && note.key == "simple.restore.preview" && note.args[0].1 == shown);
+        assert_eq!(two.identity().unwrap().key.peer_id().unwrap(), mine);
+        let _ = (fs::remove_dir_all(a), fs::remove_dir_all(b));
     }
 
     #[test]

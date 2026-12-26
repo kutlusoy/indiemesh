@@ -1509,3 +1509,18 @@ fn the_owner_secret_moves_into_the_secret_store_and_stays_there() {
     assert_ne!(again.owner_fingerprint(), Some(fingerprint));
     let _ = fs::remove_dir_all(d);
 }
+
+#[test]
+fn a_stored_owner_secret_is_replaced_only_when_asked() {
+    let d = dir("owner-replace");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    let (first, second) = ("0a".repeat(32), "0b".repeat(32));
+    assert!(Dialer::owner_import(&mut net, &first, false).ok);
+    let kept = net.owner_reveal();
+    let refused = Dialer::owner_import(&mut net, &second, false);
+    assert!(!refused.ok && refused.key == "expert.owner.exists");
+    assert_eq!(net.owner_reveal(), kept, "nothing changed");
+    assert!(Dialer::owner_import(&mut net, &second, true).ok);
+    assert_eq!(net.owner_reveal().as_deref(), Some(second.as_str()));
+}

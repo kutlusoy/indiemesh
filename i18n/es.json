@@ -287,5 +287,7 @@
   "simple.offers.everyone": "todos",
   "simple.offers.pc": "Compartir internet y programas funciona en ordenadores (Windows, Linux, macOS). Un teléfono ayuda a otros a alcanzarse, como se ajusta arriba.",
   "simple.offers.proxy": "Dejar que los programas de este ordenador usen la red",
-  "simple.offers.proxy.hint": "Un programa que pueda usar un proxy SOCKS5 (navegador, herramienta de base de datos) alcanza aquí personas y programas por 127.0.0.1 puerto 1080. Solo este ordenador puede usarlo."
+  "simple.offers.proxy.hint": "Un programa que pueda usar un proxy SOCKS5 (navegador, herramienta de base de datos) alcanza aquí personas y programas por 127.0.0.1 puerto 1080. Solo este ordenador puede usarlo.",
+  "expert.owner.exists": "Ya hay un secreto guardado. Importar lo reemplaza, y los relays ya flasheados conservan el antiguo. Pulsa Importar otra vez para reemplazarlo.",
+  "simple.restore.preview": "Este código abre la cuenta {address}. ¿Es tu cuenta? Pulsa Restaurar otra vez para continuar."
 }

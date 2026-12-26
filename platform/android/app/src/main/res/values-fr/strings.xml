@@ -292,4 +292,6 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_offers_pc" formatted="false">Le partage d’internet et de programmes fonctionne sur ordinateur (Windows, Linux, macOS). Un téléphone aide les autres à se joindre, comme réglé plus haut.</string>
     <string name="simple_offers_proxy" formatted="false">Laisser les programmes de cet ordinateur utiliser le réseau</string>
     <string name="simple_offers_proxy_hint" formatted="false">Un programme qui sait utiliser un proxy SOCKS5 (navigateur, outil de base de données) joint ici des personnes et des programmes via 127.0.0.1 port 1080. Seul cet ordinateur peut l’utiliser.</string>
+    <string name="expert_owner_exists" formatted="false">Un secret est déjà enregistré. L\'importer le remplace, et les relais déjà flashés gardent l\'ancien. Appuyez encore sur Importer pour le remplacer.</string>
+    <string name="simple_restore_preview" formatted="false">Ce code ouvre le compte {address}. Est-ce votre compte ? Appuyez encore sur Restaurer pour continuer.</string>
 </resources>

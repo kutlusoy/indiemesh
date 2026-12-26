@@ -145,8 +145,9 @@ pub trait Dialer {
     fn owner_generate(&mut self) -> Note {
         Note::failure("simple.bridge.failed")
     }
-    /// Stores a secret given as 64 hexadecimal digits (`owner-secret-import HEX`).
-    fn owner_import(&mut self, _hex: &str) -> Note {
+    /// Stores a secret given as 64 hexadecimal digits (`owner-secret-import HEX [replace]`); a
+    /// stored one is replaced only when `replace` is given.
+    fn owner_import(&mut self, _hex: &str, _replace: bool) -> Note {
         Note::failure("simple.bridge.failed")
     }
     /// Authorizes a firmware file for boards and offers it to everybody near
@@ -261,7 +262,8 @@ pub fn run(
             None => err("simple.error.retry"),
         },
         ("owner-secret-new", []) => note(&net.owner_generate()),
-        ("owner-secret-import", [hex]) => note(&net.owner_import(hex)),
+        ("owner-secret-import", [hex]) => note(&net.owner_import(hex, false)),
+        ("owner-secret-import", [hex, "replace"]) => note(&net.owner_import(hex, true)),
         ("owner-authorize", [file, target, board, version]) => {
             note(&net.owner_authorize(file, target, board, version))
         }

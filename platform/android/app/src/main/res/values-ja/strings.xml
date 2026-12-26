@@ -292,4 +292,6 @@
     <string name="simple_offers_pc" formatted="false">インターネットやプログラムの共有はパソコン（Windows、Linux、macOS）で使えます。スマートフォンは、上の設定のとおり互いのつながりを手助けします。</string>
     <string name="simple_offers_proxy" formatted="false">このパソコンのプログラムにネットワークを使わせる</string>
     <string name="simple_offers_proxy_hint" formatted="false">SOCKS5プロキシを使えるプログラム（ブラウザやデータベースツール）が、127.0.0.1のポート1080を通じて人やプログラムに届きます。このパソコンだけが使えます。</string>
+    <string name="expert_owner_exists" formatted="false">すでにシークレットが保存されています。インポートすると置き換わり、書き込み済みのリレーは古いものを保持します。置き換えるには、もう一度インポートを押してください。</string>
+    <string name="simple_restore_preview" formatted="false">このコードはアカウント {address} を開きます。あなたのアカウントですか？続けるには、もう一度「復元」を押してください。</string>
 </resources>

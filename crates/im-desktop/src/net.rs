@@ -1280,7 +1280,10 @@ impl Dialer for Net {
         }
     }
 
-    fn owner_import(&mut self, hex: &str) -> Note {
+    fn owner_import(&mut self, hex: &str, replace: bool) -> Note {
+        if !replace && self.updates.owner_fingerprint().is_some() {
+            return Note::failure("expert.owner.exists");
+        }
         if self.updates.owner_import(hex) {
             Note::success("simple.service.saved")
         } else {

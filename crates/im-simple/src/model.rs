@@ -502,6 +502,13 @@ impl App {
     /// Restores an account from a recovery code. The app has to be opened
     /// again afterwards (the node belongs to the old account).
     pub fn restore(store: &Store, code: &str) -> Note {
+        // `preview:CODE` only says which address the code opens; nothing is changed.
+        if let Some(code) = code.strip_prefix("preview:") {
+            return match Store::preview_identity(code) {
+                Ok(address) => Note::ok("simple.restore.preview").with("address", &address),
+                Err(_) => Note::error("simple.restore.wrong"),
+            };
+        }
         match store.restore_identity(code) {
             Ok(()) => Note::ok("simple.restore.done"),
             Err(RestoreError::Code) => Note::error("simple.restore.wrong"),

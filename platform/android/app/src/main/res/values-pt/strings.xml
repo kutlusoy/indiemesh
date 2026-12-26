@@ -292,4 +292,6 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_offers_pc" formatted="false">Compartilhar internet e programas funciona em computadores (Windows, Linux, macOS). Um telefone ajuda outros a se alcançarem, como definido acima.</string>
     <string name="simple_offers_proxy" formatted="false">Deixar programas deste computador usarem a rede</string>
     <string name="simple_offers_proxy_hint" formatted="false">Um programa que use um proxy SOCKS5 (navegador, ferramenta de banco de dados) alcança aqui pessoas e programas por 127.0.0.1 porta 1080. Só este computador pode usá-lo.</string>
+    <string name="expert_owner_exists" formatted="false">Já existe um segredo guardado. Importar substitui-o, e os relays já gravados mantêm o antigo. Prima Importar outra vez para substituir.</string>
+    <string name="simple_restore_preview" formatted="false">Este código abre a conta {address}. É a sua conta? Prima Restaurar outra vez para continuar.</string>
 </resources>

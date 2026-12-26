@@ -287,5 +287,7 @@
   "simple.offers.everyone": "wszyscy",
   "simple.offers.pc": "Udostępnianie internetu i programów działa na komputerach (Windows, Linux, macOS). Telefon pomaga innym się łączyć, jak ustawiono wyżej.",
   "simple.offers.proxy": "Pozwól programom na tym komputerze korzystać z sieci",
-  "simple.offers.proxy.hint": "Program, który obsługuje proxy SOCKS5 (przeglądarka, narzędzie bazodanowe), dociera tu do ludzi i programów przez 127.0.0.1 port 1080. Korzystać może tylko ten komputer."
+  "simple.offers.proxy.hint": "Program, który obsługuje proxy SOCKS5 (przeglądarka, narzędzie bazodanowe), dociera tu do ludzi i programów przez 127.0.0.1 port 1080. Korzystać może tylko ten komputer.",
+  "expert.owner.exists": "Sekret jest już zapisany. Import go zastąpi, a już wgrane przekaźniki zachowają stary. Naciśnij Importuj jeszcze raz, aby go zastąpić.",
+  "simple.restore.preview": "Ten kod otwiera konto {address}. Czy to Twoje konto? Naciśnij Przywróć jeszcze raz, aby kontynuować."
 }

@@ -287,5 +287,7 @@
   "simple.offers.everyone": "herkes",
   "simple.offers.pc": "İnternet ve program paylaşımı bilgisayarlarda (Windows, Linux, macOS) çalışır. Telefon, yukarıda ayarlandığı gibi başkalarının birbirine ulaşmasına yardım eder.",
   "simple.offers.proxy": "Bu bilgisayardaki programların ağı kullanmasına izin ver",
-  "simple.offers.proxy.hint": "SOCKS5 proxy kullanabilen bir program (tarayıcı, veritabanı aracı) burada insanlara ve programlara 127.0.0.1 port 1080 üzerinden ulaşır. Yalnızca bu bilgisayar kullanabilir."
+  "simple.offers.proxy.hint": "SOCKS5 proxy kullanabilen bir program (tarayıcı, veritabanı aracı) burada insanlara ve programlara 127.0.0.1 port 1080 üzerinden ulaşır. Yalnızca bu bilgisayar kullanabilir.",
+  "expert.owner.exists": "Zaten kayıtlı bir gizli anahtar var. İçe aktarmak onu değiştirir, daha önce yazılmış röleler eskisini korur. Değiştirmek için İçe aktar'a bir kez daha basın.",
+  "simple.restore.preview": "Bu kod {address} hesabını açar. Bu sizin hesabınız mı? Devam etmek için Geri yükle'ye bir kez daha basın."
 }

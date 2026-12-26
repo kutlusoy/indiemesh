@@ -292,4 +292,6 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_offers_pc" formatted="false">İnternet ve program paylaşımı bilgisayarlarda (Windows, Linux, macOS) çalışır. Telefon, yukarıda ayarlandığı gibi başkalarının birbirine ulaşmasına yardım eder.</string>
     <string name="simple_offers_proxy" formatted="false">Bu bilgisayardaki programların ağı kullanmasına izin ver</string>
     <string name="simple_offers_proxy_hint" formatted="false">SOCKS5 proxy kullanabilen bir program (tarayıcı, veritabanı aracı) burada insanlara ve programlara 127.0.0.1 port 1080 üzerinden ulaşır. Yalnızca bu bilgisayar kullanabilir.</string>
+    <string name="expert_owner_exists" formatted="false">Zaten kayıtlı bir gizli anahtar var. İçe aktarmak onu değiştirir, daha önce yazılmış röleler eskisini korur. Değiştirmek için İçe aktar\'a bir kez daha basın.</string>
+    <string name="simple_restore_preview" formatted="false">Bu kod {address} hesabını açar. Bu sizin hesabınız mı? Devam etmek için Geri yükle\'ye bir kez daha basın.</string>
 </resources>
