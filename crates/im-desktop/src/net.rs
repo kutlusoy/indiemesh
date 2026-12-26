@@ -11,6 +11,7 @@ use crate::{
 use im_app::{
     book::{self, Book, Endpoint, Payload},
     bridge::{Config as BridgeConfig, Dial},
+    gateway::client::Client as GatewayClient,
     socks::{Config as SocksConfig, Proxy},
     Event, Node,
 };
@@ -135,6 +136,10 @@ pub struct Net {
     last_beacon_dial: Instant,
     services: Services,
     socks: Option<Proxy>,
+    /// Picks the gateway that the proxy sends other host names to.
+    gateways: GatewayClient,
+    gateway_faults: u64,
+    clock: Instant,
     socks_port: u16,
     dialed: Vec<(Dial, Instant)>,
     book: Book,
@@ -259,6 +264,9 @@ impl Net {
             last_beacon_dial: Instant::now() - BEACON_DIAL_EVERY,
             services: Services::load(dir),
             socks: None,
+            gateways: GatewayClient::new(),
+            gateway_faults: 0,
+            clock: Instant::now(),
             socks_port: 0,
             dialed: Vec::new(),
             book: Book::default(),
@@ -978,13 +986,16 @@ impl Net {
         } else {
             Vec::new()
         };
-        let node = app.easy_mut().node_mut();
+        let (node, store) = app.easy_mut().parts_mut();
         if let Some(proxy) = &mut self.socks {
             proxy.set_names(
                 contacts
                     .iter()
                     .filter_map(|c| Some((c.label.as_str(), c.address.to_peer_id().ok()?))),
             );
+            let now_ms = u64::try_from(self.clock.elapsed().as_millis()).unwrap_or(u64::MAX);
+            self.gateways
+                .drive(node, events, store, now_ms, proxy, &mut self.gateway_faults);
             proxy.poll(node, events);
         }
         for (dial, tried) in &mut self.dialed {
