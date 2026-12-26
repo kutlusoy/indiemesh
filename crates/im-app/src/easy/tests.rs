@@ -257,6 +257,19 @@ fn a_gateway_shows_as_internet_only_when_the_bridge_is_allowed() {
     assert_eq!(a.status(), Status::Mesh);
     a.set_internet_bridge(true);
     assert_eq!(a.status(), Status::MeshWithInternet);
+    // The list names what the network announces and whether the user allows it.
+    let rows = a.gateways();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name.len(), 8, "a stranger shows as a short id");
+    assert!(!rows[0].allowed);
+    a.add_contact(&address_of(3), "Hub").unwrap();
+    assert_eq!(a.gateways()[0].name, "Hub");
+    assert!(
+        !a.gateways()[0].allowed,
+        "an announcement alone allows nothing"
+    );
+    a.set_contact_caps(&address_of(3), false, true).unwrap();
+    assert!(a.gateways()[0].allowed);
 }
 
 #[test]

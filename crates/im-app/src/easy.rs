@@ -17,6 +17,7 @@ use im_core::{
     identity::{IdentityKey, PeerId},
     trust::{Caps, Level, TrustError, TrustStore},
 };
+use im_route::wire::DestId;
 pub use state::StateError;
 use std::{
     collections::{HashMap, HashSet},
@@ -108,6 +109,17 @@ pub struct Neighbour {
     pub name: String,
     pub remote: Option<std::net::SocketAddr>,
     pub kind: LinkKind,
+}
+
+/// A destination that announces the internet gateway capability (see `Easy::gateways`).
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct GatewayRow {
+    /// The label of the contact, else the first octets of the destination id in hexadecimal.
+    pub name: String,
+    /// The metric of the best route, smaller is nearer.
+    pub metric: u16,
+    /// The user allows this contact as an internet gateway (an announcement alone never does).
+    pub allowed: bool,
 }
 
 /// The newest message of a conversation and what is unread in it.
@@ -632,6 +644,34 @@ impl Easy {
             })
             .collect();
         (list, self.node.known_destinations())
+    }
+
+    /// The gateways the network announces, nearest first, and whether the user allows each.
+    pub fn gateways(&self) -> Vec<GatewayRow> {
+        self.node
+            .announced_gateways()
+            .into_iter()
+            .map(|(dest, metric)| {
+                let entry = self
+                    .trust
+                    .entries()
+                    .find(|e| e.level() == Level::Verified && DestId::of(&e.peer()) == dest);
+                let name = entry
+                    .and_then(|e| self.labels.get(&e.peer()).cloned())
+                    .filter(|l| !l.is_empty())
+                    .unwrap_or_else(|| {
+                        dest.as_bytes()[..4]
+                            .iter()
+                            .map(|b| format!("{b:02x}"))
+                            .collect()
+                    });
+                GatewayRow {
+                    name,
+                    metric,
+                    allowed: entry.is_some_and(|e| e.caps().contains(Caps::GATEWAY)),
+                }
+            })
+            .collect()
     }
 
     /// Sends a text to a contact (see `chat`); it waits if the contact is away.

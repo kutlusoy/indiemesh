@@ -166,6 +166,9 @@
     <string name="simple_restore_done" formatted="false">账户已恢复。你的地址在主屏幕上。请不要同时在旧设备上继续使用。</string>
     <string name="expert_neighbours" formatted="false">邻居</string>
     <string name="expert_routes" formatted="false">已知路由</string>
+    <string name="expert_gateways" formatted="false">听到的互联网网关</string>
+    <string name="expert_gateway_yes" formatted="false">已允许</string>
+    <string name="expert_gateway_no" formatted="false">未允许</string>
     <string name="simple_limits_saved" formatted="false">已保存。下次启动应用时生效。</string>
     <string name="simple_limits_invalid" formatted="false">这些数字无效。请使用显示的默认值。</string>
     <string name="expert_limits" formatted="false">限制：邻居数、每个邻居的通道数、窗口（字节）、工作位。默认值：{defaults}</string>

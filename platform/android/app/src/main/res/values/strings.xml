@@ -166,6 +166,9 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_restore_done" formatted="false">Your account is back. Your address is on the home screen. Do not keep using it on the old device at the same time.</string>
     <string name="expert_neighbours" formatted="false">Neighbours</string>
     <string name="expert_routes" formatted="false">Known routes</string>
+    <string name="expert_gateways" formatted="false">Internet gateways heard</string>
+    <string name="expert_gateway_yes" formatted="false">allowed</string>
+    <string name="expert_gateway_no" formatted="false">not allowed</string>
     <string name="simple_limits_saved" formatted="false">Saved. It takes effect when the app starts again.</string>
     <string name="simple_limits_invalid" formatted="false">These numbers do not fit. Use the defaults shown.</string>
     <string name="expert_limits" formatted="false">Limits: neighbours, channels per neighbour, window (bytes), work bits. Defaults: {defaults}</string>

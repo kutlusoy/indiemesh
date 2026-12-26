@@ -2187,6 +2187,14 @@ public final class SimpleActivity extends Activity {
                 if (line.length >= 3 && line[0].equals("neighbour")) out.append(line[1]).append("  ").append(line.length >= 4 ? line[3] + " " : "").append(line[2]).append(line.length >= 5 && !line[4].isEmpty() ? " v" + line[4] : "").append('\n');
             }
             out.append(t("expert.routes")).append(": ").append(answer.field("routes"));
+            boolean first = true;
+            for (String[] line : answer.lines) {
+                if (line.length >= 4 && line[0].equals("gateway")) {
+                    if (first) out.append("\n").append(t("expert.gateways"));
+                    first = false;
+                    out.append("\n").append(line[1]).append("  ").append(line[2]).append("  ").append(t(line[3].equals("1") ? "expert.gateway.yes" : "expert.gateway.no"));
+                }
+            }
             network.setText(out.toString());
         });
     }

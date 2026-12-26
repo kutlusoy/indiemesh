@@ -363,6 +363,14 @@ pub fn run(
                     u8::from(behind)
                 ));
             }
+            for g in app.easy().gateways() {
+                let name = g.name.replace(['\t', '\n', '\r'], " ");
+                out.push_str(&format!(
+                    "gateway\t{name}\t{}\t{}\n",
+                    g.metric,
+                    u8::from(g.allowed)
+                ));
+            }
             out
         }
         ("chat-send", [address, text]) => note(&app.chat_send(address, &unescape(text))),

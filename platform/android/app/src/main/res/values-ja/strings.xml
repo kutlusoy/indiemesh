@@ -166,6 +166,9 @@
     <string name="simple_restore_done" formatted="false">アカウントが戻りました。アドレスはホーム画面にあります。古い端末で同時に使い続けないでください。</string>
     <string name="expert_neighbours" formatted="false">隣接ノード</string>
     <string name="expert_routes" formatted="false">既知の経路</string>
+    <string name="expert_gateways" formatted="false">検出したインターネットゲートウェイ</string>
+    <string name="expert_gateway_yes" formatted="false">許可</string>
+    <string name="expert_gateway_no" formatted="false">未許可</string>
     <string name="simple_limits_saved" formatted="false">保存しました。アプリの次回起動時に反映されます。</string>
     <string name="simple_limits_invalid" formatted="false">この数値は使えません。表示された既定値を使ってください。</string>
     <string name="expert_limits" formatted="false">制限：隣接数、隣接ごとのチャネル数、ウィンドウ（バイト）、作業ビット。既定値：{defaults}</string>

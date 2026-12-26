@@ -166,6 +166,9 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_restore_done" formatted="false">Hesabınız geri geldi. Adresiniz ana ekranda. Eski cihazda aynı anda kullanmaya devam etmeyin.</string>
     <string name="expert_neighbours" formatted="false">Komşular</string>
     <string name="expert_routes" formatted="false">Bilinen rotalar</string>
+    <string name="expert_gateways" formatted="false">Duyulan internet geçitleri</string>
+    <string name="expert_gateway_yes" formatted="false">izinli</string>
+    <string name="expert_gateway_no" formatted="false">izinsiz</string>
     <string name="simple_limits_saved" formatted="false">Kaydedildi. Uygulama yeniden başlayınca geçerli olur.</string>
     <string name="simple_limits_invalid" formatted="false">Bu sayılar uygun değil. Gösterilen varsayılanları kullanın.</string>
     <string name="expert_limits" formatted="false">Sınırlar: komşu, komşu başına kanal, pencere (bayt), iş bitleri. Varsayılan: {defaults}</string>

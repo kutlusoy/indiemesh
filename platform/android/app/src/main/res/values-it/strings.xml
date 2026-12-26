@@ -166,6 +166,9 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_restore_done" formatted="false">Il tuo account è tornato. Il tuo indirizzo è nella schermata iniziale. Non usarlo contemporaneamente sul vecchio dispositivo.</string>
     <string name="expert_neighbours" formatted="false">Vicini</string>
     <string name="expert_routes" formatted="false">Rotte note</string>
+    <string name="expert_gateways" formatted="false">Gateway internet rilevati</string>
+    <string name="expert_gateway_yes" formatted="false">consentito</string>
+    <string name="expert_gateway_no" formatted="false">non consentito</string>
     <string name="simple_limits_saved" formatted="false">Salvato. Vale al prossimo avvio dell\'app.</string>
     <string name="simple_limits_invalid" formatted="false">Questi numeri non vanno bene. Usa i valori predefiniti mostrati.</string>
     <string name="expert_limits" formatted="false">Limiti: vicini, canali per vicino, finestra (byte), bit di lavoro. Predefiniti: {defaults}</string>

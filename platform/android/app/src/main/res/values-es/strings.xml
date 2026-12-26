@@ -166,6 +166,9 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_restore_done" formatted="false">Tu cuenta ha vuelto. Tu dirección está en la pantalla de inicio. No la sigas usando a la vez en el dispositivo anterior.</string>
     <string name="expert_neighbours" formatted="false">Vecinos</string>
     <string name="expert_routes" formatted="false">Rutas conocidas</string>
+    <string name="expert_gateways" formatted="false">Pasarelas de internet oídas</string>
+    <string name="expert_gateway_yes" formatted="false">permitida</string>
+    <string name="expert_gateway_no" formatted="false">no permitida</string>
     <string name="simple_limits_saved" formatted="false">Guardado. Se aplica al volver a iniciar la app.</string>
     <string name="simple_limits_invalid" formatted="false">Estos números no son válidos. Usa los valores por defecto mostrados.</string>
     <string name="expert_limits" formatted="false">Límites: vecinos, canales por vecino, ventana (bytes), bits de trabajo. Por defecto: {defaults}</string>

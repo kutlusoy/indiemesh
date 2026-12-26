@@ -166,6 +166,9 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_restore_done" formatted="false">Votre compte est de retour. Votre adresse est sur l\'écran d\'accueil. Ne l\'utilisez pas en même temps sur l\'ancien appareil.</string>
     <string name="expert_neighbours" formatted="false">Voisins</string>
     <string name="expert_routes" formatted="false">Routes connues</string>
+    <string name="expert_gateways" formatted="false">Passerelles internet entendues</string>
+    <string name="expert_gateway_yes" formatted="false">autorisée</string>
+    <string name="expert_gateway_no" formatted="false">non autorisée</string>
     <string name="simple_limits_saved" formatted="false">Enregistré. Pris en compte au prochain démarrage de l\'app.</string>
     <string name="simple_limits_invalid" formatted="false">Ces nombres ne conviennent pas. Utilisez les valeurs par défaut affichées.</string>
     <string name="expert_limits" formatted="false">Limites : voisins, canaux par voisin, fenêtre (octets), bits de travail. Par défaut : {defaults}</string>

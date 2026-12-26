@@ -166,6 +166,9 @@
     <string name="simple_restore_done" formatted="false">Аккаунт восстановлен. Ваш адрес на главном экране. Не используйте его одновременно на старом устройстве.</string>
     <string name="expert_neighbours" formatted="false">Соседи</string>
     <string name="expert_routes" formatted="false">Известные маршруты</string>
+    <string name="expert_gateways" formatted="false">Найденные шлюзы в интернет</string>
+    <string name="expert_gateway_yes" formatted="false">разрешён</string>
+    <string name="expert_gateway_no" formatted="false">не разрешён</string>
     <string name="simple_limits_saved" formatted="false">Сохранено. Вступит в силу при следующем запуске приложения.</string>
     <string name="simple_limits_invalid" formatted="false">Эти числа не подходят. Используйте значения по умолчанию.</string>
     <string name="expert_limits" formatted="false">Лимиты: соседи, каналы на соседа, окно (байты), биты работы. По умолчанию: {defaults}</string>

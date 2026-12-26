@@ -166,6 +166,9 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_restore_done" formatted="false">Je account is terug. Je adres staat op het beginscherm. Gebruik het niet tegelijk op het oude apparaat.</string>
     <string name="expert_neighbours" formatted="false">Buren</string>
     <string name="expert_routes" formatted="false">Bekende routes</string>
+    <string name="expert_gateways" formatted="false">Gehoorde internetpoorten</string>
+    <string name="expert_gateway_yes" formatted="false">toegestaan</string>
+    <string name="expert_gateway_no" formatted="false">niet toegestaan</string>
     <string name="simple_limits_saved" formatted="false">Opgeslagen. Geldt bij de volgende start van de app.</string>
     <string name="simple_limits_invalid" formatted="false">Deze getallen kloppen niet. Gebruik de getoonde standaardwaarden.</string>
     <string name="expert_limits" formatted="false">Limieten: buren, kanalen per buur, venster (bytes), werkbits. Standaard: {defaults}</string>
