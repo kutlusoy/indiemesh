@@ -827,6 +827,11 @@ QWidget *MainWindow::buildSettings() {
     ownSecret_ = new QLineEdit;
     ownFile_ = new QLineEdit;
     ownTarget_ = new QLineEdit;
+    ownChoose_ = new QPushButton;
+    connect(ownChoose_, &QPushButton::clicked, this, [this] {
+        const QString path = QFileDialog::getOpenFileName(this, strings_.get(QStringLiteral("expert.owner.file")));
+        if (!path.isEmpty()) ownFile_->setText(path);
+    });
     ownGenerate_ = new QPushButton;
     ownImport_ = new QPushButton;
     ownReveal_ = new QPushButton;
@@ -898,7 +903,7 @@ QWidget *MainWindow::buildSettings() {
                        static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_),
                        static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubState_), static_cast<QWidget *>(pubSave_),
                        static_cast<QWidget *>(updTitle_), static_cast<QWidget *>(updHint_), static_cast<QWidget *>(updAuto_), static_cast<QWidget *>(updState_), static_cast<QWidget *>(updFetch_), static_cast<QWidget *>(updInstall_),
-                       static_cast<QWidget *>(ownTitle_), static_cast<QWidget *>(ownHint_), static_cast<QWidget *>(ownState_), static_cast<QWidget *>(ownSecret_), static_cast<QWidget *>(ownGenerate_), static_cast<QWidget *>(ownImport_), static_cast<QWidget *>(ownReveal_), static_cast<QWidget *>(ownFile_), static_cast<QWidget *>(ownTarget_), static_cast<QWidget *>(ownAuthorize_),
+                       static_cast<QWidget *>(ownTitle_), static_cast<QWidget *>(ownHint_), static_cast<QWidget *>(ownState_), static_cast<QWidget *>(ownSecret_), static_cast<QWidget *>(ownGenerate_), static_cast<QWidget *>(ownImport_), static_cast<QWidget *>(ownReveal_), static_cast<QWidget *>(ownFile_), static_cast<QWidget *>(ownChoose_), static_cast<QWidget *>(ownTarget_), static_cast<QWidget *>(ownAuthorize_),
                        static_cast<QWidget *>(trustTitle_), static_cast<QWidget *>(trustHint_), static_cast<QWidget *>(trustWho_), static_cast<QWidget *>(trustRelay_),
                        static_cast<QWidget *>(trustGateway_), static_cast<QWidget *>(logTitle_), static_cast<QWidget *>(logView_)})
         svcLayout->addWidget(w);
@@ -1148,6 +1153,7 @@ void MainWindow::applyTexts() {
     ownImport_->setText(t("expert.owner.import"));
     ownReveal_->setText(t("expert.owner.reveal"));
     ownAuthorize_->setText(t("expert.owner.authorize"));
+    ownChoose_->setText(t("expert.owner.choose"));
     ownSecret_->setPlaceholderText(t("expert.owner.import"));
     ownFile_->setPlaceholderText(t("expert.owner.file"));
     ownTarget_->setPlaceholderText(t("expert.owner.target"));

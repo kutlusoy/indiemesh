@@ -235,6 +235,7 @@
   "expert.owner.import": "Importer le secret",
   "expert.owner.reveal": "Afficher le secret",
   "expert.owner.file": "Fichier du firmware (chemin)",
+  "expert.owner.choose": "Choisir un fichier",
   "expert.owner.target": "Puce, carte, version, par exemple : esp32-c3 0 0.1.1",
   "expert.owner.authorize": "Autoriser et proposer",
   "expert.trust.title": "Ce que vos contacts peuvent faire pour vous",

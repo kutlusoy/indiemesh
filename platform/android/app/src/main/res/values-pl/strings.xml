@@ -239,6 +239,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_owner_import" formatted="false">Importuj sekret</string>
     <string name="expert_owner_reveal" formatted="false">Pokaż sekret</string>
     <string name="expert_owner_file" formatted="false">Plik firmware (ścieżka)</string>
+    <string name="expert_owner_choose" formatted="false">Wybierz plik</string>
     <string name="expert_owner_target" formatted="false">Układ, płytka, wersja, na przykład: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Autoryzuj i oferuj</string>
     <string name="expert_trust_title" formatted="false">Co kontakty mogą dla ciebie robić</string>

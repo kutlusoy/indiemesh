@@ -239,6 +239,7 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_owner_import" formatted="false">Import secret</string>
     <string name="expert_owner_reveal" formatted="false">Show secret</string>
     <string name="expert_owner_file" formatted="false">Firmware file (path)</string>
+    <string name="expert_owner_choose" formatted="false">Choose file</string>
     <string name="expert_owner_target" formatted="false">Chip, board, version, for example: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Authorize and offer</string>
     <string name="expert_trust_title" formatted="false">What contacts may do for you</string>

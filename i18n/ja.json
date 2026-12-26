@@ -235,6 +235,7 @@
   "expert.owner.import": "シークレットを取り込む",
   "expert.owner.reveal": "シークレットを表示",
   "expert.owner.file": "ファームウェアファイル（パス）",
+  "expert.owner.choose": "ファイルを選ぶ",
   "expert.owner.target": "チップ、ボード、バージョン（例：esp32-c3 0 0.1.1）",
   "expert.owner.authorize": "承認して提供",
   "expert.trust.title": "連絡先に許可すること",

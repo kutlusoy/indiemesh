@@ -124,7 +124,7 @@ private:
     QPushButton *updFetch_, *updInstall_;
     QLabel *ownTitle_, *ownHint_, *ownState_;
     QLineEdit *ownSecret_, *ownFile_, *ownTarget_;
-    QPushButton *ownGenerate_, *ownImport_, *ownReveal_, *ownAuthorize_;
+    QPushButton *ownChoose_, *ownGenerate_, *ownImport_, *ownReveal_, *ownAuthorize_;
     bool updBusy_ = false;
     QLabel *dynTitle_, *dynHint_, *dynResult_;
     QLineEdit *dynUrl_;

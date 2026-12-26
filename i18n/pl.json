@@ -235,6 +235,7 @@
   "expert.owner.import": "Importuj sekret",
   "expert.owner.reveal": "Pokaż sekret",
   "expert.owner.file": "Plik firmware (ścieżka)",
+  "expert.owner.choose": "Wybierz plik",
   "expert.owner.target": "Układ, płytka, wersja, na przykład: esp32-c3 0 0.1.1",
   "expert.owner.authorize": "Autoryzuj i oferuj",
   "expert.trust.title": "Co kontakty mogą dla ciebie robić",

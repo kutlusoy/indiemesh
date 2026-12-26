@@ -21,17 +21,22 @@ pub trait Vault {
 
 /// The vault of this system for the data folder `dir`, if the system has one.
 pub fn system(dir: &Path) -> Option<Box<dyn Vault + Send>> {
+    system_for(dir, "identity")
+}
+
+/// The same for another secret of the program, named by `kind` (`update-secret`).
+pub fn system_for(dir: &Path, kind: &'static str) -> Option<Box<dyn Vault + Send>> {
     #[cfg(windows)]
     {
-        Some(Box::new(dpapi::Dpapi::new(dir)))
+        Some(Box::new(dpapi::Dpapi::named(dir, kind)))
     }
     #[cfg(all(unix, not(target_os = "macos"), not(target_os = "android")))]
     {
-        Some(Box::new(SecretTool::new(dir)))
+        Some(Box::new(SecretTool::new(dir, kind)))
     }
     #[cfg(any(target_os = "macos", target_os = "android"))]
     {
-        let _ = dir;
+        let _ = (dir, kind);
         None
     }
 }
@@ -43,6 +48,7 @@ pub fn system(dir: &Path) -> Option<Box<dyn Vault + Send>> {
 pub struct Sealed {
     path: PathBuf,
     key: zeroize::Zeroizing<[u8; 32]>,
+    aad: &'static [u8],
 }
 
 const SEALED_FILE: &str = "identity.sealed";
@@ -50,9 +56,16 @@ const AAD: &[u8] = b"IndieMesh/identity/v1";
 
 impl Sealed {
     pub fn new(dir: &Path, key: [u8; 32]) -> Self {
+        Self::named(dir, key, SEALED_FILE, AAD)
+    }
+
+    /// Another secret under the same key: its own file and its own context text, so a sealed
+    /// file of one kind never opens as the other.
+    pub fn named(dir: &Path, key: [u8; 32], file: &str, aad: &'static [u8]) -> Self {
         Self {
-            path: dir.join(SEALED_FILE),
+            path: dir.join(file),
             key: zeroize::Zeroizing::new(key),
+            aad,
         }
     }
 
@@ -77,7 +90,7 @@ impl Vault for Sealed {
                 &nonce.into(),
                 Payload {
                     msg: body,
-                    aad: AAD,
+                    aad: self.aad,
                 },
             )
             .map(Some)
@@ -93,7 +106,7 @@ impl Vault for Sealed {
                 &nonce.into(),
                 Payload {
                     msg: secret,
-                    aad: AAD,
+                    aad: self.aad,
                 },
             )
             .map_err(|_| io::Error::other("could not seal the identity"))?;
@@ -142,25 +155,27 @@ impl Run for Process {
 /// through the argument list.
 pub struct SecretTool<R: Run = Process> {
     account: String,
+    kind: &'static str,
     runner: R,
 }
 
 impl SecretTool {
-    pub fn new(dir: &Path) -> Self {
-        Self::with(dir, Process)
+    pub fn new(dir: &Path, kind: &'static str) -> Self {
+        Self::with(dir, kind, Process)
     }
 }
 
 impl<R: Run> SecretTool<R> {
-    pub fn with(dir: &Path, runner: R) -> Self {
+    pub fn with(dir: &Path, kind: &'static str, runner: R) -> Self {
         Self {
             account: dir.to_string_lossy().into_owned(),
+            kind,
             runner,
         }
     }
 
     fn attributes(&self) -> [&str; 4] {
-        ["indiemesh", "identity", "folder", &self.account]
+        ["indiemesh", self.kind, "folder", &self.account]
     }
 }
 
@@ -203,9 +218,9 @@ mod dpapi {
     }
 
     impl Dpapi {
-        pub fn new(dir: &std::path::Path) -> Self {
+        pub fn named(dir: &std::path::Path, kind: &str) -> Self {
             Self {
-                path: dir.join("identity.dpapi"),
+                path: dir.join(format!("{kind}.dpapi")),
             }
         }
     }

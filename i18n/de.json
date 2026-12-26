@@ -235,6 +235,7 @@
   "expert.owner.import": "Geheimnis importieren",
   "expert.owner.reveal": "Geheimnis anzeigen",
   "expert.owner.file": "Firmware-Datei (Pfad)",
+  "expert.owner.choose": "Datei wählen",
   "expert.owner.target": "Chip, Board, Version, zum Beispiel: esp32-c3 0 0.1.1",
   "expert.owner.authorize": "Freigeben und anbieten",
   "expert.trust.title": "Was Kontakte für dich tun dürfen",

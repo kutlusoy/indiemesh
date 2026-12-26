@@ -235,6 +235,7 @@
   "expert.owner.import": "Importar segredo",
   "expert.owner.reveal": "Mostrar segredo",
   "expert.owner.file": "Ficheiro de firmware (caminho)",
+  "expert.owner.choose": "Escolher ficheiro",
   "expert.owner.target": "Chip, placa, versão, por exemplo: esp32-c3 0 0.1.1",
   "expert.owner.authorize": "Autorizar e oferecer",
   "expert.trust.title": "O que os contactos podem fazer por si",

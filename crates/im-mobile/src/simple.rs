@@ -49,13 +49,21 @@ pub fn open(dir: &Path, locale: &str) -> Result<(), Error> {
     }
     let store = store(dir).map_err(|_| Error::Failed)?;
     let mut app = App::open(store, Lang::from_locale(locale)).map_err(|_| Error::Failed)?;
-    let net = Net::start(
+    let mut net = Net::start(
         dir,
         &mut app,
         Ipv4Addr::UNSPECIFIED.into(),
         Some(DEFAULT_PORT),
     )
     .map_err(|_| Error::Failed)?;
+    if let Some(key) = *KEY.lock().unwrap_or_else(|e| e.into_inner()) {
+        net.use_secret_vault(Box::new(im_simple::vault::Sealed::named(
+            dir,
+            key,
+            "update.sealed",
+            b"IndieMesh/update-secret/v1",
+        )));
+    }
     *state = Some(State { app, net });
     Ok(())
 }

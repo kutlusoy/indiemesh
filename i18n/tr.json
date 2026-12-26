@@ -235,6 +235,7 @@
   "expert.owner.import": "Sırrı içe aktar",
   "expert.owner.reveal": "Sırrı göster",
   "expert.owner.file": "Yazılım dosyası (yol)",
+  "expert.owner.choose": "Dosya seç",
   "expert.owner.target": "Çip, kart, sürüm, örneğin: esp32-c3 0 0.1.1",
   "expert.owner.authorize": "Onayla ve sun",
   "expert.trust.title": "Kişilerin senin için yapabilecekleri",

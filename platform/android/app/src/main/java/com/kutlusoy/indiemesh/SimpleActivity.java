@@ -38,6 +38,9 @@ public final class SimpleActivity extends Activity {
     private static final int SCAN = 1;
     private static final int ATTACH = 5;
     private static final int EXPORT = 6;
+    private static final int OWNER_FILE = 7;
+    /** The field of the owner tile that takes the path of the chosen firmware file. */
+    private EditText ownerFile;
     /** A received file waiting for the place the user picks. */
     private String exportId;
     private final java.util.Map<String, android.graphics.Bitmap> thumbs =
@@ -161,6 +164,23 @@ public final class SimpleActivity extends Activity {
                 staged.add(data.getData());
             }
             if (screen == Screen.CHAT) fillTray();
+        }
+        if (request == OWNER_FILE && result == RESULT_OK && data != null && data.getData() != null && ownerFile != null) {
+            // The node reads a path, so the chosen file is copied into the app's cache first.
+            java.io.File copy = new java.io.File(getCacheDir(), "owner-firmware.bin");
+            try (java.io.InputStream in = getContentResolver().openInputStream(data.getData());
+                 java.io.OutputStream out = new java.io.FileOutputStream(copy)) {
+                byte[] chunk = new byte[16384];
+                long total = 0;
+                int n;
+                while ((n = in.read(chunk)) > 0 && total < (64L << 20)) {
+                    out.write(chunk, 0, n);
+                    total += n;
+                }
+                ownerFile.setText(copy.getPath());
+            } catch (java.io.IOException | RuntimeException e) {
+                note(null);
+            }
         }
         if (request == EXPORT && result == RESULT_OK && data != null && data.getData() != null && exportId != null) {
             exportFile(exportId, data.getData());
@@ -2381,6 +2401,13 @@ public final class SimpleActivity extends Activity {
                     if (answer != null) state.setText(t("expert.owner.reveal") + ": " + answer.field("secret"));
                 })), false);
         EditText file = field(page, t("expert.owner.file"), false);
+        ownerFile = file;
+        style(button(page, t("expert.owner.choose"), v -> {
+            Intent pick = new Intent(Intent.ACTION_OPEN_DOCUMENT);
+            pick.addCategory(Intent.CATEGORY_OPENABLE);
+            pick.setType("*/*");
+            startActivityForResult(pick, OWNER_FILE);
+        }), false);
         EditText target = field(page, t("expert.owner.target"), false);
         style(button(page, t("expert.owner.authorize"), v -> {
             String[] parts = target.getText().toString().trim().split("\\s+");

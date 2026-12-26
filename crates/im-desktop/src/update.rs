@@ -8,6 +8,7 @@
 
 use im_app::{Event, Node, TopicId};
 use im_core::identity::PeerId;
+use im_simple::vault::Vault;
 use im_update::{
     announce::{topic, Announcement},
     fetch::{Carrier, Client, Get, Held, Hello, Progress, Reply},
@@ -102,6 +103,8 @@ pub struct Updates {
     greeted: HashSet<PeerId>,
     /// The owner secret of relay updates (`update.secret`), when this device is its owner's.
     owner: Option<&'static [u8; 32]>,
+    /// Where the secret is kept when the system has a secret store (else the private file).
+    vault: Option<Box<dyn Vault + Send>>,
 }
 
 const SECRET: &str = "update.secret";
@@ -210,6 +213,17 @@ impl Updates {
             version_number(env!("CARGO_PKG_VERSION")),
             own_target(),
         );
+        // The secret of the owner goes to the secret store of the system, in the person's own
+        // data folder only (the same rule as for the identity).
+        let own = im_simple::store::data_dir().is_ok_and(|d| d == dir)
+            && std::env::var_os("INDIEMESH_DIR").is_none()
+            && std::env::var_os("INDIEMESH_IDENTITY").is_none_or(|v| v != "file");
+        if let Some(vault) = own
+            .then(|| im_simple::vault::system_for(dir, "update-secret"))
+            .flatten()
+        {
+            updates.use_vault(vault);
+        }
         // The Android app has no program file of its own to replace: the system installs packages.
         if !cfg!(target_os = "android") {
             updates.exe = std::env::current_exe().ok();
@@ -261,6 +275,7 @@ impl Updates {
             versions: HashMap::new(),
             greeted: HashSet::new(),
             owner: None,
+            vault: None,
         };
         updates.owner = updates.read_secret().map(|k| &*Box::leak(Box::new(k)));
         if updates.owner.is_some() && target != 0 {
@@ -400,7 +415,34 @@ impl Updates {
     }
 
     fn read_secret(&self) -> Option<[u8; 32]> {
-        parse_secret(&fs::read_to_string(self.dir.join(SECRET)).ok()?)
+        let file = fs::read_to_string(self.dir.join(SECRET))
+            .ok()
+            .and_then(|t| parse_secret(&t));
+        let Some(vault) = &self.vault else {
+            return file;
+        };
+        match vault.load() {
+            Ok(Some(bytes)) => bytes.try_into().ok(),
+            // A secret from before the store was used moves into it, and the file goes.
+            Ok(None) => file.filter(|k| {
+                vault.save(k).is_ok() && {
+                    let _ = fs::remove_file(self.dir.join(SECRET));
+                    true
+                }
+            }),
+            // The store did not answer: nothing is replaced and no secret is used.
+            Err(_) => None,
+        }
+    }
+
+    /// Keeps the secret in `vault` from now on (the host gives one: Android seals it under the
+    /// key of the Keystore). A secret already stored as a file moves into it.
+    pub fn use_vault(&mut self, vault: Box<dyn Vault + Send>) {
+        self.vault = Some(vault);
+        self.owner = self.read_secret().map(|k| &*Box::leak(Box::new(k)));
+        if self.owner.is_some() && self.target != 0 && self.state == State::Off {
+            self.state = State::Idle;
+        }
     }
 
     /// The fingerprint of the owner secret, for comparing it with the flasher (never the secret).
@@ -429,8 +471,12 @@ impl Updates {
             return false;
         };
         let (path, temp) = (self.dir.join(SECRET), self.dir.join("update.secret.new"));
-        let written =
-            write_private(&temp, &secret_hex(&key)).and_then(|()| fs::rename(&temp, &path));
+        let written = match &self.vault {
+            Some(vault) => vault.save(&key).map(|()| {
+                let _ = fs::remove_file(&path);
+            }),
+            None => write_private(&temp, &secret_hex(&key)).and_then(|()| fs::rename(&temp, &path)),
+        };
         if written.is_err() {
             let _ = fs::remove_file(&temp);
             return false;

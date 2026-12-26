@@ -235,6 +235,7 @@
   "expert.owner.import": "导入密钥",
   "expert.owner.reveal": "显示密钥",
   "expert.owner.file": "固件文件（路径）",
+  "expert.owner.choose": "选择文件",
   "expert.owner.target": "芯片、开发板、版本，例如：esp32-c3 0 0.1.1",
   "expert.owner.authorize": "授权并提供",
   "expert.trust.title": "联系人可以为你做什么",

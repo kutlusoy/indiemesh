@@ -239,6 +239,7 @@
     <string name="expert_owner_import" formatted="false">Импортировать секрет</string>
     <string name="expert_owner_reveal" formatted="false">Показать секрет</string>
     <string name="expert_owner_file" formatted="false">Файл прошивки (путь)</string>
+    <string name="expert_owner_choose" formatted="false">Выбрать файл</string>
     <string name="expert_owner_target" formatted="false">Чип, плата, версия, например: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Разрешить и предложить</string>
     <string name="expert_trust_title" formatted="false">Что контакты могут делать для вас</string>

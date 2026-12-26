@@ -239,6 +239,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_owner_import" formatted="false">Geheim importeren</string>
     <string name="expert_owner_reveal" formatted="false">Geheim tonen</string>
     <string name="expert_owner_file" formatted="false">Firmwarebestand (pad)</string>
+    <string name="expert_owner_choose" formatted="false">Bestand kiezen</string>
     <string name="expert_owner_target" formatted="false">Chip, board, versie, bijvoorbeeld: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Goedkeuren en aanbieden</string>
     <string name="expert_trust_title" formatted="false">Wat contacten voor je mogen doen</string>

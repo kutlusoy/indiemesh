@@ -239,6 +239,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_owner_import" formatted="false">Importer le secret</string>
     <string name="expert_owner_reveal" formatted="false">Afficher le secret</string>
     <string name="expert_owner_file" formatted="false">Fichier du firmware (chemin)</string>
+    <string name="expert_owner_choose" formatted="false">Choisir un fichier</string>
     <string name="expert_owner_target" formatted="false">Puce, carte, version, par exemple : esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Autoriser et proposer</string>
     <string name="expert_trust_title" formatted="false">Ce que vos contacts peuvent faire pour vous</string>

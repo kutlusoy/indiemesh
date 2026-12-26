@@ -239,6 +239,7 @@
     <string name="expert_owner_import" formatted="false">导入密钥</string>
     <string name="expert_owner_reveal" formatted="false">显示密钥</string>
     <string name="expert_owner_file" formatted="false">固件文件（路径）</string>
+    <string name="expert_owner_choose" formatted="false">选择文件</string>
     <string name="expert_owner_target" formatted="false">芯片、开发板、版本，例如：esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">授权并提供</string>
     <string name="expert_trust_title" formatted="false">联系人可以为你做什么</string>

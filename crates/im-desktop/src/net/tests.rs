@@ -1370,3 +1370,51 @@ fn old_probe_answers_are_forgotten_and_the_list_is_bounded() {
     assert_eq!(net.probe_done.len(), 32);
     let _ = fs::remove_dir_all(d);
 }
+
+/// With a secret store the owner secret lives there and not in a file; a file from before moves in.
+#[test]
+fn the_owner_secret_moves_into_the_secret_store_and_stays_there() {
+    use crate::update::Updates;
+    use im_simple::vault::Vault;
+    use std::io;
+    #[derive(Clone, Default)]
+    struct Memory(Arc<Mutex<Option<Vec<u8>>>>);
+    impl Vault for Memory {
+        fn load(&self) -> io::Result<Option<Vec<u8>>> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+        fn save(&self, secret: &[u8]) -> io::Result<()> {
+            *self.0.lock().unwrap() = Some(secret.to_vec());
+            Ok(())
+        }
+        fn clear(&self) -> io::Result<()> {
+            *self.0.lock().unwrap() = None;
+            Ok(())
+        }
+    }
+    let d = dir("upd-vault");
+    fs::create_dir_all(&d).unwrap();
+    let mut early = Updates::with(&d, Vec::new(), 2, 100, im_update::WINDOWS_X86_64);
+    assert!(early.owner_generate());
+    let fingerprint = early.owner_fingerprint().unwrap();
+    assert!(d.join("update.secret").exists());
+    drop(early);
+    // A store takes the file's secret and the file is removed.
+    let store = Memory::default();
+    let mut u = Updates::with(&d, Vec::new(), 2, 100, im_update::WINDOWS_X86_64);
+    u.use_vault(Box::new(store.clone()));
+    assert_eq!(u.owner_fingerprint(), Some(fingerprint.clone()));
+    assert_eq!(store.0.lock().unwrap().as_ref().map(Vec::len), Some(32));
+    assert!(!d.join("update.secret").exists());
+    // A new secret goes to the store only.
+    assert!(u.owner_import(&"ab".repeat(32)));
+    assert!(!d.join("update.secret").exists());
+    assert_eq!(store.0.lock().unwrap().clone(), Some(vec![0xab; 32]));
+    // After a restart the store gives it back.
+    let mut again = Updates::with(&d, Vec::new(), 2, 100, im_update::WINDOWS_X86_64);
+    assert!(again.owner_fingerprint().is_none());
+    again.use_vault(Box::new(store));
+    assert!(again.owner_fingerprint().is_some());
+    assert_ne!(again.owner_fingerprint(), Some(fingerprint));
+    let _ = fs::remove_dir_all(d);
+}

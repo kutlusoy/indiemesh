@@ -235,6 +235,7 @@
   "expert.owner.import": "Importa segreto",
   "expert.owner.reveal": "Mostra segreto",
   "expert.owner.file": "File del firmware (percorso)",
+  "expert.owner.choose": "Scegli file",
   "expert.owner.target": "Chip, scheda, versione, ad esempio: esp32-c3 0 0.1.1",
   "expert.owner.authorize": "Autorizza e offri",
   "expert.trust.title": "Cosa possono fare i tuoi contatti per te",

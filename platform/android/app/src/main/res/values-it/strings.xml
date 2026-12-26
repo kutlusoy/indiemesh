@@ -239,6 +239,7 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="expert_owner_import" formatted="false">Importa segreto</string>
     <string name="expert_owner_reveal" formatted="false">Mostra segreto</string>
     <string name="expert_owner_file" formatted="false">File del firmware (percorso)</string>
+    <string name="expert_owner_choose" formatted="false">Scegli file</string>
     <string name="expert_owner_target" formatted="false">Chip, scheda, versione, ad esempio: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Autorizza e offri</string>
     <string name="expert_trust_title" formatted="false">Cosa possono fare i tuoi contatti per te</string>

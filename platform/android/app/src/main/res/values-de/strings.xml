@@ -239,6 +239,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_owner_import" formatted="false">Geheimnis importieren</string>
     <string name="expert_owner_reveal" formatted="false">Geheimnis anzeigen</string>
     <string name="expert_owner_file" formatted="false">Firmware-Datei (Pfad)</string>
+    <string name="expert_owner_choose" formatted="false">Datei wählen</string>
     <string name="expert_owner_target" formatted="false">Chip, Board, Version, zum Beispiel: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Freigeben und anbieten</string>
     <string name="expert_trust_title" formatted="false">Was Kontakte für dich tun dürfen</string>

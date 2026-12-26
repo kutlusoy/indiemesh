@@ -239,6 +239,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_owner_import" formatted="false">Sırrı içe aktar</string>
     <string name="expert_owner_reveal" formatted="false">Sırrı göster</string>
     <string name="expert_owner_file" formatted="false">Yazılım dosyası (yol)</string>
+    <string name="expert_owner_choose" formatted="false">Dosya seç</string>
     <string name="expert_owner_target" formatted="false">Çip, kart, sürüm, örneğin: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Onayla ve sun</string>
     <string name="expert_trust_title" formatted="false">Kişilerin senin için yapabilecekleri</string>

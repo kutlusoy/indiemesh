@@ -239,6 +239,7 @@
     <string name="expert_owner_import" formatted="false">シークレットを取り込む</string>
     <string name="expert_owner_reveal" formatted="false">シークレットを表示</string>
     <string name="expert_owner_file" formatted="false">ファームウェアファイル（パス）</string>
+    <string name="expert_owner_choose" formatted="false">ファイルを選ぶ</string>
     <string name="expert_owner_target" formatted="false">チップ、ボード、バージョン（例：esp32-c3 0 0.1.1）</string>
     <string name="expert_owner_authorize" formatted="false">承認して提供</string>
     <string name="expert_trust_title" formatted="false">連絡先に許可すること</string>

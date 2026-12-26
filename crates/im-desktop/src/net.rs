@@ -282,6 +282,12 @@ impl Net {
         Ok(net)
     }
 
+    /// Keeps the owner secret of relay updates in a store the host gives (Android: sealed under
+    /// the key of the Keystore).
+    pub fn use_secret_vault(&mut self, vault: Box<dyn im_simple::vault::Vault + Send>) {
+        self.updates.use_vault(vault);
+    }
+
     pub fn ports(&self) -> (u16, u16) {
         (self.tcp_port, self.udp_port)
     }

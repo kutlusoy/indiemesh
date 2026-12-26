@@ -235,6 +235,7 @@
   "expert.owner.import": "Geheim importeren",
   "expert.owner.reveal": "Geheim tonen",
   "expert.owner.file": "Firmwarebestand (pad)",
+  "expert.owner.choose": "Bestand kiezen",
   "expert.owner.target": "Chip, board, versie, bijvoorbeeld: esp32-c3 0 0.1.1",
   "expert.owner.authorize": "Goedkeuren en aanbieden",
   "expert.trust.title": "Wat contacten voor je mogen doen",
