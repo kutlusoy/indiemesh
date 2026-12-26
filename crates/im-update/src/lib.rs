@@ -126,20 +126,7 @@ impl Manifest {
 }
 
 fn hmac(key: &[u8; 32], header: &[u8]) -> [u8; 32] {
-    let mut inner_pad = [0x36; 64];
-    let mut outer_pad = [0x5c; 64];
-    for (i, byte) in key.iter().enumerate() {
-        inner_pad[i] ^= byte;
-        outer_pad[i] ^= byte;
-    }
-    let mut inner = Sha256::new();
-    inner.update(inner_pad);
-    inner.update(LABEL);
-    inner.update(header);
-    let mut outer = Sha256::new();
-    outer.update(outer_pad);
-    outer.update(inner.finalize());
-    outer.finalize().into()
+    im_core::mac::hmac_sha256(key, &[LABEL, header])
 }
 
 /// The manifest as the owner authorizes it: the header and the tag that the owner secret makes
@@ -177,7 +164,7 @@ pub fn manifest_of(bytes: &[u8]) -> Result<Manifest, Error> {
 }
 
 /// What the running device knows and what its owner chose.
-#[derive(Clone, Copy, Debug)]
+#[derive(Clone, Copy)]
 pub struct Policy<'a> {
     /// Install on its own. Off (the default): a valid newer image is only reported and the
     /// owner installs it by hand.
@@ -190,6 +177,21 @@ pub struct Policy<'a> {
     pub slot_size: u32,
     /// The owner secret. Without it nothing is accepted.
     pub secret: Option<&'a [u8; 32]>,
+}
+
+// The owner secret never goes into a log.
+impl core::fmt::Debug for Policy<'_> {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Policy")
+            .field("auto_update", &self.auto_update)
+            .field("version", &self.version)
+            .field("min_version", &self.min_version)
+            .field("target", &self.target)
+            .field("board", &self.board)
+            .field("slot_size", &self.slot_size)
+            .field("secret", &self.secret.map(|_| "<set>"))
+            .finish()
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

@@ -3,6 +3,7 @@
 
 pub mod address;
 pub mod identity;
+pub mod mac;
 pub mod replay;
 pub mod trust;
 

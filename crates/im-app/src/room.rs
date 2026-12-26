@@ -12,7 +12,6 @@
 
 use crate::{ChannelId, DestId, Event, Mode, Node, Reason, ServiceId, TopicId};
 use im_core::identity::PeerId;
-use sha2::{Digest, Sha256};
 use std::collections::{HashMap, HashSet, VecDeque};
 
 pub const SERVICE_NAME: &str = "indiemesh/room/1";
@@ -58,12 +57,23 @@ pub enum RoomError {
 }
 
 /// What the invite carries.
-#[derive(Clone, Debug, Eq, PartialEq)]
+#[derive(Clone, Eq, PartialEq)]
 pub struct Invite {
     pub id: [u8; 16],
     pub key: [u8; 32],
     pub end_ms: u64,
     pub name: String,
+}
+
+// The key is what the room is: it never goes into a log.
+impl core::fmt::Debug for Invite {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("Invite")
+            .field("id", &self.id)
+            .field("name", &self.name)
+            .field("end_ms", &self.end_ms)
+            .finish_non_exhaustive()
+    }
 }
 
 const BASE32: &[u8; 32] = b"abcdefghijklmnopqrstuvwxyz234567";
@@ -147,18 +157,9 @@ impl Invite {
 }
 
 pub(crate) fn hmac(key: &[u8; 32], parts: &[&[u8]]) -> [u8; 16] {
-    let mut block = [0u8; 64];
-    block[..32].copy_from_slice(key);
-    let mut inner = Sha256::new();
-    inner.update(block.map(|b| b ^ 0x36));
-    for part in parts {
-        inner.update(part);
-    }
-    let mut outer = Sha256::new();
-    outer.update(block.map(|b| b ^ 0x5c));
-    outer.update(inner.finalize());
+    let mac = im_core::mac::hmac_sha256(key, parts);
     let mut tag = [0; 16];
-    tag.copy_from_slice(&outer.finalize()[..16]);
+    tag.copy_from_slice(&mac[..16]);
     tag
 }
 
