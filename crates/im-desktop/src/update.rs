@@ -767,12 +767,12 @@ impl Updates {
                     },
             );
             self.repeats = self.repeats.saturating_sub(1);
-            for m in self.held.manifests() {
+            for (m, package) in self.held.packages() {
                 let a = Announcement {
                     version: m.version,
                     target: m.target,
                     board: m.board,
-                    image: m.image_hash,
+                    image: package,
                 };
                 let _ = node.publish(TopicId::from_bytes(topic(m.target)), &a.encode());
             }
@@ -794,7 +794,7 @@ impl Updates {
                 Some(client) => Some(client),
                 None => {
                     self.forget_partial();
-                    Some(Client::new(self.policy()))
+                    Some(Client::new(self.policy(), a.image))
                 }
             };
             self.state = State::Fetching;
@@ -819,7 +819,7 @@ impl Updates {
         let list = fs::read(self.partial("list")).ok()?;
         let image = fs::read(self.partial("bin")).ok()?;
         let (client, taken) = Client::resume(self.policy(), &manifest, &list, &image)?;
-        if client.image_hash() != announced.image {
+        if client.package() != announced.image {
             return None;
         }
         self.image = image[..taken].to_vec();
@@ -1118,7 +1118,7 @@ pub fn restart() {
 impl Updates {
     /// A signed manifest arrived (tests).
     pub(crate) fn offer(&mut self, manifest: Manifest) {
-        self.client = Some(Client::new(self.policy()));
+        self.client = Some(Client::new(self.policy(), [0; 32]));
         self.available(manifest);
     }
 }
@@ -1157,7 +1157,7 @@ mod tests {
             version: m.version,
             target: m.target,
             board: 0,
-            image: m.image_hash,
+            image: server.package(),
         };
         let holder = im_core::identity::IdentityKey::from_seed(&[51; 32])
             .unwrap()

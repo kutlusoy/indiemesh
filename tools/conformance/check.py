@@ -464,7 +464,8 @@ def check_update(rows):
     check(manifest.hex() == rows["update_manifest"], "update manifest")
     check(hashlib.sha256(manifest).hexdigest().startswith("398c637f"), "update manifest id")
     check(list_.hex() == rows["update_list"], "update hash list")
-    announcement = struct.pack(">IBH", version, target, board) + hashlib.sha256(img).digest()
+    package = hashlib.sha256(manifest).digest()
+    announcement = struct.pack(">IBH", version, target, board) + package
     check(announcement.hex() == rows["update_announcement"], "update announcement")
     topic = hashlib.sha256(b"IndieMesh/IM-0051/v1/topic-id:indiemesh/update/4").digest()[:16]
     check(topic.hex() == rows["update_topic_esp32c6"], "update topic")
@@ -473,16 +474,15 @@ def check_update(rows):
     def get(tag_byte, kind, image, index, part=0):
         return bytes([tag_byte, kind]) + image + struct.pack(">HH", index, part)
 
-    want = bytes([target]) + bytes(31)
-    image_id = hashlib.sha256(img).digest()
-    check(get(1, 1, want, 0).hex() == rows["update_get_manifest"], "update get manifest")
+    image_id = package
+    check(get(1, 1, package, 0).hex() == rows["update_get_manifest"], "update get manifest")
     check(get(1, 2, image_id, 0).hex() == rows["update_get_list"], "update get list")
     check(get(1, 3, image_id, 0).hex() == rows["update_get_chunk"], "update get chunk")
 
     def data(kind, image, total, body):
         return bytes([2, kind]) + image + struct.pack(">HHI", 0, 0, total) + bytes([len(body)]) + body
 
-    check(data(1, want, 113, manifest).hex() == rows["update_reply_manifest"], "update reply manifest")
+    check(data(1, package, 113, manifest).hex() == rows["update_reply_manifest"], "update reply manifest")
     check(data(3, image_id, len(img), img).hex() == rows["update_reply_chunk"], "update reply chunk")
     check(get(3, 3, image_id, 1).hex() == rows["update_missing"], "update missing")
 

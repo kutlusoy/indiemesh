@@ -182,7 +182,7 @@ mod fetch_tests {
     #[test]
     fn a_window_of_questions_fetches_the_image_despite_losses_and_disorder() {
         let (server, img) = held(CHUNK * 3 + 77, 6);
-        let mut client = Client::new(policy(true));
+        let mut client = Client::new(policy(true), server.package());
         let mut written = Vec::new();
         let mut round = 0usize;
         let mut done = false;
@@ -217,7 +217,7 @@ mod fetch_tests {
     #[test]
     fn an_image_arrives_whole_when_auto_update_is_on() {
         let (server, img) = held(CHUNK * 3 + 77, 6);
-        let mut client = Client::new(policy(true));
+        let mut client = Client::new(policy(true), server.package());
         let (done, written) = run(&mut client, &server);
         assert!(matches!(done, Ok(Progress::Complete(m)) if m.version == 6));
         assert_eq!(written, img);
@@ -229,7 +229,7 @@ mod fetch_tests {
     fn an_interrupted_download_goes_on_where_it_stopped() {
         let (server, img) = held(CHUNK * 4 + 77, 6);
         // The first run is cut off after two chunks; what a device keeps: manifest, list, chunks.
-        let mut first = Client::new(policy(true));
+        let mut first = Client::new(policy(true), server.package());
         let mut kept = Vec::new();
         while kept.len() < CHUNK * 2 {
             let get = first.request().unwrap();
@@ -271,7 +271,7 @@ mod fetch_tests {
     #[test]
     fn without_auto_update_nothing_is_fetched_until_the_owner_confirms() {
         let (server, img) = held(5_000, 6);
-        let mut client = Client::new(policy(false));
+        let mut client = Client::new(policy(false), server.package());
         let (stopped, written) = run(&mut client, &server);
         assert!(matches!(stopped, Ok(Progress::Available(m)) if m.version == 6));
         assert!(written.is_empty());
@@ -288,7 +288,7 @@ mod fetch_tests {
     #[test]
     fn a_neighbour_that_lies_is_noticed_and_another_one_finishes_the_job() {
         let (honest, img) = held(CHUNK + 500, 6);
-        let mut client = Client::new(policy(true));
+        let mut client = Client::new(policy(true), honest.package());
         let mut written = Vec::new();
         let mut spoiled = false;
         while let Some(get) = client.request() {
@@ -322,7 +322,7 @@ mod fetch_tests {
     #[test]
     fn answers_that_do_not_fit_the_question_are_refused() {
         let (server, _) = held(CHUNK + 10, 6);
-        let mut client = Client::new(policy(true));
+        let mut client = Client::new(policy(true), server.package());
         let get = client.request().unwrap();
         let good = server.serve(&get);
         // Another part, another kind, a short part, a missing object.
@@ -363,17 +363,81 @@ mod fetch_tests {
         assert!(client.on_reply(&get, &good).is_ok());
     }
 
+    /// The same image, another owner or another version or board: another package, and a
+    /// request names exactly one.
+    #[test]
+    fn a_request_names_one_package_and_no_other_is_taken_for_it() {
+        let img = image(CHUNK + 40);
+        let make = |secret: &[u8; 32], version: u32, board: u16| {
+            let (m, list) = Manifest::for_image(&img, version, ESP32C3, board).unwrap();
+            Held::new(crate::authorize(&m, secret), list, img.clone()).unwrap()
+        };
+        let mine = make(&[7; 32], 6, 0);
+        let other_owner = make(&[8; 32], 6, 0);
+        let other_version = make(&[7; 32], 7, 0);
+        let other_board = make(&[7; 32], 6, 3);
+        let ids = [
+            mine.package(),
+            other_owner.package(),
+            other_version.package(),
+            other_board.package(),
+        ];
+        for (i, a) in ids.iter().enumerate() {
+            for b in &ids[i + 1..] {
+                assert_ne!(a, b);
+            }
+        }
+        let carrier = {
+            let mut c = Carrier::default();
+            c.add(other_owner);
+            c
+        };
+        let mut client = Client::new(policy(true), mine.package());
+        let get = client.request().unwrap();
+        assert_eq!(get.image, mine.package());
+        // A holder that has only another owner's package answers "missing", and a manifest of
+        // another package is refused even when it is well formed and signed.
+        assert!(matches!(carrier.serve(&get), Reply::Missing(_)));
+        let other = make(&[7; 32], 7, 0);
+        let mut asked_other = get;
+        asked_other.image = other.package();
+        let Reply::Data {
+            kind,
+            index,
+            part,
+            total,
+            bytes,
+            ..
+        } = other.serve(&asked_other)
+        else {
+            panic!("served");
+        };
+        let forged = Reply::Data {
+            kind,
+            image: get.image,
+            index,
+            part,
+            total,
+            bytes,
+        };
+        assert_eq!(client.on_reply(&get, &forged), Err(Error::Malformed));
+        // The package that was asked for goes through.
+        let (done, written) = run(&mut client, &mine);
+        assert!(matches!(done, Ok(Progress::Complete(m)) if m.version == 6));
+        assert_eq!(written, img);
+    }
+
     #[test]
     fn an_old_or_foreign_manifest_stops_the_fetch_at_once() {
         let (server, _) = held(1_000, 5);
-        let mut client = Client::new(policy(true));
+        let mut client = Client::new(policy(true), server.package());
         let (stopped, written) = run(&mut client, &server);
         assert_eq!(stopped, Err(Error::Old));
         assert!(written.is_empty());
         let (server, _) = held(1_000, 6);
         let mut other = policy(true);
         other.secret = Some(&[9; 32]);
-        let mut client = Client::new(other);
+        let mut client = Client::new(other, server.package());
         assert_eq!(run(&mut client, &server).0, Err(Error::Tag));
     }
 
@@ -726,8 +790,7 @@ mod vectors {
         let img = b"IndieMesh test image (not firmware)\n";
         let (m, list) = Manifest::for_image(img, 2000, ESP32C6, 0).unwrap();
         let manifest = authorize(&m, &secret);
-        let mut want_manifest = [0u8; 32];
-        want_manifest[0] = ESP32C6;
+        let package = crate::fetch::package_id(&manifest);
         let get = |kind, image, index| Get {
             kind,
             image,
@@ -751,7 +814,7 @@ mod vectors {
                     version: 2000,
                     target: ESP32C6,
                     board: 0,
-                    image: m.image_hash,
+                    image: package,
                 }
                 .encode(),
             ),
@@ -766,24 +829,21 @@ mod vectors {
             ),
             (
                 "update_get_manifest",
-                get(Kind::Manifest, want_manifest, 0).encode(),
+                get(Kind::Manifest, package, 0).encode(),
             ),
-            ("update_get_list", get(Kind::List, m.image_hash, 0).encode()),
-            (
-                "update_get_chunk",
-                get(Kind::Chunk, m.image_hash, 0).encode(),
-            ),
+            ("update_get_list", get(Kind::List, package, 0).encode()),
+            ("update_get_chunk", get(Kind::Chunk, package, 0).encode()),
             (
                 "update_reply_manifest",
-                data(Kind::Manifest, want_manifest, 113, &manifest).encode(),
+                data(Kind::Manifest, package, 113, &manifest).encode(),
             ),
             (
                 "update_reply_chunk",
-                data(Kind::Chunk, m.image_hash, 36, img).encode(),
+                data(Kind::Chunk, package, 36, img).encode(),
             ),
             (
                 "update_missing",
-                Reply::Missing(get(Kind::Chunk, m.image_hash, 1)).encode(),
+                Reply::Missing(get(Kind::Chunk, package, 1)).encode(),
             ),
         ]
     }

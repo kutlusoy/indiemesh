@@ -155,18 +155,17 @@ impl<'a, S: Sink> Updater<'a, S> {
             let heard =
                 Announcement::decode(&payload).is_some_and(|a| a.worth_asking(&self.policy));
             if heard && self.status == Status::Idle && now_ms >= self.pause_until {
+                let package = Announcement::decode(&payload).map_or([0; 32], |a| a.image);
                 // An interrupted download of this very image goes on where the slot stopped.
                 let resumed = Announcement::decode(&payload)
                     .zip(self.partial.as_deref())
-                    .filter(|(a, bytes)| {
-                        im_update::manifest_of(bytes).is_ok_and(|m| m.image_hash == a.image)
-                    })
+                    .filter(|(a, bytes)| im_update::fetch::package_id(bytes) == a.image)
                     .and_then(|(_, bytes)| Client::resume_list(self.policy, bytes));
                 self.resuming = resumed.is_some();
                 if !self.resuming && self.partial.take().is_some() {
                     self.sink.keep_partial(&[]);
                 }
-                self.client = Some(resumed.unwrap_or_else(|| Client::new(self.policy)));
+                self.client = Some(resumed.unwrap_or_else(|| Client::new(self.policy, package)));
                 self.pending.clear();
                 self.holder = None;
                 self.lacking.clear();
@@ -289,11 +288,12 @@ impl<'a, S: Sink> Updater<'a, S> {
 
     /// The running image is announced so that boards and programs near it hear that it exists.
     fn offer<R: Radio>(&mut self, relay: &mut Relay<R>, now_ms: u64) {
-        let Some(m) = self
-            .kept
-            .as_deref()
-            .and_then(|b| im_update::manifest_of(b).ok())
-        else {
+        let Some((m, package)) = self.kept.as_deref().and_then(|b| {
+            Some((
+                im_update::manifest_of(b).ok()?,
+                im_update::fetch::package_id(b),
+            ))
+        }) else {
             return;
         };
         let near = relay.neighbours();
@@ -306,7 +306,7 @@ impl<'a, S: Sink> Updater<'a, S> {
                 version: m.version,
                 target: m.target,
                 board: m.board,
-                image: m.image_hash,
+                image: package,
             };
             self.announce_at = now_ms
                 + if relay.publish(topic(m.target), &a.encode()) {

@@ -232,7 +232,7 @@ fn fetch_with(auto: bool, decoy: bool) -> (Status, Vec<u8>) {
         version: 9,
         target: ESP32C3,
         board: 0,
-        image: m.image_hash,
+        image: held.package(),
     };
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
@@ -418,7 +418,8 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
         version: 1,
         ..on_board
     };
-    let mut client = Client::new(policy);
+    let package = im_update::fetch::package_id(&manifest);
+    let mut client = Client::new(policy, package);
     let mut pending = None;
     let mut sent = Instant::now() - Duration::from_secs(1);
     let mut heard = false;
@@ -448,7 +449,7 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
                 }
                 Event::Topic(t) => {
                     let a = Announcement::decode(&t.payload).unwrap();
-                    heard |= a.version == 9 && a.image == m.image_hash;
+                    heard |= a.version == 9 && a.image == package;
                 }
                 _ => {}
             }
@@ -487,7 +488,7 @@ fn a_board_goes_on_with_a_download_after_a_restart() {
         version: 9,
         target: ESP32C3,
         board: 0,
-        image: m.image_hash,
+        image: held.package(),
     };
     let flash = Arc::new(Mutex::new(Flash::default()));
     let mut asked_chunks: Vec<Vec<u16>> = Vec::new();

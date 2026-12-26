@@ -32,7 +32,7 @@ fuzz_target!(|data: &[u8]| {
         slot_size: 1 << 20,
         secret: Some(&secret),
     };
-    let mut client = Client::new(policy);
+    let mut client = Client::new(policy, [1u8; 32]);
     if let Some(reply) = Reply::decode(data) {
         if let Some(get) = client.request() {
             let _ = client.on_reply(&get, &reply);

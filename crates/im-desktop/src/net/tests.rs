@@ -1187,7 +1187,8 @@ fn a_program_carries_the_image_of_another_kind_of_device() {
         slot_size: im_update::MAX_IMAGE,
         secret: Some(&OWNER),
     };
-    let mut board = Client::new(policy);
+    let package = im_update::fetch::package_id(&im_update::authorize(&m, &OWNER));
+    let mut board = Client::new(policy, package);
     let mut got = Vec::new();
     for _ in 0..200 {
         let Some(get) = board.request() else { break };
@@ -1206,10 +1207,13 @@ fn a_program_carries_the_image_of_another_kind_of_device() {
         }
     }
     assert_eq!(got, image);
-    let other = Client::new(Policy {
-        target: 3,
-        ..policy
-    });
+    let other = Client::new(
+        Policy {
+            target: 3,
+            ..policy
+        },
+        [3; 32],
+    );
     assert!(matches!(
         pc.serve(&other.request().unwrap()),
         Reply::Missing(_)
@@ -1263,7 +1267,9 @@ fn an_owner_authorizes_a_board_image_with_the_secret_alone() {
         slot_size: im_update::MAX_IMAGE,
         secret: Some(secret),
     };
-    let mut board = Client::new(policy(Box::leak(Box::new(key))));
+    let (m, _) = im_update::Manifest::for_image(&image, 200, ESP32C6, 0).unwrap();
+    let package = im_update::fetch::package_id(&im_update::authorize(&m, &key));
+    let mut board = Client::new(policy(Box::leak(Box::new(key))), package);
     let mut got = Vec::new();
     for _ in 0..200 {
         let Some(get) = board.request() else { break };
@@ -1282,7 +1288,7 @@ fn an_owner_authorizes_a_board_image_with_the_secret_alone() {
         }
     }
     assert_eq!(got, image);
-    let mut stranger = Client::new(policy(Box::leak(Box::new([9u8; 32]))));
+    let mut stranger = Client::new(policy(Box::leak(Box::new([9u8; 32]))), package);
     let get = stranger.request().unwrap();
     assert!(stranger.on_reply(&get, &pc.serve(&get)).is_err());
     // The secret and the image are there after a restart; the file is private.
