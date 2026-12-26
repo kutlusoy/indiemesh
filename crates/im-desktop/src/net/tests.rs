@@ -417,7 +417,7 @@ fn three_nodes_on_one_radio_medium_link_with_each_other() {
 }
 
 #[test]
-fn an_endpoint_without_a_key_is_dialled_under_the_secret_of_its_contact() {
+fn a_protected_contact_is_reached_only_under_its_secret() {
     let (dl, dc) = (dir("psk-listener"), dir("psk-client"));
     let mut server = App::open(Store::open(&dl).unwrap(), Lang::En).unwrap();
     let mut client = App::open(Store::open(&dc).unwrap(), Lang::En).unwrap();
@@ -441,6 +441,15 @@ fn an_endpoint_without_a_key_is_dialled_under_the_secret_of_its_contact() {
     });
     let mut net = Net::start(&dc, &mut client, LOCAL, None).unwrap();
     let target = format!("127.0.0.1:{}", ports.0);
+    // An endpoint that names no key is answered plain, and the contact refuses that.
+    assert_eq!(
+        net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
+        Err(())
+    );
+    assert!(!client.easy().node().peers().any(|p| p == sp));
+    // Once the endpoint is known as the contact's, the dial runs under the secret, and a
+    // failure of that dial is final (no plain retry).
+    net.remember_answer(&target, sp);
     assert_eq!(
         net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
         Ok(sp)

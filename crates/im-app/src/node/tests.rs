@@ -2078,8 +2078,8 @@ fn a_plain_session_with_a_contact_that_has_a_secret_asks_to_pair_again() {
     let (left, right) = sockets();
     thread::scope(|scope| {
         let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
-        a.connect_tcp(left, Some(idb), WAIT).unwrap();
-        accepted.join().unwrap().unwrap();
+        let _ = a.connect_tcp(left, Some(idb), WAIT);
+        assert!(accepted.join().unwrap().is_err());
     });
     assert!(b.needs_repair(ida));
     assert!(!a.needs_repair(idb));
@@ -2093,4 +2093,89 @@ fn a_plain_session_with_a_contact_that_has_a_secret_asks_to_pair_again() {
         accepted.join().unwrap().unwrap();
     });
     assert!(!b.needs_repair(ida));
+}
+
+fn refused_by(b: &mut Node, caller: &mut Node, expected: PeerId) {
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        let _ = caller.connect_tcp(left, Some(expected), WAIT);
+        assert!(accepted.join().unwrap().is_err());
+    });
+}
+
+#[test]
+fn a_secret_admits_only_the_contact_it_belongs_to() {
+    let (ida, idb, idc) = (
+        key(1).peer_id().unwrap(),
+        key(2).peer_id().unwrap(),
+        key(3).peer_id().unwrap(),
+    );
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    b.set_psk(ida, [1; 32]);
+    b.set_psk(idc, [3; 32]);
+    // A names the secret of C: refused, although B knows that secret.
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    a.set_psk(idb, [3; 32]);
+    refused_by(&mut b, &mut a, idb);
+    // The open pairing code does not replace the secret of a contact that has one.
+    let code = b.offer_pairing().unwrap();
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    a.set_psk(idb, code);
+    refused_by(&mut b, &mut a, idb);
+    assert_eq!(b.psk_state().len(), 2);
+    assert!(b.pairing_open());
+    // A stranger with the secret of a contact is refused, with the open pairing code it is paired.
+    let mut d = Node::new(key(4), Config::default()).unwrap();
+    d.set_psk(idb, [1; 32]);
+    refused_by(&mut b, &mut d, idb);
+    let idd = key(4).peer_id().unwrap();
+    let mut d = Node::new(key(4), Config::default()).unwrap();
+    d.set_psk(idb, code);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        d.connect_tcp(left, Some(idb), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert!(b.has_psk(idd) && !b.pairing_open());
+    // The own secret still works for A.
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    a.set_psk(idb, [1; 32]);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        a.connect_tcp(left, Some(idb), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+}
+
+#[test]
+fn a_secret_of_another_contact_is_refused_through_a_shared_udp_socket() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut server = Node::new(key(2), Config::default()).unwrap();
+    server.set_psk(ida, [1; 32]);
+    server.set_psk(key(3).peer_id().unwrap(), [3; 32]);
+    let mut client = Node::new(key(1), Config::default()).unwrap();
+    client.set_psk(idb, [3; 32]);
+    let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let address = server.serve_udp(socket, 1200, 8, |_| true).unwrap();
+    let stop = AtomicBool::new(false);
+    thread::scope(|scope| {
+        let server_ref = &mut server;
+        let stop = &stop;
+        let serving = scope.spawn(move || {
+            while !stop.load(Ordering::Relaxed) {
+                server_ref.poll(Duration::from_millis(5));
+            }
+        });
+        let socket = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+        socket.connect(address).unwrap();
+        let _ = client.connect_udp(socket, Some(idb), 1200, Duration::from_millis(600));
+        stop.store(true, Ordering::Relaxed);
+        serving.join().unwrap();
+    });
+    server.poll(Duration::from_millis(20));
+    assert!(!server.peers().any(|p| p == ida));
 }

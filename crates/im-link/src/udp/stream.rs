@@ -305,7 +305,7 @@ impl UdpStreamLink {
         timeout: Duration,
     ) -> Result<Self, UdpError>
     where
-        F: FnOnce(PeerId, bool) -> bool,
+        F: FnOnce(PeerId, Option<Psk>) -> bool,
     {
         config(mtu, MIN_MTU)?;
         let (session, proof, used) = accept_open_session_psk(

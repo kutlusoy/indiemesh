@@ -14,6 +14,7 @@ use im_link::{
     admission::Admission,
     tcp::{LinkError, TcpLink},
     udp::{listener, stream::UdpStreamLink, UdpError, UdpLink},
+    PskRules,
 };
 use im_route::{
     router::{Output, Router, RouterConfig, SendError},
@@ -21,6 +22,7 @@ use im_route::{
     wire::DestId,
 };
 use im_session::{open::cookie::CookieGate, EntropyError, Psk};
+use std::cell::Cell;
 use std::{
     collections::{BTreeMap, HashMap, HashSet, VecDeque},
     net::{SocketAddr, TcpStream, UdpSocket},
@@ -108,24 +110,17 @@ impl From<LinkFailure> for Error {
     }
 }
 
-/// The secrets an initiator may name, and the contacts served only under one.
-fn accept_secrets_of(
-    psks: &HashMap<PeerId, PskPair>,
-    pairing: Option<Psk>,
-    strict: bool,
-) -> (Vec<Psk>, HashSet<PeerId>) {
-    let secrets = psks
-        .values()
-        .flat_map(|p| [Some(p.current), p.previous])
-        .chain([pairing])
-        .flatten()
-        .collect();
-    let require = if strict {
-        psks.keys().copied().collect()
-    } else {
-        HashSet::new()
-    };
-    (secrets, require)
+/// Who may use which secret: each contact its own, the open pairing code only a new one.
+fn rules_of(psks: &HashMap<PeerId, PskPair>, pairing: Option<Psk>, strict: bool) -> PskRules {
+    let mut rules = PskRules::new(pairing);
+    for (peer, pair) in psks {
+        let keys = [Some(pair.current), pair.previous]
+            .into_iter()
+            .flatten()
+            .collect();
+        rules.bind(*peer, keys, strict);
+    }
+    rules
 }
 
 /// The secret shared with one contact. The previous one stays valid for a
@@ -413,7 +408,7 @@ impl Node {
             remotes: HashMap::new(),
             psks: HashMap::new(),
             pairing: None,
-            strict_psk: false,
+            strict_psk: true,
             psk_changed: false,
             unpaired: HashSet::new(),
         })
@@ -516,9 +511,15 @@ impl Node {
     {
         self.check_capacity()?;
         let remote = stream.peer_addr().ok();
-        let (secrets, require) = self.accept_secrets();
-        // In strict mode a contact that has a shared secret is not served without it.
-        let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
+        let rules = self.psk_rules();
+        let secrets = rules.secrets();
+        // A secret is valid only for the contact it belongs to; in strict mode a contact that
+        // has one is not served without it.
+        let refused = Cell::new(None);
+        let policy = |peer: PeerId, used: Option<Psk>| {
+            refused.set((used.is_none() && !rules.admits(peer, None)).then_some(peer));
+            rules.admits(peer, used) && policy(peer)
+        };
         let link = TcpLink::accept_open_psk(
             &self.admission,
             stream,
@@ -526,16 +527,30 @@ impl Node {
             &secrets,
             policy,
             timeout,
-        )?;
+        );
+        let link = self.refused_plain(refused.get(), link)?;
         self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
         let id = self.add_from(Link::Tcp(Box::new(link)), Some(false), remote)?;
         self.note_remote(id, remote);
         Ok(id)
     }
 
-    /// The secrets an initiator may name, and the contacts served only under one.
-    fn accept_secrets(&self) -> (Vec<Psk>, HashSet<PeerId>) {
-        accept_secrets_of(&self.psks, self.pairing, self.strict_psk)
+    /// A contact that has a shared secret came plain and was refused: it asks to pair again.
+    fn refused_plain<T, E>(
+        &mut self,
+        refused: Option<PeerId>,
+        result: Result<T, E>,
+    ) -> Result<T, E> {
+        if let (Some(peer), Err(_)) = (refused, &result) {
+            if self.psks.contains_key(&peer) {
+                self.unpaired.insert(peer);
+            }
+        }
+        result
+    }
+
+    fn psk_rules(&self) -> PskRules {
+        rules_of(&self.psks, self.pairing, self.strict_psk)
     }
 
     fn secret_of(&self, peer: Option<PeerId>) -> Option<Psk> {
@@ -603,8 +618,8 @@ impl Node {
         self.pairing.is_some()
     }
 
-    /// In strict mode a contact that has a shared secret is not served, and
-    /// not dialled, without it. Off until every link type carries the suite.
+    /// In strict mode (the default) a contact that has a shared secret is not served without
+    /// it. A secret is valid in either mode only for the contact it belongs to.
     pub fn set_strict_psk(&mut self, strict: bool) {
         self.strict_psk = strict;
     }
@@ -759,8 +774,13 @@ impl Node {
     {
         self.check_capacity()?;
         let remote = socket.peer_addr().ok();
-        let (secrets, require) = self.accept_secrets();
-        let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
+        let rules = self.psk_rules();
+        let secrets = rules.secrets();
+        let refused = Cell::new(None);
+        let policy = |peer: PeerId, used: Option<Psk>| {
+            refused.set((used.is_none() && !rules.admits(peer, None)).then_some(peer));
+            rules.admits(peer, used) && policy(peer)
+        };
         let link = UdpStreamLink::accept_open_psk(
             &self.admission,
             &self.gate,
@@ -770,7 +790,8 @@ impl Node {
             policy,
             mtu,
             timeout,
-        )?;
+        );
+        let link = self.refused_plain(refused.get(), link)?;
         self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
         let id = self.add_from(Link::UdpStream(Box::new(link)), Some(false), remote)?;
         self.note_remote(id, remote);
@@ -809,8 +830,13 @@ impl Node {
         F: FnOnce(PeerId) -> bool,
     {
         self.check_capacity()?;
-        let (secrets, require) = self.accept_secrets();
-        let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
+        let rules = self.psk_rules();
+        let secrets = rules.secrets();
+        let refused = Cell::new(None);
+        let policy = |peer: PeerId, used: Option<Psk>| {
+            refused.set((used.is_none() && !rules.admits(peer, None)).then_some(peer));
+            rules.admits(peer, used) && policy(peer)
+        };
         let link = UdpLink::accept_open_psk(
             &self.admission,
             &self.gate,
@@ -820,7 +846,8 @@ impl Node {
             policy,
             mtu,
             timeout,
-        )?;
+        );
+        let link = self.refused_plain(refused.get(), link)?;
         self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
         self.attach_udp_datagrams(link)
     }
@@ -1291,22 +1318,8 @@ impl Node {
             .filter(|p| matches!(p.link, Link::Served(_)))
             .map(|p| p.id)
             .collect();
-        let (secrets, require) = {
-            let secrets = self
-                .psks
-                .values()
-                .flat_map(|p| [Some(p.current), p.previous])
-                .chain([self.pairing])
-                .flatten()
-                .collect();
-            let require = if self.strict_psk {
-                self.psks.keys().copied().collect()
-            } else {
-                HashSet::new()
-            };
-            (secrets, require)
-        };
-        server.listener.set_secrets(secrets, require);
+        let rules = rules_of(&self.psks, self.pairing, self.strict_psk);
+        server.listener.set_rules(rules);
         let policy = &server.policy;
         let events = server
             .listener
@@ -1807,12 +1820,13 @@ impl Node {
         let mut out = Vec::new();
         let step = if let Some(handshake) = self.handshakes.get_mut(&source) {
             let policy = self.accept_policy.as_deref();
-            let (secrets, require) = accept_secrets_of(&self.psks, self.pairing, self.strict_psk);
-            let accept = |peer: PeerId, used: bool| {
-                (used || !require.contains(&peer)) && policy.is_some_and(|accept| accept(peer))
+            let rules = rules_of(&self.psks, self.pairing, self.strict_psk);
+            let secrets = rules.secrets();
+            let accept = |peer: PeerId, used: Option<Psk>| {
+                rules.admits(peer, used) && policy.is_some_and(|accept| accept(peer))
             };
             let initiated = handshake.initiated();
-            let accept: &dyn Fn(PeerId, bool) -> bool =
+            let accept: &dyn Fn(PeerId, Option<Psk>) -> bool =
                 if initiated { &|_, _| true } else { &accept };
             handshake.receive(
                 (kind, body),
@@ -1833,7 +1847,7 @@ impl Node {
                 .count()
                 < routed::MAX_HANDSHAKES_PER_NEIGHBOUR
         {
-            let (secrets, _) = self.accept_secrets();
+            let secrets = self.psk_rules().secrets();
             if let Some((mut handshake, first)) =
                 Handshake::respond(&self.identity, body, &secrets, now)
             {

@@ -761,9 +761,8 @@ impl Net {
             .map(|(_, peer)| *peer)
             .filter(|peer| app.easy().node().has_psk(*peer));
         if let Some(peer) = known {
-            if dial(app, target, Some(peer), timeout).is_ok() {
-                return Ok(peer);
-            }
+            // A contact with a shared secret is reached under it or not at all.
+            return dial(app, target, Some(peer), timeout).map(|_| peer);
         }
         let peer = dial(app, target, None, timeout)?;
         if app.easy().node().has_psk(peer) {

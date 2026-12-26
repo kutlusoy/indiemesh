@@ -226,7 +226,7 @@ impl TcpLink {
         timeout: Duration,
     ) -> Result<Self, LinkError>
     where
-        F: FnOnce(PeerId, bool) -> bool,
+        F: FnOnce(PeerId, Option<Psk>) -> bool,
     {
         Self::accept(admission, stream, local, secrets, policy, timeout)
     }
@@ -240,7 +240,7 @@ impl TcpLink {
         timeout: Duration,
     ) -> Result<Self, LinkError>
     where
-        F: FnOnce(PeerId, bool) -> bool,
+        F: FnOnce(PeerId, Option<Psk>) -> bool,
     {
         let permit = admission
             .acquire(stream.peer_addr()?.ip(), timeout)
@@ -271,7 +271,7 @@ impl TcpLink {
             &flight[..open::THIRD_LEN],
             &flight[open::THIRD_LEN..],
         )?;
-        if !policy(pending.peer(), pending.uses_psk()) {
+        if !policy(pending.peer(), pending.used_psk()) {
             let _ = stream.shutdown(Shutdown::Both);
             return Err(LinkError::Rejected);
         }
