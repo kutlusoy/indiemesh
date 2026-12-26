@@ -386,6 +386,20 @@ impl Gateway {
         self.buckets.remove(&peer);
     }
 
+    /// Ends the sessions of every client that the admission rule no longer lets in (a contact
+    /// that was removed or blocked), so a running session does not outlive the permission.
+    pub fn revoke_unadmitted(&mut self, node: &mut Node) {
+        let gone: Vec<PeerId> = self
+            .sessions
+            .values()
+            .map(|s| s.peer)
+            .filter(|p| !(self.admit)(*p))
+            .collect();
+        for peer in gone {
+            self.revoke(node, peer);
+        }
+    }
+
     /// Handles node events and moves data. The first call makes the node
     /// listen on the gateway service. Call it after every `Node::poll` with
     /// the events that poll returned. It never blocks.

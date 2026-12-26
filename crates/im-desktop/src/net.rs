@@ -1006,6 +1006,7 @@ impl Net {
         };
         let (node, store) = app.easy_mut().parts_mut();
         if let Some((gateway, _)) = &mut self.offer {
+            gateway.revoke_unadmitted(node);
             gateway.poll(node, events);
         }
         if let Some(proxy) = &mut self.socks {

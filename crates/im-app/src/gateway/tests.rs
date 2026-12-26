@@ -395,6 +395,24 @@ fn revoking_a_client_ends_its_sessions() {
 }
 
 #[test]
+fn a_session_ends_when_the_client_is_no_longer_admitted() {
+    use std::sync::atomic::{AtomicBool, Ordering};
+    let echo = echo_server();
+    let allowed = std::sync::Arc::new(AtomicBool::new(true));
+    let flag = allowed.clone();
+    let mut rig = Rig::with(open_policy(), move |_| flag.load(Ordering::Relaxed));
+    let (tunnel, status) = rig.connect(&Target::Addr(echo));
+    assert_eq!(status, Status::Ok);
+    rig.gateway.revoke_unadmitted(&mut rig.server);
+    assert_eq!(rig.gateway.sessions(), 1, "still admitted");
+    allowed.store(false, Ordering::Relaxed);
+    rig.gateway.revoke_unadmitted(&mut rig.server);
+    let channel = tunnel.channel();
+    assert!(rig.until(|rig| rig.events.contains(&Event::Reset(channel))));
+    assert_eq!(rig.gateway.sessions(), 0);
+}
+
+#[test]
 fn idle_sessions_end() {
     let echo = echo_server();
     let mut rig = Rig::new(Config {

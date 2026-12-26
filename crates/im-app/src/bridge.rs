@@ -255,6 +255,28 @@ impl Expose {
         self.stats
     }
 
+    /// Resets every connection (the service is switched off or changed).
+    pub fn close_all(&mut self, node: &mut Node) {
+        for pipe in self.pipes.drain(..) {
+            self.stats.failed += 1;
+            let _ = node.reset(pipe.channel);
+        }
+    }
+
+    /// Resets the connections of every remote that the admission rule no longer lets in.
+    pub fn revoke_unadmitted(&mut self, node: &mut Node) {
+        let mut index = 0;
+        while index < self.pipes.len() {
+            if (self.admit)(self.pipes[index].channel.peer()) {
+                index += 1;
+            } else {
+                let pipe = self.pipes.swap_remove(index);
+                self.stats.failed += 1;
+                let _ = node.reset(pipe.channel);
+            }
+        }
+    }
+
     /// Handles node events and moves data. Call it after every
     /// `Node::poll` with that poll's events. The first call makes the node
     /// listen on the service; list it with `Node::offer_services` to make it

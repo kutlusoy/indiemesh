@@ -130,3 +130,26 @@ fn the_local_port_must_be_loopback() {
     )
     .is_err());
 }
+
+#[test]
+fn a_connection_ends_when_the_remote_is_no_longer_admitted_or_the_service_closes() {
+    use std::sync::{
+        atomic::{AtomicBool, Ordering},
+        Arc,
+    };
+    let allowed = Arc::new(AtomicBool::new(true));
+    let flag = allowed.clone();
+    let mut rig = Rig::new(echo_server(), move |_| flag.load(Ordering::Relaxed));
+    let mut program = rig.program();
+    assert_eq!(rig.exchange(&mut program, b"hi", 2), b"hi");
+    rig.expose.revoke_unadmitted(&mut rig.far);
+    assert_eq!(rig.expose.connections(), 1, "still admitted");
+    allowed.store(false, Ordering::Relaxed);
+    rig.expose.revoke_unadmitted(&mut rig.far);
+    assert_eq!(rig.expose.connections(), 0);
+    let mut program = rig.program();
+    allowed.store(true, Ordering::Relaxed);
+    assert_eq!(rig.exchange(&mut program, b"yo", 2), b"yo");
+    rig.expose.close_all(&mut rig.far);
+    assert_eq!(rig.expose.connections(), 0);
+}

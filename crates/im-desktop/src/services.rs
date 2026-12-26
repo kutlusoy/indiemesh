@@ -93,6 +93,8 @@ pub struct Services {
     path: PathBuf,
     list: Vec<Entry>,
     live: Vec<(String, Expose)>,
+    /// Services that were switched off or changed: their connections end at the next `poll`.
+    ended: Vec<Expose>,
     /// Mesh names whose listener must stop at the next `poll`.
     released: Vec<ServiceId>,
     contacts: Arc<Mutex<HashSet<PeerId>>>,
@@ -114,6 +116,7 @@ impl Services {
             path,
             list,
             live: Vec::new(),
+            ended: Vec::new(),
             released: Vec::new(),
             contacts: Arc::new(Mutex::new(HashSet::new())),
             contacts_at: None,
@@ -173,7 +176,11 @@ impl Services {
     }
 
     fn release(&mut self, mesh: &str) {
-        self.live.retain(|(m, _)| m != mesh);
+        let (gone, kept): (Vec<_>, Vec<_>) = std::mem::take(&mut self.live)
+            .into_iter()
+            .partition(|(m, _)| m == mesh);
+        self.live = kept;
+        self.ended.extend(gone.into_iter().map(|(_, e)| e));
         self.released.push(ServiceId::from_name(mesh));
     }
 
@@ -209,6 +216,9 @@ impl Services {
             }
         }
         let node = app.easy_mut().node_mut();
+        for mut expose in self.ended.drain(..) {
+            expose.close_all(node);
+        }
         if std::mem::take(&mut self.pending) {
             for id in self.released.drain(..) {
                 node.unlisten(id);
@@ -241,6 +251,7 @@ impl Services {
             let _ = node.offer_services(&offered);
         }
         for (_, expose) in &mut self.live {
+            expose.revoke_unadmitted(node);
             expose.poll(node, events);
         }
     }
