@@ -1435,8 +1435,9 @@ void MainWindow::refresh() {
             list_->addItem(item);
         }
         if (home.contacts.isEmpty()) {
-            auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.home.empty")));
+            auto *item = new QListWidgetItem(QStringLiteral("\n") + strings_.get(QStringLiteral("simple.home.empty")));
             item->setFlags(Qt::NoItemFlags);
+            item->setTextAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
             list_->addItem(item);
         }
         navChats_->setText(strings_.get(QStringLiteral("simple.nav.chats")) + (home.unread > 0 ? QStringLiteral("  \u25CF %1").arg(home.unread) : QString()));
@@ -1465,8 +1466,9 @@ void MainWindow::refresh() {
             convs_->addItem(item);
         }
         if (convs_->count() == 0) {
-            auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.chats.empty")));
+            auto *item = new QListWidgetItem(QStringLiteral("\n") + strings_.get(QStringLiteral("simple.chats.empty")));
             item->setFlags(Qt::NoItemFlags);
+            item->setTextAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
             convs_->addItem(item);
         }
     }

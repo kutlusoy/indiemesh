@@ -511,6 +511,26 @@ public final class SimpleActivity extends Activity {
         return scroll;
     }
 
+    /** A round glyph, the hint and one button to start: shown where a list has nothing yet. */
+    private void emptyState(LinearLayout page, String glyph, String hint) {
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(dp(16), dp(32), dp(16), dp(16));
+        TextView icon = new TextView(this);
+        icon.setText(glyph);
+        icon.setTextSize(32);
+        icon.setGravity(Gravity.CENTER);
+        icon.setBackground(rounded(night() ? Color.parseColor("#2A2D33") : Color.parseColor("#ECEDEF"), 0, 40));
+        box.addView(icon, new LinearLayout.LayoutParams(dp(80), dp(80)));
+        TextView words = text(box, hint);
+        words.setTextColor(muted());
+        words.setGravity(Gravity.CENTER);
+        words.setPadding(0, dp(16), 0, dp(12));
+        style(button(box, t("simple.home.add"), v -> show(Screen.ADD)), true);
+        page.addView(box);
+    }
+
     private TextView text(LinearLayout page, String text) {
         TextView view = new TextView(this);
         view.setText(text);
@@ -1002,7 +1022,7 @@ public final class SimpleActivity extends Activity {
                     show(Screen.CONTACT);
                 });
             }
-            if (count == 0) text(contacts, t("simple.home.empty"));
+            if (count == 0) emptyState(contacts, "\uD83D\uDC65", t("simple.home.empty"));
             int unreadTotal = 0;
             for (int n : unread.values()) unreadTotal += n;
             if (navChats != null) {
@@ -1051,8 +1071,7 @@ public final class SimpleActivity extends Activity {
                     shown++;
                 }
                 if (shown == 0) {
-                    TextView empty = text(conversations, t("simple.chats.empty"));
-                    empty.setTextColor(muted());
+                    emptyState(conversations, "\uD83D\uDCAC", t("simple.chats.empty"));
                 }
             });
             tileValues[0].setText(String.valueOf(count));
