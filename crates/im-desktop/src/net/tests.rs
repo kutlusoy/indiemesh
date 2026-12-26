@@ -635,6 +635,40 @@ fn a_program_reaches_a_service_of_another_node_through_the_socks_proxy() {
 }
 
 #[test]
+fn the_proxy_answers_network_unreachable_while_no_gateway_is_known() {
+    use std::io::{Read, Write};
+    let d = dir("socks-nogateway");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    assert!(net.set_socks(&mut app, port).ok);
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    stream.set_nonblocking(true).unwrap();
+    let host = "example.com";
+    let mut out = vec![5, 1, 0, 5, 1, 0, 3, host.len() as u8];
+    out.extend_from_slice(host.as_bytes());
+    out.extend_from_slice(&[0, 80]);
+    stream.write_all(&out).unwrap();
+    let mut got = Vec::new();
+    let end = Instant::now() + Duration::from_secs(10);
+    let mut buf = [0; 64];
+    while got.len() < 12 && Instant::now() < end {
+        if let Ok(n) = stream.read(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        let events = app.tick(Duration::from_millis(2));
+        net.step(&mut app);
+        net.bridge(&mut app, &events);
+    }
+    assert_eq!(&got[..2], &[5, 0], "method answer");
+    // 3 is "network unreachable" in SOCKS5.
+    assert_eq!(got.get(3).copied(), Some(3), "{got:?}");
+    let _ = fs::remove_dir_all(d);
+}
+
+#[test]
 fn the_dynamic_dns_address_is_kept_and_only_https_is_taken() {
     let dir = std::env::temp_dir().join(format!("im-dyndns-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&dir);
