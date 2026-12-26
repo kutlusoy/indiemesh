@@ -73,13 +73,14 @@ impl RadioLink {
 
     /// Like `connect`, under a secret shared with the neighbour when given.
     pub fn connect_with(
-        mut port: Box<dyn RadioPort + Send>,
+        port: Box<dyn RadioPort + Send>,
         local: &IdentityKey,
         peer: PeerId,
         psk: Option<Psk>,
         entropy: EntropySource,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
+        let mut port = im_radio::split::wrap(port);
         let start = |local: &IdentityKey| -> Result<(Initiator, Vec<u8>), UdpError> {
             Ok(match psk {
                 None => {
@@ -137,7 +138,7 @@ impl RadioLink {
     /// Like `accept`; `psk_of` gives the secret to use for a neighbour, and a
     /// neighbour for which `requires` is true is served only under it.
     pub fn accept_with(
-        mut port: Box<dyn RadioPort + Send>,
+        port: Box<dyn RadioPort + Send>,
         local: &IdentityKey,
         entropy: EntropySource,
         known: impl Fn(&[u8; 32]) -> Option<PeerId>,
@@ -145,6 +146,7 @@ impl RadioLink {
         requires: impl Fn(PeerId) -> bool,
         timeout: Duration,
     ) -> Result<Self, UdpError> {
+        let mut port = im_radio::split::wrap(port);
         let until = Instant::now() + timeout;
         while Instant::now() < until {
             let left = until.saturating_duration_since(Instant::now());

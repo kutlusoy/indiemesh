@@ -28,7 +28,11 @@ fn key(seed: u8) -> IdentityKey {
 }
 
 fn dongle(air: &Medium) -> Box<dyn RadioPort + Send> {
-    let mut d = Dongle::open(Soft::new(air, INFO)).unwrap();
+    dongle_of(air, INFO)
+}
+
+fn dongle_of(air: &Medium, info: Info) -> Box<dyn RadioPort + Send> {
+    let mut d = Dongle::open(Soft::new(air, info)).unwrap();
     d.set_region(Region::Eu868).unwrap();
     Box::new(d)
 }
@@ -49,9 +53,20 @@ fn fast() -> RouterConfig {
 
 #[test]
 fn nodes_join_over_radio_and_routes_form() {
+    join_with(INFO);
+}
+
+/// A radio with 51 octet frames (LoRa at a slow rate) cannot carry the 96 octet handshake
+/// message in one frame; the pieces layer makes the same join work.
+#[test]
+fn nodes_join_over_a_radio_with_tiny_frames() {
+    join_with(Info { mtu: 51, ..INFO });
+}
+
+fn join_with(info: Info) {
     let air = Medium::default();
     let (ka, kb) = (key(1), key(2));
-    let (pa, pb) = (dongle(&air), dongle(&air));
+    let (pa, pb) = (dongle_of(&air, info), dongle_of(&air, info));
     let (la, lb) = thread::scope(|s| {
         let accepted = s.spawn(|| RadioLink::accept(pb, &kb, entropy, lookup(&ka), WAIT));
         let a = RadioLink::connect(pa, &ka, kb.peer_id().unwrap(), entropy, WAIT).unwrap();
