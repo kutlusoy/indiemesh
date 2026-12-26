@@ -79,6 +79,27 @@ pub fn load(dir: &Path) -> State {
     }
 }
 
+/// On Windows only the current user keeps access to the file (Unix gets the mode 0600 at creation).
+fn restrict_to_owner(path: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        let user = std::env::var("USERNAME").map_err(|_| std::io::Error::other("no user name"))?;
+        let ok = std::process::Command::new("icacls")
+            .arg(path)
+            .args(["/inheritance:r", "/grant:r"])
+            .arg(format!("{user}:F"))
+            .stdout(std::process::Stdio::null())
+            .stderr(std::process::Stdio::null())
+            .status()?
+            .success();
+        if !ok {
+            return Err(std::io::Error::other("icacls refused"));
+        }
+    }
+    let _ = path;
+    Ok(())
+}
+
 fn write(path: &Path, key: &[u8; 32], new_only: bool) -> std::io::Result<()> {
     let mut options = std::fs::OpenOptions::new();
     options.write(true);
@@ -93,6 +114,7 @@ fn write(path: &Path, key: &[u8; 32], new_only: bool) -> std::io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(path)?;
+    restrict_to_owner(path)?;
     file.write_all(hex(key).as_bytes())?;
     file.write_all(b"\n")?;
     file.sync_all()

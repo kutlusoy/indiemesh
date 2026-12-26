@@ -1044,6 +1044,7 @@ fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
         options.mode(0o600);
     }
     let mut file = options.open(path)?;
+    im_simple::vault::restrict_to_owner(path)?;
     file.write_all(text.as_bytes())?;
     file.sync_all()
 }

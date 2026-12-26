@@ -113,3 +113,70 @@ fn two_secrets_under_one_key_do_not_open_as_each_other() {
     assert!(wrong.load().is_err());
     let _ = std::fs::remove_dir_all(dir);
 }
+
+/// A fake `security`: one entry per account, `-i` reads the add command from standard input.
+#[derive(Default)]
+struct FakeKeychain {
+    store: RefCell<HashMap<String, String>>,
+    calls: RefCell<Vec<String>>,
+}
+
+impl Run for FakeKeychain {
+    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(bool, Vec<u8>)> {
+        assert_eq!(program, "security");
+        self.calls.borrow_mut().push(args.join(" "));
+        let mut store = self.store.borrow_mut();
+        Ok(match args[0] {
+            "-i" => {
+                let line = String::from_utf8(input.to_vec()).unwrap();
+                let from = line.find(" -a ").unwrap() + 4;
+                let to = line.find(" -l ").unwrap();
+                let account = line[from + 1..to - 1]
+                    .replace("\\\"", "\"")
+                    .replace("\\\\", "\\");
+                let hex = line.trim().rsplit(' ').next().unwrap().to_string();
+                store.insert(account, hex);
+                (true, vec![])
+            }
+            "find-generic-password" => match store.get(args[4]) {
+                Some(v) => (true, format!("{v}\n").into_bytes()),
+                None => (false, vec![]),
+            },
+            _ => {
+                store.remove(args[4]);
+                (true, vec![])
+            }
+        })
+    }
+}
+
+#[test]
+fn the_keychain_stores_reads_and_clears_a_secret_and_keeps_it_out_of_the_arguments() {
+    let key = Keychain::with(
+        Path::new("/a \"b\""),
+        "update-secret",
+        FakeKeychain::default(),
+    );
+    assert_eq!(key.load().unwrap(), None);
+    key.save(&[0, 1, 0xfe, 0xff]).unwrap();
+    assert_eq!(
+        key.load().unwrap().as_deref(),
+        Some(&[0, 1, 0xfe, 0xff][..])
+    );
+    assert!(key
+        .runner
+        .calls
+        .borrow()
+        .iter()
+        .all(|call| !call.contains("0001feff")));
+    key.save(b"new").unwrap();
+    assert_eq!(key.load().unwrap().as_deref(), Some(&b"new"[..]));
+    key.clear().unwrap();
+    assert_eq!(key.load().unwrap(), None);
+}
+
+#[test]
+fn a_folder_name_with_a_line_break_cannot_be_used_for_the_keychain() {
+    let key = Keychain::with(Path::new("/a\nb"), "identity", FakeKeychain::default());
+    assert!(key.save(b"x").is_err());
+}

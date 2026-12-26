@@ -34,7 +34,11 @@ pub fn system_for(dir: &Path, kind: &'static str) -> Option<Box<dyn Vault + Send
     {
         Some(Box::new(SecretTool::new(dir, kind)))
     }
-    #[cfg(any(target_os = "macos", target_os = "android"))]
+    #[cfg(target_os = "macos")]
+    {
+        Some(Box::new(Keychain::new(dir, kind)))
+    }
+    #[cfg(target_os = "android")]
     {
         let _ = (dir, kind);
         None
@@ -150,6 +154,91 @@ impl Run for Process {
     }
 }
 
+/// The keychain of macOS through the command `security`. The secret is kept as hexadecimal text
+/// and goes through standard input to `security -i`, never through the argument list.
+pub struct Keychain<R: Run = Process> {
+    account: String,
+    kind: &'static str,
+    runner: R,
+}
+
+impl Keychain {
+    pub fn new(dir: &Path, kind: &'static str) -> Self {
+        Self::with(dir, kind, Process)
+    }
+}
+
+impl<R: Run> Keychain<R> {
+    pub fn with(dir: &Path, kind: &'static str, runner: R) -> Self {
+        Self {
+            account: dir.to_string_lossy().into_owned(),
+            kind,
+            runner,
+        }
+    }
+
+    fn quoted(text: &str) -> io::Result<String> {
+        if text.contains(['\n', '\r', '\0']) {
+            return Err(io::Error::other("the folder name cannot be used"));
+        }
+        Ok(format!(
+            "\"{}\"",
+            text.replace('\\', "\\\\").replace('"', "\\\"")
+        ))
+    }
+
+    fn service(&self) -> String {
+        format!("indiemesh-{}", self.kind)
+    }
+}
+
+impl<R: Run> Vault for Keychain<R> {
+    fn load(&self) -> io::Result<Option<Vec<u8>>> {
+        let (service, account) = (self.service(), &self.account);
+        let (ok, out) = self.runner.run(
+            "security",
+            &["find-generic-password", "-s", &service, "-a", account, "-w"],
+            b"",
+        )?;
+        if !ok {
+            return Ok(None);
+        }
+        let text = String::from_utf8_lossy(&out);
+        let text = text.trim();
+        if text.is_empty() || !text.len().is_multiple_of(2) || !text.is_ascii() {
+            return Ok(None);
+        }
+        (0..text.len() / 2)
+            .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16))
+            .collect::<Result<Vec<u8>, _>>()
+            .map(Some)
+            .map_err(|_| io::Error::other("the keychain entry is damaged"))
+    }
+
+    fn save(&self, secret: &[u8]) -> io::Result<()> {
+        let hex: String = secret.iter().map(|b| format!("{b:02x}")).collect();
+        let command = format!(
+            "add-generic-password -U -s {} -a {} -l \"IndieMesh\" -w {hex}\n",
+            Self::quoted(&self.service())?,
+            Self::quoted(&self.account)?
+        );
+        let (ok, _) = self.runner.run("security", &["-i"], command.as_bytes())?;
+        ok.then_some(())
+            .ok_or_else(|| io::Error::other("the keychain refused the secret"))
+    }
+
+    fn clear(&self) -> io::Result<()> {
+        let (service, account) = (self.service(), &self.account);
+        self.runner
+            .run(
+                "security",
+                &["delete-generic-password", "-s", &service, "-a", account],
+                b"",
+            )
+            .map(|_| ())
+    }
+}
+
 /// The Secret Service of the desktop (GNOME Keyring, KWallet) through the
 /// command `secret-tool`. The secret goes through standard input, never
 /// through the argument list.
@@ -200,6 +289,27 @@ impl<R: Run> Vault for SecretTool<R> {
         args.extend(self.attributes());
         self.runner.run("secret-tool", &args, b"").map(|_| ())
     }
+}
+
+/// Leaves only the current Windows user with access to `path`: inherited rights go, the user gets
+/// full control. Other systems already made the file private with the mode 0600.
+pub fn restrict_to_owner(path: &Path) -> io::Result<()> {
+    #[cfg(windows)]
+    {
+        let user = std::env::var("USERNAME").map_err(|_| io::Error::other("no user name"))?;
+        let status = Command::new("icacls")
+            .arg(path)
+            .args(["/inheritance:r", "/grant:r"])
+            .arg(format!("{user}:F"))
+            .stdout(Stdio::null())
+            .stderr(Stdio::null())
+            .status()?;
+        if !status.success() {
+            return Err(io::Error::other("icacls refused"));
+        }
+    }
+    let _ = path;
+    Ok(())
 }
 
 #[cfg(windows)]

@@ -75,7 +75,7 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] Contact permissions: choose a contact, switch "May forward traffic for me" on, close the app and open it again: the switch is still on. Off again: the contact is not used as a relay.
 - [ ] Recent events: connect to a node, then see "connected to ..." at the top of the list; close the link on the other side and see "link closed".
 - [ ] Updates (PC with an owner secret): the state shows `idle` with the version; with automatic updates off and an announcement in reach it shows the newer version and a button to fetch; Windows, macOS and Android show only the reminder, without the switch.
-- [ ] Owner secret: on Android and a PC, choose an image with "Choose file" and authorize it; restart the program and the secret is still there (Android: sealed under the device key, Windows: DPAPI, Linux: Secret Service, macOS: private file).
+- [ ] Owner secret: on Android and a PC, choose an image with "Choose file" and authorize it; restart the program and the secret is still there (Android: sealed under the device key, Windows: DPAPI, Linux: Secret Service, macOS: Keychain; the file `update.secret` of the flasher: on Windows only your account in its security tab).
 - [ ] Versions: the connection list shows the version behind each neighbour (`v0.1.0`), also for a standalone board once it has linked.
 
 ## 8b. ESP32 boards and the flasher
