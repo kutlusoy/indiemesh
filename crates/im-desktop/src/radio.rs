@@ -123,7 +123,8 @@ fn open(name: &str) -> Option<Port> {
     if dongle.info().class == ESP_NOW {
         dongle.set_region(Region::Open).ok()?;
     }
-    Some(Box::new(dongle))
+    // A radio with small frames shows a bigger MTU (pieces), for the beacons as for the links.
+    Some(im_radio::split::wrap(Box::new(dongle)))
 }
 
 /// Finds a dongle: the port named by `want`, else the first USB serial port

@@ -369,6 +369,7 @@ name = "im-relay"
 version = "0.1.0"
 dependencies = [
  "im-core",
+ "im-radio",
  "im-route",
  "im-session",
  "im-update",

@@ -41,7 +41,11 @@ fn key(seed: u8) -> IdentityKey {
 }
 
 fn dongle(air: &Medium) -> Box<dyn RadioPort + Send> {
-    let mut d = Dongle::open(Soft::new(air, INFO)).unwrap();
+    dongle_of(air, INFO)
+}
+
+fn dongle_of(air: &Medium, info: Info) -> Box<dyn RadioPort + Send> {
+    let mut d = Dongle::open(Soft::new(air, info)).unwrap();
     d.set_region(Region::Open).unwrap();
     Box::new(d)
 }
@@ -97,12 +101,8 @@ fn beacon(of: &IdentityKey) -> Vec<u8> {
 
 /// Joins a node to the relay the way the program on a PC does: a beacon, then the smaller
 /// identity opens the session.
-fn join(
-    node: &mut Node,
-    mut port: Box<dyn RadioPort + Send>,
-    mine: &IdentityKey,
-    relay: &IdentityKey,
-) {
+fn join(node: &mut Node, port: Box<dyn RadioPort + Send>, mine: &IdentityKey, relay: &IdentityKey) {
+    let mut port = im_radio::split::wrap(port);
     let (me, other) = (mine.peer_id().unwrap(), relay.peer_id().unwrap());
     port.send(&beacon(mine)).unwrap();
     if me.as_bytes() < other.as_bytes() {
@@ -117,16 +117,25 @@ fn join(
 #[test]
 fn routes_form_across_a_relay_that_runs_alone() {
     for seed in 3..9 {
-        across(seed);
+        across(seed, INFO);
     }
 }
 
-fn across(seed: u8) {
+/// The same with 51 octet frames: relay and nodes cut every message into pieces and put them
+/// together (the relay with `im_relay::split`, the nodes with `im_radio::split`).
+#[test]
+fn routes_form_across_a_relay_over_tiny_frames() {
+    for seed in [3, 4] {
+        across(seed, Info { mtu: 51, ..INFO });
+    }
+}
+
+fn across(seed: u8, info: Info) {
     let air = Medium::default();
     let (ka, kb, kr) = (key(1), key(2), key(seed));
     let status = Arc::new(Mutex::new((0usize, State::Alone)));
     let stop = Arc::new(AtomicBool::new(false));
-    let relay_port = Port(dongle(&air));
+    let relay_port = im_relay::split::Split::new(Port(dongle_of(&air, info)));
     let handle = {
         let (status, stop, kr) = (status.clone(), stop.clone(), key(seed));
         thread::spawn(move || {
@@ -144,8 +153,8 @@ fn across(seed: u8) {
         Node::new(key(1), Config::default()).unwrap(),
         Node::new(key(2), Config::default()).unwrap(),
     );
-    join(&mut a, dongle(&air), &ka, &kr);
-    join(&mut b, dongle(&air), &kb, &kr);
+    join(&mut a, dongle_of(&air, info), &ka, &kr);
+    join(&mut b, dongle_of(&air, info), &kb, &kr);
     a.enable_routing(fast()).unwrap();
     b.enable_routing(fast()).unwrap();
     let (ida, idb) = (a.dest_id(), b.dest_id());

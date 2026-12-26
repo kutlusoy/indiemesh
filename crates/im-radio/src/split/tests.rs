@@ -59,8 +59,8 @@ fn a_lost_piece_loses_the_message_and_nothing_else() {
     heard.remove(1);
     let got: Vec<Vec<u8>> = heard
         .into_iter()
-        .filter_map(|f| hear.take(f))
-        .map(|r| r.data)
+        .filter_map(|f| hear.pieces.take(&f.data, f.rssi, f.snr))
+        .map(|r| r.0)
         .collect();
     assert_eq!(got, vec![second]);
 }
@@ -74,11 +74,7 @@ fn damaged_pieces_are_dropped_and_a_flood_stays_bounded() {
         d.set_region(Region::Open).unwrap();
         d
     }));
-    let frame = |data: Vec<u8>| Received {
-        rssi: 0,
-        snr: 0,
-        data,
-    };
+    let frame = |data: Vec<u8>| data;
     for bad in [
         vec![],
         vec![1],
@@ -88,12 +84,12 @@ fn damaged_pieces_are_dropped_and_a_flood_stays_bounded() {
         vec![1, 0x02],
         vec![1, 0x92, 9],
     ] {
-        assert!(hear.take(frame(bad)).is_none());
+        assert!(hear.pieces.take(&frame(bad), 0, 0).is_none());
     }
     for id in 0..50u8 {
-        assert!(hear.take(frame(vec![id, 0x03, 7])).is_none());
+        assert!(hear.pieces.take(&frame(vec![id, 0x03, 7]), 0, 0).is_none());
     }
-    assert!(hear.open.len() <= OPEN);
+    assert!(hear.pieces.open() <= crate::pieces::OPEN);
     let _ = a.send(&[1, 2, 3]);
 }
 

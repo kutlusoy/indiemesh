@@ -16,6 +16,7 @@
 extern crate alloc;
 
 pub mod frame;
+pub mod pieces;
 #[cfg(feature = "std")]
 pub mod soft;
 #[cfg(feature = "std")]
