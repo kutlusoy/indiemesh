@@ -231,6 +231,16 @@
     <string name="expert_update_installed" formatted="false">已安装。程序将重新启动。</string>
     <string name="expert_update_notice" formatted="false">有较新的版本。请从项目页面获取:</string>
     <string name="expert_update_carrying" formatted="false">正在传给附近的设备:</string>
+    <string name="expert_owner_title" formatted="false">中继更新（所有者）</string>
+    <string name="expert_owner_hint" formatted="false">只有你用更新密钥授权过的更新，你的中继才会接受。密钥只需创建或导入一次，在刷写工具中使用同一个，并妥善备份：丢失或更改后，每个中继都必须重新刷写。授权后，固件会立即提供给附近的所有设备。</string>
+    <string name="expert_owner_none" formatted="false">还没有更新密钥。</string>
+    <string name="expert_owner_secret" formatted="false">密钥指纹：</string>
+    <string name="expert_owner_generate" formatted="false">创建密钥</string>
+    <string name="expert_owner_import" formatted="false">导入密钥</string>
+    <string name="expert_owner_reveal" formatted="false">显示密钥</string>
+    <string name="expert_owner_file" formatted="false">固件文件（路径）</string>
+    <string name="expert_owner_target" formatted="false">芯片、开发板、版本，例如：esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">授权并提供</string>
     <string name="expert_trust_title" formatted="false">联系人可以为你做什么</string>
     <string name="expert_trust_hint" formatted="false">只有你来决定,不会通知任何人。联系人始终可以给你发消息。</string>
     <string name="expert_trust_relay" formatted="false">可以为我转发流量</string>

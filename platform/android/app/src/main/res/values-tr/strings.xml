@@ -231,6 +231,16 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_update_installed" formatted="false">Kuruldu. Program yeniden başlıyor.</string>
     <string name="expert_update_notice" formatted="false">Daha yeni bir sürüm var. Proje sayfasından edinin:</string>
     <string name="expert_update_carrying" formatted="false">Yakındaki cihazlara taşınıyor:</string>
+    <string name="expert_owner_title" formatted="false">Röle güncellemeleri (sahip)</string>
+    <string name="expert_owner_hint" formatted="false">Rölelerin bir güncellemeyi yalnızca güncelleme sırrınla onayladıysan kabul eder. Sırrı bir kez oluştur veya içe aktar, flaşlayıcıda aynısını kullan ve güvenli bir kopyasını sakla: kaybolursa ya da değişirse her röle yeniden flaşlanmalıdır. Onaylayınca yazılım hemen yakındaki her şeye sunulur.</string>
+    <string name="expert_owner_none" formatted="false">Henüz güncelleme sırrı yok.</string>
+    <string name="expert_owner_secret" formatted="false">Sır parmak izi:</string>
+    <string name="expert_owner_generate" formatted="false">Sır oluştur</string>
+    <string name="expert_owner_import" formatted="false">Sırrı içe aktar</string>
+    <string name="expert_owner_reveal" formatted="false">Sırrı göster</string>
+    <string name="expert_owner_file" formatted="false">Yazılım dosyası (yol)</string>
+    <string name="expert_owner_target" formatted="false">Çip, kart, sürüm, örneğin: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Onayla ve sun</string>
     <string name="expert_trust_title" formatted="false">Kişilerin senin için yapabilecekleri</string>
     <string name="expert_trust_hint" formatted="false">Bunu yalnızca sen belirlersin, kimseye haber verilmez. Bir kişi her zaman sana mesaj yollayabilir.</string>
     <string name="expert_trust_relay" formatted="false">Benim için trafiği iletebilir</string>

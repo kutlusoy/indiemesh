@@ -231,6 +231,16 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="expert_update_installed" formatted="false">Instalado. El programa se reinicia.</string>
     <string name="expert_update_notice" formatted="false">Hay una versión más nueva. Consíguela en la página del proyecto:</string>
     <string name="expert_update_carrying" formatted="false">Se lleva a dispositivos cercanos:</string>
+    <string name="expert_owner_title" formatted="false">Actualizaciones de relés (propietario)</string>
+    <string name="expert_owner_hint" formatted="false">Tus relés solo aceptan una actualización si la autorizaste con tu secreto de actualización. Crea o importa el secreto una vez, usa el mismo en el flasheador y guarda una copia segura: si se pierde o cambia, hay que flashear de nuevo cada relé. Al autorizar, el firmware se ofrece de inmediato a todo lo cercano.</string>
+    <string name="expert_owner_none" formatted="false">Aún no hay secreto de actualización.</string>
+    <string name="expert_owner_secret" formatted="false">Huella del secreto:</string>
+    <string name="expert_owner_generate" formatted="false">Crear secreto</string>
+    <string name="expert_owner_import" formatted="false">Importar secreto</string>
+    <string name="expert_owner_reveal" formatted="false">Mostrar secreto</string>
+    <string name="expert_owner_file" formatted="false">Archivo de firmware (ruta)</string>
+    <string name="expert_owner_target" formatted="false">Chip, placa, versión, por ejemplo: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Autorizar y ofrecer</string>
     <string name="expert_trust_title" formatted="false">Lo que tus contactos pueden hacer por ti</string>
     <string name="expert_trust_hint" formatted="false">Solo tú decides esto, nadie lo sabe. Un contacto siempre puede enviarte mensajes.</string>
     <string name="expert_trust_relay" formatted="false">Puede reenviar tráfico por mí</string>

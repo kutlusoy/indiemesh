@@ -231,6 +231,16 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_update_installed" formatted="false">Geïnstalleerd. Het programma start opnieuw.</string>
     <string name="expert_update_notice" formatted="false">Er is een nieuwere versie. Haal ze op de projectpagina:</string>
     <string name="expert_update_carrying" formatted="false">Wordt doorgegeven aan apparaten in de buurt:</string>
+    <string name="expert_owner_title" formatted="false">Relay-updates (eigenaar)</string>
+    <string name="expert_owner_hint" formatted="false">Je relays nemen een update alleen aan als je die met je updategeheim hebt goedgekeurd. Maak of importeer het geheim één keer, gebruik hetzelfde in de flasher en bewaar een veilige kopie: bij verlies of wijziging moet elk relay opnieuw worden geflasht. Bij goedkeuren wordt de firmware meteen aan alles in de buurt aangeboden.</string>
+    <string name="expert_owner_none" formatted="false">Nog geen updategeheim.</string>
+    <string name="expert_owner_secret" formatted="false">Vingerafdruk van het geheim:</string>
+    <string name="expert_owner_generate" formatted="false">Geheim maken</string>
+    <string name="expert_owner_import" formatted="false">Geheim importeren</string>
+    <string name="expert_owner_reveal" formatted="false">Geheim tonen</string>
+    <string name="expert_owner_file" formatted="false">Firmwarebestand (pad)</string>
+    <string name="expert_owner_target" formatted="false">Chip, board, versie, bijvoorbeeld: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Goedkeuren en aanbieden</string>
     <string name="expert_trust_title" formatted="false">Wat contacten voor je mogen doen</string>
     <string name="expert_trust_hint" formatted="false">Alleen jij beslist, niemand hoort het. Een contact kan je altijd berichten sturen.</string>
     <string name="expert_trust_relay" formatted="false">Mag verkeer voor mij doorsturen</string>

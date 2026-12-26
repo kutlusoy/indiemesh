@@ -2118,6 +2118,7 @@ public final class SimpleActivity extends Activity {
         });
         socksSection(tile(page));
         updateSection(tile(page));
+        ownerSection(tile(page));
         trustSection(tile(page));
 
         LinearLayout limitsTile = tile(page, "expert.limits.title", "expert.limits.hint");
@@ -2353,6 +2354,40 @@ public final class SimpleActivity extends Activity {
             installNow.setTag(answer.field("file"));
             installNow.setVisibility("ready".equals(updateKind) ? View.VISIBLE : View.GONE);
         });
+    }
+
+    /** The update secret of the owner and the authorization of firmware for the owner's relays. */
+    private void ownerSection(LinearLayout page) {
+        title(page, t("expert.owner.title"));
+        hint(page, t("expert.owner.hint"));
+        TextView state = text(page, t("expert.owner.none"));
+        state.setTextColor(muted());
+        EditText secret = field(page, t("expert.owner.import"), false);
+        Runnable refresh = () -> ask(() -> SimpleHost.get().ask("owner-secret"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            String fp = answer.field("fingerprint");
+            state.setText(fp == null || fp.isEmpty() ? t("expert.owner.none") : t("expert.owner.secret") + " " + fp);
+        });
+        refresh.run();
+        style(button(page, t("expert.owner.generate"), v ->
+                ask(() -> SimpleHost.get().ask("owner-secret-new"), answer -> { note(answer); refresh.run(); })), true);
+        style(button(page, t("expert.owner.import"), v -> {
+            String hex = secret.getText().toString().trim();
+            secret.setText("");
+            ask(() -> SimpleHost.get().ask("owner-secret-import", hex), answer -> { note(answer); refresh.run(); });
+        }), false);
+        style(button(page, t("expert.owner.reveal"), v ->
+                ask(() -> SimpleHost.get().ask("owner-secret-reveal"), answer -> {
+                    if (answer != null) state.setText(t("expert.owner.reveal") + ": " + answer.field("secret"));
+                })), false);
+        EditText file = field(page, t("expert.owner.file"), false);
+        EditText target = field(page, t("expert.owner.target"), false);
+        style(button(page, t("expert.owner.authorize"), v -> {
+            String[] parts = target.getText().toString().trim().split("\\s+");
+            if (parts.length != 3) return;
+            String path = file.getText().toString().trim();
+            ask(() -> SimpleHost.get().ask("owner-authorize", path, parts[0], parts[1], parts[2]), this::note);
+        }), true);
     }
 
     private static final String INSTALL_RESULT = "com.kutlusoy.indiemesh.INSTALL_RESULT";

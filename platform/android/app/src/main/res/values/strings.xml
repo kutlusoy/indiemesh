@@ -231,6 +231,16 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_update_installed" formatted="false">Installed. The program restarts.</string>
     <string name="expert_update_notice" formatted="false">A newer version is available. Get it from the project page:</string>
     <string name="expert_update_carrying" formatted="false">Carried to devices nearby:</string>
+    <string name="expert_owner_title" formatted="false">Relay updates (owner)</string>
+    <string name="expert_owner_hint" formatted="false">Your relays take an update only if you authorized it with your update secret. Make or import the secret once, use the same one in the flasher, and keep a safe copy: if it is lost or changed, every relay must be flashed again. Authorizing offers the firmware to everything nearby at once.</string>
+    <string name="expert_owner_none" formatted="false">No update secret yet.</string>
+    <string name="expert_owner_secret" formatted="false">Secret fingerprint:</string>
+    <string name="expert_owner_generate" formatted="false">Make secret</string>
+    <string name="expert_owner_import" formatted="false">Import secret</string>
+    <string name="expert_owner_reveal" formatted="false">Show secret</string>
+    <string name="expert_owner_file" formatted="false">Firmware file (path)</string>
+    <string name="expert_owner_target" formatted="false">Chip, board, version, for example: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Authorize and offer</string>
     <string name="expert_trust_title" formatted="false">What contacts may do for you</string>
     <string name="expert_trust_hint" formatted="false">Only you decide this, nobody is told. A contact can always send you messages.</string>
     <string name="expert_trust_relay" formatted="false">May forward traffic for me</string>

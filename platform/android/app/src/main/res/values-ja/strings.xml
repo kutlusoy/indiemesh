@@ -231,6 +231,16 @@
     <string name="expert_update_installed" formatted="false">インストールしました。プログラムを再起動します。</string>
     <string name="expert_update_notice" formatted="false">新しいバージョンがあります。プロジェクトのページから入手してください:</string>
     <string name="expert_update_carrying" formatted="false">近くの機器へ渡しています:</string>
+    <string name="expert_owner_title" formatted="false">リレーの更新（所有者）</string>
+    <string name="expert_owner_hint" formatted="false">リレーは、あなたの更新シークレットで承認した更新だけを受け入れます。シークレットは一度作成または取り込み、フラッシャーでも同じものを使い、安全な控えを保管してください。紛失または変更すると、すべてのリレーを書き直す必要があります。承認すると、ファームウェアはすぐ近くのすべてに提供されます。</string>
+    <string name="expert_owner_none" formatted="false">更新シークレットはまだありません。</string>
+    <string name="expert_owner_secret" formatted="false">シークレットのフィンガープリント：</string>
+    <string name="expert_owner_generate" formatted="false">シークレットを作成</string>
+    <string name="expert_owner_import" formatted="false">シークレットを取り込む</string>
+    <string name="expert_owner_reveal" formatted="false">シークレットを表示</string>
+    <string name="expert_owner_file" formatted="false">ファームウェアファイル（パス）</string>
+    <string name="expert_owner_target" formatted="false">チップ、ボード、バージョン（例：esp32-c3 0 0.1.1）</string>
+    <string name="expert_owner_authorize" formatted="false">承認して提供</string>
     <string name="expert_trust_title" formatted="false">連絡先に許可すること</string>
     <string name="expert_trust_hint" formatted="false">決めるのはあなただけで、相手には伝わりません。連絡先はいつでもメッセージを送れます。</string>
     <string name="expert_trust_relay" formatted="false">通信の中継を許可</string>

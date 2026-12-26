@@ -821,6 +821,41 @@ QWidget *MainWindow::buildSettings() {
         QString a;
         if (client_.request({QStringLiteral("update-approve")}, &a)) notify(ControlClient::parseNote(a));
     });
+    ownTitle_ = label(true);
+    ownHint_ = label();
+    ownState_ = label();
+    ownSecret_ = new QLineEdit;
+    ownFile_ = new QLineEdit;
+    ownTarget_ = new QLineEdit;
+    ownGenerate_ = new QPushButton;
+    ownImport_ = new QPushButton;
+    ownReveal_ = new QPushButton;
+    ownAuthorize_ = new QPushButton;
+    connect(ownGenerate_, &QPushButton::clicked, this, [this] {
+        QString a;
+        ownState_->setProperty("shown", false);
+        if (client_.request({QStringLiteral("owner-secret-new")}, &a)) notify(ControlClient::parseNote(a));
+    });
+    connect(ownImport_, &QPushButton::clicked, this, [this] {
+        QString a;
+        ownState_->setProperty("shown", false);
+        if (client_.request({QStringLiteral("owner-secret-import"), ownSecret_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
+        ownSecret_->clear();
+    });
+    connect(ownReveal_, &QPushButton::clicked, this, [this] {
+        QString a;
+        if (!client_.request({QStringLiteral("owner-secret-reveal")}, &a)) return;
+        for (const QString &line : a.split(QLatin1Char('\n'))) {
+            const QStringList f = line.split(QLatin1Char('\t'));
+            if (f.size() == 2 && f.at(0) == QLatin1String("secret")) ownState_->setProperty("shown", true), ownState_->setText(strings_.get(QStringLiteral("expert.owner.reveal")) + QStringLiteral(": ") + f.at(1));
+        }
+    });
+    connect(ownAuthorize_, &QPushButton::clicked, this, [this] {
+        const QStringList parts = ownTarget_->text().trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
+        if (parts.size() != 3) return;
+        QString a;
+        if (client_.request({QStringLiteral("owner-authorize"), ownFile_->text().trimmed(), parts.at(0), parts.at(1), parts.at(2)}, &a)) notify(ControlClient::parseNote(a));
+    });
     logTitle_ = label(true);
     logView_ = new QPlainTextEdit;
     logView_->setReadOnly(true);
@@ -863,6 +898,7 @@ QWidget *MainWindow::buildSettings() {
                        static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_),
                        static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubState_), static_cast<QWidget *>(pubSave_),
                        static_cast<QWidget *>(updTitle_), static_cast<QWidget *>(updHint_), static_cast<QWidget *>(updAuto_), static_cast<QWidget *>(updState_), static_cast<QWidget *>(updFetch_), static_cast<QWidget *>(updInstall_),
+                       static_cast<QWidget *>(ownTitle_), static_cast<QWidget *>(ownHint_), static_cast<QWidget *>(ownState_), static_cast<QWidget *>(ownSecret_), static_cast<QWidget *>(ownGenerate_), static_cast<QWidget *>(ownImport_), static_cast<QWidget *>(ownReveal_), static_cast<QWidget *>(ownFile_), static_cast<QWidget *>(ownTarget_), static_cast<QWidget *>(ownAuthorize_),
                        static_cast<QWidget *>(trustTitle_), static_cast<QWidget *>(trustHint_), static_cast<QWidget *>(trustWho_), static_cast<QWidget *>(trustRelay_),
                        static_cast<QWidget *>(trustGateway_), static_cast<QWidget *>(logTitle_), static_cast<QWidget *>(logView_)})
         svcLayout->addWidget(w);
@@ -1106,6 +1142,15 @@ void MainWindow::applyTexts() {
     updAuto_->setText(t("expert.update.auto"));
     updFetch_->setText(t("expert.update.approve"));
     updInstall_->setText(t("expert.update.install"));
+    ownTitle_->setText(t("expert.owner.title"));
+    ownHint_->setText(t("expert.owner.hint"));
+    ownGenerate_->setText(t("expert.owner.generate"));
+    ownImport_->setText(t("expert.owner.import"));
+    ownReveal_->setText(t("expert.owner.reveal"));
+    ownAuthorize_->setText(t("expert.owner.authorize"));
+    ownSecret_->setPlaceholderText(t("expert.owner.import"));
+    ownFile_->setPlaceholderText(t("expert.owner.file"));
+    ownTarget_->setPlaceholderText(t("expert.owner.target"));
     logTitle_->setText(t("expert.log.title"));
     trustTitle_->setText(t("expert.trust.title"));
     trustHint_->setText(t("expert.trust.hint"));
@@ -1265,6 +1310,15 @@ void MainWindow::refresh() {
                 updFetch_->setVisible(kind == QLatin1String("available"));
                 updInstall_->setVisible(kind == QLatin1String("ready"));
             }
+        }
+        QString ownAnswer;
+        if (!ownState_->property("shown").toBool() && client_.request({QStringLiteral("owner-secret")}, &ownAnswer)) {
+            QString fingerprint;
+            for (const QString &line : ownAnswer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() == 2 && f.at(0) == QLatin1String("fingerprint")) fingerprint = f.at(1);
+            }
+            ownState_->setText(fingerprint.isEmpty() ? strings_.get(QStringLiteral("expert.owner.none")) : strings_.get(QStringLiteral("expert.owner.secret")) + QLatin1Char(' ') + fingerprint);
         }
         QString trustAnswer;
         if (!trustWho_->hasFocus() && !trustRelay_->hasFocus() && !trustGateway_->hasFocus() && client_.request({QStringLiteral("trust")}, &trustAnswer)) {

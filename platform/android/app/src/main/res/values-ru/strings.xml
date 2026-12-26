@@ -231,6 +231,16 @@
     <string name="expert_update_installed" formatted="false">Установлено. Программа перезапустится.</string>
     <string name="expert_update_notice" formatted="false">Доступна более новая версия. Скачайте её на странице проекта:</string>
     <string name="expert_update_carrying" formatted="false">Передаётся устройствам рядом:</string>
+    <string name="expert_owner_title" formatted="false">Обновления ретрансляторов (владелец)</string>
+    <string name="expert_owner_hint" formatted="false">Ваши ретрансляторы принимают обновление только если вы разрешили его своим секретом обновления. Создайте или импортируйте секрет один раз, используйте тот же во флешере и храните надёжную копию: при потере или смене каждый ретранслятор придётся прошить заново. При разрешении прошивка сразу предлагается всем поблизости.</string>
+    <string name="expert_owner_none" formatted="false">Секрета обновления ещё нет.</string>
+    <string name="expert_owner_secret" formatted="false">Отпечаток секрета:</string>
+    <string name="expert_owner_generate" formatted="false">Создать секрет</string>
+    <string name="expert_owner_import" formatted="false">Импортировать секрет</string>
+    <string name="expert_owner_reveal" formatted="false">Показать секрет</string>
+    <string name="expert_owner_file" formatted="false">Файл прошивки (путь)</string>
+    <string name="expert_owner_target" formatted="false">Чип, плата, версия, например: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Разрешить и предложить</string>
     <string name="expert_trust_title" formatted="false">Что контакты могут делать для вас</string>
     <string name="expert_trust_hint" formatted="false">Решаете только вы, никого не уведомляют. Контакт всегда может писать вам.</string>
     <string name="expert_trust_relay" formatted="false">Может пересылать мой трафик</string>

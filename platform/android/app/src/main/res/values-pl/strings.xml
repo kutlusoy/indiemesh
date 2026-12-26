@@ -231,6 +231,16 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_update_installed" formatted="false">Zainstalowano. Program uruchomi się ponownie.</string>
     <string name="expert_update_notice" formatted="false">Dostępna jest nowsza wersja. Pobierz ją ze strony projektu:</string>
     <string name="expert_update_carrying" formatted="false">Przekazywane urządzeniom w pobliżu:</string>
+    <string name="expert_owner_title" formatted="false">Aktualizacje przekaźników (właściciel)</string>
+    <string name="expert_owner_hint" formatted="false">Twoje przekaźniki przyjmują aktualizację tylko wtedy, gdy autoryzowałeś ją swoim sekretem aktualizacji. Utwórz lub zaimportuj sekret raz, użyj tego samego we flasherze i zachowaj bezpieczną kopię: po utracie lub zmianie każdy przekaźnik trzeba wgrać od nowa. Autoryzacja od razu oferuje firmware wszystkiemu w pobliżu.</string>
+    <string name="expert_owner_none" formatted="false">Brak jeszcze sekretu aktualizacji.</string>
+    <string name="expert_owner_secret" formatted="false">Odcisk sekretu:</string>
+    <string name="expert_owner_generate" formatted="false">Utwórz sekret</string>
+    <string name="expert_owner_import" formatted="false">Importuj sekret</string>
+    <string name="expert_owner_reveal" formatted="false">Pokaż sekret</string>
+    <string name="expert_owner_file" formatted="false">Plik firmware (ścieżka)</string>
+    <string name="expert_owner_target" formatted="false">Układ, płytka, wersja, na przykład: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Autoryzuj i oferuj</string>
     <string name="expert_trust_title" formatted="false">Co kontakty mogą dla ciebie robić</string>
     <string name="expert_trust_hint" formatted="false">Decydujesz tylko ty, nikt nie jest informowany. Kontakt zawsze może pisać do ciebie.</string>
     <string name="expert_trust_relay" formatted="false">Może przekazywać mój ruch</string>

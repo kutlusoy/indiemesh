@@ -231,6 +231,16 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_update_installed" formatted="false">Installiert. Das Programm startet neu.</string>
     <string name="expert_update_notice" formatted="false">Eine neuere Version ist verfügbar. Hol sie dir von der Projektseite:</string>
     <string name="expert_update_carrying" formatted="false">Wird an Geräte in der Nähe weitergegeben:</string>
+    <string name="expert_owner_title" formatted="false">Relay-Updates (Besitzer)</string>
+    <string name="expert_owner_hint" formatted="false">Deine Relays nehmen ein Update nur an, wenn du es mit deinem Update-Geheimnis freigegeben hast. Erzeuge oder importiere das Geheimnis einmal, nimm im Flasher dasselbe und bewahre eine sichere Kopie auf: Geht es verloren oder wird es geändert, muss jedes Relay neu geflasht werden. Beim Freigeben wird die Firmware sofort allen in der Nähe angeboten.</string>
+    <string name="expert_owner_none" formatted="false">Noch kein Update-Geheimnis.</string>
+    <string name="expert_owner_secret" formatted="false">Fingerabdruck des Geheimnisses:</string>
+    <string name="expert_owner_generate" formatted="false">Geheimnis erzeugen</string>
+    <string name="expert_owner_import" formatted="false">Geheimnis importieren</string>
+    <string name="expert_owner_reveal" formatted="false">Geheimnis anzeigen</string>
+    <string name="expert_owner_file" formatted="false">Firmware-Datei (Pfad)</string>
+    <string name="expert_owner_target" formatted="false">Chip, Board, Version, zum Beispiel: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Freigeben und anbieten</string>
     <string name="expert_trust_title" formatted="false">Was Kontakte für dich tun dürfen</string>
     <string name="expert_trust_hint" formatted="false">Das entscheidest nur du, niemand wird informiert. Ein Kontakt kann dir immer Nachrichten schicken.</string>
     <string name="expert_trust_relay" formatted="false">Darf Datenverkehr für mich weiterleiten</string>
