@@ -349,6 +349,8 @@ pub struct Node {
     psk_changed: bool,
     /// Contacts with a secret that last met this node in a plain session.
     unpaired: HashSet<PeerId>,
+    /// Secrets of radio sessions to renew once the peer has proved the session.
+    unconfirmed: HashMap<PeerId, (Option<Psk>, Option<Psk>)>,
 }
 
 struct UdpServer {
@@ -411,6 +413,7 @@ impl Node {
             strict_psk: true,
             psk_changed: false,
             unpaired: HashSet::new(),
+            unconfirmed: HashMap::new(),
         })
     }
 
@@ -533,6 +536,27 @@ impl Node {
         let id = self.add_from(Link::Tcp(Box::new(link)), Some(false), remote)?;
         self.note_remote(id, remote);
         Ok(id)
+    }
+
+    fn settle_radio_secrets(&mut self) {
+        if self.unconfirmed.is_empty() {
+            return;
+        }
+        let live: HashMap<PeerId, bool> = self
+            .peers
+            .iter()
+            .map(|p| (p.id, p.link.confirmed()))
+            .collect();
+        let pending = std::mem::take(&mut self.unconfirmed);
+        for (peer, (used, next)) in pending {
+            match live.get(&peer) {
+                Some(true) => self.renew_or_bind_psk(peer, used, next),
+                Some(false) => {
+                    self.unconfirmed.insert(peer, (used, next));
+                }
+                None => {}
+            }
+        }
     }
 
     /// A contact that has a shared secret came plain and was refused: it asks to pair again.
@@ -723,7 +747,14 @@ impl Node {
             timeout,
         )?;
         let used = link.next_psk().map(|_| held.or(pairing)).unwrap_or(None);
-        self.renew_or_bind_psk(peer, used, link.next_psk());
+        // The responder of the compact handshake is done before the caller proved the secret:
+        // the secret moves on only once a valid record has arrived.
+        match link.next_psk() {
+            Some(next) => {
+                self.unconfirmed.insert(peer, (used, Some(next)));
+            }
+            None => self.renew_or_bind_psk(peer, used, None),
+        }
         self.attach_radio(link)
     }
 
@@ -1261,6 +1292,7 @@ impl Node {
                 index += 1;
             }
         }
+        self.settle_radio_secrets();
         self.flush_server();
         self.route_step();
         self.events.drain(..).collect()

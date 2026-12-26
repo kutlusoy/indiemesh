@@ -174,6 +174,12 @@ impl RadioLink {
         self.next_psk
     }
 
+    /// Whether the other side has proved the session: it sent a valid record. An initiator
+    /// is confirmed from the start (it opened the reply), a responder with the first record.
+    pub fn confirmed(&self) -> bool {
+        self.repeat.is_none()
+    }
+
     pub fn peer(&self) -> PeerId {
         self.session.peer()
     }

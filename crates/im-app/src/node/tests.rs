@@ -877,6 +877,57 @@ mod routing {
         assert_ne!(nodes[0].psk_state()[0].1, secret);
     }
 
+    /// A asks C for a routed session. `prepare` sets up the secrets and returns the one A names
+    /// for C (none: a plain call). True if the session was refused on both sides.
+    fn routed_refused(prepare: impl Fn(&mut [Node; 3]) -> Option<[u8; 32]>) -> bool {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].peer_id(), nodes[2].peer_id());
+        if let Some(secret) = prepare(&mut nodes) {
+            nodes[0].set_psk(c, secret);
+        }
+        nodes[2].accept_routed(|_| true);
+        let dest = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&dest)));
+        nodes[0].connect_routed(dest, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        let refused =
+            !events[0].contains(&Event::Connected(c)) && !events[2].contains(&Event::Connected(a));
+        assert_eq!(refused, !nodes[0].peers().any(|p| p == c));
+        refused
+    }
+
+    #[test]
+    fn a_routed_session_needs_the_secret_of_the_contact_that_calls() {
+        let other = key(7).peer_id().unwrap();
+        // C holds a secret for A and one for somebody else; A names the other one.
+        assert!(routed_refused(|n| {
+            let a = n[0].peer_id();
+            n[2].set_psk(a, [9; 32]);
+            n[2].set_psk(other, [8; 32]);
+            Some([8; 32])
+        }));
+        // The open pairing code does not stand in for the secret of a contact that has one.
+        assert!(routed_refused(|n| {
+            let a = n[0].peer_id();
+            n[2].set_psk(a, [9; 32]);
+            n[2].offer_pairing().ok()
+        }));
+        // A plain caller is refused when C holds a secret for it (strict).
+        assert!(routed_refused(|n| {
+            let a = n[0].peer_id();
+            n[2].set_psk(a, [9; 32]);
+            None
+        }));
+        // Controls: its own secret works, and so does the pairing code for a newcomer.
+        assert!(!routed_refused(|n| {
+            let a = n[0].peer_id();
+            n[2].set_psk(a, [9; 32]);
+            Some([9; 32])
+        }));
+        assert!(!routed_refused(|n| n[2].offer_pairing().ok()));
+    }
+
     #[test]
     fn an_update_announcement_travels_on_the_topic_of_its_device_kind() {
         use im_update::announce::{topic, Announcement};

@@ -183,3 +183,74 @@ fn a_public_address_travels_over_the_radio_in_the_service_record() {
     a.offer_endpoint(None).unwrap();
     assert!(a.heard_endpoints().is_empty());
 }
+
+/// A calls B over radio; `setup` prepares B and returns the secret A names for B. Returns whether
+/// A's call came through, and the secret B holds for A afterwards, once both sides had time to talk.
+fn radio_session(
+    setup: impl Fn(&mut im_app::Node, PeerId) -> Option<[u8; 32]>,
+) -> (bool, Option<[u8; 32]>) {
+    let air = Medium::default();
+    let (ka, kb) = (key(1), key(2));
+    let (pa, pb) = (dongle(&air), dongle(&air));
+    let (ida, idb) = (ka.peer_id().unwrap(), kb.peer_id().unwrap());
+    let mut a = im_app::Node::new(ka, Config::default()).unwrap();
+    let mut b = im_app::Node::new(kb, Config::default()).unwrap();
+    if let Some(secret) = setup(&mut b, ida) {
+        a.set_psk(idb, secret);
+    }
+    let short = Duration::from_millis(1500);
+    let (called, answered) = thread::scope(|s| {
+        let accepted = s.spawn(|| (b.accept_radio(pb, ida, short), &mut b));
+        let called = a.connect_radio(pa, idb, short);
+        (called, accepted.join().unwrap().0)
+    });
+    let _ = answered;
+    a.enable_routing(fast()).unwrap();
+    b.enable_routing(fast()).unwrap();
+    for _ in 0..400 {
+        a.poll(Duration::from_millis(1));
+        b.poll(Duration::from_millis(1));
+    }
+    let held = b
+        .psk_state()
+        .into_iter()
+        .find(|(p, _, _)| *p == ida)
+        .map(|(_, current, _)| current);
+    (called.is_ok(), held)
+}
+
+#[test]
+fn a_radio_session_needs_the_secret_of_the_contact_that_calls() {
+    // B holds a secret for A; A names that of somebody else, the pairing code, or nothing.
+    // Whatever B did with the call, its secret for A stays what it was.
+    let (up, held) = radio_session(|b, a| {
+        b.set_psk(a, [9; 32]);
+        b.set_psk(key(7).peer_id().unwrap(), [8; 32]);
+        Some([8; 32])
+    });
+    assert!(!up);
+    assert_eq!(held, Some([9; 32]));
+    let (up, held) = radio_session(|b, a| {
+        b.set_psk(a, [9; 32]);
+        b.offer_pairing().ok()
+    });
+    assert!(!up);
+    assert_eq!(held, Some([9; 32]));
+    let (up, held) = radio_session(|b, a| {
+        b.set_psk(a, [9; 32]);
+        None
+    });
+    assert!(!up);
+    assert_eq!(held, Some([9; 32]));
+    // Controls: the own secret works and moves on once the session is proved; the pairing code
+    // of a newcomer binds it.
+    let (up, held) = radio_session(|b, a| {
+        b.set_psk(a, [9; 32]);
+        Some([9; 32])
+    });
+    assert!(up);
+    assert!(held.is_some_and(|h| h != [9; 32]));
+    let (up, held) = radio_session(|b, _| b.offer_pairing().ok());
+    assert!(up);
+    assert!(held.is_some());
+}
