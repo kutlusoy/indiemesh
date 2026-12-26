@@ -75,3 +75,15 @@ name = "update_wire"
 path = "fuzz_targets/update_wire.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "session_handshake"
+path = "fuzz_targets/session_handshake.rs"
+test = false
+doc = false
+
+[[bin]]
+name = "session_traffic"
+path = "fuzz_targets/session_traffic.rs"
+test = false
+doc = false
