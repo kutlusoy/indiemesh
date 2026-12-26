@@ -431,3 +431,70 @@ fn entries_nothing_will_use_are_forgotten_after_their_time() {
     assert!(b.files.info(&[2; 8]).is_none());
     assert!(b.files.info(&[3; 8]).is_some(), "a received file stays");
 }
+
+#[test]
+fn two_real_senders_with_one_id_cannot_overwrite_each_other() {
+    let (mut a, mut b, pa, pb) = pair("two");
+    let mut c = side(3, "twoc");
+    let pc = c.node.peer_id();
+    add(&mut c, pb);
+    add(&mut b, pc);
+    join(&mut c.node, &mut b.node);
+    let (path_a, data_a) = source("two-a", 6_000);
+    let (path_c, _) = source("two-c", 7_000);
+    let id = a.files.send(pb, "a.png", &path_a, 1).unwrap();
+    let other = c.files.send(pb, "c.png", &path_c, 1).unwrap();
+    // The second sender chose the same id on purpose.
+    let at = c
+        .files
+        .items
+        .iter()
+        .position(|i| i.info.id == other)
+        .unwrap();
+    c.files.items[at].info.id = id;
+    for now in 1..4000 {
+        for s in [&mut a, &mut b, &mut c] {
+            let events = s.node.poll(TICK);
+            s.files.poll(&mut s.node, &s.trust, &events, now);
+        }
+        if b.files.info(&id).is_some_and(|i| i.state == State::Done) {
+            break;
+        }
+    }
+    // One transfer owns the id on the receiver; the file is whole and from one sender only.
+    assert_eq!(b.files.items.iter().filter(|i| i.info.id == id).count(), 1);
+    let item = b.files.info(&id).unwrap();
+    if item.state == State::Done {
+        let got = fs::read(b.files.stored_path(&id).unwrap()).unwrap();
+        let from_a = item.peer == pa && got == data_a;
+        let from_c = item.peer == pc && got.len() == 7_000;
+        assert!(from_a || from_c, "a mixed file");
+    }
+    assert!(b.files.items.len() <= 2);
+}
+
+#[test]
+fn a_full_list_drops_a_room_offer_until_an_old_refused_entry_makes_way() {
+    let (mut a, mut b, _pa, pb) = stranger_pair("roomcap");
+    a.files.set_room_keys(keys(KEY));
+    b.files.set_room_keys(keys(KEY));
+    let other = key(9).peer_id().unwrap();
+    for n in 0..MAX_ITEMS {
+        b.files
+            .items
+            .push(fake(other, (n as u64).to_be_bytes(), State::Done, 1000));
+    }
+    let (path, _) = source("roomcap-src", 3_000);
+    let id = a.files.send_room(&[pb], ROOM, "p.jpg", &path, 1).unwrap();
+    run(&mut a, &mut b, 1, 600, |_, _| false);
+    assert_eq!(b.files.items.len(), MAX_ITEMS);
+    assert!(b.files.list_room(&ROOM).is_empty());
+    assert_ne!(state(&a, &id), State::Done);
+    b.files.items[5].info.state = State::Refused;
+    b.files.items[5].info.time_ms = 1;
+    run(&mut a, &mut b, 20_000, 1500, |_, b| {
+        b.files.info(&id).is_some()
+    });
+    assert_eq!(b.files.items.len(), MAX_ITEMS);
+    assert!(b.files.info(&id).is_some());
+}
