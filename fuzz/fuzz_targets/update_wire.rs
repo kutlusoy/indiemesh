@@ -38,6 +38,9 @@ fuzz_target!(|data: &[u8]| {
         if let Some(get) = client.request() {
             let _ = client.on_reply(&get, &reply);
         }
+        for get in client.window(6) {
+            let _ = client.on_reply(&get, &reply);
+        }
     }
     let _ = Client::resume_list(policy, data);
 });

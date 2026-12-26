@@ -4,6 +4,7 @@
 //! auto update off it stops after the signed manifest and only reports that a newer image
 //! exists; the owner decides (`approve`).
 
+use crate::PeerId;
 use crate::{Radio, Relay};
 use alloc::vec::Vec;
 use im_update::announce::{topic, Announcement};
@@ -44,6 +45,8 @@ pub trait Sink {
     }
 }
 
+/// Parts asked for in a row: a link with delay does not wait for every part.
+const WINDOW: usize = 6;
 const ASK_MS: u64 = 3_000;
 const RETRIES: u32 = 30;
 const PAUSE_MS: u64 = 60_000;
@@ -69,7 +72,12 @@ pub struct Updater<'a, S: Sink> {
     policy: Policy<'a>,
     sink: S,
     client: Option<Client<'a>>,
-    pending: Option<(Get, u64)>,
+    /// The questions that are out, with the time each was sent.
+    pending: Vec<(Get, u64)>,
+    /// The neighbour that is asked; it stays until it fails or says it does not hold the image.
+    holder: Option<PeerId>,
+    /// Neighbours that answered that they do not hold the image.
+    lacking: Vec<PeerId>,
     turn: usize,
     misses: u32,
     written: u32,
@@ -106,7 +114,9 @@ impl<'a, S: Sink> Updater<'a, S> {
             policy,
             sink,
             client: None,
-            pending: None,
+            pending: Vec::new(),
+            holder: None,
+            lacking: Vec::new(),
             turn: 0,
             misses: 0,
             written: 0,
@@ -154,7 +164,9 @@ impl<'a, S: Sink> Updater<'a, S> {
                     self.sink.keep_partial(&[]);
                 }
                 self.client = Some(resumed.unwrap_or_else(|| Client::new(self.policy)));
-                self.pending = None;
+                self.pending.clear();
+                self.holder = None;
+                self.lacking.clear();
                 self.misses = 0;
                 self.written = 0;
                 self.status = Status::Fetching;
@@ -163,41 +175,95 @@ impl<'a, S: Sink> Updater<'a, S> {
         self.offer(relay, now_ms);
         while let Some((peer, data)) = relay.take_update() {
             if let Some(get) = Get::decode(&data) {
-                if let Some(manifest) = &self.kept {
-                    let sink = &mut self.sink;
-                    let reply =
-                        serve_stored(manifest, &get, &mut |at, out| sink.read_running(at, out));
-                    relay.send_update(peer, &reply.encode());
+                // A neighbour that does not hold the image says so, so that it is not waited for.
+                let reply = match &self.kept {
+                    Some(manifest) => {
+                        let sink = &mut self.sink;
+                        serve_stored(manifest, &get, &mut |at, out| sink.read_running(at, out))
+                    }
+                    None => Reply::Missing(get),
+                };
+                relay.send_update(peer, &reply.encode());
+            } else if let Some(reply) = Reply::decode(&data) {
+                if self.holder == Some(peer) {
+                    self.heard(&reply, now_ms);
                 }
-            } else if let (Some((get, _)), Some(reply)) = (self.pending, Reply::decode(&data)) {
-                self.pending = None;
-                self.answer(&get, &reply, now_ms);
             }
         }
         if self.status != Status::Fetching {
             return;
         }
-        if let Some((_, at)) = self.pending {
-            if now_ms.saturating_sub(at) < ASK_MS {
-                return;
-            }
-            self.pending = None;
+        let peers = relay.peers();
+        self.lacking.retain(|p| peers.contains(p));
+        if self
+            .pending
+            .first()
+            .is_some_and(|(_, at)| now_ms.saturating_sub(*at) >= ASK_MS)
+        {
+            self.pending.clear();
+            self.holder = None;
             self.turn += 1;
             self.misses += 1;
             if self.misses > RETRIES {
                 return self.fail(now_ms);
             }
         }
-        let Some(get) = self.client.as_ref().and_then(Client::request) else {
+        if self.holder.is_some_and(|h| !peers.contains(&h)) {
+            self.holder = None;
+            self.pending.clear();
+        }
+        if self.holder.is_none() {
+            if peers.is_empty() {
+                return;
+            }
+            // The next neighbour in turn that has not said it lacks the image.
+            let found = (0..peers.len())
+                .map(|k| peers[(self.turn + k) % peers.len()])
+                .find(|p| !self.lacking.contains(p));
+            match found {
+                Some(peer) => self.holder = Some(peer),
+                // Every neighbour lacks it: wait a minute, a later announcement starts again.
+                None => return self.fail(now_ms),
+            }
+        }
+        let (Some(holder), Some(client)) = (self.holder, self.client.as_ref()) else {
             return;
         };
-        let peers = relay.peers();
-        if peers.is_empty() {
+        for get in client.window(WINDOW) {
+            if self.pending.iter().any(|(g, _)| *g == get) {
+                continue;
+            }
+            if !relay.send_update(holder, &get.encode()) {
+                break;
+            }
+            self.pending.push((get, now_ms));
+        }
+    }
+
+    /// An answer of the neighbour that is asked.
+    fn heard(&mut self, reply: &Reply, now_ms: u64) {
+        if let Reply::Missing(_) = reply {
+            if let Some(holder) = self.holder.take() {
+                self.lacking.push(holder);
+            }
+            self.pending.clear();
             return;
         }
-        if relay.send_update(peers[self.turn % peers.len()], &get.encode()) {
-            self.pending = Some((get, now_ms));
-        }
+        let Reply::Data {
+            kind, index, part, ..
+        } = reply
+        else {
+            return;
+        };
+        let Some(at) = self
+            .pending
+            .iter()
+            .position(|(g, _)| g.kind == *kind && g.index == *index && g.part == *part)
+        else {
+            return;
+        };
+        let (get, _) = self.pending.remove(at);
+        self.answer(&get, reply, now_ms);
     }
 
     /// The running image is announced so that boards and programs near it hear that it exists.
@@ -266,6 +332,8 @@ impl<'a, S: Sink> Updater<'a, S> {
             }
             // A neighbour that answers wrongly is not asked again straight away.
             Err(_) => {
+                self.pending.clear();
+                self.holder = None;
                 self.turn += 1;
                 self.misses += 1;
                 if self.misses > RETRIES {
@@ -277,7 +345,9 @@ impl<'a, S: Sink> Updater<'a, S> {
 
     fn fail(&mut self, now_ms: u64) {
         self.client = None;
-        self.pending = None;
+        self.pending.clear();
+        self.holder = None;
+        self.lacking.clear();
         self.status = Status::Failed;
         self.pause_until = now_ms + PAUSE_MS;
     }

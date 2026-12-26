@@ -252,6 +252,42 @@ mod fetch_tests {
     }
 
     #[test]
+    fn a_window_of_questions_fetches_the_image_despite_losses_and_disorder() {
+        let keys = [public(1), public(2), public(3)];
+        let (server, img) = held(CHUNK * 3 + 77, 6);
+        let mut client = Client::new(policy(&keys, true));
+        let mut written = Vec::new();
+        let mut round = 0usize;
+        let mut done = false;
+        let mut widest = 0;
+        while !done {
+            round += 1;
+            assert!(round < 5000, "no progress");
+            let window = client.window(6);
+            assert!(!window.is_empty());
+            widest = widest.max(window.len());
+            // The answers come back reversed and every third is lost.
+            let mut replies: Vec<(Get, Reply)> =
+                window.iter().map(|g| (*g, server.serve(g))).collect();
+            replies.reverse();
+            for (i, (get, reply)) in replies.iter().enumerate() {
+                if (i + round).is_multiple_of(3) {
+                    continue;
+                }
+                let progress = client.on_reply(get, reply).unwrap();
+                if let Some(chunk) = client.take_chunk() {
+                    written.extend_from_slice(&chunk);
+                }
+                if matches!(progress, Progress::Complete(_)) {
+                    done = true;
+                }
+            }
+        }
+        assert!(widest > 1);
+        assert_eq!(written, img);
+    }
+
+    #[test]
     fn an_image_arrives_whole_when_auto_update_is_on() {
         let keys = [public(1), public(2), public(3)];
         let (server, img) = held(CHUNK * 3 + 77, 6);
