@@ -22,7 +22,7 @@ Identity and `.indie` addresses, open handshake, UDP and TCP links with reliable
 - [ ] PQ. Decide the [post-quantum draft](IM-PostQuantum.md) (D1 and D4 decided: fast and secure from the start on every path; HQC as the KEM for strangers on IP and fragment links, the contact secret on LoRa; the library is the gate, until then the risk is documented) before the wire freeze: PSK handshake, address version 2, suite octet, certificate slot; then build, with NIST known answer vectors.
 - [ ] Beacon: IPv6 link-local (`ff02::1`, port + 1, scope kept so that a neighbour is dialled on its interface) and the gateway bit (set while the bridge is on) are built, unit tested only (the sandbox has no IPv6 link to run on); open: a run on a real IPv6 LAN, BLE and Wi-Fi Aware carriers.
 - [x] Documents: one per area, restructured and tightened against the code. Re-read each against the code before 1.0 (open: the 1.0 review).
-- [ ] Topics: lazy gossip. Names: a screen for suggestions.
+- [-] Topics: lazy gossip (announce an id, send the message only to who asks) needs two new frame kinds and is an extra routing protocol, which the accepted scope guard of the review excludes before the wire freeze; today a topic message goes to at most `topic_fanout` neighbours with duplicate suppression and bounded caches, which is enough for the programs built so far. Decide after 1.0 with measurements. Names: a screen for suggestions is not described anywhere yet (what is suggested, by whom); needs a design first.
 
 ## UI and UX (feedback on 0.1.0-rc1)
 

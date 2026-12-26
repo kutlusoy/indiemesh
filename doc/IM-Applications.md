@@ -209,7 +209,7 @@ Done: `Node` with listeners, channels in both modes with credit, datagrams, boun
 Open:
 
 1. Channel wire layout against real loss and reordering.
-2. Topics: lazy gossip, mesh maintenance, replay protection beyond the cache.
+2. Topics: lazy gossip (two more frame kinds, after the wire freeze and only with measurements), mesh maintenance, replay protection beyond the cache.
 3. Whether application identities derive from the node identity or are independent keys with a signed binding, for backup and migration.
 4. A registry-free naming pattern for people (local petnames, signed contact cards) beyond 3.4.
 5. Interface version policy and deprecation window.
