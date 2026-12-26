@@ -110,6 +110,21 @@ fn another_file_waits_for_a_tap() {
 }
 
 #[test]
+fn an_offer_counts_for_the_alert_only_while_it_waits_for_a_decision() {
+    let (mut a, mut b, pa, pb) = pair("alert");
+    let (path, _) = source("alert-src", 20_000);
+    let id = a.files.send(pb, "notes.txt", &path, 1).unwrap();
+    assert!(
+        a.files.offered_peers().is_empty(),
+        "outgoing files do not count"
+    );
+    run(&mut a, &mut b, 1, 300, |_, b| b.files.info(&id).is_some());
+    assert_eq!(b.files.offered_peers(), vec![pa]);
+    b.files.refuse(&id).unwrap();
+    assert!(b.files.offered_peers().is_empty());
+}
+
+#[test]
 fn a_refused_file_is_not_kept() {
     let (mut a, mut b, _, pb) = pair("no");
     let (path, _) = source("no-src", 5_000);

@@ -383,6 +383,15 @@ impl Files {
             .collect()
     }
 
+    /// The contacts with an offer that waits for a decision (outside rooms), one entry per offer.
+    pub fn offered_peers(&self) -> Vec<PeerId> {
+        self.items
+            .iter()
+            .filter(|i| i.info.room.is_none() && !i.info.outgoing && i.info.state == State::Offered)
+            .map(|i| i.info.peer)
+            .collect()
+    }
+
     /// The newest transfer of every contact, outside rooms, for the message list.
     pub fn newest_per_peer(&self) -> Vec<Info> {
         let mut newest: HashMap<PeerId, &Info> = HashMap::new();

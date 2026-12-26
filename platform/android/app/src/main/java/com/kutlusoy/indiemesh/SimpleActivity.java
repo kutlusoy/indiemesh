@@ -452,11 +452,25 @@ public final class SimpleActivity extends Activity {
     }
 
     /** A short sound for news while the app is open (the background service rings when it runs). */
+    private android.media.Ringtone tone;
+
     private void beep() {
         try {
-            android.media.Ringtone tone = android.media.RingtoneManager.getRingtone(this,
+            // The Ringtone object must stay referenced: a collected one stops at once, silently.
+            if (tone != null) tone.stop();
+            tone = android.media.RingtoneManager.getRingtone(this,
                     android.media.RingtoneManager.getDefaultUri(android.media.RingtoneManager.TYPE_NOTIFICATION));
-            if (tone != null) tone.play();
+            if (tone != null) {
+                tone.setAudioAttributes(new android.media.AudioAttributes.Builder()
+                        .setUsage(android.media.AudioAttributes.USAGE_NOTIFICATION)
+                        .setContentType(android.media.AudioAttributes.CONTENT_TYPE_SONIFICATION)
+                        .build());
+                tone.play();
+                if (tone.isPlaying()) return;
+            }
+            // No default sound on this device: a short tone instead.
+            new android.media.ToneGenerator(android.media.AudioManager.STREAM_NOTIFICATION, 80)
+                    .startTone(android.media.ToneGenerator.TONE_PROP_BEEP, 200);
         } catch (RuntimeException ignored) {
             // No sound is better than a crash.
         }

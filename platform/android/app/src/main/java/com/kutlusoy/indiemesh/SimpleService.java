@@ -191,6 +191,24 @@ public final class SimpleService extends Service {
     /** Unread messages of contacts that are not muted at the last look; -1 before the first. A rise makes a sound. */
     private int lastNews = -1;
 
+    /** File offers that wait for a decision at the last look; -1 before the first. A rise makes a sound. */
+    private int lastOffers = -1;
+
+    private void offerAlert() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(
+                ALERTS, SimpleText.get(this, "simple.nav.chats"), NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(this, 1,
+                new Intent(this, SimpleActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        manager.notify(ALERT_ID + 1, new Notification.Builder(this, ALERTS)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(SimpleText.get(this, "simple.file.offered"))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build());
+    }
+
     private void alert(int news) {
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(
@@ -221,6 +239,14 @@ public final class SimpleService extends Service {
             int news = 0;
             int loud = 0;
             if (home != null) {
+                int offers = 0;
+                for (String[] row : home.lines) {
+                    if (row.length >= 2 && row[0].equals("offers")) {
+                        try { offers = Integer.parseInt(row[1]); } catch (NumberFormatException ignored) { }
+                    }
+                }
+                if (lastOffers >= 0 && offers > lastOffers) offerAlert();
+                lastOffers = offers;
                 for (String[] row : home.lines) {
                     if (row.length >= 3 && row[0].equals("unread")) {
                         try {

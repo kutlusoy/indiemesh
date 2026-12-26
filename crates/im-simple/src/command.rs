@@ -756,6 +756,7 @@ fn home(app: &App) -> String {
         u8::from(app.easy().settings().internet_bridge),
         u8::from(app.easy().settings().expert)
     );
+    out.push_str(&format!("offers\t{}\n", app.easy().file_offers()));
     for (address, count) in app.easy().unread() {
         out.push_str(&format!(
             "unread\t{}\t{count}\t{}\n",

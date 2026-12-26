@@ -31,6 +31,7 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 
 - [ ] Send a text A to B and back. The text arrives within seconds, the sender sees it as delivered.
 - [ ] Switch B off (airplane mode), send two texts from A, switch B on: they arrive.
+- [ ] Ping: the bell makes the other phone sound, with the chat open, with the app in the background and with the screen off; with the notification volume at zero it stays silent (expected). A file offer from a contact makes a notification "Wants to send you a file".
 - [ ] Unread count shows on Home, on the contact and in the notification text; opening the chat clears it.
 - [ ] A stranger (not in the contact list) cannot write: a text from an unknown node is refused, no request appears.
 - [ ] Create a room on A for one hour, share the invite as text (copy and paste on B), join on B and on the PC. All three see each other's lines; leaving works.

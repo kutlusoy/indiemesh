@@ -590,6 +590,16 @@ impl Easy {
         Ok(())
     }
 
+    /// Offers of files that wait for a decision, from contacts that are not muted: the apps
+    /// alert when the number rises.
+    pub fn file_offers(&self) -> usize {
+        self.files
+            .iter()
+            .flat_map(Files::offered_peers)
+            .filter(|peer| !self.muted.contains(peer))
+            .count()
+    }
+
     pub fn is_muted(&self, address: &Address) -> bool {
         address
             .to_peer_id()
