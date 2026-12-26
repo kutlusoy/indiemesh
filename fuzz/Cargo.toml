@@ -87,3 +87,9 @@ name = "session_traffic"
 path = "fuzz_targets/session_traffic.rs"
 test = false
 doc = false
+
+[[bin]]
+name = "session_stream"
+path = "fuzz_targets/session_stream.rs"
+test = false
+doc = false
