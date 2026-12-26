@@ -10,7 +10,7 @@ struct Fake {
 }
 
 impl Run for Fake {
-    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(bool, Vec<u8>)> {
+    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(i32, Vec<u8>)> {
         assert_eq!(program, "secret-tool");
         if self.broken {
             return Err(io::Error::from(io::ErrorKind::NotFound));
@@ -23,15 +23,15 @@ impl Run for Fake {
         Ok(match args[0] {
             "store" => {
                 store.insert(folder, input.to_vec());
-                (true, vec![])
+                (0, vec![])
             }
             "lookup" => match store.get(&folder) {
-                Some(v) => (true, v.clone()),
-                None => (false, vec![]),
+                Some(v) => (0, v.clone()),
+                None => (1, vec![]),
             },
             _ => {
                 store.remove(&folder);
-                (true, vec![])
+                (0, vec![])
             }
         })
     }
@@ -92,7 +92,7 @@ fn a_missing_tool_is_an_error_not_an_empty_store() {
 }
 
 impl<T: Run> Run for &T {
-    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(bool, Vec<u8>)> {
+    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(i32, Vec<u8>)> {
         (**self).run(program, args, input)
     }
 }
@@ -122,7 +122,7 @@ struct FakeKeychain {
 }
 
 impl Run for FakeKeychain {
-    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(bool, Vec<u8>)> {
+    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(i32, Vec<u8>)> {
         assert_eq!(program, "security");
         self.calls.borrow_mut().push(args.join(" "));
         let mut store = self.store.borrow_mut();
@@ -136,15 +136,15 @@ impl Run for FakeKeychain {
                     .replace("\\\\", "\\");
                 let hex = line.trim().rsplit(' ').next().unwrap().to_string();
                 store.insert(account, hex);
-                (true, vec![])
+                (0, vec![])
             }
             "find-generic-password" => match store.get(args[4]) {
-                Some(v) => (true, format!("{v}\n").into_bytes()),
-                None => (false, vec![]),
+                Some(v) => (0, format!("{v}\n").into_bytes()),
+                None => (KEYCHAIN_MISSING, vec![]),
             },
             _ => {
                 store.remove(args[4]);
-                (true, vec![])
+                (0, vec![])
             }
         })
     }
@@ -179,4 +179,30 @@ fn the_keychain_stores_reads_and_clears_a_secret_and_keeps_it_out_of_the_argumen
 fn a_folder_name_with_a_line_break_cannot_be_used_for_the_keychain() {
     let key = Keychain::with(Path::new("/a\nb"), "identity", FakeKeychain::default());
     assert!(key.save(b"x").is_err());
+}
+
+/// A store that answers with a fixed exit code, as a locked keychain or a stopped service does.
+struct Fixed(i32, &'static [u8]);
+
+impl Run for Fixed {
+    fn run(&self, _: &str, _: &[&str], _: &[u8]) -> io::Result<(i32, Vec<u8>)> {
+        Ok((self.0, self.1.to_vec()))
+    }
+}
+
+#[test]
+fn a_locked_or_refusing_store_is_an_error_and_never_an_empty_store() {
+    let locked = Keychain::with(Path::new("/a"), "update-secret", Fixed(36, b""));
+    assert!(locked.load().is_err());
+    assert!(locked.clear().is_err());
+    let missing = Keychain::with(Path::new("/a"), "update-secret", Fixed(44, b""));
+    assert_eq!(missing.load().unwrap(), None);
+    assert!(missing.clear().is_ok());
+    let damaged = Keychain::with(Path::new("/a"), "update-secret", Fixed(0, b"xyz\n"));
+    assert!(damaged.load().is_err());
+    let service = SecretTool::with(Path::new("/a"), "identity", Fixed(2, b""));
+    assert!(service.load().is_err());
+    assert!(service.clear().is_err());
+    let none = SecretTool::with(Path::new("/a"), "identity", Fixed(1, b""));
+    assert_eq!(none.load().unwrap(), None);
 }

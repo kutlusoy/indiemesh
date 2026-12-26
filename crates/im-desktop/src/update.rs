@@ -103,6 +103,9 @@ pub struct Updates {
     owner: Option<&'static [u8; 32]>,
     /// Where the secret is kept when the system has a secret store (else the private file).
     vault: Option<Box<dyn Vault + Send>>,
+    /// The vault holds something that could not be read (locked, stopped, damaged): no new
+    /// secret is made over it.
+    unreadable: bool,
 }
 
 const SECRET: &str = "update.secret";
@@ -234,8 +237,10 @@ impl Updates {
             greeted: HashSet::new(),
             owner: None,
             vault: None,
+            unreadable: false,
         };
-        updates.owner = updates.read_secret().map(|k| &*Box::leak(Box::new(k)));
+        let key = updates.read_secret();
+        updates.owner = key.map(|k| &*Box::leak(Box::new(k)));
         if updates.owner.is_some() && target != 0 {
             updates.state = State::Idle;
         }
@@ -395,15 +400,24 @@ impl Updates {
         self.repeats = REPEATS;
     }
 
-    fn read_secret(&self) -> Option<[u8; 32]> {
+    fn read_secret(&mut self) -> Option<[u8; 32]> {
+        self.unreadable = false;
         let file = fs::read_to_string(self.dir.join(SECRET))
             .ok()
             .and_then(|t| parse_secret(&t));
+        let damaged = file.is_none() && self.dir.join(SECRET).exists();
         let Some(vault) = &self.vault else {
+            self.unreadable = damaged;
             return file;
         };
-        match vault.load() {
-            Ok(Some(bytes)) => bytes.try_into().ok(),
+        let loaded = vault.load();
+        let mut unreadable = damaged;
+        let key = match loaded {
+            Ok(Some(bytes)) => {
+                let key = <[u8; 32]>::try_from(bytes).ok().filter(|k| *k != [0; 32]);
+                unreadable = key.is_none();
+                key
+            }
             // A secret from before the store was used moves into it, and the file goes.
             Ok(None) => file.filter(|k| {
                 vault.save(k).is_ok() && {
@@ -412,8 +426,13 @@ impl Updates {
                 }
             }),
             // The store did not answer: nothing is replaced and no secret is used.
-            Err(_) => None,
-        }
+            Err(_) => {
+                unreadable = true;
+                None
+            }
+        };
+        self.unreadable = unreadable;
+        key
     }
 
     /// Keeps the secret in `vault` from now on (the host gives one: Android seals it under the
@@ -437,7 +456,7 @@ impl Updates {
     /// Makes the owner secret (a new one never replaces a stored one: that takes `owner_import`
     /// after the owner has seen the warning).
     pub fn owner_generate(&mut self) -> bool {
-        if self.owner.is_some() {
+        if self.owner.is_some() || self.unreadable {
             return false;
         }
         let mut key = [0u8; 32];
@@ -1262,6 +1281,60 @@ mod tests {
         assert_eq!(fs::read(v.exe.clone().unwrap()).unwrap(), b"old program");
         let _ = fs::remove_dir_all(dir);
         let _ = fs::remove_dir_all(dir2);
+    }
+
+    struct Locked;
+
+    impl Vault for Locked {
+        fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+            Err(std::io::Error::other("locked"))
+        }
+        fn save(&self, _: &[u8]) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn clear(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct Zero;
+
+    impl Vault for Zero {
+        fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+            Ok(Some(vec![0; 32]))
+        }
+        fn save(&self, _: &[u8]) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn clear(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_vault_that_cannot_be_read_never_gets_a_new_owner_secret() {
+        for vault in [
+            Box::new(Locked) as Box<dyn Vault + Send>,
+            Box::new(Zero) as Box<dyn Vault + Send>,
+        ] {
+            let d = std::env::temp_dir().join(format!("im-upd-vault-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&d);
+            fs::create_dir_all(&d).unwrap();
+            let mut u = Updates::with(&d, 100, LINUX_X86_64);
+            u.use_vault(vault);
+            assert!(u.owner_fingerprint().is_none());
+            assert!(!u.owner_generate(), "no secret over one that exists");
+            let _ = fs::remove_dir_all(&d);
+        }
+        // A damaged or all zero file is no secret either, and is not replaced by generating.
+        let d = std::env::temp_dir().join(format!("im-upd-file-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join(SECRET), "00".repeat(32)).unwrap();
+        let mut u = Updates::with(&d, 100, LINUX_X86_64);
+        assert!(u.owner_fingerprint().is_none() && !u.owner_generate());
+        assert!(!u.owner_import(&"00".repeat(32)));
+        let _ = fs::remove_dir_all(&d);
     }
 
     #[test]

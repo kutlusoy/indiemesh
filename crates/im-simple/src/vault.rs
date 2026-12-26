@@ -130,15 +130,15 @@ impl Vault for Sealed {
 }
 
 /// How a program is run: the program, its arguments and what it reads on
-/// standard input. The answer is whether it succeeded and what it printed.
+/// standard input. The answer is its exit code (-1 when it was killed) and what it printed.
 pub trait Run {
-    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(bool, Vec<u8>)>;
+    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(i32, Vec<u8>)>;
 }
 
 pub struct Process;
 
 impl Run for Process {
-    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(bool, Vec<u8>)> {
+    fn run(&self, program: &str, args: &[&str], input: &[u8]) -> io::Result<(i32, Vec<u8>)> {
         let mut child = Command::new(program)
             .args(args)
             .stdin(Stdio::piped())
@@ -150,7 +150,7 @@ impl Run for Process {
         let writer = std::thread::spawn(move || stdin.write_all(&input));
         let out = child.wait_with_output()?;
         let _ = writer.join();
-        Ok((out.status.success(), out.stdout))
+        Ok((out.status.code().unwrap_or(-1), out.stdout))
     }
 }
 
@@ -192,21 +192,28 @@ impl<R: Run> Keychain<R> {
     }
 }
 
+/// The exit code of `security` for an item that does not exist (errSecItemNotFound).
+const KEYCHAIN_MISSING: i32 = 44;
+
 impl<R: Run> Vault for Keychain<R> {
     fn load(&self) -> io::Result<Option<Vec<u8>>> {
         let (service, account) = (self.service(), &self.account);
-        let (ok, out) = self.runner.run(
+        let (code, out) = self.runner.run(
             "security",
             &["find-generic-password", "-s", &service, "-a", account, "-w"],
             b"",
         )?;
-        if !ok {
-            return Ok(None);
+        // Only "no such item" means that nothing is stored; a locked or refusing keychain is
+        // an error, so that no secret is made anew over one that exists.
+        match code {
+            0 => {}
+            KEYCHAIN_MISSING => return Ok(None),
+            _ => return Err(io::Error::other("the keychain cannot be read")),
         }
         let text = String::from_utf8_lossy(&out);
         let text = text.trim();
         if text.is_empty() || !text.len().is_multiple_of(2) || !text.is_ascii() {
-            return Ok(None);
+            return Err(io::Error::other("the keychain entry is damaged"));
         }
         (0..text.len() / 2)
             .map(|i| u8::from_str_radix(&text[2 * i..2 * i + 2], 16))
@@ -222,20 +229,23 @@ impl<R: Run> Vault for Keychain<R> {
             Self::quoted(&self.service())?,
             Self::quoted(&self.account)?
         );
-        let (ok, _) = self.runner.run("security", &["-i"], command.as_bytes())?;
-        ok.then_some(())
+        let (code, _) = self.runner.run("security", &["-i"], command.as_bytes())?;
+        (code == 0)
+            .then_some(())
             .ok_or_else(|| io::Error::other("the keychain refused the secret"))
     }
 
     fn clear(&self) -> io::Result<()> {
         let (service, account) = (self.service(), &self.account);
-        self.runner
-            .run(
-                "security",
-                &["delete-generic-password", "-s", &service, "-a", account],
-                b"",
-            )
-            .map(|_| ())
+        let (code, _) = self.runner.run(
+            "security",
+            &["delete-generic-password", "-s", &service, "-a", account],
+            b"",
+        )?;
+        match code {
+            0 | KEYCHAIN_MISSING => Ok(()),
+            _ => Err(io::Error::other("the keychain did not remove the secret")),
+        }
     }
 }
 
@@ -272,22 +282,35 @@ impl<R: Run> Vault for SecretTool<R> {
     fn load(&self) -> io::Result<Option<Vec<u8>>> {
         let mut args = vec!["lookup"];
         args.extend(self.attributes());
-        let (ok, out) = self.runner.run("secret-tool", &args, b"")?;
-        Ok((ok && !out.is_empty()).then_some(out))
+        let (code, out) = self.runner.run("secret-tool", &args, b"")?;
+        // `secret-tool lookup` ends with 1 and prints nothing when no item matches. Any other
+        // failure (no service, a locked store) is an error and never an empty store.
+        match code {
+            0 if !out.is_empty() => Ok(Some(out)),
+            0 | 1 if out.is_empty() => Ok(None),
+            _ => Err(io::Error::other("the secret store cannot be read")),
+        }
     }
 
     fn save(&self, secret: &[u8]) -> io::Result<()> {
         let mut args = vec!["store", "--label=IndieMesh identity"];
         args.extend(self.attributes());
-        let (ok, _) = self.runner.run("secret-tool", &args, secret)?;
-        ok.then_some(())
+        let (code, _) = self.runner.run("secret-tool", &args, secret)?;
+        (code == 0)
+            .then_some(())
             .ok_or_else(|| io::Error::other("the secret store refused the identity"))
     }
 
     fn clear(&self) -> io::Result<()> {
         let mut args = vec!["clear"];
         args.extend(self.attributes());
-        self.runner.run("secret-tool", &args, b"").map(|_| ())
+        let (code, _) = self.runner.run("secret-tool", &args, b"")?;
+        match code {
+            0 | 1 => Ok(()),
+            _ => Err(io::Error::other(
+                "the secret store did not remove the secret",
+            )),
+        }
     }
 }
 
