@@ -73,6 +73,7 @@ pub fn record() -> im_relay::config::Record {
         beacon_ms: number(option_env!("IM_BEACON_MS"), 3_000).clamp(500, 600_000) as u32,
         seed: SEED,
         secret: None,
+        lora: None,
     }
 }
 

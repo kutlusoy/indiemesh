@@ -234,20 +234,24 @@ impl App {
         });
     }
 
+    /// The settings record for the board: relay.conf (or the defaults), the secret, the board
+    /// profile. `None` for an antenna, an error for a combination that is not written.
+    fn prepared(&self, chip: &str) -> Result<Option<Vec<u8>>, String> {
+        let named = matches!(&self.settings, Some(Ok(p)) if p.led_named);
+        let mut record = match (&self.settings, self.antenna) {
+            (Some(Ok(p)), false) => self.record(&p.record),
+            (None, false) => self.record(&im_relay::config::Record::default()),
+            _ => return Ok(None),
+        };
+        profile::apply(chip, self.profile, named, &mut record)?;
+        Ok(Some(record.encode().to_vec()))
+    }
+
     fn start(&mut self, board: Board) {
         let kind_antenna = self.antenna;
         let keep = self.keep && !kind_antenna;
         let path = self.images.path(kind_antenna, &board.chip);
-        let named = matches!(&self.settings, Some(Ok(p)) if p.led_named);
-        let settings = match (&self.settings, kind_antenna) {
-            (Some(Ok(p)), false) => Some(self.record(&p.record)),
-            (None, false) => Some(self.record(&im_relay::config::Record::default())),
-            _ => None,
-        }
-        .and_then(|mut record| {
-            profile::apply(&board.chip, self.profile, named, &mut record)
-                .then(|| record.encode().to_vec())
-        });
+        let settings = self.prepared(&board.chip).ok().flatten();
         let shared = self.shared.clone();
         {
             let mut s = shared.lock().unwrap();
@@ -342,7 +346,13 @@ impl eframe::App for App {
             });
             if !self.antenna {
                 match &self.settings {
-                    Some(Ok(_)) => ui.label("Settings: relay.conf is written to the board."),
+                    Some(Ok(p)) => ui.label(match &p.record.lora {
+                        Some(l) => format!(
+                            "Settings: relay.conf is written to the board. LoRa for {} is stored; this firmware does not transmit on LoRa yet.",
+                            l.country()
+                        ),
+                        None => "Settings: relay.conf is written to the board.".into(),
+                    }),
                     Some(Err(e)) => ui.colored_label(egui::Color32::LIGHT_RED, e),
                     None => ui.label("Settings: the defaults (put a relay.conf beside this program to change them)."),
                 };
@@ -368,8 +378,8 @@ impl eframe::App for App {
                     Some(format!("There is no firmware for {} yet. Available: {}.", b.chip, have.join(", ")))
                 } else if !self.antenna && b.flash_mb < 4 {
                     Some(format!("This board has {} MB of flash. A standalone node needs 4 MB: use it as an antenna.", b.flash_mb))
-                } else if !self.antenna && !profile::choices(&b.chip).is_empty() && self.profile.is_none() {
-                    Some("Choose which board this is.".into())
+                } else if !self.antenna && self.prepared(&b.chip).is_err() {
+                    self.prepared(&b.chip).err()
                 } else if !self.antenna && matches!(&self.settings, Some(Err(_))) {
                     Some("Fix relay.conf first.".into())
                 } else {
