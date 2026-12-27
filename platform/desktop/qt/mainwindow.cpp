@@ -9,6 +9,7 @@
 #include <QCheckBox>
 #include <QComboBox>
 #include <QSettings>
+#include <algorithm>
 #include <QClipboard>
 #include <QCoreApplication>
 #include <QDialog>
@@ -278,6 +279,9 @@ QWidget *MainWindow::buildHome() {
     backupNow_ = new QPushButton;
     contactsTitle_ = label();
     list_ = new QListWidget;
+    search_ = new QLineEdit;
+    search_->setClearButtonEnabled(true);
+    connect(search_, &QLineEdit::textChanged, this, [this] { fillContacts(); });
     convs_ = new QListWidget;
     add_ = new QPushButton;
     settings_ = new QPushButton;
@@ -315,7 +319,7 @@ QWidget *MainWindow::buildHome() {
         showPage(BackupPage);
     });
     connect(list_, &QListWidget::currentRowChanged, this, [this](int row) {
-        if (row >= 0) openContact(row);
+        if (row >= 0 && row < rows_.size() && rows_.at(row) >= 0) openContact(rows_.at(row));
     });
     new QShortcut(QKeySequence::New, this, [this] { if (stack_->currentIndex() == HomePage) add_->click(); });
     new QShortcut(QKeySequence::Preferences, this, [this] { if (stack_->currentIndex() == HomePage) settings_->click(); });
@@ -363,6 +367,7 @@ QWidget *MainWindow::buildHome() {
     auto *pl2 = new QVBoxLayout(people);
     pl2->setContentsMargins(20, 20, 20, 12);
     pl2->setSpacing(12);
+    pl2->addWidget(search_);
     pl2->addWidget(list_, 1);
     auto *actions = new QHBoxLayout;
     actions->addWidget(add_, 2);
@@ -638,11 +643,15 @@ void MainWindow::refreshRooms() {
 
 QWidget *MainWindow::buildContact() {
     contactName_ = label(true);
+    contactShort_ = label();
+    contactShort_->setProperty("muted", true);
     contactAddress_ = label();
     contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     contactState_ = label();
     contactChat_ = new QPushButton;
     contactRename_ = new QPushButton;
+    contactFavourite_ = new QPushButton;
+    contactMore_ = new QPushButton;
     contactBlock_ = new QPushButton;
     contactRemove_ = new QPushButton;
     contactBack_ = new QPushButton;
@@ -683,7 +692,19 @@ QWidget *MainWindow::buildContact() {
         openChat(c.address, c.name);
     });
     connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({tile({contactName_, contactAddress_, contactState_}), tile({contactChat_, contactRename_, contactBlock_, contactRemove_}), contactBack_});
+    connect(contactFavourite_, &QPushButton::clicked, this, [this] {
+        if (selected_ < 0 || selected_ >= last_.contacts.size()) return;
+        const QString address = last_.contacts.at(selected_).address;
+        QSettings settings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh"));
+        QStringList loved = settings.value(QStringLiteral("favorites")).toStringList();
+        if (!loved.removeOne(address)) loved.append(address);
+        settings.setValue(QStringLiteral("favorites"), loved);
+        openContact(selected_);
+    });
+    contactMoreTile_ = tile({contactRename_, contactBlock_, contactRemove_});
+    contactMoreTile_->setVisible(false);
+    connect(contactMore_, &QPushButton::clicked, this, [this] { contactMoreTile_->setVisible(!contactMoreTile_->isVisible()); });
+    return column({tile({contactName_, contactShort_, contactAddress_, contactState_}), tile({contactChat_, contactFavourite_, contactMore_}), contactMoreTile_, contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -1117,6 +1138,8 @@ void MainWindow::applyTexts() {
     backupBanner_->setText(t("simple.backup.body"));
     backupNow_->setText(t("simple.backup.title"));
     contactsTitle_->setText(t("simple.contact.title"));
+    search_->setPlaceholderText(t("simple.contacts.search"));
+    contactMore_->setText(t("simple.contact.more"));
     add_->setText(t("simple.home.add"));
     settings_->setText(t("simple.settings.title"));
     roomsButton_->setText(t("simple.room.rooms"));
@@ -1546,23 +1569,7 @@ void MainWindow::refresh() {
     }
     if (current() == RoomsPage) refreshRooms();
     if (current() == HomePage) {
-        const QSignalBlocker block(list_);
-        list_->clear();
-        list_->clear();
-        for (const Contact &c : home.contacts) {
-            const QString state = contactState(c);
-            const QString news = c.unread > 0
-                ? strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), c.unread}}) + QStringLiteral(" \u2022 ")
-                : QString();
-            auto *item = new QListWidgetItem(avatar(c.name), c.name + QLatin1Char('\n') + news + state);
-            list_->addItem(item);
-        }
-        if (home.contacts.isEmpty()) {
-            auto *item = new QListWidgetItem(QStringLiteral("\n") + strings_.get(QStringLiteral("simple.home.empty")));
-            item->setFlags(Qt::NoItemFlags);
-            item->setTextAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
-            list_->addItem(item);
-        }
+        fillContacts();
         navChats_->setText(strings_.get(QStringLiteral("simple.nav.chats")) + (home.unread > 0 ? QStringLiteral("  \u25CF %1").arg(home.unread) : QString()));
         convs_->clear();
         for (const Conversation &conv : client_.chats()) {
@@ -1597,11 +1604,81 @@ void MainWindow::refresh() {
     }
 }
 
+QString MainWindow::shortName(const QString &name, const QString &address) {
+    const QString host = address.endsWith(QLatin1String(".indie")) ? address.left(address.size() - 6) : address;
+    if (host.size() < 8 || name.contains(QLatin1Char('@'))) return name;
+    return name + QLatin1Char('@') + host.left(3) + host.right(5) + QStringLiteral(".indie");
+}
+
+bool MainWindow::favourite(const QString &address) const {
+    return QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).value(QStringLiteral("favorites")).toStringList().contains(address);
+}
+
+// The phone book: contacts online, favourites, then everybody from A to Z; the search narrows it.
+void MainWindow::fillContacts() {
+    const QSignalBlocker block(list_);
+    list_->clear();
+    rows_.clear();
+    const QString needle = search_->text().trimmed().toLower();
+    QVector<int> shown;
+    for (int i = 0; i < last_.contacts.size(); ++i) {
+        const Contact &c = last_.contacts.at(i);
+        if (needle.isEmpty() || c.name.toLower().contains(needle) || shortName(c.name, c.address).toLower().contains(needle)) shown.append(i);
+    }
+    std::sort(shown.begin(), shown.end(), [this](int a, int b) {
+        return QString::compare(last_.contacts.at(a).name, last_.contacts.at(b).name, Qt::CaseInsensitive) < 0;
+    });
+    auto heading = [this](const QString &text) {
+        auto *item = new QListWidgetItem(text);
+        item->setFlags(Qt::NoItemFlags);
+        QFont f = item->font();
+        f.setBold(true);
+        item->setFont(f);
+        list_->addItem(item);
+        rows_.append(-1);
+    };
+    for (int group = 0; group < 3; ++group) {
+        QString letter;
+        bool first = true;
+        for (int i : shown) {
+            const Contact &c = last_.contacts.at(i);
+            if (group == 0 && !c.online) continue;
+            if (group == 1 && !favourite(c.address)) continue;
+            if (group == 2) {
+                const QString l = c.name.isEmpty() ? QStringLiteral("#") : c.name.left(1).toUpper();
+                if (l != letter) {
+                    heading(l);
+                    letter = l;
+                }
+            } else if (first) {
+                heading(strings_.get(group == 0 ? QStringLiteral("simple.contact.online") : QStringLiteral("simple.contacts.favorites")));
+                first = false;
+            }
+            const QString news = c.unread > 0
+                ? strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), c.unread}}) + QStringLiteral(" \u2022 ")
+                : QString();
+            auto *item = new QListWidgetItem(avatar(c.name), c.name + QLatin1Char('\n') + news + contactState(c) + QLatin1Char('\n') + shortName(c.name, c.address));
+            list_->addItem(item);
+            rows_.append(i);
+        }
+    }
+    if (last_.contacts.isEmpty()) {
+        auto *item = new QListWidgetItem(QStringLiteral("\n") + strings_.get(QStringLiteral("simple.home.empty")));
+        item->setFlags(Qt::NoItemFlags);
+        item->setTextAlignment(Qt::AlignHCenter | Qt::AlignVCenter);
+        list_->addItem(item);
+        rows_.append(-1);
+    }
+}
+
 void MainWindow::openContact(int row) {
     if (row < 0 || row >= last_.contacts.size()) return;
     selected_ = row;
     const Contact &c = last_.contacts.at(row);
     contactName_->setText(c.name);
+    contactShort_->setText(shortName(c.name, c.address));
+    contactFavourite_->setText(strings_.get(favourite(c.address) ? QStringLiteral("simple.contact.unfavorite") : QStringLiteral("simple.contact.favorite")));
+    contactMoreTile_->setVisible(false);
     contactAddress_->setText(c.address);
     contactState_->setText(contactState(c));
     contactBlock_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.unblock") : QStringLiteral("simple.contact.block")));

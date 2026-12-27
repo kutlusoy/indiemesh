@@ -70,6 +70,9 @@ private:
     void notify(const Note &note);
     void showError(QLabel *label, const Note &note);
     void openContact(int row);
+    void fillContacts();
+    static QString shortName(const QString &name, const QString &address);
+    bool favourite(const QString &address) const;
     void toggleBackground(bool on);
     void restoreAccount();
     QString nodeProgram() const;
@@ -97,6 +100,10 @@ private:
     QPushButton *roomsButton_, *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
     QLabel *contactsTitle_;
     QListWidget *list_;
+    QLineEdit *search_;
+    QVector<int> rows_;
+    QPushButton *contactFavourite_, *contactMore_;
+    QWidget *contactMoreTile_;
     QListWidget *convs_;
     QLineEdit *addAddress_, *addName_, *addMessage_, *restoreCode_;
     QWidget *expertTile_ = nullptr;
@@ -105,7 +112,7 @@ private:
     bool asking_ = false;
     QLabel *addError_, *addIpHint_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
-    QLabel *contactName_, *contactAddress_, *contactState_;
+    QLabel *contactName_, *contactShort_, *contactAddress_, *contactState_;
     QLineEdit *nickEdit_;
     QPushButton *contactRename_, *contactChat_, *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
     QLabel *nickLabel_, *nickHint_;
