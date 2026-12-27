@@ -86,6 +86,8 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] Contact request: phone A picks the nearby phone B in Add, writes a personal message and adds. B shows a card with the name and the message above the contact list (also with no contact yet, exactly one Add contact button), the tab reads "Contacts (1)" and one notification arrives; Accept makes A a contact and the message the first line; the contact is shown as paired (no "pair again") after the two phones reconnect, and chat works both ways. Repeat with B choosing Ignore (the same sender is not shown again within 24 hours, also after a restart), once with Block, and once with B declining (A shows the message as not delivered or delivered but gets no chat), and once with B only reachable over the air or through a relay (the request waits and arrives).
 - [ ] Phone book (Android): search finds by name and by short address; online contacts are listed first, favourites next, then A to Z; two contacts with the same name show different short addresses; a tap on a connection opens the contact page (a stranger opens Add with the address); Rename, Mute, Block and Remove sit under "More".
 - [ ] Contact request with power loss: switch B off right after Accept, before the app saved (or kill the app). After the restart A is not confirmed and sends the secret again; B ends as a protected contact with A. Pair A and B in person while a request is still pending: afterwards the personal secret stays and no old secret arrives.
+- [ ] Remembered addresses (Expert, Connect by address): each address has a switch and a Remove button; an address switched off stays on the list after a restart and is not dialled until it is switched on or typed in again.
+- [ ] Contact page, More: opens inside the same tile; "Services for me" has two switches that are kept per contact; a contact stands once in the list, an online one with a green dot.
 - [ ] Failed update offers: a device announcing an update that never delivers (a board with a bad image) is tried a few times, then ignored for an hour; the PC does not stay busy asking.
 - [ ] Versions: the connection list shows the version behind each neighbour (`v0.1.0`), also for a standalone board once it has linked.
 
@@ -94,11 +96,30 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] The flasher (`indiemesh-flasher.exe`, `-linux`, `-macos`) opens, finds a plugged-in board (chip, flash size and port shown) and refuses a standalone node on a 2 MB board with a message.
 - [ ] Flash a board as standalone node, then as antenna; after it a PC with the desktop program finds the antenna. With a `relay.conf` beside the flasher (for example `neighbours = 6`) the window says the settings are written; a mistake in the file is named and nothing is written.
 - [ ] Two standalone boards 1 to 10 m apart: the status light changes from "no neighbour" to "neighbour"; a third board between them lights "relaying".
-- [ ] Updates over the air: flash a board with the update secret (the flasher made `update.secret`; auto update on), import the same secret into a PC program, give it the image of the board kind (`owner-authorize`); the board takes the update at once, restarts on the new image and the light shows it is running; its version in the connection list goes up; pulling the power during the transfer does not break the board (it starts the old image). A second board flashed with another secret does not take it. The same steps through the tile "Relay updates (owner)" on the Expert page of the phone and of the Qt program: make or import the secret, compare the fingerprint with the flasher, authorize.
+- [ ] Updates over the air: flash a board with the update secret (the flasher made `update.secret`; auto update on), import the same secret into a PC program, give it the image of the board kind (`owner-authorize`); the board takes the update at once, restarts on the new image and the light shows it is running; its version in the connection list goes up; pulling the power during the transfer does not break the board (it starts the old image). A second board flashed with another secret does not take it. The same steps through the tile "Relay updates (owner)" on the Expert page of the phone and of the Qt program: make or import the secret, compare the fingerprint with the flasher, authorize (chip, board and version are drop-downs; Make secret over a stored secret asks for a second press; a tap on the shown secret copies it).
 - [ ] Failure gate (every chip, production bootloader and partition table; the host model is `crates/im-relay/tests/failure.rs`): an image that hangs at start and one that crashes at start are replaced by the old image within a few restarts and not taken again; power cut during the write of the slot, and between the end of the write and the first start, leaves a board that starts on a good image; identity and settings are unchanged after each; with auto update off nothing is written and the board never restarts by itself.
 - [ ] Resume: pull the power of a board in the middle of an update transfer and power it again; at the next announcement the transfer does not start from the first chunk (it is clearly shorter) and ends on the new image.
 - [ ] Spreading: with two boards, only the first one in reach of the PC, the second one gets the update from the first one a few minutes after the first one restarted on the new image (it announces every 5 minutes and when a neighbour appears).
 - [ ] Measure and write down: free heap with 4 and with 8 neighbours, the time of one update tag check, the current of a board that only listens (the numbers decide the default neighbour limit).
+
+## 8c. First flash of the ESP32-S3 board (Heltec V3 class, SX1262)
+
+The board of the seller "Ulegqin" (ESP32 V3 LoRa, OLED, battery connector, CP2102 USB) copies the Heltec WiFi LoRa 32 V3. This first test uses ESP-NOW only: LoRa is dormant and sends nothing.
+
+**Before.** Use the USB-C port with a data cable. Windows may need the CP210x driver (Silicon Labs "CP210x VCP"); Linux and macOS have it. Put the antenna on the LoRa connector before any later radio test; for ESP-NOW it is not needed. A C3 or C6 board with the standalone firmware serves as the partner.
+
+**Images.** Until a release has them: `firmware/relay/build.sh` (C chips, normal toolchain) and `firmware/relay/build-s3.sh` (Espressif toolchain from `espup`), each with `ESPFLASH=<espflash 4.7.0> OUT=<folder>`, put `relay-<chip>.bin` in `<folder>`. Build the flasher with `cargo build --release --manifest-path tools/flasher/Cargo.toml` and start it from the folder that holds `<folder>` as `images/` beside it (or copy the program into `<folder>`).
+
+**Steps.**
+1. Plug the board in. If the flasher does not see it: hold PRG, tap RST, release PRG (boot mode), then "Search again".
+2. The flasher shows `esp32s3`, the flash size (8 MB expected) and the port. Write down chip, flash size and the text on the board (V3.2?). If it shows something else, stop: it is not this board.
+3. Choose "Heltec WiFi LoRa 32 V3 or compatible". It is the board only if you know it is; otherwise choose "Another ESP32-S3" (no status light).
+4. Standalone node, keep the address (first flash: nothing to keep), tick "It is the board I want to use", "Flash the board". Do not unplug while it writes. Press RST afterwards if it does not restart by itself.
+5. The white LED (GPIO 35) should blink briefly every 2 s alone. No blink does not mean broken: the pin is from the seller's chart, so note it.
+6. Switch on a C3 or C6 standalone board nearby: both LEDs change to a steady 1 Hz blink within a few seconds (neighbour linked). With the desktop program and an antenna dongle the S3 appears in the connection list with version `v0.1.1`.
+7. Pull the power and plug it in again: it comes back with the same address.
+
+**Report.** Chip and flash size shown, the text on the board, the CP2102 driver needed or not, LED blinking or not, linked with the partner or not, boot problems. Do not try LoRa: the firmware does not send on it, and nothing here lets it.
 
 ## 9. Report
 

@@ -249,6 +249,10 @@ jobs:
           mkdir -p "$out/images" "$out/update" "$PWD/built"
           (cd /build/indiemesh/firmware/dongle && ESPFLASH="$tool" OUT="$GITHUB_WORKSPACE/built" ./build.sh)
           (cd /build/indiemesh/firmware/relay && ESPFLASH="$tool" OUT="$GITHUB_WORKSPACE/built" ./build.sh)
+          # The ESP32-S3 (Xtensa) needs the Espressif toolchain next to the normal one.
+          cargo install espup --version 0.19.0 --locked --root "$RUNNER_TEMP/espup"
+          GITHUB_TOKEN="${{ github.token }}" "$RUNNER_TEMP/espup/bin/espup" install --targets esp32s3 --toolchain-version 1.100.0.0 --export-file "$RUNNER_TEMP/export-esp.sh"
+          (. "$RUNNER_TEMP/export-esp.sh" && cd /build/indiemesh/firmware/relay && ESPFLASH="$tool" OUT="$GITHUB_WORKSPACE/built" ./build-s3.sh)
           mv built/*.app.bin "$out/update/"
           mv built/*.bin "$out/images/"
           cp flasher-out/indiemesh-flasher-linux "$out/"

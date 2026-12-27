@@ -65,7 +65,6 @@
     <string name="simple_expert_cancel" formatted="false">取消</string>
     <string name="simple_expert_off" formatted="false">退出专家模式</string>
     <string name="expert_connect" formatted="false">连接（主机:端口 或 udp:主机:端口，多个用空格分隔）</string>
-    <string name="expert_expose" formatted="false">提供一个程序（名称和 主机:端口）</string>
     <string name="expert_dial" formatted="false">使用一个程序（地址、名称和端口）</string>
     <string name="expert_run" formatted="false">运行</string>
     <string name="simple_version" formatted="false">版本 {version}</string>
@@ -178,7 +177,6 @@
     <string name="simple_limits_invalid" formatted="false">这些数字无效。请使用显示的默认值。</string>
     <string name="expert_limits" formatted="false">限制：邻居数、每个邻居的通道数、窗口（字节）、工作位。默认值：{defaults}</string>
     <string name="expert_links" formatted="false">已记住的连接</string>
-    <string name="expert_unlink" formatted="false">忘记连接 (host:port)</string>
     <string name="expert_save" formatted="false">保存</string>
     <string name="expert_defaults" formatted="false">恢复默认值</string>
     <string name="simple_service_saved" formatted="false">已保存。</string>
@@ -249,13 +247,7 @@
     <string name="expert_owner_reveal" formatted="false">显示密钥</string>
     <string name="expert_owner_file" formatted="false">固件文件（路径）</string>
     <string name="expert_owner_choose" formatted="false">选择文件</string>
-    <string name="expert_owner_target" formatted="false">芯片、开发板、版本，例如：esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">授权并提供</string>
-    <string name="expert_trust_title" formatted="false">联系人可以为你做什么</string>
-    <string name="expert_trust_hint" formatted="false">只有你来决定,不会通知任何人。联系人始终可以给你发消息。</string>
-    <string name="expert_trust_relay" formatted="false">可以为我转发流量</string>
-    <string name="expert_trust_gateway" formatted="false">可以作为我的互联网网关</string>
-    <string name="expert_trust_none" formatted="false">还没有联系人。</string>
     <string name="expert_log_title" formatted="false">最近的事件</string>
     <string name="expert_log_clear" formatted="false">清除</string>
     <string name="expert_log_empty" formatted="false">还没有事件。</string>
@@ -276,7 +268,7 @@
     <string name="expert_connect_title" formatted="false">按地址连接</string>
     <string name="expert_connect_hint" formatted="false">通过互联网或移动数据将此设备连接到另一个网状网络群体。输入一个或多个 IP 地址或名称。没有响应的地址会留在下方列表中并反复尝试，直到有人响应；之后会被记住，邻居之间会自动交换地址。</string>
     <string name="expert_apps_title" formatted="false">通过网络使用程序</string>
-    <string name="expert_apps_hint" formatted="false">把此设备上的程序提供给他人（名称和本地 主机:端口），或让他人的程序出现在此设备的某个端口上（地址、名称、端口）。两者都不需要互联网。</string>
+    <string name="expert_apps_hint" formatted="false">让他人的程序出现在本设备的某个端口上（地址、名称、端口），无需互联网。本设备的程序请在上方“你提供的服务”中提供。</string>
     <string name="expert_limits_title" formatted="false">限制</string>
     <string name="expert_limits_hint" formatted="false">此设备为他人承担多少。只有在明白原因时才修改；默认值适合大多数设备。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
@@ -308,4 +300,17 @@
     <string name="simple_contacts_favorites" formatted="false">收藏</string>
     <string name="simple_request_heading" formatted="false">联系人请求</string>
     <string name="simple_request_new" formatted="false">新的联系人请求</string>
+    <string name="expert_owner_exists_new" formatted="false">已保存密钥。新密钥会替换它，已刷写的中继仍使用旧密钥。再按一次“生成密钥”即可替换。</string>
+    <string name="expert_owner_copied" formatted="false">密钥已复制。</string>
+    <string name="expert_owner_chip" formatted="false">芯片</string>
+    <string name="expert_owner_board" formatted="false">开发板</string>
+    <string name="expert_owner_version" formatted="false">版本</string>
+    <string name="expert_owner_board_any" formatted="false">任意开发板</string>
+    <string name="simple_caps_title" formatted="false">为我提供的服务</string>
+    <string name="simple_caps_hint" formatted="false">只有你自己决定，不会通知任何人。联系人始终可以给你发消息。</string>
+    <string name="simple_caps_relay" formatted="false">转发我的消息</string>
+    <string name="simple_caps_relay_hint" formatted="false">发给远处的人的消息可以经由这位联系人传递。</string>
+    <string name="simple_caps_internet" formatted="false">为我开放互联网</string>
+    <string name="simple_caps_internet_hint" formatted="false">我访问互联网的流量可以通过这位联系人出去。</string>
+    <string name="expert_owner_tapcopy" formatted="false">点按密钥即可复制。</string>
 </resources>

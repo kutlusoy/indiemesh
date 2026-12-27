@@ -50,8 +50,14 @@ pub const SEED: Option<[u8; 32]> = {
     }
 };
 
-/// `IM_LED_PIN`: GPIO of the status light (default 8, the light of most C3 and C6 boards).
-pub const LED_PIN: u8 = number(option_env!("IM_LED_PIN"), 8) as u8;
+/// `IM_LED_PIN`: GPIO of the status light (default 8, the light of most C3 and C6 boards; the S3
+/// has none until its board is known, `NO_LED`).
+pub const LED_PIN: u8 = number(
+    option_env!("IM_LED_PIN"),
+    if cfg!(feature = "esp32s3") { NO_LED as u64 } else { 8 },
+) as u8;
+/// The pin number that means: no status light, no pin is driven.
+pub const NO_LED: u8 = 255;
 /// `IM_LED_ACTIVE_LOW=1`: the light is on when the pin is low (default on the C3 boards).
 pub const LED_ACTIVE_LOW: bool = number(option_env!("IM_LED_ACTIVE_LOW"), 1) != 0;
 
@@ -67,6 +73,7 @@ pub fn record() -> im_relay::config::Record {
         beacon_ms: number(option_env!("IM_BEACON_MS"), 3_000).clamp(500, 600_000) as u32,
         seed: SEED,
         secret: None,
+        lora: None,
     }
 }
 
@@ -88,6 +95,8 @@ pub mod update {
     pub const TARGET: u8 = im_update::ESP32C6;
     #[cfg(feature = "esp32c61")]
     pub const TARGET: u8 = im_update::ESP32C61;
+    #[cfg(feature = "esp32s3")]
+    pub const TARGET: u8 = im_update::ESP32S3;
 
     /// `IM_BOARD`: the board model for manifests that name one (default 0: any board).
     pub const BOARD: u16 = number(option_env!("IM_BOARD"), 0) as u16;

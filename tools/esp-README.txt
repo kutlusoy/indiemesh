@@ -9,7 +9,7 @@ This folder turns an ESP32 board into part of an IndieMesh network. One board be
   ANTENNA     A radio for another system. You plug it into a PC or phone over USB and the
               IndieMesh program uses it as its radio. Works with 2 MB boards too.
 
-Supported chips: ESP32-C2, C3, C5, C6, C61 (the flasher finds out which one is plugged in).
+Supported chips: ESP32-C2, C3, C5, C6, C61 and, as a standalone node, ESP32-S3 (the flasher finds out which one is plugged in; for an S3 it also asks which board it is, because the chip alone does not tell).
 
 
 What is in this folder

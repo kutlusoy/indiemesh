@@ -17,10 +17,12 @@ extern crate alloc;
 
 pub mod frame;
 pub mod pieces;
+pub mod region;
 #[cfg(feature = "std")]
 pub mod soft;
 #[cfg(feature = "std")]
 pub mod split;
+pub mod sx126x;
 
 use alloc::vec::Vec;
 #[cfg(feature = "std")]

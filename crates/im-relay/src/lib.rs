@@ -12,6 +12,7 @@ extern crate alloc;
 
 pub mod config;
 pub mod kept;
+pub mod lora;
 pub mod split;
 pub mod store;
 pub mod trial;
@@ -122,6 +123,7 @@ pub struct Relay<R: Radio> {
     attempt: Option<Attempt>,
     heard: Vec<(PeerId, u64)>,
     next_beacon_ms: u64,
+    first_beacon: bool,
     record: Vec<u8>,
     plain: Vec<u8>,
     forwarded: u64,
@@ -157,6 +159,7 @@ impl<R: Radio> Relay<R> {
             attempt: None,
             heard: Vec::new(),
             next_beacon_ms: 0,
+            first_beacon: true,
             record: alloc::vec![0; MAX_RECORD],
             plain: alloc::vec![0; MAX_RECORD],
             forwarded: 0,
@@ -168,6 +171,12 @@ impl<R: Radio> Relay<R> {
 
     pub fn peer_id(&self) -> PeerId {
         self.me
+    }
+
+    /// The radio, for what the board does with it besides the relay (a LoRa chip is looked at
+    /// by the board's loop).
+    pub fn radio_mut(&mut self) -> &mut R {
+        &mut self.radio
     }
 
     /// The identities of the linked neighbours.
@@ -193,11 +202,28 @@ impl<R: Radio> Relay<R> {
         }
     }
 
+    /// The time to the next beacon: the interval within a quarter more or less, and the first one
+    /// within the interval. Half duplex radios (LoRa) never hear two boards that beacon in the
+    /// same moment, and boards that start together would keep doing it.
+    fn beacon_gap(&mut self) -> u64 {
+        let base = self.settings.beacon_ms;
+        let mut random = [0u8; 2];
+        if (self.entropy)(&mut random).is_err() {
+            return base;
+        }
+        let r = u64::from(u16::from_le_bytes(random));
+        if core::mem::take(&mut self.first_beacon) {
+            r * base / 65_536
+        } else {
+            base - base / 4 + r * (base / 2) / 65_536
+        }
+    }
+
     /// One turn; call it every few milliseconds with the milliseconds since start.
     pub fn poll(&mut self, now_ms: u64) {
         self.expire(now_ms);
         if now_ms >= self.next_beacon_ms {
-            self.next_beacon_ms = now_ms + self.settings.beacon_ms;
+            self.next_beacon_ms = now_ms + self.beacon_gap();
             let mut beacon = [0u8; BEACON_LEN];
             beacon[0] = BEACON_TAG;
             beacon[1..].copy_from_slice(&self.me.public_key());

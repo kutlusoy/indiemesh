@@ -131,8 +131,23 @@ fn ports_are_kept_between_starts_and_bad_targets_fail() {
     let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
     let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
     assert_eq!(net.links().len(), 2);
+    // A switched off address stays on the list, also after a restart, and is not dialled.
+    assert!(net.link_enable("127.0.0.1:1", false));
+    assert!(!net.link_enable("127.0.0.1:9", false), "unknown address");
+    assert!(net.link_paused("127.0.0.1:1") && !net.link_paused("127.0.0.1:2"));
+    drop(net);
+    drop(app);
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    assert_eq!(net.links().len(), 2);
+    assert!(net.link_paused("127.0.0.1:1"));
+    // Typed in again, it is wanted again.
+    net.connect(&mut app, "127.0.0.1:1");
+    assert!(!net.link_paused("127.0.0.1:1"));
+    assert!(net.link_enable("127.0.0.1:2", false));
     assert!(net.unlink("127.0.0.1:1") && net.unlink("127.0.0.1:2"));
     assert!(net.links().is_empty());
+    assert!(!net.link_paused("127.0.0.1:2"), "removed with the address");
     let _ = fs::remove_dir_all(d);
 }
 
@@ -1280,6 +1295,10 @@ fn an_owner_authorizes_a_board_image_with_the_secret_alone() {
         !pc.owner_generate(),
         "a stored secret is never replaced by a new one"
     );
+    assert!(pc.owner_replace(), "unless the owner asks for it");
+    assert_ne!(pc.owner_fingerprint().unwrap(), fingerprint);
+    assert!(pc.owner_import(&secret), "the first one is back");
+    assert_eq!(pc.owner_fingerprint().unwrap(), fingerprint);
     assert!(pc.authorize(&d.join("relay.bin"), ESP32C6, 0, 200));
     assert!(pc.serving());
     // A board that holds the same secret takes the image; one with another secret does not.

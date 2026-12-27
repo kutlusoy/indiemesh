@@ -5,6 +5,7 @@
 
 mod conf;
 mod flash;
+mod profile;
 mod secret;
 
 use eframe::egui;
@@ -40,6 +41,8 @@ struct App {
     replacing: bool,
     ack: bool,
     note: String,
+    /// The board the person says it is, for a chip that can be many boards (`profile`).
+    profile: Option<usize>,
 }
 
 fn settings_file() -> Option<std::path::PathBuf> {
@@ -78,6 +81,7 @@ impl App {
             replacing: false,
             ack: false,
             note: String::new(),
+            profile: None,
         };
         app.look();
         app
@@ -95,6 +99,7 @@ impl App {
             }
             s.looking = true;
             s.board = None;
+            self.profile = None;
             s.message = if ports.is_empty() {
                 "No board found. Plug it in with a data cable.".into()
             } else {
@@ -229,19 +234,24 @@ impl App {
         });
     }
 
+    /// The settings record for the board: relay.conf (or the defaults), the secret, the board
+    /// profile. `None` for an antenna, an error for a combination that is not written.
+    fn prepared(&self, chip: &str) -> Result<Option<Vec<u8>>, String> {
+        let named = matches!(&self.settings, Some(Ok(p)) if p.led_named);
+        let mut record = match (&self.settings, self.antenna) {
+            (Some(Ok(p)), false) => self.record(&p.record),
+            (None, false) => self.record(&im_relay::config::Record::default()),
+            _ => return Ok(None),
+        };
+        profile::apply(chip, self.profile, named, &mut record)?;
+        Ok(Some(record.encode().to_vec()))
+    }
+
     fn start(&mut self, board: Board) {
         let kind_antenna = self.antenna;
         let keep = self.keep && !kind_antenna;
         let path = self.images.path(kind_antenna, &board.chip);
-        let settings = match (&self.settings, kind_antenna) {
-            (Some(Ok(p)), false) => Some(self.record(&p.record).encode().to_vec()),
-            (None, false) => Some(
-                self.record(&im_relay::config::Record::default())
-                    .encode()
-                    .to_vec(),
-            ),
-            _ => None,
-        };
+        let settings = self.prepared(&board.chip).ok().flatten();
         let shared = self.shared.clone();
         {
             let mut s = shared.lock().unwrap();
@@ -336,7 +346,13 @@ impl eframe::App for App {
             });
             if !self.antenna {
                 match &self.settings {
-                    Some(Ok(_)) => ui.label("Settings: relay.conf is written to the board."),
+                    Some(Ok(p)) => ui.label(match &p.record.lora {
+                        Some(l) => format!(
+                            "Settings: relay.conf is written to the board. LoRa for {} is stored; this firmware does not transmit on LoRa yet.",
+                            l.country()
+                        ),
+                        None => "Settings: relay.conf is written to the board.".into(),
+                    }),
                     Some(Err(e)) => ui.colored_label(egui::Color32::LIGHT_RED, e),
                     None => ui.label("Settings: the defaults (put a relay.conf beside this program to change them)."),
                 };
@@ -346,12 +362,24 @@ impl eframe::App for App {
                 self.secret_ui(ui);
             }
             ui.add_space(10.0);
+            if let Some(b) = &board {
+                let list = profile::choices(&b.chip);
+                if !self.antenna && !list.is_empty() {
+                    ui.add_space(6.0);
+                    ui.label("Which board is this? The chip alone does not tell.");
+                    for (n, p) in list.iter().enumerate() {
+                        ui.radio_value(&mut self.profile, Some(n), p.name);
+                    }
+                }
+            }
             let problem = board.as_ref().and_then(|b| {
                 let have = self.images.available(self.antenna);
                 if !have.contains(&b.chip) {
                     Some(format!("There is no firmware for {} yet. Available: {}.", b.chip, have.join(", ")))
                 } else if !self.antenna && b.flash_mb < 4 {
                     Some(format!("This board has {} MB of flash. A standalone node needs 4 MB: use it as an antenna.", b.flash_mb))
+                } else if !self.antenna && self.prepared(&b.chip).is_err() {
+                    self.prepared(&b.chip).err()
                 } else if !self.antenna && matches!(&self.settings, Some(Err(_))) {
                     Some("Fix relay.conf first.".into())
                 } else {

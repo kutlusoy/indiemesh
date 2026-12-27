@@ -65,7 +65,6 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_expert_cancel" formatted="false">Annuleren</string>
     <string name="simple_expert_off" formatted="false">Expertmodus verlaten</string>
     <string name="expert_connect" formatted="false">Verbinden (host:poort of udp:host:poort, meerdere met spaties)</string>
-    <string name="expert_expose" formatted="false">Een programma aanbieden (naam en host:poort)</string>
     <string name="expert_dial" formatted="false">Een programma gebruiken (adres, naam en poort)</string>
     <string name="expert_run" formatted="false">Uitvoeren</string>
     <string name="simple_version" formatted="false">Versie {version}</string>
@@ -178,7 +177,6 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_limits_invalid" formatted="false">Deze getallen kloppen niet. Gebruik de getoonde standaardwaarden.</string>
     <string name="expert_limits" formatted="false">Limieten: buren, kanalen per buur, venster (bytes), werkbits. Standaard: {defaults}</string>
     <string name="expert_links" formatted="false">Onthouden verbindingen</string>
-    <string name="expert_unlink" formatted="false">Verbinding vergeten (host:port)</string>
     <string name="expert_save" formatted="false">Opslaan</string>
     <string name="expert_defaults" formatted="false">Standaardwaarden</string>
     <string name="simple_service_saved" formatted="false">Opgeslagen.</string>
@@ -249,13 +247,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_owner_reveal" formatted="false">Geheim tonen</string>
     <string name="expert_owner_file" formatted="false">Firmwarebestand (pad)</string>
     <string name="expert_owner_choose" formatted="false">Bestand kiezen</string>
-    <string name="expert_owner_target" formatted="false">Chip, board, versie, bijvoorbeeld: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Goedkeuren en aanbieden</string>
-    <string name="expert_trust_title" formatted="false">Wat contacten voor je mogen doen</string>
-    <string name="expert_trust_hint" formatted="false">Alleen jij beslist, niemand hoort het. Een contact kan je altijd berichten sturen.</string>
-    <string name="expert_trust_relay" formatted="false">Mag verkeer voor mij doorsturen</string>
-    <string name="expert_trust_gateway" formatted="false">Mag mijn toegang tot internet zijn</string>
-    <string name="expert_trust_none" formatted="false">Nog geen contacten.</string>
     <string name="expert_log_title" formatted="false">Recente gebeurtenissen</string>
     <string name="expert_log_clear" formatted="false">Wissen</string>
     <string name="expert_log_empty" formatted="false">Nog niets gebeurd.</string>
@@ -276,7 +268,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_connect_title" formatted="false">Verbinden via adres</string>
     <string name="expert_connect_hint" formatted="false">Verbindt dit apparaat via internet of mobiele data met een andere mesh-groep. Voer een of meer IP-adressen of namen in. Een adres dat niet antwoordt blijft in de lijst hieronder staan en wordt opnieuw geprobeerd tot iemand antwoordt; daarna wordt het onthouden en wisselen de buren zelf adressen uit.</string>
     <string name="expert_apps_title" formatted="false">Programma\'s via het net</string>
-    <string name="expert_apps_hint" formatted="false">Bied een programma van dit apparaat aan anderen aan (naam en lokale host:poort) of laat het programma van een ander verschijnen op een poort van dit apparaat (adres, naam, poort). Beide hebben geen internet nodig.</string>
+    <string name="expert_apps_hint" formatted="false">Laat het programma van een ander verschijnen op een poort van dit apparaat (adres, naam, poort). Internet is niet nodig. Programma\'s van dit apparaat bied je hierboven aan onder Diensten die je aanbiedt.</string>
     <string name="expert_limits_title" formatted="false">Grenzen</string>
     <string name="expert_limits_hint" formatted="false">Hoeveel dit apparaat voor anderen draagt. Wijzig dit alleen als je weet waarom; de standaardwaarden passen bij de meeste apparaten.</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
@@ -308,4 +300,17 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_contacts_favorites" formatted="false">Favorieten</string>
     <string name="simple_request_heading" formatted="false">Contactverzoeken</string>
     <string name="simple_request_new" formatted="false">Nieuw contactverzoek</string>
+    <string name="expert_owner_exists_new" formatted="false">Er is al een geheim opgeslagen. Een nieuw vervangt het en relays die al geflasht zijn houden het oude. Druk nogmaals op Geheim maken om het te vervangen.</string>
+    <string name="expert_owner_copied" formatted="false">Geheim gekopieerd.</string>
+    <string name="expert_owner_chip" formatted="false">Chip</string>
+    <string name="expert_owner_board" formatted="false">Board</string>
+    <string name="expert_owner_version" formatted="false">Versie</string>
+    <string name="expert_owner_board_any" formatted="false">Elk board</string>
+    <string name="simple_caps_title" formatted="false">Diensten voor mij</string>
+    <string name="simple_caps_hint" formatted="false">Alleen jij beslist dit, niemand krijgt het te horen. Een contact kan je altijd berichten sturen.</string>
+    <string name="simple_caps_relay" formatted="false">Mijn berichten doorgeven</string>
+    <string name="simple_caps_relay_hint" formatted="false">Berichten naar mensen ver weg mogen via dit contact lopen.</string>
+    <string name="simple_caps_internet" formatted="false">Internet voor mij openen</string>
+    <string name="simple_caps_internet_hint" formatted="false">Mijn verkeer naar internet mag via dit contact naar buiten.</string>
+    <string name="expert_owner_tapcopy" formatted="false">Tik op het geheim om het te kopiëren.</string>
 </resources>

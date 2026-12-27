@@ -13,10 +13,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "aligned"
+version = "0.4.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ee4508988c62edf04abd8d92897fca0c2995d907ce1dfeaf369dac3716a40685"
+dependencies = [
+ "as-slice",
+]
+
+[[package]]
 name = "allocator-api2"
 version = "0.3.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "c583acf993cf4245c4acb0a2cc2ab1f9cc097de73411bb6d3647ff6af2b1013d"
+
+[[package]]
+name = "as-slice"
+version = "0.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "516b6b4f0e40d50dcda9365d53964ec74560ad4284da2e7fc97122cd83174516"
+dependencies = [
+ "stable_deref_trait",
+]
 
 [[package]]
 name = "autocfg"
@@ -66,6 +84,15 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "43e7eabd7bc4da18c621ff9b7b3c6709f373bc4894616cdc37a72d4cf98b5e88"
 dependencies = [
  "hybrid-array",
+]
+
+[[package]]
+name = "block-device-driver"
+version = "0.2.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "44c051592f59fe68053524b4c4935249b806f72c1f544cfb7abe4f57c3be258e"
+dependencies = [
+ "aligned",
 ]
 
 [[package]]
@@ -479,6 +506,50 @@ dependencies = [
 ]
 
 [[package]]
+name = "embassy-time"
+version = "0.5.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "1652ffc1adabf45158c1d03766cce56726ec9b39c869c06df4d4f46cf7192595"
+dependencies = [
+ "critical-section",
+ "document-features",
+ "embassy-time-driver",
+ "embedded-hal 0.2.7",
+ "embedded-hal 1.0.0",
+ "embedded-hal-async",
+ "futures-core",
+]
+
+[[package]]
+name = "embassy-time-driver"
+version = "0.2.3"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8e63151c2a3f1f2a4e632de8e96430681b4cac6c4ed45dfcc47a2329a8829916"
+dependencies = [
+ "document-features",
+]
+
+[[package]]
+name = "embassy-usb-driver"
+version = "0.3.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "709b49b63e9d407dec4a3fb227d212f0469d885ecf0496fb7a2dc1dbbdd678c7"
+
+[[package]]
+name = "embassy-usb-synopsys-otg"
+version = "0.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "6cc8eac124b888ad2608a1b8be1b69471e7dd8aabd502b168642cc3688f22d42"
+dependencies = [
+ "critical-section",
+ "document-features",
+ "embassy-sync 0.9.0",
+ "embassy-time",
+ "embassy-usb-driver",
+ "portable-atomic",
+]
+
+[[package]]
 name = "embedded-can"
 version = "0.4.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -647,6 +718,8 @@ dependencies = [
  "embassy-futures",
  "embassy-sync 0.8.0",
  "embassy-sync 0.9.0",
+ "embassy-usb-driver",
+ "embassy-usb-synopsys-otg",
  "embedded-can",
  "embedded-hal 1.0.0",
  "embedded-hal-async",
@@ -684,6 +757,7 @@ dependencies = [
  "rand_core 0.6.4",
  "rand_core 0.9.5",
  "riscv",
+ "sdio",
  "static_cell",
  "strum",
  "ufmt-write",
@@ -731,11 +805,13 @@ dependencies = [
  "esp-wifi-sys-esp32c5",
  "esp-wifi-sys-esp32c6",
  "esp-wifi-sys-esp32c61",
+ "esp-wifi-sys-esp32s3",
  "esp32c2",
  "esp32c3",
  "esp32c5",
  "esp32c6",
  "esp32c61",
+ "esp32s3",
 ]
 
 [[package]]
@@ -777,12 +853,14 @@ dependencies = [
  "esp32c5",
  "esp32c6",
  "esp32c61",
+ "esp32s3",
  "instability",
  "num-derive",
  "num-traits",
  "portable-atomic",
  "portable_atomic_enum",
  "xarxa-driver",
+ "xtensa-lx-rt",
 ]
 
 [[package]]
@@ -819,6 +897,7 @@ dependencies = [
  "esp32c5",
  "esp32c6",
  "esp32c61",
+ "esp32s3",
 ]
 
 [[package]]
@@ -852,9 +931,11 @@ checksum = "f0ad3b5b0bddac18f240d78f25fcbafd0b44c4d1f6130a734e281fc69439663d"
 dependencies = [
  "document-features",
  "embassy-sync 0.8.0",
+ "esp-hal-procmacros",
  "esp-metadata-generated",
  "mutex-traits",
  "riscv",
+ "xtensa-lx",
 ]
 
 [[package]]
@@ -1134,7 +1215,7 @@ checksum = "b9e0384b61958566e926dc50660321d12159025e767c18e043daf26b70104c39"
 
 [[package]]
 name = "im-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ed25519-dalek",
  "sha2 0.10.9",
@@ -1142,11 +1223,11 @@ dependencies = [
 
 [[package]]
 name = "im-radio"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "im-relay"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "im-core",
  "im-radio",
@@ -1158,7 +1239,7 @@ dependencies = [
 
 [[package]]
 name = "im-route"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "im-core",
  "sha2 0.10.9",
@@ -1166,7 +1247,7 @@ dependencies = [
 
 [[package]]
 name = "im-session"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "im-core",
  "sha2 0.10.9",
@@ -1177,7 +1258,7 @@ dependencies = [
 
 [[package]]
 name = "im-update"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "im-core",
  "sha2 0.10.9",
@@ -1196,7 +1277,7 @@ dependencies = [
 
 [[package]]
 name = "indiemesh-relay"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "esp-alloc",
  "esp-bootloader-esp-idf",
@@ -1204,6 +1285,7 @@ dependencies = [
  "esp-radio",
  "esp-rtos",
  "im-core",
+ "im-radio",
  "im-relay",
  "im-session",
  "im-update",
@@ -1561,6 +1643,18 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "sdio"
+version = "0.5.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "c3ae94230c2a14b626111b605585540b18bbd7d57504b1d1bb881369c70779aa"
+dependencies = [
+ "aligned",
+ "block-device-driver",
+ "embedded-hal 1.0.0",
+ "embedded-hal-async",
+]
 
 [[package]]
 name = "semver"

@@ -65,7 +65,6 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_expert_cancel" formatted="false">Annuler</string>
     <string name="simple_expert_off" formatted="false">Quitter le mode expert</string>
     <string name="expert_connect" formatted="false">Connecter (hôte:port ou udp:hôte:port, plusieurs séparés par des espaces)</string>
-    <string name="expert_expose" formatted="false">Proposer un programme (nom et hôte:port)</string>
     <string name="expert_dial" formatted="false">Utiliser un programme (adresse, nom et port)</string>
     <string name="expert_run" formatted="false">Exécuter</string>
     <string name="simple_version" formatted="false">Version {version}</string>
@@ -178,7 +177,6 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_limits_invalid" formatted="false">Ces nombres ne conviennent pas. Utilisez les valeurs par défaut affichées.</string>
     <string name="expert_limits" formatted="false">Limites : voisins, canaux par voisin, fenêtre (octets), bits de travail. Par défaut : {defaults}</string>
     <string name="expert_links" formatted="false">Liens mémorisés</string>
-    <string name="expert_unlink" formatted="false">Oublier un lien (host:port)</string>
     <string name="expert_save" formatted="false">Enregistrer</string>
     <string name="expert_defaults" formatted="false">Valeurs par défaut</string>
     <string name="simple_service_saved" formatted="false">Enregistré.</string>
@@ -249,13 +247,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_owner_reveal" formatted="false">Afficher le secret</string>
     <string name="expert_owner_file" formatted="false">Fichier du firmware (chemin)</string>
     <string name="expert_owner_choose" formatted="false">Choisir un fichier</string>
-    <string name="expert_owner_target" formatted="false">Puce, carte, version, par exemple : esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Autoriser et proposer</string>
-    <string name="expert_trust_title" formatted="false">Ce que vos contacts peuvent faire pour vous</string>
-    <string name="expert_trust_hint" formatted="false">Vous seul décidez, personne n\'est prévenu. Un contact peut toujours vous écrire.</string>
-    <string name="expert_trust_relay" formatted="false">Peut relayer mon trafic</string>
-    <string name="expert_trust_gateway" formatted="false">Peut être ma passerelle vers internet</string>
-    <string name="expert_trust_none" formatted="false">Pas encore de contacts.</string>
     <string name="expert_log_title" formatted="false">Événements récents</string>
     <string name="expert_log_clear" formatted="false">Vider</string>
     <string name="expert_log_empty" formatted="false">Rien pour l\'instant.</string>
@@ -276,7 +268,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_connect_title" formatted="false">Connecter par adresse</string>
     <string name="expert_connect_hint" formatted="false">Relie cet appareil à une autre population du réseau par internet ou données mobiles. Saisissez une ou plusieurs adresses IP ou noms. Une adresse sans réponse reste dans la liste ci-dessous et est retentée jusqu\'à ce que quelqu\'un réponde; ensuite elle est retenue et les voisins échangent les adresses d\'eux-mêmes.</string>
     <string name="expert_apps_title" formatted="false">Programmes par le réseau</string>
-    <string name="expert_apps_hint" formatted="false">Proposez un programme de cet appareil aux autres (nom et hôte:port local) ou faites apparaître le programme d\'une autre personne sur un port de cet appareil (adresse, nom, port). Ni l\'un ni l\'autre ne demande internet.</string>
+    <string name="expert_apps_hint" formatted="false">Fait apparaître le programme d\'une autre personne sur un port de cet appareil (adresse, nom, port). Pas besoin d\'internet. Les programmes de cet appareil s\'offrent plus haut, sous Services que vous offrez.</string>
     <string name="expert_limits_title" formatted="false">Limites</string>
     <string name="expert_limits_hint" formatted="false">Ce que cet appareil porte pour les autres. Ne les changez que si vous savez pourquoi; les valeurs par défaut conviennent à la plupart des appareils.</string>
     <string name="simple_dyndns_invalid" formatted="false">L\'adresse de mise à jour doit commencer par https://</string>
@@ -308,4 +300,17 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_contacts_favorites" formatted="false">Favoris</string>
     <string name="simple_request_heading" formatted="false">Demandes de contact</string>
     <string name="simple_request_new" formatted="false">Nouvelle demande de contact</string>
+    <string name="expert_owner_exists_new" formatted="false">Un secret est déjà enregistré. Un nouveau le remplace, et les relais déjà flashés gardent l\'ancien. Appuyez encore sur Créer un secret pour le remplacer.</string>
+    <string name="expert_owner_copied" formatted="false">Secret copié.</string>
+    <string name="expert_owner_chip" formatted="false">Puce</string>
+    <string name="expert_owner_board" formatted="false">Carte</string>
+    <string name="expert_owner_version" formatted="false">Version</string>
+    <string name="expert_owner_board_any" formatted="false">Toute carte</string>
+    <string name="simple_caps_title" formatted="false">Services pour moi</string>
+    <string name="simple_caps_hint" formatted="false">Vous seul décidez, personne n\'est prévenu. Un contact peut toujours vous écrire.</string>
+    <string name="simple_caps_relay" formatted="false">Transmettre mes messages</string>
+    <string name="simple_caps_relay_hint" formatted="false">Les messages vers des personnes éloignées peuvent passer par ce contact.</string>
+    <string name="simple_caps_internet" formatted="false">M\'ouvrir l\'accès à internet</string>
+    <string name="simple_caps_internet_hint" formatted="false">Mon trafic vers internet peut sortir par ce contact.</string>
+    <string name="expert_owner_tapcopy" formatted="false">Touchez le secret pour le copier.</string>
 </resources>

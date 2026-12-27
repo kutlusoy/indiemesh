@@ -24,8 +24,19 @@ verify_per_second = 5
 
 # The status light: its GPIO number, and yes if it is on when the pin is low.
 # (blink every 2 s: alone, 1 Hz: neighbour linked, fast: forwarding)
-led_pin = 8
-led_active_low = yes
+# Left out, the default is GPIO 8 on the C chips; on an ESP32-S3 the board you pick in the flasher
+# decides (a wrong pin could drive the radio chip), so name a pin only for a board you know.
+# led_pin = 8
+# led_active_low = yes
+
+# LoRa, for a board with a LoRa chip (the S3 board profile in the flasher). Off by default. The
+# country is where the board runs (ISO 3166-1, two letters): its radio rules apply, and a country
+# without a profile in the firmware cannot be chosen. antenna_gain_dbi lowers the power the board
+# may use. This version of the firmware stores these settings but does not transmit on LoRa yet,
+# and it never will until the rules of the country have been checked and entered.
+# lora = no
+# country = AT
+# antenna_gain_dbi = 0
 
 # Install a newer image by itself, when the owner authorized it with the update secret. no (the
 # default): the board only reports it. The secret is not set here: the flasher keeps it in

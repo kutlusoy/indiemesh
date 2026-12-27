@@ -65,7 +65,6 @@
     <string name="simple_expert_cancel" formatted="false">キャンセル</string>
     <string name="simple_expert_off" formatted="false">エキスパートモードを終了</string>
     <string name="expert_connect" formatted="false">接続（ホスト:ポート または udp:ホスト:ポート、複数は空白で区切る）</string>
-    <string name="expert_expose" formatted="false">プログラムを公開（名前とホスト:ポート）</string>
     <string name="expert_dial" formatted="false">プログラムを利用（アドレス、名前、ポート）</string>
     <string name="expert_run" formatted="false">実行</string>
     <string name="simple_version" formatted="false">バージョン {version}</string>
@@ -178,7 +177,6 @@
     <string name="simple_limits_invalid" formatted="false">この数値は使えません。表示された既定値を使ってください。</string>
     <string name="expert_limits" formatted="false">制限：隣接数、隣接ごとのチャネル数、ウィンドウ（バイト）、作業ビット。既定値：{defaults}</string>
     <string name="expert_links" formatted="false">記憶した接続</string>
-    <string name="expert_unlink" formatted="false">接続を忘れる (host:port)</string>
     <string name="expert_save" formatted="false">保存</string>
     <string name="expert_defaults" formatted="false">初期値に戻す</string>
     <string name="simple_service_saved" formatted="false">保存しました。</string>
@@ -249,13 +247,7 @@
     <string name="expert_owner_reveal" formatted="false">シークレットを表示</string>
     <string name="expert_owner_file" formatted="false">ファームウェアファイル（パス）</string>
     <string name="expert_owner_choose" formatted="false">ファイルを選ぶ</string>
-    <string name="expert_owner_target" formatted="false">チップ、ボード、バージョン（例：esp32-c3 0 0.1.1）</string>
     <string name="expert_owner_authorize" formatted="false">承認して提供</string>
-    <string name="expert_trust_title" formatted="false">連絡先に許可すること</string>
-    <string name="expert_trust_hint" formatted="false">決めるのはあなただけで、相手には伝わりません。連絡先はいつでもメッセージを送れます。</string>
-    <string name="expert_trust_relay" formatted="false">通信の中継を許可</string>
-    <string name="expert_trust_gateway" formatted="false">インターネットへの出口を許可</string>
-    <string name="expert_trust_none" formatted="false">連絡先はまだありません。</string>
     <string name="expert_log_title" formatted="false">最近の出来事</string>
     <string name="expert_log_clear" formatted="false">消去</string>
     <string name="expert_log_empty" formatted="false">まだ何もありません。</string>
@@ -276,7 +268,7 @@
     <string name="expert_connect_title" formatted="false">アドレスで接続</string>
     <string name="expert_connect_hint" formatted="false">インターネットやモバイル通信で、この端末を別のメッシュ集団につなぎます。IPアドレスまたは名前を1つ以上入力してください。応答のないアドレスは下の一覧に残り、誰かが応答するまで再試行されます。つながったら記憶され、近隣同士が自動でアドレスを交換します。</string>
     <string name="expert_apps_title" formatted="false">メッシュ経由のプログラム</string>
-    <string name="expert_apps_hint" formatted="false">この端末のプログラムを他の人に提供する（名前とローカルのホスト:ポート）、または他の人のプログラムをこの端末のポートに表示する（アドレス、名前、ポート）。どちらもインターネットは不要です。</string>
+    <string name="expert_apps_hint" formatted="false">他の人のプログラムをこの端末のポートに表示します（アドレス、名前、ポート）。インターネットは不要です。この端末のプログラムは上の「提供するサービス」で公開します。</string>
     <string name="expert_limits_title" formatted="false">上限</string>
     <string name="expert_limits_hint" formatted="false">この端末が他の人のために担う量。理由がわかる場合のみ変更してください。初期値でほとんどの端末に適しています。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新アドレスは https:// で始まる必要があります。</string>
@@ -308,4 +300,17 @@
     <string name="simple_contacts_favorites" formatted="false">お気に入り</string>
     <string name="simple_request_heading" formatted="false">連絡先リクエスト</string>
     <string name="simple_request_new" formatted="false">新しい連絡先リクエスト</string>
+    <string name="expert_owner_exists_new" formatted="false">シークレットはすでに保存されています。新しいものに置き換わり、書き込み済みのリレーは古いものを保持します。置き換えるには「シークレットを作る」をもう一度押してください。</string>
+    <string name="expert_owner_copied" formatted="false">シークレットをコピーしました。</string>
+    <string name="expert_owner_chip" formatted="false">チップ</string>
+    <string name="expert_owner_board" formatted="false">ボード</string>
+    <string name="expert_owner_version" formatted="false">バージョン</string>
+    <string name="expert_owner_board_any" formatted="false">すべてのボード</string>
+    <string name="simple_caps_title" formatted="false">自分のためのサービス</string>
+    <string name="simple_caps_hint" formatted="false">決めるのはあなただけで、相手には知らされません。連絡先はいつでもメッセージを送れます。</string>
+    <string name="simple_caps_relay" formatted="false">メッセージを中継する</string>
+    <string name="simple_caps_relay_hint" formatted="false">遠くの人へのメッセージは、この連絡先を経由できます。</string>
+    <string name="simple_caps_internet" formatted="false">インターネットを使わせる</string>
+    <string name="simple_caps_internet_hint" formatted="false">インターネットへの通信は、この連絡先を通して外に出られます。</string>
+    <string name="expert_owner_tapcopy" formatted="false">シークレットをタップするとコピーします。</string>
 </resources>

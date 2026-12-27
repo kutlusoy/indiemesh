@@ -312,8 +312,15 @@ pub struct Provider {
     pub metric: u16,
 }
 
+/// The mark is a multiple of this, at least one block above the sequence: it changes once in a
+/// block of announcements (one every 20 s on IP links: about two days), not at every save, and
+/// leaves that many announcements between two times the state is kept.
+const SEQUENCE_BLOCK: u32 = 8_192;
+
 pub struct Node {
     identity: IdentityKey,
+    /// The sequence mark that was read from the state (`raise_sequence`).
+    sequence_floor: u32,
     local: PeerId,
     config: Config,
     admission: Admission,
@@ -401,6 +408,7 @@ impl Node {
             listeners: HashSet::new(),
             events: VecDeque::new(),
             routing: None,
+            sequence_floor: 0,
             handshakes: BTreeMap::new(),
             accept_policy: None,
             relay_preferred: HashSet::new(),
@@ -1564,6 +1572,33 @@ impl Node {
         }
         self.routing = Some(routing);
         Ok(())
+    }
+
+    /// What a restart must number above: the sequence of the last announcement and a margin for
+    /// those sent after the last time this was kept. The node starts from the wall clock, which
+    /// without a time source can be far behind (a board or a router without a clock after a power
+    /// cut, a phone whose clock was reset): peers drop announcements that are numbered lower than
+    /// the ones they remember, so the number is kept with the state and only ever lifts the start.
+    pub fn sequence_mark(&self) -> Option<u32> {
+        self.routing.as_ref().map(|r| {
+            let sequence = r.router.sequence();
+            if sequence <= self.sequence_floor {
+                // nothing announced since the start: the mark is the one that was read
+                self.sequence_floor
+            } else {
+                (sequence / SEQUENCE_BLOCK)
+                    .saturating_add(2)
+                    .saturating_mul(SEQUENCE_BLOCK)
+            }
+        })
+    }
+
+    /// Lifts the sequence numbers to a mark taken with `sequence_mark`.
+    pub fn raise_sequence(&mut self, mark: u32) {
+        if let Some(r) = self.routing.as_mut() {
+            r.router.raise_sequence(mark);
+            self.sequence_floor = self.sequence_floor.max(mark);
+        }
     }
 
     /// Whether routing is on and this node forwards for others.

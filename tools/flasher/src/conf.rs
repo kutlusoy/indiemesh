@@ -1,14 +1,16 @@
 //! The settings file of a standalone board (tools/relay.conf.example) as the record the firmware
 //! reads (im_relay::config::Record); the same rules as the old relay_config.py.
 
-use im_relay::config::Record;
+use im_relay::config::{Lora, Record};
 
 pub struct Parsed {
     pub antenna: Option<bool>,
     pub record: Record,
+    /// The file names the status light itself (a board profile then leaves it alone).
+    pub led_named: bool,
 }
 
-const NAMES: [&str; 9] = [
+const NAMES: [&str; 12] = [
     "mode",
     "relay",
     "neighbours",
@@ -18,6 +20,9 @@ const NAMES: [&str; 9] = [
     "led_active_low",
     "auto_update",
     "seed",
+    "lora",
+    "country",
+    "antenna_gain_dbi",
 ];
 
 fn yes(name: &str, v: &str) -> Result<bool, String> {
@@ -49,6 +54,36 @@ fn key(name: &str, v: &str) -> Result<[u8; 32], String> {
     Ok(out)
 }
 
+/// LoRa needs a country that has a profile in the table of the firmware (nothing is borrowed from
+/// a similar country) and the gain of the antenna, which lowers the power the board may use.
+fn lora(on: bool, country: &str, gain: &str) -> Result<Option<Lora>, String> {
+    if !on {
+        return Ok(None);
+    }
+    let code = country.to_ascii_uppercase();
+    let bytes = code.as_bytes();
+    if bytes.len() != 2 || !bytes.iter().all(u8::is_ascii_uppercase) {
+        return Err(
+            "country: two letters (ISO 3166-1, for example AT) are needed for lora = yes".into(),
+        );
+    }
+    if im_radio::region::profile(&code).is_none() {
+        return Err(format!(
+            "country: there is no radio profile for {code} yet, so LoRa cannot be set up for it"
+        ));
+    }
+    let gain: f32 = gain
+        .parse()
+        .map_err(|_| "antenna_gain_dbi: a number such as 2.15".to_string())?;
+    if !(-10.0..=12.0).contains(&gain) {
+        return Err("antenna_gain_dbi: -10 to 12".into());
+    }
+    Ok(Some(Lora {
+        country: [bytes[0], bytes[1]],
+        gain_dbi_x10: (gain * 10.0).round() as i8,
+    }))
+}
+
 pub fn parse(text: &str) -> Result<Parsed, String> {
     let mut v: Vec<(&str, String)> = Vec::new();
     for (number, line) in text.lines().enumerate() {
@@ -77,6 +112,11 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
         _ => return Err("mode: standalone or antenna".into()),
     };
     let seed = get("seed", "");
+    let lora = lora(
+        yes("lora", &get("lora", "no"))?,
+        &get("country", ""),
+        &get("antenna_gain_dbi", "0"),
+    )?;
     let record = Record {
         relay: yes("relay", &get("relay", "yes"))?,
         auto_update: yes("auto_update", &get("auto_update", "no"))?,
@@ -92,10 +132,15 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
             Some(key("seed", &seed)?)
         },
         secret: None,
+        lora,
     };
+    let led_named = v
+        .iter()
+        .any(|(n, _)| *n == "led_pin" || *n == "led_active_low");
     Ok(Parsed {
         antenna: Some(antenna),
         record,
+        led_named,
     })
 }
 
@@ -114,7 +159,7 @@ mod tests {
     fn every_setting_reaches_the_record_like_the_firmware_test() {
         let text = format!(
             "relay = yes\nauto_update = yes\nled_active_low = no\nled_pin = 2\nneighbours = 3\n\
-             verify_per_second = 7\nbeacon_ms = 4000\nseed = {}\n",
+             verify_per_second = 7\nbeacon_ms = 4000\nlora = yes\ncountry = at\nantenna_gain_dbi = 2.2\nseed = {}\n",
             "5a".repeat(32),
         );
         let mut record = parse(&text).unwrap().record;
@@ -122,7 +167,7 @@ mod tests {
         let out = record.encode();
         assert_eq!(
             out[..16],
-            [0x49, 0x4D, 0x43, 0x31, 0x1D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 0, 0, 0, 0]
+            [0x49, 0x4D, 0x43, 0x31, 0x1D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 1, b'A', b'T', 22]
         );
         assert!(out[16] == 0x5A && out[48] == 0x11 && out[79] == 0x11 && out[80] == 0);
     }
@@ -133,6 +178,9 @@ mod tests {
             "neighbours = 0",
             "beacon_ms = 10",
             "relay = maybe",
+            "lora = yes",
+            "lora = yes\ncountry = US",
+            "lora = yes\ncountry = AT\nantenna_gain_dbi = 40",
             "colour = red",
             "seed = 12",
             "mode = both",

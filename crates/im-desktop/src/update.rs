@@ -146,8 +146,21 @@ pub fn autonomous(target: u8) -> bool {
     matches!(
         target,
         im_update::ESP32C2
-            ..=im_update::ESP32C61 | im_update::LINUX_X86_64 | im_update::LINUX_AARCH64
+            ..=im_update::ESP32S3 | im_update::LINUX_X86_64 | im_update::LINUX_AARCH64
     )
+}
+
+/// The kinds of device whose image the owner can authorize (the ones that update over the air).
+pub fn owner_targets() -> Vec<&'static str> {
+    (1..=im_update::ANDROID)
+        .filter(|t| autonomous(*t))
+        .map(target_name)
+        .collect()
+}
+
+/// The version of this program, which the images of the same release carry.
+pub fn own_version() -> String {
+    version_text(version_number(env!("CARGO_PKG_VERSION")))
 }
 
 /// The name of a kind of device, for the owner.
@@ -158,6 +171,7 @@ pub fn target_name(target: u8) -> &'static str {
         im_update::ESP32C5 => "esp32-c5",
         im_update::ESP32C6 => "esp32-c6",
         im_update::ESP32C61 => "esp32-c61",
+        im_update::ESP32S3 => "esp32-s3",
         im_update::LINUX_X86_64 => "linux-x86_64",
         im_update::LINUX_AARCH64 => "linux-aarch64",
         im_update::WINDOWS_X86_64 => "windows-x86_64",
@@ -482,6 +496,12 @@ impl Updates {
         if self.owner.is_some() || self.unreadable {
             return false;
         }
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key).is_ok() && key != [0; 32] && self.owner_import(&secret_hex(&key))
+    }
+
+    /// Makes a new secret over a stored one. Relays flashed with the old one keep it.
+    pub fn owner_replace(&mut self) -> bool {
         let mut key = [0u8; 32];
         getrandom::fill(&mut key).is_ok() && key != [0; 32] && self.owner_import(&secret_hex(&key))
     }

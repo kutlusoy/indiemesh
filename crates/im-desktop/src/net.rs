@@ -35,6 +35,8 @@ const CONF: &str = "net.conf";
 const KNOWN: &str = "known.txt";
 /// Addresses that were typed in and did not answer yet; each stays until it does.
 const WAITING: &str = "waiting.txt";
+/// The remembered addresses the owner switched off: kept, not dialled.
+const PAUSED: &str = "paused.txt";
 const MAX_WAITING: usize = 8;
 const WAIT_EVERY: Duration = Duration::from_secs(20);
 const SOCKS: &str = "socks";
@@ -111,6 +113,7 @@ pub struct Net {
     known: Vec<String>,
     next_known: usize,
     waiting: Vec<String>,
+    paused: Vec<String>,
     next_wait: usize,
     last_wait: Instant,
     last_redial: Instant,
@@ -232,6 +235,14 @@ impl Net {
             .take(MAX_WAITING)
             .map(str::to_owned)
             .collect();
+        let paused = fs::read_to_string(dir.join(PAUSED))
+            .unwrap_or_default()
+            .lines()
+            .map(str::trim)
+            .filter(|l| !l.is_empty())
+            .take(MAX_KNOWN + MAX_WAITING)
+            .map(str::to_owned)
+            .collect();
         let want_radio = read_text(dir, "radio");
         let mut nonce = [0u8; 4];
         getrandom::fill(&mut nonce).map_err(io::Error::other)?;
@@ -247,6 +258,7 @@ impl Net {
             known,
             next_known: 0,
             waiting,
+            paused,
             next_wait: 0,
             last_wait: Instant::now(),
             last_redial: Instant::now(),
@@ -338,15 +350,22 @@ impl Net {
         self.book_step(app);
         self.lrip_step(app);
         let alone = app.easy().node().peers().next().is_none();
-        if alone && !self.known.is_empty() && self.last_redial.elapsed() >= REDIAL_EVERY {
+        let active = |list: &[String]| -> Vec<String> {
+            list.iter()
+                .filter(|t| !self.paused.contains(t))
+                .cloned()
+                .collect()
+        };
+        let (known, waiting) = (active(&self.known), active(&self.waiting));
+        if alone && !known.is_empty() && self.last_redial.elapsed() >= REDIAL_EVERY {
             self.last_redial = Instant::now();
-            let target = self.known[self.next_known % self.known.len()].clone();
+            let target = known[self.next_known % known.len()].clone();
             self.next_known += 1;
             let _ = self.dial_endpoint(app, &target, HANDSHAKE_TIMEOUT);
         }
-        if !self.waiting.is_empty() && self.last_wait.elapsed() >= WAIT_EVERY {
+        if !waiting.is_empty() && self.last_wait.elapsed() >= WAIT_EVERY {
             self.last_wait = Instant::now();
-            let target = self.waiting[self.next_wait % self.waiting.len()].clone();
+            let target = waiting[self.next_wait % waiting.len()].clone();
             self.next_wait += 1;
             if self.dial_endpoint(app, &target, HANDSHAKE_TIMEOUT).is_ok() {
                 self.reached(&target);
@@ -366,6 +385,10 @@ impl Net {
             self.waiting.retain(|w| w != target);
             self.save_waiting();
         }
+    }
+
+    fn save_paused(&self) {
+        let _ = fs::write(self.dir.join(PAUSED), self.paused.join("\n") + "\n");
     }
 
     fn save_waiting(&self) {
@@ -1100,7 +1123,31 @@ impl Dialer for Net {
         self.waiting.retain(|k| k != target);
         let _ = fs::write(self.dir.join(KNOWN), self.known.join("\n") + "\n");
         self.save_waiting();
+        if self.paused.iter().any(|p| p == target) {
+            self.paused.retain(|p| p != target);
+            self.save_paused();
+        }
         self.known.len() + self.waiting.len() < before
+    }
+
+    fn link_paused(&self, target: &str) -> bool {
+        self.paused.iter().any(|p| p == target)
+    }
+
+    fn link_enable(&mut self, target: &str, on: bool) -> bool {
+        if !self.links().iter().any(|l| l == target) {
+            return false;
+        }
+        let paused = self.link_paused(target);
+        if on && paused {
+            self.paused.retain(|p| p != target);
+        } else if !on && !paused {
+            self.paused.push(target.to_owned());
+        } else {
+            return true;
+        }
+        self.save_paused();
+        true
     }
 
     fn nearby(&self, app: &App) -> Vec<(String, String)> {
@@ -1272,12 +1319,24 @@ impl Dialer for Net {
         self.updates.owner_reveal()
     }
 
-    fn owner_generate(&mut self) -> Note {
-        if self.updates.owner_generate() {
+    fn owner_generate(&mut self, replace: bool) -> Note {
+        if !replace && self.updates.owner_fingerprint().is_some() {
+            return Note::failure("expert.owner.exists.new");
+        }
+        let made = if replace {
+            self.updates.owner_replace()
+        } else {
+            self.updates.owner_generate()
+        };
+        if made {
             Note::success("simple.service.saved")
         } else {
             Note::failure("simple.bridge.failed")
         }
+    }
+
+    fn owner_options(&self) -> (Vec<&'static str>, String) {
+        (crate::update::owner_targets(), crate::update::own_version())
     }
 
     fn owner_import(&mut self, hex: &str, replace: bool) -> Note {
@@ -1451,6 +1510,8 @@ impl Dialer for Net {
         }
         let mut reached = false;
         for target in targets {
+            // An address typed in again is wanted again.
+            self.link_enable(&target, true);
             if self.dial_endpoint(app, &target, HANDSHAKE_TIMEOUT).is_ok() {
                 self.reached(&target);
                 reached = true;

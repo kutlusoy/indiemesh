@@ -298,6 +298,19 @@ impl Router {
         self.topic_check = check;
     }
 
+    /// The sequence number of the last announcement.
+    pub fn sequence(&self) -> u32 {
+        self.sequence
+    }
+
+    /// Lifts the sequence numbers to at least `floor`: a node that starts with a clock that went
+    /// backwards must still number above what it used before (peers drop an old number).
+    pub fn raise_sequence(&mut self, floor: u32) {
+        self.sequence = self.sequence.max(floor);
+        self.service_sequence = self.service_sequence.max(floor);
+        self.topic_sequence = self.topic_sequence.max(floor);
+    }
+
     /// Signs and sends a message to the neighbours. The own subscribers are
     /// not told: the publisher knows what it published.
     pub fn publish(
