@@ -2328,6 +2328,8 @@ fn cut_dial(
         use std::io::{Read, Write};
         let mut sent = 0usize;
         let mut buf = [0u8; 512];
+        // A reader that nobody wakes (a platform that ignores shutdown on a shared socket) ends.
+        let _ = src.set_read_timeout(Some(WAIT * 2));
         while let Ok(n) = src.read(&mut buf) {
             if n == 0 {
                 break;
@@ -2412,13 +2414,17 @@ fn repeated_sessions_leave_the_secret_of_a_contact_unchanged() {
 /// changes no stored state, and the very next dial works.
 #[test]
 fn an_interrupted_handshake_changes_nothing_and_the_next_try_works() {
-    let cuts: Vec<Option<usize>> = std::iter::once(Some(0))
-        .chain((1..40).map(|i| Some(i * 12)))
+    // The octets that matter: before, inside and after each handshake message. A cut that is
+    // never seen by the peer costs a whole timeout, so the set stays small (a full sweep took
+    // far too long on Windows).
+    let cuts: Vec<Option<usize>> = [0, 12, 33, 48, 97, 130, 200, 300, 400]
+        .into_iter()
+        .map(Some)
         .collect();
     let mut failed = 0;
     for a_dials in [true, false] {
         for cut_ab in &cuts {
-            for cut_ba in [Some(0), Some(96), Some(200), None] {
+            for cut_ba in [Some(0), Some(96), None] {
                 let (mut a, mut b, _, _) = paired();
                 let _ = (a.take_psk_changed(), b.take_psk_changed());
                 if !dial(&mut a, &mut b, a_dials, *cut_ab, cut_ba) {

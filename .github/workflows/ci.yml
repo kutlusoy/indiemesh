@@ -53,6 +53,8 @@ jobs:
         run: cargo clippy --workspace --all-features --all-targets --locked -- -D warnings
 
       - name: Test release
+        # A hanging test fails the step with its log instead of using up the whole job.
+        timeout-minutes: 25
         run: cargo test --workspace --all-features --release --locked --no-fail-fast
 
       - name: Test debug
