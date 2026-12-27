@@ -281,6 +281,9 @@ struct Peer {
     /// dialed by the smaller identifier survives on both ends.
     /// `None` when the embedder attached the link and the direction is unknown.
     outbound: Option<bool>,
+    /// This session ran without the secret although one is held for the contact: it is a
+    /// neighbour session, whatever is stored. Set when the session is added, never by a refused one.
+    plain: bool,
 }
 
 impl Peer {
@@ -505,8 +508,9 @@ impl Node {
             None => TcpLink::initiate_open(stream, &self.identity, expected, timeout),
         };
         let link = self.dialed(expected, made)?;
-        self.renew_psk(link.peer(), link.next_psk());
+        let next = link.next_psk();
         let id = self.add_from(Link::Tcp(Box::new(link)), Some(true), remote)?;
+        self.note_session(id, None, next);
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -537,8 +541,9 @@ impl Node {
             timeout,
         );
         let link = link?;
-        self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
+        let (used, next) = (link.used_psk(), link.next_psk());
         let id = self.add_from(Link::Tcp(Box::new(link)), Some(false), remote)?;
+        self.note_session(id, used, next);
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -555,7 +560,7 @@ impl Node {
         let pending = std::mem::take(&mut self.unconfirmed);
         for (peer, (used, next)) in pending {
             match live.get(&peer) {
-                Some(true) => self.renew_or_bind_psk(peer, used, next),
+                Some(true) => self.note_session(peer, used, next),
                 Some(false) => {
                     self.unconfirmed.insert(peer, (used, next));
                 }
@@ -582,9 +587,16 @@ impl Node {
     pub fn set_psk(&mut self, peer: PeerId, psk: Psk) {
         self.psk_changed = true;
         self.psks.insert(peer, psk);
+        self.plain_next.remove(&peer);
         // A stored secret is no proof: a session that is up now was not made under it.
-        if self.peers.iter().any(|p| p.id == peer) {
+        let mut live = false;
+        for entry in self.peers.iter_mut().filter(|p| p.id == peer) {
+            entry.plain = true;
+            live = true;
+        }
+        if live {
             self.unpaired.insert(peer);
+            self.revoke_protected(peer);
         } else {
             self.unpaired.remove(&peer);
         }
@@ -598,6 +610,11 @@ impl Node {
     pub fn remove_psk(&mut self, peer: PeerId) {
         self.psk_changed = true;
         self.psks.remove(&peer);
+        self.plain_next.remove(&peer);
+        self.unpaired.remove(&peer);
+        for entry in self.peers.iter_mut().filter(|p| p.id == peer) {
+            entry.plain = false;
+        }
     }
 
     /// True once after the secrets changed: the state is to be saved.
@@ -637,22 +654,52 @@ impl Node {
     /// it. A secret is valid in either mode only for the contact it belongs to.
     pub fn set_strict_psk(&mut self, strict: bool) {
         self.strict_psk = strict;
+        let limited: Vec<PeerId> = self
+            .peers
+            .iter()
+            .map(|p| p.id)
+            .filter(|p| self.limited(*p))
+            .collect();
+        for peer in limited {
+            self.revoke_protected(peer);
+        }
     }
 
     /// A contact with a shared secret that is connected without it: a neighbour for the mesh
     /// (routes, forwarding, discovery), not a contact. The one place that decides it.
     pub fn limited(&self, peer: PeerId) -> bool {
-        self.strict_psk && self.psks.contains_key(&peer) && self.unpaired.contains(&peer)
+        self.strict_psk
+            && self.psks.contains_key(&peer)
+            && self.peers.iter().any(|p| p.id == peer && p.plain)
     }
 
     /// Whether `service` is withheld from `peer`: protected contact services (chat, files, rooms,
     /// mail, gateway, bridged services) are served to a limited neighbour no more, in either
-    /// direction; the name query and the services this node publishes are open to all.
+    /// direction; only the name query and contact requests stay open (publishing a service is no
+    /// permission to use it).
     fn denied(&self, peer: PeerId, service: ServiceId) -> bool {
         self.limited(peer)
             && service != crate::names::service()
             && service != crate::request::service()
-            && !self.offered_services().contains(&service)
+    }
+
+    /// Ends the channels of `peer` that carry a protected service: the authorization of the
+    /// session is gone, and a channel opened before must not outlive it.
+    fn revoke_protected(&mut self, peer: PeerId) {
+        let Some(index) = self.peers.iter().position(|p| p.id == peer) else {
+            return;
+        };
+        let doomed: Vec<u32> = self.peers[index]
+            .channels
+            .iter()
+            .filter(|(_, chan)| self.denied(peer, chan.service))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in doomed {
+            let channel = ChannelId { peer, id };
+            let _ = self.reset(channel);
+            self.push_event(Event::Reset(channel));
+        }
     }
 
     /// Notes how a dial ended. After a failed dial under the secret of a contact the next one is
@@ -677,32 +724,27 @@ impl Node {
         }
     }
 
-    /// A session ended its handshake. The secret of a contact never changes; an open pairing code
-    /// that `used` binds to the first contact that comes with it.
-    fn renew_or_bind_psk(&mut self, peer: PeerId, used: Option<Psk>, next: Option<Psk>) {
-        match used {
-            Some(used)
-                if next.is_some()
-                    && Some(used) == self.pairing
-                    && !self.psks.contains_key(&peer) =>
-            {
+    /// A session was added. The secret of a contact never changes; an open pairing code that
+    /// `used` binds to the first contact that comes with it. A session that ran without the secret
+    /// although one is held is a neighbour session: the contact is shown as to be paired again and
+    /// is served no protected service over it. Only an added session counts, so a refused second
+    /// connection changes nothing about the one that is up.
+    fn note_session(&mut self, peer: PeerId, used: Option<Psk>, next: Option<Psk>) {
+        if let Some(used) = used {
+            if next.is_some() && Some(used) == self.pairing && !self.psks.contains_key(&peer) {
                 self.pairing = None;
                 self.psk_changed = true;
                 self.psks.insert(peer, used);
             }
-            _ => self.renew_psk(peer, next),
         }
-    }
-
-    /// Notes whether a session with a contact ran under the shared secret: a plain one means that
-    /// a side lost the secret, so the contact is shown as to be paired again.
-    fn renew_psk(&mut self, peer: PeerId, next: Option<Psk>) {
-        if next.is_none() {
-            if self.psks.contains_key(&peer) {
-                self.unpaired.insert(peer);
-            }
-        } else {
+        let plain = next.is_none() && self.psks.contains_key(&peer);
+        if plain {
+            self.unpaired.insert(peer);
+        } else if next.is_some() {
             self.unpaired.remove(&peer);
+        }
+        if let Some(entry) = self.peers.iter_mut().find(|p| p.id == peer) {
+            entry.plain = plain;
         }
     }
 
@@ -745,8 +787,10 @@ impl Node {
         let psk = self.secret_of(Some(peer));
         let made = RadioLink::connect_with(port, &self.identity, peer, psk, entropy, timeout);
         let link = self.dialed(Some(peer), made)?;
-        self.renew_psk(peer, link.next_psk());
-        self.attach_radio(link)
+        let next = link.next_psk();
+        let id = self.attach_radio(link)?;
+        self.note_session(id, None, next);
+        Ok(id)
     }
 
     /// Waits on the radio for `peer` as responder, and serves nobody else.
@@ -773,13 +817,15 @@ impl Node {
         let used = link.next_psk().map(|_| held.or(pairing)).unwrap_or(None);
         // The responder of the compact handshake is done before the caller proved the secret:
         // the secret moves on only once a valid record has arrived.
-        match link.next_psk() {
+        let next = link.next_psk();
+        let id = self.attach_radio(link)?;
+        match next {
             Some(next) => {
                 self.unconfirmed.insert(peer, (used, Some(next)));
             }
-            None => self.renew_or_bind_psk(peer, used, None),
+            None => self.note_session(id, used, None),
         }
-        self.attach_radio(link)
+        Ok(id)
     }
 
     /// Adds an authenticated reliable UDP link (IM-Links: reliable stream).
@@ -810,8 +856,9 @@ impl Node {
             None => UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout),
         };
         let link = self.dialed(expected, made)?;
-        self.renew_psk(link.peer(), link.next_psk());
+        let next = link.next_psk();
         let id = self.add_from(Link::UdpStream(Box::new(link)), Some(true), remote)?;
+        self.note_session(id, None, next);
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -844,8 +891,9 @@ impl Node {
             timeout,
         );
         let link = link?;
-        self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
+        let (used, next) = (link.used_psk(), link.next_psk());
         let id = self.add_from(Link::UdpStream(Box::new(link)), Some(false), remote)?;
+        self.note_session(id, used, next);
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -867,8 +915,10 @@ impl Node {
             None => UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout),
         };
         let link = self.dialed(expected, made)?;
-        self.renew_psk(link.peer(), link.next_psk());
-        self.attach_udp_datagrams(link)
+        let next = link.next_psk();
+        let id = self.attach_udp_datagrams(link)?;
+        self.note_session(id, None, next);
+        Ok(id)
     }
 
     /// Like `accept_udp`, but datagrams only.
@@ -897,8 +947,10 @@ impl Node {
             timeout,
         );
         let link = link?;
-        self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
-        self.attach_udp_datagrams(link)
+        let (used, next) = (link.used_psk(), link.next_psk());
+        let id = self.attach_udp_datagrams(link)?;
+        self.note_session(id, used, next);
+        Ok(id)
     }
 
     fn add(&mut self, link: Link, outbound: Option<bool>) -> Result<PeerId, Error> {
@@ -975,6 +1027,7 @@ impl Node {
             next_id: parity,
             neighbour,
             outbound,
+            plain: false,
         });
         Ok(id)
     }
@@ -1387,10 +1440,6 @@ impl Node {
                         .udp_server
                         .as_mut()
                         .and_then(|server| server.listener.take_renewal(peer));
-                    match renewal {
-                        Some((used, next)) => self.renew_or_bind_psk(peer, Some(used), Some(next)),
-                        None => self.renew_psk(peer, None),
-                    }
                     if let Some(index) = self
                         .peers
                         .iter()
@@ -1404,6 +1453,12 @@ impl Node {
                         Some(address),
                     ) {
                         Ok(_) => {
+                            match renewal {
+                                Some((used, next)) => {
+                                    self.note_session(peer, Some(used), Some(next))
+                                }
+                                None => self.note_session(peer, None, None),
+                            }
                             self.remotes.insert(peer, address);
                             self.push_event(Event::Connected(peer));
                         }
@@ -1937,11 +1992,6 @@ impl Node {
             Step::Done(session, proof, renewal) => {
                 self.handshakes.remove(&source);
                 self.routed_dial_ended(source, true);
-                let peer_id = session.peer();
-                match renewal {
-                    Some((used, next)) => self.renew_or_bind_psk(peer_id, Some(used), Some(next)),
-                    None => self.renew_psk(peer_id, None),
-                }
                 let room = self
                     .routing
                     .as_ref()
@@ -1951,6 +2001,10 @@ impl Node {
                     RoutedLink::new(source, *session, proof, routed::session_mtu(room))
                 {
                     if let Ok(peer) = self.add(Link::Routed(Box::new(link)), None) {
+                        match renewal {
+                            Some((used, next)) => self.note_session(peer, Some(used), Some(next)),
+                            None => self.note_session(peer, None, None),
+                        }
                         self.push_event(Event::Connected(peer));
                     }
                 }

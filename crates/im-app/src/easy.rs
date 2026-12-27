@@ -789,11 +789,19 @@ impl Easy {
         let address = self.add_contact(&host_text(&Address::from_peer_id(&peer)), label)?;
         self.requests.take(&peer);
         let now_ms = seconds().saturating_mul(1000);
-        self.requests
+        // No secret (no randomness, too many owed) leaves the contact unpaired, not unaccepted.
+        let _ = self
+            .requests
             .grant(&mut self.node, peer, request.id, now_ms);
         self.chat
             .note(peer, request.id, request.time_ms, false, &request.message);
         Ok(address)
+    }
+
+    /// Call it once the state, secrets included, is saved durably: a secret that came over the
+    /// network is confirmed to the sender only then.
+    pub fn confirm_saved(&mut self) {
+        self.requests.confirm_saved(&mut self.node);
     }
 
     /// Declines a request; that sender is not heard again for a week.

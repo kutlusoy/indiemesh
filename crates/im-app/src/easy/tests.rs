@@ -644,7 +644,9 @@ fn a_contact_request_carries_the_first_words_and_a_stranger_can_answer_it() {
     );
     // Now both are contacts and hold a secret: the session ends and the next one is protected.
     let pb = identity(2).peer_id().unwrap();
-    assert!(settle(&mut [&mut a, &mut b], |n| n[0].node().has_psk(pb)
+    assert!(settle_saving(&mut [&mut a, &mut b], |n| n[0]
+        .node()
+        .has_psk(pb)
         && !n[0].node().peers().any(|p| p == pb)));
     connect_to(&mut a, &mut b, 2);
     assert!(settle(&mut [&mut a, &mut b], |n| n[0]
@@ -657,6 +659,22 @@ fn a_contact_request_carries_the_first_words_and_a_stranger_can_answer_it() {
         .unwrap()
         .len()
         == 2));
+}
+
+/// Like `settle`, and saves as an app does: secrets that came in are confirmed once saved.
+fn settle_saving(nodes: &mut [&mut Easy], done: impl Fn(&[&mut Easy]) -> bool) -> bool {
+    for _ in 0..400 {
+        for node in nodes.iter_mut() {
+            node.poll(Duration::from_millis(5));
+            if node.secrets_changed() {
+                node.confirm_saved();
+            }
+        }
+        if done(nodes) {
+            return true;
+        }
+    }
+    false
 }
 
 #[test]
@@ -763,7 +781,9 @@ fn accepting_a_request_gives_both_sides_the_secret_over_the_session() {
     assert!(!a.node().has_psk(pb) && !b.node().has_psk(pa));
     b.request_accept(&address_of(1), "").unwrap();
     // The secret goes back over the session; B ends that session once A confirmed.
-    assert!(settle(&mut [&mut a, &mut b], |n| n[0].node().has_psk(pb)
+    assert!(settle_saving(&mut [&mut a, &mut b], |n| n[0]
+        .node()
+        .has_psk(pb)
         && !n[0].node().peers().any(|p| p == pb)));
     assert_eq!(
         a.node().psk_state(),

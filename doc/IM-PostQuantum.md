@@ -37,9 +37,9 @@ Three layers, each usable alone, in the order of urgency.
 
 ### 4.1 A symmetric secret in the handshake (confidentiality)
 
-Contacts that met in person (QR code, invitation) share a 32 octet secret that goes into the Noise handshake as a pre-shared key (`XXpsk3`, `IKpsk2`; supported by the Snow library already in use). The key schedule then depends on the secret as well as on X25519: an attacker must break both, and a quantum computer alone cannot read the session. Cost: zero octets on the wire, one more hash. It works on every link class, including the compact radio handshake, whose neighbours are cached anyway.
+Contacts that met in person (QR code, invitation) share a 32 octet secret that goes into the Noise handshake as a pre-shared key (`XXpsk2`, `IKpsk2`; supported by the Snow library already in use). The key schedule then depends on the secret as well as on X25519: an attacker must break both, and a quantum computer alone cannot read the session. Cost: zero octets on the wire, one more hash. It works on every link class, including the compact radio handshake, whose neighbours are cached anyway.
 
-- The invitation carries the secret; both sides store it with the contact. A contact that has one refuses sessions without it (no silent downgrade).
+- The invitation carries the secret; both sides store it with the contact. A contact that has one is served protected services only in a session that ran under it: a plain session is a neighbour session for the mesh and nothing more (no silent downgrade, no refusal of the link itself).
 - Sessions with strangers (open handshake, first radio contact) get no such protection. This is a hard limit: only a KEM can protect a first contact against recording. See decision D1.
 - After a restore from the seed the secrets are gone and contacts must pair again; the interface says so.
 

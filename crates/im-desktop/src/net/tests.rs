@@ -242,9 +242,15 @@ fn beaconing(
     name: &'static str,
     mine: u16,
     other: u16,
-) -> (thread::JoinHandle<Vec<String>>, Arc<AtomicBool>) {
+) -> (
+    thread::JoinHandle<Vec<String>>,
+    Arc<AtomicBool>,
+    Arc<AtomicBool>,
+) {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
+    let up = Arc::new(AtomicBool::new(false));
+    let seen_up = up.clone();
     let handle = thread::spawn(move || {
         let d = dir(name);
         let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
@@ -259,6 +265,9 @@ fn beaconing(
             app.tick(Duration::from_millis(5));
             net.step(&mut app);
             let s = app.home().status_key.to_owned();
+            if s != "simple.status.not_connected" {
+                seen_up.store(true, Ordering::Relaxed);
+            }
             if seen.last() != Some(&s) {
                 seen.push(s);
             }
@@ -266,14 +275,20 @@ fn beaconing(
         let _ = fs::remove_dir_all(d);
         seen
     });
-    (handle, stop)
+    (handle, stop, up)
 }
 
 #[test]
 fn two_nodes_find_each_other_by_beacon_without_any_address() {
-    let (a, stop_a) = beaconing("beacon-a", 47611, 47612);
-    let (b, stop_b) = beaconing("beacon-b", 47612, 47611);
-    thread::sleep(Duration::from_secs(8));
+    let (a, stop_a, up_a) = beaconing("beacon-a", 47611, 47612);
+    let (b, stop_b, up_b) = beaconing("beacon-b", 47612, 47611);
+    // A slow machine needs more than one dial round (one every 8 seconds): wait for both.
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(60)
+        && !(up_a.load(Ordering::Relaxed) && up_b.load(Ordering::Relaxed))
+    {
+        thread::sleep(Duration::from_millis(100));
+    }
     stop_a.store(true, Ordering::Relaxed);
     stop_b.store(true, Ordering::Relaxed);
     let (seen_a, seen_b) = (a.join().unwrap(), b.join().unwrap());

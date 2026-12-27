@@ -72,10 +72,12 @@ jobs:
           base="${version%%-*}"
           prerelease=false
           [ "$base" != "$version" ] && prerelease=true
-          echo "version=$version" >> "$GITHUB_OUTPUT"
-          echo "base=$base" >> "$GITHUB_OUTPUT"
-          echo "tag=v$version" >> "$GITHUB_OUTPUT"
-          echo "prerelease=$prerelease" >> "$GITHUB_OUTPUT"
+          {
+            echo "version=$version"
+            echo "base=$base"
+            echo "tag=v$version"
+            echo "prerelease=$prerelease"
+          } >> "$GITHUB_OUTPUT"
       - name: The release must not exist yet
         shell: bash
         env:
@@ -94,7 +96,7 @@ jobs:
           # A check that is missing, still running or not successful stops the release; nothing is waived.
           expected='["Core (ubuntu-24.04)","Core (windows-2025)","Core (macos-15)","Core (bare metal RISC-V)","Core (static programs for boards and routers)","Core (ESP32 firmware)","Core (fuzz smoke test)","Core (vectors and checks)","Android (build and emulator test)","Desktop (Qt window, Linux)","Desktop (Qt window, Windows)"]'
           empty=0
-          for attempt in $(seq 1 240); do
+          for _ in $(seq 1 240); do
             gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs?per_page=100" > checks.json
             jq --argjson want "$expected" '
               [.check_runs[] | select(.name | startswith("Release:") | not)] as $runs
@@ -513,7 +515,7 @@ jobs:
         run: |
           mkdir files
           gh release download "$TAG" --repo "${{ github.repository }}" --dir files
-          (cd files && sha256sum * > SHA256SUMS && cat SHA256SUMS)
+          (cd files && sha256sum -- * > SHA256SUMS && cat SHA256SUMS)
           gh release upload "$TAG" files/SHA256SUMS --repo "${{ github.repository }}"
       - name: Publish the release
         shell: bash

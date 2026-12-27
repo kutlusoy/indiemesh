@@ -278,7 +278,8 @@ jobs:
           QT_QPA_PLATFORM: offscreen
         run: |
           export PATH="$PWD/target/debug:$PATH"
-          export INDIEMESH_DIR="$(mktemp -d)"
+          INDIEMESH_DIR="$(mktemp -d)"
+          export INDIEMESH_DIR
           build-qt/indiemesh-gui --selftest
 
   qt-windows:

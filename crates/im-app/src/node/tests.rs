@@ -2609,3 +2609,100 @@ fn a_plain_udp_caller_is_a_neighbour_without_protected_services() {
     ));
     assert_eq!(b.psk_state(), vec![(ida, [4; 32])]);
 }
+
+/// A second connection that is refused (a duplicate) never changes what the first one is.
+#[test]
+fn a_refused_duplicate_connection_does_not_change_the_authorization_of_the_session() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    a.set_psk(idb, [3; 32]);
+    b.set_psk(ida, [3; 32]);
+    let (x, y) = link_up(&mut a, &mut b, idb);
+    assert!(x.is_ok() && y.is_ok());
+    assert!(!a.limited(idb) && !b.limited(ida));
+    // A plain second dial (no name, so no secret) is a duplicate and is refused on both sides.
+    let (left, right) = sockets();
+    let (x, y) = thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        (a.connect_tcp(left, None, WAIT), accepted.join().unwrap())
+    });
+    assert!(matches!(x, Err(Error::DuplicatePeer)) && matches!(y, Err(Error::DuplicatePeer)));
+    assert!(!a.limited(idb) && !b.limited(ida));
+    assert!(!a.needs_repair(idb) || a.peers().any(|p| p == idb));
+    let (events_a, events_b) = settle(&mut a, &mut b);
+    let _ = (events_a, events_b);
+    assert!(a.open(idb, chat_service(), Mode::Message).is_ok());
+}
+
+/// A channel of a protected service ends when the session loses its authorization, not only the
+/// next opening is refused.
+#[test]
+fn an_open_protected_channel_ends_when_the_secret_is_replaced() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    a.set_psk(idb, [3; 32]);
+    b.set_psk(ida, [3; 32]);
+    b.listen(chat_service()).unwrap();
+    let (x, y) = link_up(&mut a, &mut b, idb);
+    assert!(x.is_ok() && y.is_ok());
+    let channel = a.open(idb, chat_service(), Mode::Message).unwrap();
+    let (_, events_b) = settle(&mut a, &mut b);
+    b.accept(incoming(&events_b)).unwrap();
+    let (events_a, _) = settle(&mut a, &mut b);
+    assert!(events_a.contains(&Event::Accepted(channel)));
+    // B replaces the secret by hand: the session no longer runs under it.
+    b.set_psk(ida, [4; 32]);
+    let (events_a, events_b) = settle(&mut a, &mut b);
+    assert!(events_b
+        .iter()
+        .any(|e| matches!(e, Event::Reset(c) if c.peer() == ida)));
+    assert!(events_a
+        .iter()
+        .any(|e| matches!(e, Event::Reset(c) if *c == channel)));
+    assert!(matches!(a.send(channel, b"late"), Err(Error::NoChannel)));
+    assert!(matches!(
+        b.open(ida, chat_service(), Mode::Message),
+        Err(Error::Unprotected)
+    ));
+}
+
+/// Publishing a service is no permission: a contact-only service is closed to a neighbour session
+/// of a contact, whatever the node lists.
+#[test]
+fn a_published_service_is_not_open_to_a_neighbour_session_of_a_contact() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    a.enable_routing(RouterConfig::host()).unwrap();
+    let bridge = ServiceId::from_name("contacts-only-bridge");
+    a.listen(bridge).unwrap();
+    a.offer_services(&[bridge]).unwrap();
+    assert!(a.offered_services().contains(&bridge));
+    // A holds a secret for B that B lost: the session is a neighbour one.
+    a.set_psk(idb, [3; 32]);
+    let (x, y) = link_up(&mut b, &mut a, ida);
+    assert!(x.is_ok() && y.is_ok());
+    assert!(a.limited(idb));
+    let channel = b.open(ida, bridge, Mode::Message).unwrap();
+    let (events_a, events_b) = settle(&mut a, &mut b);
+    assert!(!events_a.iter().any(|e| matches!(e, Event::Incoming { .. })));
+    assert!(events_b
+        .iter()
+        .any(|e| matches!(e, Event::Rejected(c, Reason::NoService) if *c == channel)));
+}
+
+/// Pairing again after a plain fallback restores protected dialing at once, without a restart.
+#[test]
+fn pairing_again_ends_the_plain_fallback_of_a_contact() {
+    let idb = key(2).peer_id().unwrap();
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    a.set_psk(idb, [3; 32]);
+    a.plain_next.insert(idb);
+    a.set_psk(idb, [4; 32]);
+    assert!(!a.plain_next.contains(&idb));
+    a.plain_next.insert(idb);
+    a.remove_psk(idb);
+    assert!(!a.plain_next.contains(&idb));
+}

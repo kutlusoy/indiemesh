@@ -399,13 +399,15 @@ impl App {
         }
     }
 
-    fn persist(&self) {
+    fn persist(&mut self) {
         let state = if self.store.save_secrets(&self.easy.secrets()) {
             self.easy.save_without_secrets()
         } else {
             self.easy.save()
         };
-        let _ = self.store.save_state(&state);
+        if self.store.save_state(&state).is_ok() {
+            self.easy.confirm_saved();
+        }
     }
 
     pub fn home(&self) -> Home {
