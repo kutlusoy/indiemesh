@@ -31,6 +31,14 @@ pub enum LinkFailure {
 }
 
 impl Link {
+    /// False for a radio session whose peer has not yet sent a valid record.
+    pub(crate) fn confirmed(&self) -> bool {
+        match self {
+            Self::Radio(link) => link.confirmed(),
+            _ => true,
+        }
+    }
+
     pub(crate) fn peer(&self) -> PeerId {
         match self {
             Self::Tcp(link) => link.peer(),

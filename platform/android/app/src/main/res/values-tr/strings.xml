@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Henüz kişi yok. Aşağıdaki \"Kişi ekle\"yi kullanın.</string>
     <string name="simple_contact_online" formatted="false">Çevrimiçi</string>
     <string name="simple_contact_offline" formatted="false">Menzil dışında</string>
+    <string name="simple_contact_seen" formatted="false">Son görülme {when}</string>
+    <string name="simple_ago_now" formatted="false">az önce</string>
+    <string name="simple_ago_minutes" formatted="false">{n} dk önce</string>
+    <string name="simple_ago_hours" formatted="false">{n} sa önce</string>
+    <string name="simple_ago_days" formatted="false">{n} gün önce</string>
     <string name="simple_contact_repair" formatted="false">Korumasız. Yüz yüze yeniden eşleştirin.</string>
     <string name="simple_contact_blocked" formatted="false">Engellendi</string>
     <string name="simple_contact_rename" formatted="false">Yeniden adlandır</string>
@@ -166,12 +171,16 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_restore_done" formatted="false">Hesabınız geri geldi. Adresiniz ana ekranda. Eski cihazda aynı anda kullanmaya devam etmeyin.</string>
     <string name="expert_neighbours" formatted="false">Komşular</string>
     <string name="expert_routes" formatted="false">Bilinen rotalar</string>
+    <string name="expert_gateways" formatted="false">Duyulan internet geçitleri</string>
+    <string name="expert_gateway_yes" formatted="false">izinli</string>
+    <string name="expert_gateway_no" formatted="false">izinsiz</string>
     <string name="simple_limits_saved" formatted="false">Kaydedildi. Uygulama yeniden başlayınca geçerli olur.</string>
     <string name="simple_limits_invalid" formatted="false">Bu sayılar uygun değil. Gösterilen varsayılanları kullanın.</string>
     <string name="expert_limits" formatted="false">Sınırlar: komşu, komşu başına kanal, pencere (bayt), iş bitleri. Varsayılan: {defaults}</string>
     <string name="expert_links" formatted="false">Hatırlanan bağlantılar</string>
     <string name="expert_unlink" formatted="false">Bağlantıyı unut (host:port)</string>
     <string name="expert_save" formatted="false">Kaydet</string>
+    <string name="expert_defaults" formatted="false">Varsayılanlara dön</string>
     <string name="simple_service_saved" formatted="false">Kaydedildi.</string>
     <string name="simple_service_down" formatted="false">Kaydedildi. Program şu anda bu adreste yanıt vermiyor.</string>
     <string name="simple_service_invalid" formatted="false">Ad, adres ve bağlantı noktasını kontrol edin.</string>
@@ -231,6 +240,17 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_update_installed" formatted="false">Kuruldu. Program yeniden başlıyor.</string>
     <string name="expert_update_notice" formatted="false">Daha yeni bir sürüm var. Proje sayfasından edinin:</string>
     <string name="expert_update_carrying" formatted="false">Yakındaki cihazlara taşınıyor:</string>
+    <string name="expert_owner_title" formatted="false">Röle güncellemeleri (sahip)</string>
+    <string name="expert_owner_hint" formatted="false">Rölelerin bir güncellemeyi yalnızca güncelleme sırrınla onayladıysan kabul eder. Sırrı bir kez oluştur veya içe aktar, flaşlayıcıda aynısını kullan ve güvenli bir kopyasını sakla: kaybolursa ya da değişirse her röle yeniden flaşlanmalıdır. Onaylayınca yazılım hemen yakındaki her şeye sunulur.</string>
+    <string name="expert_owner_none" formatted="false">Henüz güncelleme sırrı yok.</string>
+    <string name="expert_owner_secret" formatted="false">Sır parmak izi:</string>
+    <string name="expert_owner_generate" formatted="false">Sır oluştur</string>
+    <string name="expert_owner_import" formatted="false">Sırrı içe aktar</string>
+    <string name="expert_owner_reveal" formatted="false">Sırrı göster</string>
+    <string name="expert_owner_file" formatted="false">Yazılım dosyası (yol)</string>
+    <string name="expert_owner_choose" formatted="false">Dosya seç</string>
+    <string name="expert_owner_target" formatted="false">Çip, kart, sürüm, örneğin: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Onayla ve sun</string>
     <string name="expert_trust_title" formatted="false">Kişilerin senin için yapabilecekleri</string>
     <string name="expert_trust_hint" formatted="false">Bunu yalnızca sen belirlersin, kimseye haber verilmez. Bir kişi her zaman sana mesaj yollayabilir.</string>
     <string name="expert_trust_relay" formatted="false">Benim için trafiği iletebilir</string>
@@ -260,4 +280,30 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_limits_title" formatted="false">Sınırlar</string>
     <string name="expert_limits_hint" formatted="false">Bu cihazın başkaları için ne kadar taşıdığı. Nedenini biliyorsanız değiştirin; varsayılanlar çoğu cihaza uyar.</string>
     <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
+    <string name="simple_offers_title" formatted="false">Neler sunuyorsun</string>
+    <string name="simple_offers_intro" formatted="false">Bu cihazın başkaları için ne yapacağını seç. Her anahtarı istediğin zaman değiştirebilirsin.</string>
+    <string name="simple_offers_internet" formatted="false">İnternetimi kişilerle paylaş</string>
+    <string name="simple_offers_internet_hint" formatted="false">Kişilerin bağlantın üzerinden web sayfaları açabilir. Yalnızca web portlarına izin verilir, ev ağına asla. Trafikleri senin adresinden çıkar, bu yüzden yalnızca güvendiğin kişilerle paylaş.</string>
+    <string name="simple_offers_programs" formatted="false">Bu cihazdaki programlar</string>
+    <string name="simple_offers_programs_hint" formatted="false">Başkalarına açtığın programlar, örneğin bir web sayfası ya da veritabanı. Eklemek veya değiştirmek için uzman kipini kullan.</string>
+    <string name="simple_offers_none" formatted="false">Henüz sunulan program yok.</string>
+    <string name="simple_offers_contacts" formatted="false">yalnızca kişiler</string>
+    <string name="simple_offers_everyone" formatted="false">herkes</string>
+    <string name="simple_offers_pc" formatted="false">İnternet ve program paylaşımı bilgisayarlarda (Windows, Linux, macOS) çalışır. Telefon, yukarıda ayarlandığı gibi başkalarının birbirine ulaşmasına yardım eder.</string>
+    <string name="simple_offers_proxy" formatted="false">Bu bilgisayardaki programların ağı kullanmasına izin ver</string>
+    <string name="simple_offers_proxy_hint" formatted="false">SOCKS5 proxy kullanabilen bir program (tarayıcı, veritabanı aracı) burada insanlara ve programlara 127.0.0.1 port 1080 üzerinden ulaşır. Yalnızca bu bilgisayar kullanabilir.</string>
+    <string name="expert_owner_exists" formatted="false">Zaten kayıtlı bir gizli anahtar var. İçe aktarmak onu değiştirir, daha önce yazılmış röleler eskisini korur. Değiştirmek için İçe aktar\'a bir kez daha basın.</string>
+    <string name="simple_restore_preview" formatted="false">Bu kod {address} hesabını açar. Bu sizin hesabınız mı? Devam etmek için Geri yükle\'ye bir kez daha basın.</string>
+    <string name="simple_add_message" formatted="false">Kişisel mesaj (kim olduğunu bilsinler)</string>
+    <string name="simple_error_request" formatted="false">Mesaj boş veya çok uzun.</string>
+    <string name="simple_error_no_request" formatted="false">Bu istek artık yok.</string>
+    <string name="simple_request_title" formatted="false">Seni eklemek istiyor</string>
+    <string name="simple_request_accept" formatted="false">Kabul et</string>
+    <string name="simple_request_decline" formatted="false">Reddet</string>
+    <string name="simple_room_hours_hint" formatted="false">Oda bu süre sonunda kendiliğinden kapanır.</string>
+    <string name="simple_contact_more" formatted="false">Daha fazla</string>
+    <string name="simple_contact_favorite" formatted="false">Favorilere ekle</string>
+    <string name="simple_contact_unfavorite" formatted="false">Favorilerden çıkar</string>
+    <string name="simple_contacts_search" formatted="false">Kişilerde ara</string>
+    <string name="simple_contacts_favorites" formatted="false">Favoriler</string>
 </resources>

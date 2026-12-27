@@ -1,4 +1,5 @@
 use super::*;
+use crate::update::Updates;
 use crate::{store::Store, text::Lang};
 use std::{
     net::Ipv4Addr,
@@ -13,6 +14,18 @@ fn dir(name: &str) -> PathBuf {
     let d = std::env::temp_dir().join(format!("im-desktop-net-{name}-{}", std::process::id()));
     let _ = fs::remove_dir_all(&d);
     d
+}
+
+const OWNER: [u8; 32] = [5; 32];
+
+/// Updates of a program whose owner secret is the shared test one.
+fn updates(d: &Path, version: u32, target: u8) -> Updates {
+    fs::create_dir_all(d).unwrap();
+    let file = d.join("update.secret");
+    if !file.exists() {
+        fs::write(&file, "05".repeat(32)).unwrap();
+    }
+    Updates::with(d, version, target)
 }
 
 const LOCAL: IpAddr = IpAddr::V4(Ipv4Addr::LOCALHOST);
@@ -229,15 +242,24 @@ fn beaconing(
     name: &'static str,
     mine: u16,
     other: u16,
-) -> (thread::JoinHandle<Vec<String>>, Arc<AtomicBool>) {
+) -> (
+    thread::JoinHandle<Vec<String>>,
+    Arc<AtomicBool>,
+    Arc<AtomicBool>,
+) {
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
+    let up = Arc::new(AtomicBool::new(false));
+    let seen_up = up.clone();
     let handle = thread::spawn(move || {
         let d = dir(name);
         let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
         let config = beacon::Config {
             port: mine,
             targets: vec![SocketAddr::new(LOCAL, other)],
+            // The IPv6 socket sits on port + 1: on a dual stack host it would take the port of the
+            // other test node and leave that one without beacons.
+            v6: false,
             ..beacon::Config::default()
         };
         let mut net = Net::start_with(&d, &mut app, LOCAL, None, config).unwrap();
@@ -246,6 +268,9 @@ fn beaconing(
             app.tick(Duration::from_millis(5));
             net.step(&mut app);
             let s = app.home().status_key.to_owned();
+            if s != "simple.status.not_connected" {
+                seen_up.store(true, Ordering::Relaxed);
+            }
             if seen.last() != Some(&s) {
                 seen.push(s);
             }
@@ -253,14 +278,20 @@ fn beaconing(
         let _ = fs::remove_dir_all(d);
         seen
     });
-    (handle, stop)
+    (handle, stop, up)
 }
 
 #[test]
 fn two_nodes_find_each_other_by_beacon_without_any_address() {
-    let (a, stop_a) = beaconing("beacon-a", 47611, 47612);
-    let (b, stop_b) = beaconing("beacon-b", 47612, 47611);
-    thread::sleep(Duration::from_secs(8));
+    let (a, stop_a, up_a) = beaconing("beacon-a", 47611, 47612);
+    let (b, stop_b, up_b) = beaconing("beacon-b", 47612, 47611);
+    // A slow machine needs more than one dial round (one every 8 seconds): wait for both.
+    let start = Instant::now();
+    while start.elapsed() < Duration::from_secs(60)
+        && !(up_a.load(Ordering::Relaxed) && up_b.load(Ordering::Relaxed))
+    {
+        thread::sleep(Duration::from_millis(100));
+    }
     stop_a.store(true, Ordering::Relaxed);
     stop_b.store(true, Ordering::Relaxed);
     let (seen_a, seen_b) = (a.join().unwrap(), b.join().unwrap());
@@ -417,7 +448,7 @@ fn three_nodes_on_one_radio_medium_link_with_each_other() {
 }
 
 #[test]
-fn an_endpoint_without_a_key_is_dialled_under_the_secret_of_its_contact() {
+fn a_protected_contact_is_reached_only_under_its_secret() {
     let (dl, dc) = (dir("psk-listener"), dir("psk-client"));
     let mut server = App::open(Store::open(&dl).unwrap(), Lang::En).unwrap();
     let mut client = App::open(Store::open(&dc).unwrap(), Lang::En).unwrap();
@@ -441,13 +472,33 @@ fn an_endpoint_without_a_key_is_dialled_under_the_secret_of_its_contact() {
     });
     let mut net = Net::start(&dc, &mut client, LOCAL, None).unwrap();
     let target = format!("127.0.0.1:{}", ports.0);
+    // An endpoint that names no key is answered plain first; the contact is then redialled under
+    // its secret, and that session is the one that stays.
     assert_eq!(
         net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
         Ok(sp)
     );
     assert!(client.easy().node().peers().any(|p| p == sp));
-    // The session that stayed is the one under the secret: it renewed it.
-    assert_ne!(client.easy().node().psk_state()[0].1, secret);
+    assert!(!client.easy().node().limited(sp));
+    client.easy_mut().node_mut().close_peer(sp).unwrap();
+    thread::sleep(Duration::from_millis(300));
+    // A secret that does not match: the dial under it fails, and the next one is a neighbour link
+    // (no protected service), never a protected session.
+    client.easy_mut().node_mut().set_psk(sp, [6; 32]);
+    assert_eq!(
+        net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
+        Err(())
+    );
+    assert!(!client.easy().node().peers().any(|p| p == sp));
+    assert_eq!(
+        net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
+        Ok(sp)
+    );
+    assert!(client.easy().node().limited(sp));
+    client.easy_mut().node_mut().close_peer(sp).unwrap();
+    client.easy_mut().node_mut().set_psk(sp, secret);
+    // The secret is as it was.
+    assert_eq!(client.easy().node().psk_state()[0].1, secret);
     stop.store(true, Ordering::Relaxed);
     handle.join().unwrap();
     let _ = fs::remove_dir_all(dc);
@@ -608,6 +659,115 @@ fn a_program_reaches_a_service_of_another_node_through_the_socks_proxy() {
     );
     assert!(nb.set_socks(&mut b, 0).ok);
     assert_eq!(nb.socks_port(), 0);
+    let _ = fs::remove_dir_all(da);
+    let _ = fs::remove_dir_all(db);
+}
+
+#[test]
+fn the_proxy_answers_network_unreachable_while_no_gateway_is_known() {
+    use std::io::{Read, Write};
+    let d = dir("socks-nogateway");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    assert!(net.set_socks(&mut app, port).ok);
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    stream.set_nonblocking(true).unwrap();
+    let host = "example.com";
+    let mut out = vec![5, 1, 0, 5, 1, 0, 3, host.len() as u8];
+    out.extend_from_slice(host.as_bytes());
+    out.extend_from_slice(&[0, 80]);
+    stream.write_all(&out).unwrap();
+    let mut got = Vec::new();
+    let end = Instant::now() + Duration::from_secs(10);
+    let mut buf = [0; 64];
+    while got.len() < 12 && Instant::now() < end {
+        if let Ok(n) = stream.read(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        let events = app.tick(Duration::from_millis(2));
+        net.step(&mut app);
+        net.bridge(&mut app, &events);
+    }
+    assert_eq!(&got[..2], &[5, 0], "method answer");
+    // 3 is "network unreachable" in SOCKS5.
+    assert_eq!(got.get(3).copied(), Some(3), "{got:?}");
+    let _ = fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_contact_reaches_the_gateway_of_a_pc_through_the_proxy_and_the_policy_answers() {
+    use std::io::{Read, Write};
+    let (da, db) = (dir("gate-a"), dir("gate-b"));
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let (tx, rx) = mpsc::channel();
+    let (add_tx, add_rx) = mpsc::channel::<String>();
+    let dir_a = da.clone();
+    let server = thread::spawn(move || {
+        let mut a = App::open(Store::open(&dir_a).unwrap(), Lang::En).unwrap();
+        let mut na = Net::start(&dir_a, &mut a, LOCAL, None).unwrap();
+        assert!(!na.gateway_offer(), "off unless turned on");
+        assert!(na.set_gateway_offer(&mut a, true).ok);
+        assert!(na.gateway_offer());
+        tx.send((na.ports().0, a.home().my_address)).unwrap();
+        while !flag.load(Ordering::Relaxed) {
+            if let Ok(text) = add_rx.try_recv() {
+                a.easy_mut().add_contact(&text, "B").unwrap();
+            }
+            let events = a.tick(Duration::from_millis(2));
+            na.step(&mut a);
+            na.bridge(&mut a, &events);
+        }
+    });
+    let (tcp, address) = rx.recv().unwrap();
+    let mut b = App::open(Store::open(&db).unwrap(), Lang::En).unwrap();
+    let mut nb = Net::start(&db, &mut b, LOCAL, None).unwrap();
+    b.easy_mut().add_contact(&address, "A").unwrap();
+    b.easy_mut()
+        .set_contact_caps(&address, false, true)
+        .unwrap();
+    add_tx.send(b.home().my_address).unwrap();
+    let free = TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let port = free.local_addr().unwrap().port();
+    drop(free);
+    assert!(nb.set_socks(&mut b, port).ok);
+    assert!(nb.connect(&mut b, &format!("127.0.0.1:{tcp}")).ok);
+    let mut stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+    stream.set_nonblocking(true).unwrap();
+    // A private address on port 80: the gateway must refuse it, which proves the whole way.
+    let out = [5, 1, 0, 5, 1, 0, 1, 127, 0, 0, 1, 0, 80];
+    stream.write_all(&out).unwrap();
+    let mut got = Vec::new();
+    let mut buf = [0; 64];
+    let end = Instant::now() + Duration::from_secs(25);
+    while Instant::now() < end {
+        if let Ok(n) = stream.read(&mut buf) {
+            got.extend_from_slice(&buf[..n]);
+        }
+        // Network unreachable (3) means no gateway yet: keep asking.
+        if got.len() >= 12 && got[3] != 3 {
+            break;
+        }
+        if got.len() >= 12 {
+            got.clear();
+            stream = TcpStream::connect((Ipv4Addr::LOCALHOST, port)).unwrap();
+            stream.set_nonblocking(true).unwrap();
+            stream.write_all(&out).unwrap();
+        }
+        let events = b.tick(Duration::from_millis(2));
+        nb.step(&mut b);
+        nb.bridge(&mut b, &events);
+    }
+    stop.store(true, Ordering::Relaxed);
+    server.join().unwrap();
+    assert_eq!(
+        got.get(3).copied(),
+        Some(2),
+        "not allowed expected: {got:?}"
+    );
     let _ = fs::remove_dir_all(da);
     let _ = fs::remove_dir_all(db);
 }
@@ -820,29 +980,19 @@ fn a_probe_tells_an_open_port_from_a_closed_one() {
 /// and keeps the verified file, one with it off only reports it until the owner confirms.
 #[test]
 fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto() {
-    use crate::update::Updates;
-    use im_core::identity::IdentityKey;
-    use im_update::{encode, Manifest, LINUX_X86_64};
-    let signers: Vec<IdentityKey> = (21..24)
-        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-        .collect();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
+    use im_update::{Manifest, LINUX_X86_64};
     let image: Vec<u8> = (0..30_000u32).map(|i| (i * 7 + 3) as u8).collect();
     let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let bytes = encode(&m, &sigs);
+    let bytes = im_update::authorize(&m, &OWNER);
 
     let stop = Arc::new(AtomicBool::new(false));
     let approve = Arc::new(AtomicBool::new(false));
+    // What each program has learned of the versions of its neighbours.
+    let seen = Arc::new(Mutex::new(Vec::<(&'static str, u32, bool)>::new()));
     // One thread per program; each reports its state and the file it kept.
     let run = |name: &'static str, tcp: Option<u16>, hold: bool, auto: bool, wait: bool| {
-        let (stop, approve) = (stop.clone(), approve.clone());
-        let (keys, image, m, bytes) = (keys.clone(), image.clone(), m, bytes.clone());
+        let (stop, approve, seen) = (stop.clone(), approve.clone(), seen.clone());
+        let (image, m, bytes) = (image.clone(), m, bytes.clone());
         let report = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
         let out = report.clone();
         let (tx, rx) = mpsc::channel();
@@ -850,7 +1000,7 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
             let d = dir(name);
             let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
             let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
-            net.updates = Updates::with(&d, keys, 2, 100, LINUX_X86_64);
+            net.updates = updates(&d, 100, LINUX_X86_64);
             net.updates.set_exe(None);
             if hold {
                 net.updates.hold(m, bytes, image);
@@ -872,6 +1022,13 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
                     format!("{:?}", net.updates.state()),
                     kept.unwrap_or_default(),
                 );
+                for n in app.easy().network().0 {
+                    if let Some((v, behind)) = net.updates.version_of(n.peer) {
+                        let mut seen = seen.lock().unwrap();
+                        seen.retain(|(who, _, _)| *who != name);
+                        seen.push((name, v, behind));
+                    }
+                }
             }
             let _ = fs::remove_dir_all(d);
         });
@@ -895,6 +1052,19 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
     approve.store(true, Ordering::Relaxed);
     assert!(until(&rc, "Ready"), "{:?}", rc.lock().unwrap().0);
     assert_eq!(rc.lock().unwrap().1, image);
+    // Every program told its version (100) to its neighbours; the holder of a newer image sees
+    // that the others are behind it.
+    let seen = seen.lock().unwrap().clone();
+    for who in ["upd-a", "upd-b", "upd-c"] {
+        assert!(
+            seen.iter().any(|(w, v, _)| *w == who && *v == 100),
+            "{seen:?}"
+        );
+    }
+    assert!(
+        seen.iter().any(|(w, _, behind)| *w == "upd-a" && *behind),
+        "{seen:?}"
+    );
     stop.store(true, Ordering::Relaxed);
     for h in [ha, hb, hc] {
         h.join().unwrap();
@@ -902,17 +1072,17 @@ fn a_signed_update_travels_between_programs_and_waits_for_the_owner_unless_auto(
 }
 
 #[test]
-fn a_build_without_release_keys_takes_no_update_and_the_choice_is_kept() {
-    use crate::update::{version_number, version_text, State, Updates};
+fn a_program_without_an_owner_secret_takes_no_update_and_the_choice_is_kept() {
+    use crate::update::{version_number, version_text, State};
     let d = dir("upd-off");
     fs::create_dir_all(&d).unwrap();
-    let mut u = Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64);
+    let mut u = Updates::with(&d, 100, im_update::LINUX_X86_64);
     assert_eq!(u.state(), State::Off);
     assert!(!u.auto());
     u.set_auto(true);
-    assert!(Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64).auto());
+    assert!(Updates::with(&d, 100, im_update::LINUX_X86_64).auto());
     u.set_auto(false);
-    assert!(!Updates::with(&d, Vec::new(), 2, 100, im_update::LINUX_X86_64).auto());
+    assert!(!Updates::with(&d, 100, im_update::LINUX_X86_64).auto());
     assert_eq!(version_number("0.1.0"), 100);
     assert_eq!(version_text(version_number("1.12.3")), "1.12.3");
     let _ = fs::remove_dir_all(d);
@@ -922,7 +1092,7 @@ fn a_build_without_release_keys_takes_no_update_and_the_choice_is_kept() {
 /// unconfirmed puts the old program back and bans that version.
 #[test]
 fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_not_confirm() {
-    use crate::update::{State, Updates};
+    use crate::update::State;
     use im_update::{Manifest, LINUX_X86_64};
     let d = dir("upd-install");
     fs::create_dir_all(&d).unwrap();
@@ -930,10 +1100,10 @@ fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_
     fs::write(&exe, b"old program").unwrap();
     let image = b"new program".to_vec();
     let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-    let mut u = Updates::with(&d, vec![[1; 32]], 1, 100, LINUX_X86_64);
+    let mut u = updates(&d, 100, LINUX_X86_64);
     u.set_exe(Some(exe.clone()));
     assert!(!u.install(), "nothing to install yet");
-    u.hold(m, Vec::new(), image.clone());
+    u.hold(m, im_update::authorize(&m, &[5; 32]), image.clone());
     fs::write(d.join(format!("update-{LINUX_X86_64}-2.0.0.bin")), &image).unwrap();
     assert!(u.install());
     assert!(matches!(u.state(), State::Installed(_)));
@@ -941,12 +1111,12 @@ fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_
     assert_eq!(fs::read(&exe).unwrap(), image);
     assert_eq!(fs::read(d.join("indiemesh.old")).unwrap(), b"old program");
     // First start of the new program: it becomes pending and stays.
-    let mut first = Updates::with(&d, vec![[1; 32]], 1, 20_000, LINUX_X86_64);
+    let mut first = updates(&d, 20_000, LINUX_X86_64);
     first.set_exe(Some(exe.clone()));
     assert!(!first.trial_at_start());
     assert_eq!(fs::read(&exe).unwrap(), image);
     // The next start finds it unconfirmed: the old program is back and the version is banned.
-    let mut second = Updates::with(&d, vec![[1; 32]], 1, 20_000, LINUX_X86_64);
+    let mut second = updates(&d, 20_000, LINUX_X86_64);
     second.set_exe(Some(exe.clone()));
     assert!(second.trial_at_start());
     assert_eq!(fs::read(&exe).unwrap(), b"old program");
@@ -961,7 +1131,7 @@ fn an_installed_update_is_a_trial_and_gives_way_to_the_old_program_when_it_does_
 /// Windows, macOS and Android only get the reminder; boards and Linux take the image.
 #[test]
 fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
-    use crate::update::{autonomous, State, Updates};
+    use crate::update::{autonomous, State};
     use im_update::{Manifest, ANDROID, ESP32C3, LINUX_AARCH64, MACOS_AARCH64, WINDOWS_X86_64};
     for target in [ESP32C3, LINUX_AARCH64] {
         assert!(autonomous(target));
@@ -972,7 +1142,7 @@ fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
     let d = dir("upd-notice");
     fs::create_dir_all(&d).unwrap();
     let (m, _) = Manifest::for_image(&[7; 100], 20_000, WINDOWS_X86_64, 0).unwrap();
-    let mut u = Updates::with(&d, vec![[1; 32]], 1, 100, WINDOWS_X86_64);
+    let mut u = updates(&d, 100, WINDOWS_X86_64);
     u.set_auto(true);
     u.offer(m);
     assert_eq!(u.state(), State::Notice(m));
@@ -983,7 +1153,7 @@ fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
         State::Notice(m),
         "nothing goes on after the reminder"
     );
-    let mut l = Updates::with(&d, vec![[1; 32]], 1, 100, LINUX_AARCH64);
+    let mut l = updates(&d, 100, LINUX_AARCH64);
     l.offer(m);
     assert_eq!(l.state(), State::Available(m));
     let _ = fs::remove_dir_all(d);
@@ -992,40 +1162,30 @@ fn a_system_that_nobody_leaves_alone_gets_the_reminder_and_no_image() {
 /// A program that was restarted serves the image it kept, as long as it still verifies.
 #[test]
 fn a_restarted_program_holds_its_image_again() {
-    use crate::update::{State, Updates};
-    use im_core::identity::IdentityKey;
-    use im_update::{encode, Manifest, LINUX_X86_64};
-    let signers: Vec<IdentityKey> = (31..33)
-        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-        .collect();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
+    use crate::update::State;
+    use im_update::{Manifest, LINUX_X86_64};
     let image = vec![9u8; 5_000];
     let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
     let d = dir("upd-reload");
     fs::create_dir_all(&d).unwrap();
-    let mut first = Updates::with(&d, keys.clone(), 2, 100, LINUX_X86_64);
-    first.hold(m, encode(&m, &sigs), image.clone());
+    let mut first = updates(&d, 100, LINUX_X86_64);
+    first.hold(m, im_update::authorize(&m, &OWNER), image.clone());
     drop(first);
-    let again = Updates::with(&d, keys.clone(), 2, 100, LINUX_X86_64);
+    let again = updates(&d, 100, LINUX_X86_64);
     assert_eq!(again.state(), State::Ready(m));
     assert!(again.serving());
-    let running = Updates::with(&d, keys.clone(), 2, 20_000, LINUX_X86_64);
+    let running = updates(&d, 20_000, LINUX_X86_64);
     assert_eq!(
         running.state(),
         State::Idle,
         "the running version is not newer"
     );
     assert!(running.serving());
-    let wrong_keys = Updates::with(&d, vec![[5; 32]; 2], 2, 100, LINUX_X86_64);
+    fs::write(d.join("update.secret"), "09".repeat(32)).unwrap();
+    let other = updates(&d, 100, LINUX_X86_64);
     assert!(
-        !wrong_keys.serving(),
-        "a manifest the pinned keys do not sign is not served"
+        !other.serving(),
+        "a manifest another owner made is not served"
     );
     let _ = fs::remove_dir_all(d);
 }
@@ -1033,27 +1193,15 @@ fn a_restarted_program_holds_its_image_again() {
 /// A PC that got a release by hand carries the image of a board kind and keeps it.
 #[test]
 fn a_program_carries_the_image_of_another_kind_of_device() {
-    use crate::update::Updates;
-    use im_core::identity::IdentityKey;
     use im_update::fetch::{Client, Reply};
-    use im_update::{encode, Manifest, Policy, ESP32C3, WINDOWS_X86_64};
-    let signers: Vec<IdentityKey> = (41..43)
-        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-        .collect();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
+    use im_update::{Manifest, Policy, ESP32C3, WINDOWS_X86_64};
     let image: Vec<u8> = (0..3_000u32).map(|i| (i * 5) as u8).collect();
     let (m, _) = Manifest::for_image(&image, 20_000, ESP32C3, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
     let d = dir("upd-carry");
     fs::create_dir_all(&d).unwrap();
-    fs::write(d.join("relay.manifest"), encode(&m, &sigs)).unwrap();
+    fs::write(d.join("relay.manifest"), im_update::authorize(&m, &OWNER)).unwrap();
     fs::write(d.join("relay.bin"), &image).unwrap();
-    let mut pc = Updates::with(&d, keys.clone(), 2, 100, WINDOWS_X86_64);
+    let mut pc = updates(&d, 100, WINDOWS_X86_64);
     assert!(pc.carry(&d.join("relay.manifest"), &d.join("relay.bin")));
     fs::write(d.join("bad.bin"), b"other").unwrap();
     assert!(!pc.carry(&d.join("relay.manifest"), &d.join("bad.bin")));
@@ -1066,10 +1214,10 @@ fn a_program_carries_the_image_of_another_kind_of_device() {
         target: ESP32C3,
         board: 0,
         slot_size: im_update::MAX_IMAGE,
-        keys: Box::leak(keys.clone().into_boxed_slice()),
-        threshold: 2,
+        secret: Some(&OWNER),
     };
-    let mut board = Client::new(policy);
+    let package = im_update::fetch::package_id(&im_update::authorize(&m, &OWNER));
+    let mut board = Client::new(policy, package);
     let mut got = Vec::new();
     for _ in 0..200 {
         let Some(get) = board.request() else { break };
@@ -1088,45 +1236,119 @@ fn a_program_carries_the_image_of_another_kind_of_device() {
         }
     }
     assert_eq!(got, image);
-    let other = Client::new(Policy {
-        target: 3,
-        ..policy
-    });
+    let other = Client::new(
+        Policy {
+            target: 3,
+            ..policy
+        },
+        [3; 32],
+    );
     assert!(matches!(
         pc.serve(&other.request().unwrap()),
         Reply::Missing(_)
     ));
     // After a restart it is carried again.
     drop(pc);
-    let again = Updates::with(&d, keys, 2, 100, WINDOWS_X86_64);
+    let again = updates(&d, 100, WINDOWS_X86_64);
     assert_eq!(again.carried(), vec![m]);
+    let _ = fs::remove_dir_all(d);
+}
+
+/// The secret authorizes a firmware file, the program
+/// carries it for boards and serves it, and it is the same after a restart.
+#[test]
+fn an_owner_authorizes_a_board_image_with_the_secret_alone() {
+    use im_update::fetch::{Client, Reply};
+    use im_update::{Policy, ESP32C6, WINDOWS_X86_64};
+    let d = dir("upd-owner");
+    fs::create_dir_all(&d).unwrap();
+    let image: Vec<u8> = (0..5_000u32).map(|i| (i * 13 + 2) as u8).collect();
+    fs::write(d.join("relay.bin"), &image).unwrap();
+    let mut pc = Updates::with(&d, 100, WINDOWS_X86_64);
+    assert!(pc.owner_fingerprint().is_none());
+    assert!(
+        !pc.authorize(&d.join("relay.bin"), ESP32C6, 0, 200),
+        "no secret yet"
+    );
+    assert!(!pc.owner_import("zz"));
+    assert!(pc.owner_generate());
+    let fingerprint = pc.owner_fingerprint().unwrap();
+    assert_eq!(fingerprint.len(), 16);
+    let secret = pc.owner_reveal().unwrap();
+    assert_eq!(secret.len(), 64);
+    assert!(
+        !pc.owner_generate(),
+        "a stored secret is never replaced by a new one"
+    );
+    assert!(pc.authorize(&d.join("relay.bin"), ESP32C6, 0, 200));
+    assert!(pc.serving());
+    // A board that holds the same secret takes the image; one with another secret does not.
+    let mut key = [0u8; 32];
+    for (n, byte) in key.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&secret[2 * n..2 * n + 2], 16).unwrap();
+    }
+    let policy = |secret: &'static [u8; 32]| Policy {
+        auto_update: true,
+        version: 100,
+        min_version: 0,
+        target: ESP32C6,
+        board: 0,
+        slot_size: im_update::MAX_IMAGE,
+        secret: Some(secret),
+    };
+    let (m, _) = im_update::Manifest::for_image(&image, 200, ESP32C6, 0).unwrap();
+    let package = im_update::fetch::package_id(&im_update::authorize(&m, &key));
+    let mut board = Client::new(policy(Box::leak(Box::new(key))), package);
+    let mut got = Vec::new();
+    for _ in 0..200 {
+        let Some(get) = board.request() else { break };
+        let reply = pc.serve(&get);
+        assert!(!matches!(reply, Reply::Missing(_)));
+        match board.on_reply(&get, &reply).unwrap() {
+            im_update::fetch::Progress::Complete(_) => {
+                got.extend(board.take_chunk().unwrap());
+                break;
+            }
+            _ => {
+                if let Some(c) = board.take_chunk() {
+                    got.extend(c);
+                }
+            }
+        }
+    }
+    assert_eq!(got, image);
+    let mut stranger = Client::new(policy(Box::leak(Box::new([9u8; 32]))), package);
+    let get = stranger.request().unwrap();
+    assert!(stranger.on_reply(&get, &pc.serve(&get)).is_err());
+    // The secret and the image are there after a restart; the file is private.
+    drop(pc);
+    let again = updates(&d, 100, WINDOWS_X86_64);
+    assert_eq!(again.owner_fingerprint(), Some(fingerprint));
+    assert!(again.serving());
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::PermissionsExt;
+        let mode = fs::metadata(d.join("update.secret"))
+            .unwrap()
+            .permissions()
+            .mode();
+        assert_eq!(mode & 0o077, 0);
+    }
     let _ = fs::remove_dir_all(d);
 }
 
 /// A holder two hops away is reached over the mesh: the program in the middle only reports.
 #[test]
 fn an_update_is_fetched_from_a_holder_that_is_not_a_neighbour() {
-    use crate::update::Updates;
-    use im_core::identity::IdentityKey;
-    use im_update::{encode, Manifest, LINUX_X86_64};
-    let signers: Vec<IdentityKey> = (61..63)
-        .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-        .collect();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
+    use im_update::{Manifest, LINUX_X86_64};
     let image: Vec<u8> = (0..12_000u32).map(|i| (i * 11 + 1) as u8).collect();
     let (m, _) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let bytes = encode(&m, &sigs);
+    let bytes = im_update::authorize(&m, &OWNER);
     let stop = Arc::new(AtomicBool::new(false));
     // role: 0 holds the image, 1 sits between (hears the announcement, takes nothing), 2 wants it.
     let run = |name: &'static str, tcp: Option<u16>, role: u8| {
         let stop = stop.clone();
-        let (keys, image, m, bytes) = (keys.clone(), image.clone(), m, bytes.clone());
+        let (image, m, bytes) = (image.clone(), m, bytes.clone());
         let report = Arc::new(Mutex::new((String::new(), Vec::<u8>::new())));
         let out = report.clone();
         let (tx, rx) = mpsc::channel();
@@ -1134,8 +1356,7 @@ fn an_update_is_fetched_from_a_holder_that_is_not_a_neighbour() {
             let d = dir(name);
             let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
             let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
-            let pinned = keys;
-            net.updates = Updates::with(&d, pinned, 2, 100, LINUX_X86_64);
+            net.updates = updates(&d, 100, LINUX_X86_64);
             net.updates.set_exe(None);
             if role == 0 {
                 net.updates.hold(m, bytes, image);
@@ -1176,4 +1397,159 @@ fn an_update_is_fetched_from_a_holder_that_is_not_a_neighbour() {
     for h in [ha, hb, hc] {
         h.join().unwrap();
     }
+}
+
+#[test]
+fn an_announced_endpoint_is_verified_only_for_the_identity_that_announced_it() {
+    let (dl, dc) = (dir("owner-listener"), dir("owner-client"));
+    let mut server = App::open(Store::open(&dl).unwrap(), Lang::En).unwrap();
+    let mut client = App::open(Store::open(&dc).unwrap(), Lang::En).unwrap();
+    let sp = server.easy().node().peer_id();
+    let other = Node::new(
+        im_core::identity::IdentityKey::from_seed(&[77; 32]).unwrap(),
+        im_app::Config::default(),
+    )
+    .unwrap()
+    .peer_id();
+    let mut server_net = Net::start(&dl, &mut server, LOCAL, None).unwrap();
+    let ports = server_net.ports();
+    let stop = Arc::new(AtomicBool::new(false));
+    let flag = stop.clone();
+    let handle = thread::spawn(move || {
+        while !flag.load(Ordering::Relaxed) {
+            server.tick(Duration::from_millis(5));
+            server_net.step(&mut server);
+        }
+        let _ = fs::remove_dir_all(dl);
+    });
+    let mut net = Net::start(&dc, &mut client, LOCAL, None).unwrap();
+    let endpoint = Endpoint {
+        addr: format!("127.0.0.1:{}", ports.0).parse().unwrap(),
+        udp: false,
+    };
+    net.book.set_retry(Duration::ZERO);
+    net.book_wait = Duration::ZERO;
+    // Somebody else claims the endpoint of the server: it answers, but not as that identity.
+    assert!(net.book.learn_owned(other, endpoint, true, Instant::now()));
+    net.book_step(&mut client);
+    assert!(client.easy().node().peers().next().is_none());
+    assert!(net.book.verified().is_empty());
+    // The server announces it itself: it is dialled for that identity and verified.
+    assert!(net.book.learn_owned(sp, endpoint, true, Instant::now()));
+    let end = Instant::now() + Duration::from_secs(10);
+    while !client.easy().node().peers().any(|p| p == sp) && Instant::now() < end {
+        net.book_wait = Duration::ZERO;
+        net.book_step(&mut client);
+        thread::sleep(Duration::from_millis(300));
+    }
+    assert!(client.easy().node().peers().any(|p| p == sp));
+    assert_eq!(net.book.verified(), vec![endpoint]);
+    // After a restart the endpoint is back with the identity it answered as.
+    drop((net, client));
+    let mut second = App::open(Store::open(&dc).unwrap(), Lang::En).unwrap();
+    let restarted = Net::start(&dc, &mut second, LOCAL, None).unwrap();
+    assert_eq!(restarted.book.kept(), vec![(endpoint, Some(sp))]);
+    // A line with a damaged identity is skipped, not read as an endpoint without owner.
+    let file = fs::read_to_string(dc.join(super::BOOK_FILE)).unwrap();
+    fs::write(
+        dc.join(super::BOOK_FILE),
+        format!("{file}tcp 127.0.0.1:9 zz\n"),
+    )
+    .unwrap();
+    drop((restarted, second));
+    let mut third = App::open(Store::open(&dc).unwrap(), Lang::En).unwrap();
+    let again = Net::start(&dc, &mut third, LOCAL, None).unwrap();
+    assert_eq!(again.book.kept(), vec![(endpoint, Some(sp))]);
+    stop.store(true, Ordering::Relaxed);
+    handle.join().unwrap();
+    let _ = fs::remove_dir_all(dc);
+}
+
+#[test]
+fn old_probe_answers_are_forgotten_and_the_list_is_bounded() {
+    let d = dir("probe-list");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    let peer = |n: u8| {
+        im_core::identity::IdentityKey::from_seed(&[n; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    };
+    let old = Instant::now() - Duration::from_secs(3600);
+    for n in 1..=10 {
+        net.probe_done.push((peer(n), true, old));
+    }
+    for n in 11..=60 {
+        net.probe_done.push((peer(n), true, Instant::now()));
+    }
+    net.lrip_step(&mut app);
+    assert!(net
+        .probe_done
+        .iter()
+        .all(|(_, _, at)| at.elapsed() < Duration::from_secs(600)));
+    assert_eq!(net.probe_done.len(), 32);
+    let _ = fs::remove_dir_all(d);
+}
+
+/// With a secret store the owner secret lives there and not in a file; a file from before moves in.
+#[test]
+fn the_owner_secret_moves_into_the_secret_store_and_stays_there() {
+    use im_simple::vault::Vault;
+    use std::io;
+    #[derive(Clone, Default)]
+    struct Memory(Arc<Mutex<Option<Vec<u8>>>>);
+    impl Vault for Memory {
+        fn load(&self) -> io::Result<Option<Vec<u8>>> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+        fn save(&self, secret: &[u8]) -> io::Result<()> {
+            *self.0.lock().unwrap() = Some(secret.to_vec());
+            Ok(())
+        }
+        fn clear(&self) -> io::Result<()> {
+            *self.0.lock().unwrap() = None;
+            Ok(())
+        }
+    }
+    let d = dir("upd-vault");
+    fs::create_dir_all(&d).unwrap();
+    let mut early = Updates::with(&d, 100, im_update::WINDOWS_X86_64);
+    assert!(early.owner_generate());
+    let fingerprint = early.owner_fingerprint().unwrap();
+    assert!(d.join("update.secret").exists());
+    drop(early);
+    // A store takes the file's secret and the file is removed.
+    let store = Memory::default();
+    let mut u = Updates::with(&d, 100, im_update::WINDOWS_X86_64);
+    u.use_vault(Box::new(store.clone()));
+    assert_eq!(u.owner_fingerprint(), Some(fingerprint.clone()));
+    assert_eq!(store.0.lock().unwrap().as_ref().map(Vec::len), Some(32));
+    assert!(!d.join("update.secret").exists());
+    // A new secret goes to the store only.
+    assert!(u.owner_import(&"ab".repeat(32)));
+    assert!(!d.join("update.secret").exists());
+    assert_eq!(store.0.lock().unwrap().clone(), Some(vec![0xab; 32]));
+    // After a restart the store gives it back.
+    let mut again = Updates::with(&d, 100, im_update::WINDOWS_X86_64);
+    assert!(again.owner_fingerprint().is_none());
+    again.use_vault(Box::new(store));
+    assert!(again.owner_fingerprint().is_some());
+    assert_ne!(again.owner_fingerprint(), Some(fingerprint));
+    let _ = fs::remove_dir_all(d);
+}
+
+#[test]
+fn a_stored_owner_secret_is_replaced_only_when_asked() {
+    let d = dir("owner-replace");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+    let (first, second) = ("0a".repeat(32), "0b".repeat(32));
+    assert!(Dialer::owner_import(&mut net, &first, false).ok);
+    let kept = net.owner_reveal();
+    let refused = Dialer::owner_import(&mut net, &second, false);
+    assert!(!refused.ok && refused.key == "expert.owner.exists");
+    assert_eq!(net.owner_reveal(), kept, "nothing changed");
+    assert!(Dialer::owner_import(&mut net, &second, true).ok);
+    assert_eq!(net.owner_reveal().as_deref(), Some(second.as_str()));
 }

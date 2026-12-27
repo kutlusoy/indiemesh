@@ -1,9 +1,0 @@
-# The release keys that every build pins (IM-Releases: update keys). One line per holder, in this
-# order: the position is the key index in a signed manifest. `threshold` says how many of them must
-# sign an update. While this list is empty no build accepts any update.
-#
-#   threshold = 2
-#   key = <64 hexadecimal digits>   # holder
-#
-# Each holder makes the key on a machine of their own (cargo run -p im-update --example sign -- keygen),
-# keeps the seed offline and sends only the public line here. Never add a test key.

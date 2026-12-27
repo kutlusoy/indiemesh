@@ -1,7 +1,6 @@
 //! Stateless address validation for the open datagram handshake (IM-Links: open handshake).
 
 use crate::{EntropyError, EntropySource};
-use sha2::{Digest, Sha256};
 use subtle::ConstantTimeEq;
 use zeroize::Zeroizing;
 
@@ -13,24 +12,9 @@ const RETRY_TAG: u8 = 1;
 pub const RETRY_LEN: usize = 1 + PREFIX_LEN;
 pub const BUCKET_MS: u64 = 60_000;
 const LABEL: &[u8] = b"IndieMesh/IM-0036/v1/cookie:";
-const BLOCK: usize = 64;
 
 fn hmac(key: &[u8; 32], parts: &[&[u8]]) -> [u8; 32] {
-    let mut inner_pad = [0x36; BLOCK];
-    let mut outer_pad = [0x5c; BLOCK];
-    for (i, byte) in key.iter().enumerate() {
-        inner_pad[i] ^= byte;
-        outer_pad[i] ^= byte;
-    }
-    let mut inner = Sha256::new();
-    inner.update(inner_pad);
-    for part in parts {
-        inner.update(part);
-    }
-    let mut outer = Sha256::new();
-    outer.update(outer_pad);
-    outer.update(inner.finalize());
-    outer.finalize().into()
+    im_core::mac::hmac_sha256(key, parts)
 }
 
 /// Issues and checks retry cookies without per-source state. The cookie binds

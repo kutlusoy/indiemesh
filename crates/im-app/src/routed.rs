@@ -223,7 +223,7 @@ impl Handshake {
         &mut self,
         frame: (u8, &[u8]),
         who: (&IdentityKey, &DestId),
-        accept: &dyn Fn(PeerId, bool) -> bool,
+        accept: &dyn Fn(PeerId, Option<Psk>) -> bool,
         secrets: &[Psk],
         now: u64,
         out: &mut Vec<Vec<u8>>,
@@ -320,7 +320,7 @@ impl Handshake {
                     Flight::Accepted(pending) => {
                         let peer = pending.peer();
                         let used = pending.used_psk();
-                        if DestId::of(&peer) != *dest || !accept(peer, used.is_some()) {
+                        if DestId::of(&peer) != *dest || !accept(peer, used) {
                             return Step::Failed;
                         }
                         let renewal = used.zip(pending.next_psk());

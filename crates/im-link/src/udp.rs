@@ -425,7 +425,7 @@ pub(super) fn accept_open_session_psk<F>(
     mode: open_datagram::Mode,
 ) -> Result<(Session, [u8; PROOF_RECORD_LEN], Secrets), UdpError>
 where
-    F: FnOnce(PeerId, bool) -> bool,
+    F: FnOnce(PeerId, Option<Psk>) -> bool,
 {
     prepare(socket, mtu)?;
     let peer = socket.peer_addr()?;
@@ -502,7 +502,7 @@ where
         open_datagram::AwaitInitiatorProof::receive_flight,
     )?;
     let used = pending.used_psk();
-    if !policy(pending.peer(), used.is_some()) {
+    if !policy(pending.peer(), used) {
         return Err(UdpError::Rejected);
     }
     let secrets = used.zip(pending.next_psk());
@@ -593,7 +593,7 @@ impl UdpLink {
         timeout: Duration,
     ) -> Result<Self, UdpError>
     where
-        F: FnOnce(PeerId, bool) -> bool,
+        F: FnOnce(PeerId, Option<Psk>) -> bool,
     {
         let (session, proof, used) = accept_open_session_psk(
             admission,
@@ -843,7 +843,7 @@ impl<'a> UdpMessageLink<'a> {
         reassembly_timeout_ms: u64,
     ) -> Result<Self, UdpError>
     where
-        F: FnOnce(PeerId, bool) -> bool,
+        F: FnOnce(PeerId, Option<Psk>) -> bool,
     {
         MessageSession::validate(buffer.len(), reassembly_timeout_ms)?;
         let (session, proof, used) = accept_open_session_psk(
@@ -1055,7 +1055,7 @@ impl<'a> UdpReliableLink<'a> {
         receive_buffer: &'a mut [u8],
     ) -> Result<Self, UdpError>
     where
-        F: FnOnce(PeerId, bool) -> bool,
+        F: FnOnce(PeerId, Option<Psk>) -> bool,
     {
         ReliableSession::validate(config, send_buffer.len(), receive_buffer.len())?;
         let (session, proof, used) = accept_open_session_psk(

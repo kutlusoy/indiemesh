@@ -30,6 +30,8 @@ const INFO: Info = Info {
 };
 const WAIT: Duration = Duration::from_secs(8);
 
+const OWNER: [u8; 32] = [5; 32];
+
 fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
     getrandom::fill(out).map_err(|_| EntropyError)
 }
@@ -39,7 +41,11 @@ fn key(seed: u8) -> IdentityKey {
 }
 
 fn dongle(air: &Medium) -> Box<dyn RadioPort + Send> {
-    let mut d = Dongle::open(Soft::new(air, INFO)).unwrap();
+    dongle_of(air, INFO)
+}
+
+fn dongle_of(air: &Medium, info: Info) -> Box<dyn RadioPort + Send> {
+    let mut d = Dongle::open(Soft::new(air, info)).unwrap();
     d.set_region(Region::Open).unwrap();
     Box::new(d)
 }
@@ -95,12 +101,8 @@ fn beacon(of: &IdentityKey) -> Vec<u8> {
 
 /// Joins a node to the relay the way the program on a PC does: a beacon, then the smaller
 /// identity opens the session.
-fn join(
-    node: &mut Node,
-    mut port: Box<dyn RadioPort + Send>,
-    mine: &IdentityKey,
-    relay: &IdentityKey,
-) {
+fn join(node: &mut Node, port: Box<dyn RadioPort + Send>, mine: &IdentityKey, relay: &IdentityKey) {
+    let mut port = im_radio::split::wrap(port);
     let (me, other) = (mine.peer_id().unwrap(), relay.peer_id().unwrap());
     port.send(&beacon(mine)).unwrap();
     if me.as_bytes() < other.as_bytes() {
@@ -115,16 +117,25 @@ fn join(
 #[test]
 fn routes_form_across_a_relay_that_runs_alone() {
     for seed in 3..9 {
-        across(seed);
+        across(seed, INFO);
     }
 }
 
-fn across(seed: u8) {
+/// The same with 51 octet frames: relay and nodes cut every message into pieces and put them
+/// together (the relay with `im_relay::split`, the nodes with `im_radio::split`).
+#[test]
+fn routes_form_across_a_relay_over_tiny_frames() {
+    for seed in [3, 4] {
+        across(seed, Info { mtu: 51, ..INFO });
+    }
+}
+
+fn across(seed: u8, info: Info) {
     let air = Medium::default();
     let (ka, kb, kr) = (key(1), key(2), key(seed));
     let status = Arc::new(Mutex::new((0usize, State::Alone)));
     let stop = Arc::new(AtomicBool::new(false));
-    let relay_port = Port(dongle(&air));
+    let relay_port = im_relay::split::Split::new(Port(dongle_of(&air, info)));
     let handle = {
         let (status, stop, kr) = (status.clone(), stop.clone(), key(seed));
         thread::spawn(move || {
@@ -142,8 +153,8 @@ fn across(seed: u8) {
         Node::new(key(1), Config::default()).unwrap(),
         Node::new(key(2), Config::default()).unwrap(),
     );
-    join(&mut a, dongle(&air), &ka, &kr);
-    join(&mut b, dongle(&air), &kb, &kr);
+    join(&mut a, dongle_of(&air, info), &ka, &kr);
+    join(&mut b, dongle_of(&air, info), &kb, &kr);
     a.enable_routing(fast()).unwrap();
     b.enable_routing(fast()).unwrap();
     let (ida, idb) = (a.dest_id(), b.dest_id());
@@ -201,17 +212,10 @@ fn fetch_with(auto: bool, decoy: bool) -> (Status, Vec<u8>) {
         fetch::{Get, Held, Reply},
         Manifest, Policy, ESP32C3,
     };
-    let signers = [key(11), key(12), key(13)];
     let image: Vec<u8> = (0..20_000u32).map(|i| (i * 31 + 5) as u8).collect();
     let (m, list) = Manifest::for_image(&image, 9, ESP32C3, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let held = Held::new(im_update::encode(&m, &sigs), list, image.clone()).unwrap();
-    let keys: Vec<[u8; 32]> = signers
-        .iter()
-        .map(|k| k.peer_id().unwrap().public_key())
-        .collect();
+    let manifest = im_update::authorize(&m, &OWNER);
+    let held = Held::new(manifest, list, image.clone()).unwrap();
     let policy = Policy {
         auto_update: auto,
         version: 1,
@@ -219,8 +223,7 @@ fn fetch_with(auto: bool, decoy: bool) -> (Status, Vec<u8>) {
         target: ESP32C3,
         board: 0,
         slot_size: 1 << 20,
-        keys: Box::leak(keys.into_boxed_slice()),
-        threshold: 2,
+        secret: Some(&OWNER),
     };
 
     let air = Medium::default();
@@ -229,7 +232,7 @@ fn fetch_with(auto: bool, decoy: bool) -> (Status, Vec<u8>) {
         version: 9,
         target: ESP32C3,
         board: 0,
-        image: m.image_hash,
+        image: held.package(),
     };
     let stop = Arc::new(AtomicBool::new(false));
     let flag = stop.clone();
@@ -308,7 +311,6 @@ fn a_relay_ignores_announcements_that_are_not_for_it() {
     let relay_port = Port(dongle(&air));
     let handle = thread::spawn(move || {
         let mut relay = Relay::new(key(3), settings(), relay_port, entropy, 1 << 18).unwrap();
-        let keys = [[1u8; 32]];
         let policy = Policy {
             auto_update: true,
             version: 5,
@@ -316,8 +318,7 @@ fn a_relay_ignores_announcements_that_are_not_for_it() {
             target: ESP32C3,
             board: 0,
             slot_size: 1 << 20,
-            keys: &keys,
-            threshold: 1,
+            secret: Some(&OWNER),
         };
         let mut updater = Updater::new(&mut relay, policy, Slot(Vec::new()));
         let start = Instant::now();
@@ -348,7 +349,13 @@ fn a_relay_ignores_announcements_that_are_not_for_it() {
         let _ = a.publish(TopicId::from_bytes(topic(ESP32C3)), &old.encode());
         let _ = a.publish(TopicId::from_bytes(topic(ESP32C3)), &other.encode());
         for event in a.poll(Duration::from_millis(20)) {
-            assert!(!matches!(event, Event::Update { .. }), "asked for an image");
+            // The board greets its neighbour with its version; it must not ask for an image.
+            if let Event::Update { data, .. } = event {
+                assert!(
+                    im_update::fetch::Get::decode(&data).is_none(),
+                    "asked for an image"
+                );
+            }
         }
     }
     stop.store(true, Ordering::Relaxed);
@@ -366,20 +373,9 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
         fetch::{Client, Progress, Reply},
         Manifest, Policy, ESP32C3,
     };
-    let signers = [key(11), key(12)];
     let image: Vec<u8> = (0..20_000u32).map(|i| (i * 17 + 9) as u8).collect();
     let (m, _) = Manifest::for_image(&image, 9, ESP32C3, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let manifest = im_update::encode(&m, &sigs);
-    let keys: &'static [[u8; 32]] = Box::leak(
-        signers
-            .iter()
-            .map(|k| k.peer_id().unwrap().public_key())
-            .collect::<Vec<_>>()
-            .into_boxed_slice(),
-    );
+    let manifest = im_update::authorize(&m, &OWNER);
     let on_board = Policy {
         auto_update: false,
         version: 9,
@@ -387,8 +383,7 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
         target: ESP32C3,
         board: 0,
         slot_size: 1 << 20,
-        keys,
-        threshold: 2,
+        secret: Some(&OWNER),
     };
     let air = Medium::default();
     let stop = Arc::new(AtomicBool::new(false));
@@ -423,7 +418,8 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
         version: 1,
         ..on_board
     };
-    let mut client = Client::new(policy);
+    let package = im_update::fetch::package_id(&manifest);
+    let mut client = Client::new(policy, package);
     let mut pending = None;
     let mut sent = Instant::now() - Duration::from_secs(1);
     let mut heard = false;
@@ -453,7 +449,7 @@ fn a_board_serves_the_image_it_runs_and_announces_it() {
                 }
                 Event::Topic(t) => {
                     let a = Announcement::decode(&t.payload).unwrap();
-                    heard |= a.version == 9 && a.image == m.image_hash;
+                    heard |= a.version == 9 && a.image == package;
                 }
                 _ => {}
             }
@@ -476,20 +472,9 @@ fn a_board_goes_on_with_a_download_after_a_restart() {
         fetch::{Get, Held, Kind},
         Manifest, Policy, CHUNK, ESP32C3,
     };
-    let signers = [key(11), key(12)];
     let image: Vec<u8> = (0..30_000u32).map(|i| (i * 29 + 3) as u8).collect();
     let (m, list) = Manifest::for_image(&image, 9, ESP32C3, 0).unwrap();
-    let sigs: Vec<_> = (0..2u8)
-        .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-        .collect();
-    let held = Held::new(im_update::encode(&m, &sigs), list, image.clone()).unwrap();
-    let keys: &'static [[u8; 32]] = Box::leak(
-        signers
-            .iter()
-            .map(|k| k.peer_id().unwrap().public_key())
-            .collect::<Vec<_>>()
-            .into_boxed_slice(),
-    );
+    let held = Held::new(im_update::authorize(&m, &OWNER), list, image.clone()).unwrap();
     let policy = Policy {
         auto_update: true,
         version: 1,
@@ -497,14 +482,13 @@ fn a_board_goes_on_with_a_download_after_a_restart() {
         target: ESP32C3,
         board: 0,
         slot_size: 1 << 20,
-        keys,
-        threshold: 2,
+        secret: Some(&OWNER),
     };
     let announcement = Announcement {
         version: 9,
         target: ESP32C3,
         board: 0,
-        image: m.image_hash,
+        image: held.package(),
     };
     let flash = Arc::new(Mutex::new(Flash::default()));
     let mut asked_chunks: Vec<Vec<u16>> = Vec::new();

@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">还没有联系人。请使用下方的“添加联系人”。</string>
     <string name="simple_contact_online" formatted="false">在线</string>
     <string name="simple_contact_offline" formatted="false">不在范围内</string>
+    <string name="simple_contact_seen" formatted="false">最后在线 {when}</string>
+    <string name="simple_ago_now" formatted="false">刚刚</string>
+    <string name="simple_ago_minutes" formatted="false">{n} 分钟前</string>
+    <string name="simple_ago_hours" formatted="false">{n} 小时前</string>
+    <string name="simple_ago_days" formatted="false">{n} 天前</string>
     <string name="simple_contact_repair" formatted="false">未受保护。请当面重新配对。</string>
     <string name="simple_contact_blocked" formatted="false">已屏蔽</string>
     <string name="simple_contact_rename" formatted="false">重命名</string>
@@ -166,12 +171,16 @@
     <string name="simple_restore_done" formatted="false">账户已恢复。你的地址在主屏幕上。请不要同时在旧设备上继续使用。</string>
     <string name="expert_neighbours" formatted="false">邻居</string>
     <string name="expert_routes" formatted="false">已知路由</string>
+    <string name="expert_gateways" formatted="false">听到的互联网网关</string>
+    <string name="expert_gateway_yes" formatted="false">已允许</string>
+    <string name="expert_gateway_no" formatted="false">未允许</string>
     <string name="simple_limits_saved" formatted="false">已保存。下次启动应用时生效。</string>
     <string name="simple_limits_invalid" formatted="false">这些数字无效。请使用显示的默认值。</string>
     <string name="expert_limits" formatted="false">限制：邻居数、每个邻居的通道数、窗口（字节）、工作位。默认值：{defaults}</string>
     <string name="expert_links" formatted="false">已记住的连接</string>
     <string name="expert_unlink" formatted="false">忘记连接 (host:port)</string>
     <string name="expert_save" formatted="false">保存</string>
+    <string name="expert_defaults" formatted="false">恢复默认值</string>
     <string name="simple_service_saved" formatted="false">已保存。</string>
     <string name="simple_service_down" formatted="false">已保存。该地址上的程序目前没有响应。</string>
     <string name="simple_service_invalid" formatted="false">请检查名称、地址和端口。</string>
@@ -231,6 +240,17 @@
     <string name="expert_update_installed" formatted="false">已安装。程序将重新启动。</string>
     <string name="expert_update_notice" formatted="false">有较新的版本。请从项目页面获取:</string>
     <string name="expert_update_carrying" formatted="false">正在传给附近的设备:</string>
+    <string name="expert_owner_title" formatted="false">中继更新（所有者）</string>
+    <string name="expert_owner_hint" formatted="false">只有你用更新密钥授权过的更新，你的中继才会接受。密钥只需创建或导入一次，在刷写工具中使用同一个，并妥善备份：丢失或更改后，每个中继都必须重新刷写。授权后，固件会立即提供给附近的所有设备。</string>
+    <string name="expert_owner_none" formatted="false">还没有更新密钥。</string>
+    <string name="expert_owner_secret" formatted="false">密钥指纹：</string>
+    <string name="expert_owner_generate" formatted="false">创建密钥</string>
+    <string name="expert_owner_import" formatted="false">导入密钥</string>
+    <string name="expert_owner_reveal" formatted="false">显示密钥</string>
+    <string name="expert_owner_file" formatted="false">固件文件（路径）</string>
+    <string name="expert_owner_choose" formatted="false">选择文件</string>
+    <string name="expert_owner_target" formatted="false">芯片、开发板、版本，例如：esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">授权并提供</string>
     <string name="expert_trust_title" formatted="false">联系人可以为你做什么</string>
     <string name="expert_trust_hint" formatted="false">只有你来决定,不会通知任何人。联系人始终可以给你发消息。</string>
     <string name="expert_trust_relay" formatted="false">可以为我转发流量</string>
@@ -260,4 +280,30 @@
     <string name="expert_limits_title" formatted="false">限制</string>
     <string name="expert_limits_hint" formatted="false">此设备为他人承担多少。只有在明白原因时才修改；默认值适合大多数设备。</string>
     <string name="simple_dyndns_invalid" formatted="false">更新地址必须以 https:// 开头。</string>
+    <string name="simple_offers_title" formatted="false">你提供的服务</string>
+    <string name="simple_offers_intro" formatted="false">选择本设备为他人做什么。每个开关都可以随时更改。</string>
+    <string name="simple_offers_internet" formatted="false">与联系人共享我的网络</string>
+    <string name="simple_offers_internet_hint" formatted="false">你的联系人可以通过你的网络打开网页。只允许网页端口，绝不涉及你的家庭网络。他们的流量从你的地址发出，因此只与你信任的人共享。</string>
+    <string name="simple_offers_programs" formatted="false">本设备上的程序</string>
+    <string name="simple_offers_programs_hint" formatted="false">你向他人开放的程序，例如网页或数据库。可在专家模式中添加或修改。</string>
+    <string name="simple_offers_none" formatted="false">尚未提供任何程序。</string>
+    <string name="simple_offers_contacts" formatted="false">仅联系人</string>
+    <string name="simple_offers_everyone" formatted="false">所有人</string>
+    <string name="simple_offers_pc" formatted="false">共享网络和程序适用于电脑（Windows、Linux、macOS）。手机按上方设置帮助他人互相联系。</string>
+    <string name="simple_offers_proxy" formatted="false">允许本电脑上的程序使用网络</string>
+    <string name="simple_offers_proxy_hint" formatted="false">能使用 SOCKS5 代理的程序（浏览器、数据库工具）可通过 127.0.0.1 端口 1080 在此访问他人和程序。只有本电脑能使用。</string>
+    <string name="expert_owner_exists" formatted="false">已保存一个密钥。导入会替换它，已刷写的中继仍使用旧密钥。再按一次“导入”即可替换。</string>
+    <string name="simple_restore_preview" formatted="false">此代码打开账户 {address}。这是你的账户吗？再按一次“恢复”继续。</string>
+    <string name="simple_add_message" formatted="false">个人留言（让对方知道你是谁）</string>
+    <string name="simple_error_request" formatted="false">留言为空或太长。</string>
+    <string name="simple_error_no_request" formatted="false">该请求已不存在。</string>
+    <string name="simple_request_title" formatted="false">想添加你</string>
+    <string name="simple_request_accept" formatted="false">接受</string>
+    <string name="simple_request_decline" formatted="false">拒绝</string>
+    <string name="simple_room_hours_hint" formatted="false">房间会在此时间后自动关闭。</string>
+    <string name="simple_contact_more" formatted="false">更多</string>
+    <string name="simple_contact_favorite" formatted="false">加入收藏</string>
+    <string name="simple_contact_unfavorite" formatted="false">取消收藏</string>
+    <string name="simple_contacts_search" formatted="false">搜索联系人</string>
+    <string name="simple_contacts_favorites" formatted="false">收藏</string>
 </resources>

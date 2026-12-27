@@ -111,7 +111,7 @@ fn code(error: &Error) -> i32 {
         Error::NoPeer | Error::NoRoute => ERR_NO_PEER,
         Error::NoChannel => ERR_NO_CHANNEL,
         Error::PeerLimit | Error::ChannelLimit | Error::ListenerLimit => ERR_LIMIT,
-        Error::WrongState | Error::Unreliable | Error::RoutingOff => ERR_STATE,
+        Error::WrongState | Error::Unreliable | Error::RoutingOff | Error::Unprotected => ERR_STATE,
         Error::TooLarge | Error::BufferTooSmall | Error::EmptyMessage => ERR_TOO_LARGE,
         Error::InvalidConfig | Error::DuplicatePeer | Error::SelfConnection => ERR_ARGUMENT,
         Error::NotSent => ERR_WOULD_BLOCK,
@@ -136,7 +136,13 @@ unsafe fn text<'a>(value: *const c_char) -> Option<&'a str> {
     unsafe { CStr::from_ptr(value) }.to_str().ok()
 }
 
+/// The largest buffer the library takes from or gives to a caller in one call.
+const MAX_BUFFER: usize = 16 << 20;
+
 unsafe fn bytes<'a>(data: *const u8, len: usize) -> Option<&'a [u8]> {
+    if len > MAX_BUFFER {
+        return None;
+    }
     if len == 0 {
         return Some(&[]);
     }
@@ -692,7 +698,7 @@ pub unsafe extern "C" fn im_channel_receive(
     out: *mut u8,
     len: usize,
 ) -> i64 {
-    if out.is_null() || len == 0 {
+    if out.is_null() || len == 0 || len > MAX_BUFFER {
         return i64::from(ERR_ARGUMENT);
     }
     let buffer = unsafe { slice::from_raw_parts_mut(out, len) };
@@ -1119,6 +1125,8 @@ fn easy_code(error: &EasyError) -> i32 {
         | EasyError::Short
         | EasyError::NotContact
         | EasyError::Chat(_)
+        | EasyError::Request(_)
+        | EasyError::NoRequest
         | EasyError::File(_)
         | EasyError::Room(_) => ERR_ARGUMENT,
         EasyError::ContactLimit => ERR_LIMIT,
@@ -1595,6 +1603,19 @@ mod tests {
             mode: 0,
             reason: 0,
             data_len: 0,
+        }
+    }
+
+    #[test]
+    fn lengths_over_the_limit_are_refused_before_any_slice_is_made() {
+        unsafe {
+            let byte = 0u8;
+            assert!(bytes(&byte, MAX_BUFFER + 1).is_none());
+            assert!(bytes(&byte, 1).is_some());
+            assert_eq!(
+                im_channel_receive(ptr::null_mut(), 1, &mut 0u8, MAX_BUFFER + 1),
+                i64::from(ERR_ARGUMENT)
+            );
         }
     }
 

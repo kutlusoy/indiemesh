@@ -14,6 +14,7 @@ use im_link::{
     admission::Admission,
     tcp::{LinkError, TcpLink},
     udp::{listener, stream::UdpStreamLink, UdpError, UdpLink},
+    PskRules,
 };
 use im_route::{
     router::{Output, Router, RouterConfig, SendError},
@@ -65,6 +66,9 @@ pub enum Error {
     NoPeer,
     NoChannel,
     ChannelLimit,
+    /// A contact that has a shared secret is connected only as a neighbour (it came without the
+    /// secret): protected services are not served to it.
+    Unprotected,
     ListenerLimit,
     ChannelIdsExhausted,
     /// The channel is not open for this operation.
@@ -108,32 +112,13 @@ impl From<LinkFailure> for Error {
     }
 }
 
-/// The secrets an initiator may name, and the contacts served only under one.
-fn accept_secrets_of(
-    psks: &HashMap<PeerId, PskPair>,
-    pairing: Option<Psk>,
-    strict: bool,
-) -> (Vec<Psk>, HashSet<PeerId>) {
-    let secrets = psks
-        .values()
-        .flat_map(|p| [Some(p.current), p.previous])
-        .chain([pairing])
-        .flatten()
-        .collect();
-    let require = if strict {
-        psks.keys().copied().collect()
-    } else {
-        HashSet::new()
-    };
-    (secrets, require)
-}
-
-/// The secret shared with one contact. The previous one stays valid for a
-/// session in case the last renewal reached only one side.
-#[derive(Clone, Copy)]
-struct PskPair {
-    current: Psk,
-    previous: Option<Psk>,
+/// Who may use which secret: each contact its own, the open pairing code only a new one.
+fn rules_of(psks: &HashMap<PeerId, Psk>, pairing: Option<Psk>) -> PskRules {
+    let mut rules = PskRules::new(pairing);
+    for (peer, secret) in psks {
+        rules.bind(*peer, vec![*secret], false);
+    }
+    rules
 }
 
 fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
@@ -296,6 +281,9 @@ struct Peer {
     /// dialed by the smaller identifier survives on both ends.
     /// `None` when the embedder attached the link and the direction is unknown.
     outbound: Option<bool>,
+    /// This session ran without the secret although one is held for the contact: it is a
+    /// neighbour session, whatever is stored. Set when the session is added, never by a refused one.
+    plain: bool,
 }
 
 impl Peer {
@@ -347,13 +335,21 @@ pub struct Node {
     udp_server: Option<UdpServer>,
     /// Where each direct peer was reached from or to (IM-Routing: address book).
     remotes: HashMap<PeerId, SocketAddr>,
-    psks: HashMap<PeerId, PskPair>,
+    /// The secret shared with each contact: permanent until replaced by hand.
+    psks: HashMap<PeerId, Psk>,
     /// A secret offered in a pairing code that nobody has used yet.
     pairing: Option<Psk>,
     strict_psk: bool,
     psk_changed: bool,
     /// Contacts with a secret that last met this node in a plain session.
     unpaired: HashSet<PeerId>,
+    /// Contacts whose next dial is a plain one: the dial under the secret failed, and a plain
+    /// neighbour link is made instead (`limited`, no protected services).
+    plain_next: HashSet<PeerId>,
+    /// The contact of a routed dial under a secret, to note how it ended.
+    dialing: BTreeMap<DestId, PeerId>,
+    /// Secrets of radio sessions to renew once the peer has proved the session.
+    unconfirmed: HashMap<PeerId, (Option<Psk>, Option<Psk>)>,
 }
 
 struct UdpServer {
@@ -413,9 +409,12 @@ impl Node {
             remotes: HashMap::new(),
             psks: HashMap::new(),
             pairing: None,
-            strict_psk: false,
+            strict_psk: true,
             psk_changed: false,
             unpaired: HashSet::new(),
+            unconfirmed: HashMap::new(),
+            plain_next: HashSet::new(),
+            dialing: BTreeMap::new(),
         })
     }
 
@@ -457,6 +456,18 @@ impl Node {
         self.remotes.get(&peer).copied()
     }
 
+    /// The most octets of an address book payload that one frame to `peer` carries
+    /// (`Payload::encode_within`); radio links have small frames.
+    pub fn peers_limit(&self, peer: PeerId) -> Option<usize> {
+        let index = self.index(peer).ok()?;
+        Some(
+            self.peers[index]
+                .link
+                .max_frame()
+                .saturating_sub(frame::HEADER_LEN),
+        )
+    }
+
     /// Sends an address book payload (`book::Payload`) to a direct peer; the
     /// peer answers with `Event::Peers`. Only reliable links carry it.
     pub fn send_peers(&mut self, peer: PeerId, data: &[u8]) -> Result<(), Error> {
@@ -492,14 +503,14 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let remote = stream.peer_addr().ok();
-        let link = match self.secret_of(expected) {
-            Some(psk) => {
-                TcpLink::initiate_open_psk(stream, &self.identity, expected, psk, timeout)?
-            }
-            None => TcpLink::initiate_open(stream, &self.identity, expected, timeout)?,
+        let made = match self.secret_of(expected) {
+            Some(psk) => TcpLink::initiate_open_psk(stream, &self.identity, expected, psk, timeout),
+            None => TcpLink::initiate_open(stream, &self.identity, expected, timeout),
         };
-        self.renew_psk(link.peer(), link.next_psk());
+        let link = self.dialed(expected, made)?;
+        let next = link.next_psk();
         let id = self.add_from(Link::Tcp(Box::new(link)), Some(true), remote)?;
+        self.note_session(id, None, next);
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -516,9 +527,11 @@ impl Node {
     {
         self.check_capacity()?;
         let remote = stream.peer_addr().ok();
-        let (secrets, require) = self.accept_secrets();
-        // In strict mode a contact that has a shared secret is not served without it.
-        let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
+        let rules = self.psk_rules();
+        let secrets = rules.secrets();
+        // A secret is valid only for the contact it belongs to. A plain session of a contact
+        // that has one is a neighbour only (`limited`).
+        let policy = |peer: PeerId, used: Option<Psk>| rules.admits(peer, used) && policy(peer);
         let link = TcpLink::accept_open_psk(
             &self.admission,
             stream,
@@ -526,21 +539,46 @@ impl Node {
             &secrets,
             policy,
             timeout,
-        )?;
-        self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
+        );
+        let link = link?;
+        let (used, next) = (link.used_psk(), link.next_psk());
         let id = self.add_from(Link::Tcp(Box::new(link)), Some(false), remote)?;
+        self.note_session(id, used, next);
         self.note_remote(id, remote);
         Ok(id)
     }
 
-    /// The secrets an initiator may name, and the contacts served only under one.
-    fn accept_secrets(&self) -> (Vec<Psk>, HashSet<PeerId>) {
-        accept_secrets_of(&self.psks, self.pairing, self.strict_psk)
+    fn settle_radio_secrets(&mut self) {
+        if self.unconfirmed.is_empty() {
+            return;
+        }
+        let live: HashMap<PeerId, bool> = self
+            .peers
+            .iter()
+            .map(|p| (p.id, p.link.confirmed()))
+            .collect();
+        let pending = std::mem::take(&mut self.unconfirmed);
+        for (peer, (used, next)) in pending {
+            match live.get(&peer) {
+                Some(true) => self.note_session(peer, used, next),
+                Some(false) => {
+                    self.unconfirmed.insert(peer, (used, next));
+                }
+                None => {}
+            }
+        }
+    }
+
+    fn psk_rules(&self) -> PskRules {
+        rules_of(&self.psks, self.pairing)
     }
 
     fn secret_of(&self, peer: Option<PeerId>) -> Option<Psk> {
-        peer.and_then(|peer| self.psks.get(&peer))
-            .map(|p| p.current)
+        let peer = peer?;
+        if self.plain_next.contains(&peer) {
+            return None;
+        }
+        self.psks.get(&peer).copied()
     }
 
     /// Sets the secret shared with a contact (from an invitation); sessions
@@ -548,13 +586,20 @@ impl Node {
     /// with it are refused.
     pub fn set_psk(&mut self, peer: PeerId, psk: Psk) {
         self.psk_changed = true;
-        self.psks.insert(
-            peer,
-            PskPair {
-                current: psk,
-                previous: None,
-            },
-        );
+        self.psks.insert(peer, psk);
+        self.plain_next.remove(&peer);
+        // A stored secret is no proof: a session that is up now was not made under it.
+        let mut live = false;
+        for entry in self.peers.iter_mut().filter(|p| p.id == peer) {
+            entry.plain = true;
+            live = true;
+        }
+        if live {
+            self.unpaired.insert(peer);
+            self.revoke_protected(peer);
+        } else {
+            self.unpaired.remove(&peer);
+        }
     }
 
     pub fn has_psk(&self, peer: PeerId) -> bool {
@@ -565,6 +610,11 @@ impl Node {
     pub fn remove_psk(&mut self, peer: PeerId) {
         self.psk_changed = true;
         self.psks.remove(&peer);
+        self.plain_next.remove(&peer);
+        self.unpaired.remove(&peer);
+        for entry in self.peers.iter_mut().filter(|p| p.id == peer) {
+            entry.plain = false;
+        }
     }
 
     /// True once after the secrets changed: the state is to be saved.
@@ -574,20 +624,21 @@ impl Node {
         self.unpaired.contains(&peer)
     }
 
+    pub fn mark_psk_changed(&mut self) {
+        self.psk_changed = true;
+    }
+
     pub fn take_psk_changed(&mut self) -> bool {
         std::mem::take(&mut self.psk_changed)
     }
 
-    /// The secrets to keep across restarts: contact, current, previous.
-    pub fn psk_state(&self) -> Vec<(PeerId, Psk, Option<Psk>)> {
-        self.psks
-            .iter()
-            .map(|(peer, p)| (*peer, p.current, p.previous))
-            .collect()
+    /// The secrets to keep across restarts: contact and secret.
+    pub fn psk_state(&self) -> Vec<(PeerId, Psk)> {
+        self.psks.iter().map(|(peer, p)| (*peer, *p)).collect()
     }
 
-    pub fn restore_psk(&mut self, peer: PeerId, current: Psk, previous: Option<Psk>) {
-        self.psks.insert(peer, PskPair { current, previous });
+    pub fn restore_psk(&mut self, peer: PeerId, secret: Psk) {
+        self.psks.insert(peer, secret);
     }
 
     /// A pairing code that nobody has used yet: the secret in it is accepted
@@ -603,44 +654,101 @@ impl Node {
         self.pairing.is_some()
     }
 
-    /// In strict mode a contact that has a shared secret is not served, and
-    /// not dialled, without it. Off until every link type carries the suite.
+    /// In strict mode (the default) a contact that has a shared secret is not served without
+    /// it. A secret is valid in either mode only for the contact it belongs to.
     pub fn set_strict_psk(&mut self, strict: bool) {
         self.strict_psk = strict;
-    }
-
-    fn renew_or_bind_psk(&mut self, peer: PeerId, used: Option<Psk>, next: Option<Psk>) {
-        let Some(next) = next else {
-            self.renew_psk(peer, None);
-            return;
-        };
-        if used.is_some() && used == self.pairing && !self.psks.contains_key(&peer) {
-            self.pairing = None;
-            self.psk_changed = true;
-            self.psks.insert(
-                peer,
-                PskPair {
-                    current: next,
-                    previous: None,
-                },
-            );
-        } else {
-            self.renew_psk(peer, Some(next));
+        let limited: Vec<PeerId> = self
+            .peers
+            .iter()
+            .map(|p| p.id)
+            .filter(|p| self.limited(*p))
+            .collect();
+        for peer in limited {
+            self.revoke_protected(peer);
         }
     }
 
-    fn renew_psk(&mut self, peer: PeerId, next: Option<Psk>) {
-        let Some(next) = next else {
-            if self.psks.contains_key(&peer) {
-                self.unpaired.insert(peer);
-            }
+    /// A contact with a shared secret that is connected without it: a neighbour for the mesh
+    /// (routes, forwarding, discovery), not a contact. The one place that decides it.
+    pub fn limited(&self, peer: PeerId) -> bool {
+        self.strict_psk
+            && self.psks.contains_key(&peer)
+            && self.peers.iter().any(|p| p.id == peer && p.plain)
+    }
+
+    /// Whether `service` is withheld from `peer`: protected contact services (chat, files, rooms,
+    /// mail, gateway, bridged services) are served to a limited neighbour no more, in either
+    /// direction; only the name query and contact requests stay open (publishing a service is no
+    /// permission to use it).
+    fn denied(&self, peer: PeerId, service: ServiceId) -> bool {
+        self.limited(peer)
+            && service != crate::names::service()
+            && service != crate::request::service()
+    }
+
+    /// Ends the channels of `peer` that carry a protected service: the authorization of the
+    /// session is gone, and a channel opened before must not outlive it.
+    fn revoke_protected(&mut self, peer: PeerId) {
+        let Some(index) = self.peers.iter().position(|p| p.id == peer) else {
             return;
         };
-        self.psk_changed = true;
-        self.unpaired.remove(&peer);
-        if let Some(pair) = self.psks.get_mut(&peer) {
-            pair.previous = Some(pair.current);
-            pair.current = next;
+        let doomed: Vec<u32> = self.peers[index]
+            .channels
+            .iter()
+            .filter(|(_, chan)| self.denied(peer, chan.service))
+            .map(|(id, _)| *id)
+            .collect();
+        for id in doomed {
+            let channel = ChannelId { peer, id };
+            let _ = self.reset(channel);
+            self.push_event(Event::Reset(channel));
+        }
+    }
+
+    /// Notes how a dial ended. After a failed dial under the secret of a contact the next one is
+    /// a plain neighbour link (the contact may have lost the secret), never a protected one; after
+    /// a failed plain one the secret is tried again.
+    fn dialed<T, E>(&mut self, peer: Option<PeerId>, result: Result<T, E>) -> Result<T, E> {
+        let Some(peer) = peer.filter(|p| self.psks.contains_key(p)) else {
+            return result;
+        };
+        if result.is_ok() || self.plain_next.contains(&peer) {
+            self.plain_next.remove(&peer);
+        } else {
+            self.plain_next.insert(peer);
+        }
+        result
+    }
+
+    /// A routed dial ended: the same rule as for the other dials.
+    fn routed_dial_ended(&mut self, dest: DestId, ok: bool) {
+        if let Some(peer) = self.dialing.remove(&dest) {
+            let _ = self.dialed(Some(peer), if ok { Ok(()) } else { Err(()) });
+        }
+    }
+
+    /// A session was added. The secret of a contact never changes; an open pairing code that
+    /// `used` binds to the first contact that comes with it. A session that ran without the secret
+    /// although one is held is a neighbour session: the contact is shown as to be paired again and
+    /// is served no protected service over it. Only an added session counts, so a refused second
+    /// connection changes nothing about the one that is up.
+    fn note_session(&mut self, peer: PeerId, used: Option<Psk>, next: Option<Psk>) {
+        if let Some(used) = used {
+            if next.is_some() && Some(used) == self.pairing && !self.psks.contains_key(&peer) {
+                self.pairing = None;
+                self.psk_changed = true;
+                self.psks.insert(peer, used);
+            }
+        }
+        let plain = next.is_none() && self.psks.contains_key(&peer);
+        if plain {
+            self.unpaired.insert(peer);
+        } else if next.is_some() {
+            self.unpaired.remove(&peer);
+        }
+        if let Some(entry) = self.peers.iter_mut().find(|p| p.id == peer) {
+            entry.plain = plain;
         }
     }
 
@@ -680,10 +788,13 @@ impl Node {
         timeout: Duration,
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
-        let psk = self.psks.get(&peer).map(|p| p.current);
-        let link = RadioLink::connect_with(port, &self.identity, peer, psk, entropy, timeout)?;
-        self.renew_psk(peer, link.next_psk());
-        self.attach_radio(link)
+        let psk = self.secret_of(Some(peer));
+        let made = RadioLink::connect_with(port, &self.identity, peer, psk, entropy, timeout);
+        let link = self.dialed(Some(peer), made)?;
+        let next = link.next_psk();
+        let id = self.attach_radio(link)?;
+        self.note_session(id, None, next);
+        Ok(id)
     }
 
     /// Waits on the radio for `peer` as responder, and serves nobody else.
@@ -695,9 +806,9 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let known = move |key: &[u8; 32]| (peer.x25519_public() == *key).then_some(peer);
-        let held = self.psks.get(&peer).map(|p| p.current);
+        let held = self.psks.get(&peer).copied();
         let pairing = self.pairing;
-        let requires = self.strict_psk && held.is_some();
+        let requires = false;
         let link = RadioLink::accept_with(
             port,
             &self.identity,
@@ -708,8 +819,17 @@ impl Node {
             timeout,
         )?;
         let used = link.next_psk().map(|_| held.or(pairing)).unwrap_or(None);
-        self.renew_or_bind_psk(peer, used, link.next_psk());
-        self.attach_radio(link)
+        // The responder of the compact handshake is done before the caller proved the secret:
+        // the secret moves on only once a valid record has arrived.
+        let next = link.next_psk();
+        let id = self.attach_radio(link)?;
+        match next {
+            Some(next) => {
+                self.unconfirmed.insert(peer, (used, Some(next)));
+            }
+            None => self.note_session(id, used, None),
+        }
+        Ok(id)
     }
 
     /// Adds an authenticated reliable UDP link (IM-Links: reliable stream).
@@ -728,7 +848,7 @@ impl Node {
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
         let remote = socket.peer_addr().ok();
-        let link = match self.secret_of(expected) {
+        let made = match self.secret_of(expected) {
             Some(psk) => UdpStreamLink::initiate_open_psk(
                 socket,
                 &self.identity,
@@ -736,11 +856,13 @@ impl Node {
                 psk,
                 mtu,
                 timeout,
-            )?,
-            None => UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?,
+            ),
+            None => UdpStreamLink::initiate_open(socket, &self.identity, expected, mtu, timeout),
         };
-        self.renew_psk(link.peer(), link.next_psk());
+        let link = self.dialed(expected, made)?;
+        let next = link.next_psk();
         let id = self.add_from(Link::UdpStream(Box::new(link)), Some(true), remote)?;
+        self.note_session(id, None, next);
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -759,8 +881,9 @@ impl Node {
     {
         self.check_capacity()?;
         let remote = socket.peer_addr().ok();
-        let (secrets, require) = self.accept_secrets();
-        let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
+        let rules = self.psk_rules();
+        let secrets = rules.secrets();
+        let policy = |peer: PeerId, used: Option<Psk>| rules.admits(peer, used) && policy(peer);
         let link = UdpStreamLink::accept_open_psk(
             &self.admission,
             &self.gate,
@@ -770,9 +893,11 @@ impl Node {
             policy,
             mtu,
             timeout,
-        )?;
-        self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
+        );
+        let link = link?;
+        let (used, next) = (link.used_psk(), link.next_psk());
         let id = self.add_from(Link::UdpStream(Box::new(link)), Some(false), remote)?;
+        self.note_session(id, used, next);
         self.note_remote(id, remote);
         Ok(id)
     }
@@ -787,14 +912,17 @@ impl Node {
         timeout: Duration,
     ) -> Result<PeerId, Error> {
         self.check_capacity()?;
-        let link = match self.secret_of(expected) {
+        let made = match self.secret_of(expected) {
             Some(psk) => {
-                UdpLink::initiate_open_psk(socket, &self.identity, expected, psk, mtu, timeout)?
+                UdpLink::initiate_open_psk(socket, &self.identity, expected, psk, mtu, timeout)
             }
-            None => UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout)?,
+            None => UdpLink::initiate_open(socket, &self.identity, expected, mtu, timeout),
         };
-        self.renew_psk(link.peer(), link.next_psk());
-        self.attach_udp_datagrams(link)
+        let link = self.dialed(expected, made)?;
+        let next = link.next_psk();
+        let id = self.attach_udp_datagrams(link)?;
+        self.note_session(id, None, next);
+        Ok(id)
     }
 
     /// Like `accept_udp`, but datagrams only.
@@ -809,8 +937,9 @@ impl Node {
         F: FnOnce(PeerId) -> bool,
     {
         self.check_capacity()?;
-        let (secrets, require) = self.accept_secrets();
-        let policy = |peer: PeerId, used: bool| (used || !require.contains(&peer)) && policy(peer);
+        let rules = self.psk_rules();
+        let secrets = rules.secrets();
+        let policy = |peer: PeerId, used: Option<Psk>| rules.admits(peer, used) && policy(peer);
         let link = UdpLink::accept_open_psk(
             &self.admission,
             &self.gate,
@@ -820,9 +949,12 @@ impl Node {
             policy,
             mtu,
             timeout,
-        )?;
-        self.renew_or_bind_psk(link.peer(), link.used_psk(), link.next_psk());
-        self.attach_udp_datagrams(link)
+        );
+        let link = link?;
+        let (used, next) = (link.used_psk(), link.next_psk());
+        let id = self.attach_udp_datagrams(link)?;
+        self.note_session(id, used, next);
+        Ok(id)
     }
 
     fn add(&mut self, link: Link, outbound: Option<bool>) -> Result<PeerId, Error> {
@@ -899,6 +1031,7 @@ impl Node {
             next_id: parity,
             neighbour,
             outbound,
+            plain: false,
         });
         Ok(id)
     }
@@ -963,6 +1096,9 @@ impl Node {
         let index = self.index(peer)?;
         if !self.peers[index].link.reliable() {
             return Err(Error::Unreliable);
+        }
+        if self.denied(peer, service) {
+            return Err(Error::Unprotected);
         }
         let entry = &mut self.peers[index];
         if entry.channels.len() >= self.config.max_channels_per_peer {
@@ -1234,6 +1370,7 @@ impl Node {
                 index += 1;
             }
         }
+        self.settle_radio_secrets();
         self.flush_server();
         self.route_step();
         self.events.drain(..).collect()
@@ -1291,22 +1428,8 @@ impl Node {
             .filter(|p| matches!(p.link, Link::Served(_)))
             .map(|p| p.id)
             .collect();
-        let (secrets, require) = {
-            let secrets = self
-                .psks
-                .values()
-                .flat_map(|p| [Some(p.current), p.previous])
-                .chain([self.pairing])
-                .flatten()
-                .collect();
-            let require = if self.strict_psk {
-                self.psks.keys().copied().collect()
-            } else {
-                HashSet::new()
-            };
-            (secrets, require)
-        };
-        server.listener.set_secrets(secrets, require);
+        let rules = rules_of(&self.psks, self.pairing);
+        server.listener.set_rules(rules);
         let policy = &server.policy;
         let events = server
             .listener
@@ -1321,9 +1444,6 @@ impl Node {
                         .udp_server
                         .as_mut()
                         .and_then(|server| server.listener.take_renewal(peer));
-                    if let Some((used, next)) = renewal {
-                        self.renew_or_bind_psk(peer, Some(used), Some(next));
-                    }
                     if let Some(index) = self
                         .peers
                         .iter()
@@ -1337,6 +1457,12 @@ impl Node {
                         Some(address),
                     ) {
                         Ok(_) => {
+                            match renewal {
+                                Some((used, next)) => {
+                                    self.note_session(peer, Some(used), Some(next))
+                                }
+                                None => self.note_session(peer, None, None),
+                            }
                             self.remotes.insert(peer, address);
                             self.push_event(Event::Connected(peer));
                         }
@@ -1450,6 +1576,14 @@ impl Node {
     pub fn set_forwarding(&mut self, on: bool) {
         if let Some(routing) = &mut self.routing {
             routing.router.set_forwarding(on);
+        }
+    }
+
+    /// Announces the gateway capability or stops doing so while running (no effect without
+    /// routing).
+    pub fn set_gateway_flag(&mut self, on: bool) {
+        if let Some(routing) = &mut self.routing {
+            routing.router.set_gateway(on);
         }
     }
 
@@ -1757,6 +1891,7 @@ impl Node {
         for dest in expired {
             if let Some(handshake) = self.handshakes.remove(&dest) {
                 if handshake.initiated() {
+                    self.routed_dial_ended(dest, false);
                     self.push_event(Event::RoutedFailed(dest));
                 }
             }
@@ -1807,12 +1942,13 @@ impl Node {
         let mut out = Vec::new();
         let step = if let Some(handshake) = self.handshakes.get_mut(&source) {
             let policy = self.accept_policy.as_deref();
-            let (secrets, require) = accept_secrets_of(&self.psks, self.pairing, self.strict_psk);
-            let accept = |peer: PeerId, used: bool| {
-                (used || !require.contains(&peer)) && policy.is_some_and(|accept| accept(peer))
+            let rules = rules_of(&self.psks, self.pairing);
+            let secrets = rules.secrets();
+            let accept = |peer: PeerId, used: Option<Psk>| {
+                rules.admits(peer, used) && policy.is_some_and(|accept| accept(peer))
             };
             let initiated = handshake.initiated();
-            let accept: &dyn Fn(PeerId, bool) -> bool =
+            let accept: &dyn Fn(PeerId, Option<Psk>) -> bool =
                 if initiated { &|_, _| true } else { &accept };
             handshake.receive(
                 (kind, body),
@@ -1833,7 +1969,7 @@ impl Node {
                 .count()
                 < routed::MAX_HANDSHAKES_PER_NEIGHBOUR
         {
-            let (secrets, _) = self.accept_secrets();
+            let secrets = self.psk_rules().secrets();
             if let Some((mut handshake, first)) =
                 Handshake::respond(&self.identity, body, &secrets, now)
             {
@@ -1852,16 +1988,14 @@ impl Node {
             Step::Failed => {
                 if let Some(handshake) = self.handshakes.remove(&source) {
                     if handshake.initiated() {
+                        self.routed_dial_ended(source, false);
                         self.push_event(Event::RoutedFailed(source));
                     }
                 }
             }
             Step::Done(session, proof, renewal) => {
                 self.handshakes.remove(&source);
-                let peer_id = session.peer();
-                if let Some((used, next)) = renewal {
-                    self.renew_or_bind_psk(peer_id, Some(used), Some(next));
-                }
+                self.routed_dial_ended(source, true);
                 let room = self
                     .routing
                     .as_ref()
@@ -1871,6 +2005,10 @@ impl Node {
                     RoutedLink::new(source, *session, proof, routed::session_mtu(room))
                 {
                     if let Ok(peer) = self.add(Link::Routed(Box::new(link)), None) {
+                        match renewal {
+                            Some((used, next)) => self.note_session(peer, Some(used), Some(next)),
+                            None => self.note_session(peer, None, None),
+                        }
                         self.push_event(Event::Connected(peer));
                     }
                 }
@@ -2034,6 +2172,10 @@ impl Node {
         }
         let psk = self.secret_of(expected);
         let (handshake, first) = Handshake::initiate(&self.identity, expected, psk, now)?;
+        // Plain dials count as well: a failed plain dial puts the secret back in use.
+        if let Some(peer) = expected.filter(|p| self.psks.contains_key(p)) {
+            self.dialing.insert(dest, peer);
+        }
         self.handshakes.insert(dest, handshake);
         self.send_mesh(&dest, first, 0);
         self.route_step();
@@ -2131,7 +2273,8 @@ impl Node {
                 {
                     return Err(Violation::Protocol);
                 }
-                if !self.listeners.contains(&service) {
+                if !self.listeners.contains(&service) || self.denied(self.peers[index].id, service)
+                {
                     return self.answer(
                         index,
                         Frame::Reject {

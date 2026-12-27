@@ -110,6 +110,21 @@ fn another_file_waits_for_a_tap() {
 }
 
 #[test]
+fn an_offer_counts_for_the_alert_only_while_it_waits_for_a_decision() {
+    let (mut a, mut b, pa, pb) = pair("alert");
+    let (path, _) = source("alert-src", 20_000);
+    let id = a.files.send(pb, "notes.txt", &path, 1).unwrap();
+    assert!(
+        a.files.offered_peers().is_empty(),
+        "outgoing files do not count"
+    );
+    run(&mut a, &mut b, 1, 300, |_, b| b.files.info(&id).is_some());
+    assert_eq!(b.files.offered_peers(), vec![pa]);
+    b.files.refuse(&id).unwrap();
+    assert!(b.files.offered_peers().is_empty());
+}
+
+#[test]
 fn a_refused_file_is_not_kept() {
     let (mut a, mut b, _, pb) = pair("no");
     let (path, _) = source("no-src", 5_000);
@@ -334,4 +349,191 @@ fn the_saved_list_keeps_the_room() {
     assert!(again.list(&pb).is_empty());
     a.files.clear_room(&ROOM);
     assert!(a.files.list_room(&ROOM).is_empty());
+}
+
+fn fake(peer: PeerId, id: FileId, state: State, time_ms: u64) -> Item {
+    Item {
+        info: Info {
+            id,
+            peer,
+            outgoing: false,
+            name: "x.bin".into(),
+            size: 10,
+            state,
+            done: 0,
+            time_ms,
+            room: None,
+            recipients: 0,
+            delivered: 0,
+        },
+        hash: [0; 32],
+        channel: None,
+        stage: Stage::Idle,
+        tx: Vec::new(),
+        rx: Vec::new(),
+        accepted: false,
+        file: None,
+        read: 0,
+        retry_at: 0,
+        tries: 0,
+        closing: false,
+    }
+}
+
+#[test]
+fn an_id_that_another_transfer_uses_is_not_served() {
+    let (mut a, mut b, pa, pb) = pair("clash");
+    let (path, _) = source("clash-src", 5_000);
+    let id = a.files.send(pb, "x.png", &path, 1).unwrap();
+    // B already has an outgoing transfer under the same id (a sender chose it on purpose).
+    let own = b.files.send(pa, "y.png", &path, 1).unwrap();
+    b.files.items[0].info.id = id;
+    let _ = own;
+    run(&mut a, &mut b, 1, 600, |_, _| false);
+    assert_ne!(state(&a, &id), State::Done);
+    assert_eq!(b.files.items.len(), 1);
+    assert!(b.files.items[0].info.outgoing);
+    // The same id from another sender is no different.
+    b.files.items.clear();
+    b.files
+        .items
+        .push(fake(key(9).peer_id().unwrap(), id, State::Done, 1));
+    run(&mut a, &mut b, 700, 600, |_, _| false);
+    assert_ne!(state(&a, &id), State::Done);
+    assert_eq!(b.files.items.len(), 1);
+}
+
+#[test]
+fn the_list_is_bounded_and_old_refused_entries_make_way() {
+    let (mut a, mut b, pa, pb) = pair("cap");
+    let other = key(9).peer_id().unwrap();
+    for n in 0..MAX_ITEMS {
+        let id = (n as u64).to_be_bytes();
+        b.files.items.push(fake(other, id, State::Done, 1000));
+    }
+    let (path, _) = source("cap-src", 5_000);
+    let id = a.files.send(pb, "x.bin", &path, 1).unwrap();
+    run(&mut a, &mut b, 1, 600, |_, _| false);
+    assert_eq!(b.files.items.len(), MAX_ITEMS);
+    assert!(b.files.list(&pa).is_empty());
+    assert_ne!(state(&a, &id), State::Done);
+    // An old refused entry is dropped for the new offer.
+    b.files.items[5].info.state = State::Refused;
+    b.files.items[5].info.time_ms = 1;
+    run(&mut a, &mut b, 20_000, 1500, |_, b| {
+        b.files.info(&id).is_some()
+    });
+    assert_eq!(b.files.items.len(), MAX_ITEMS);
+    assert!(b.files.info(&id).is_some());
+}
+
+#[test]
+fn entries_nothing_will_use_are_forgotten_after_their_time() {
+    let (mut a, mut b, _, _) = pair("prune");
+    let other = key(9).peer_id().unwrap();
+    b.files
+        .items
+        .push(fake(other, [1; 8], State::Refused, 1000));
+    b.files
+        .items
+        .push(fake(other, [2; 8], State::Offered, 1000));
+    b.files.items.push(fake(other, [3; 8], State::Done, 1000));
+    let day = 24 * 3600 * 1000;
+    run(&mut a, &mut b, 2 * day, 3, |_, _| false);
+    assert!(b.files.info(&[1; 8]).is_none());
+    assert!(b.files.info(&[2; 8]).is_some(), "an offer waits a week");
+    run(&mut a, &mut b, 8 * day + 1000, 3, |_, _| false);
+    assert!(b.files.info(&[2; 8]).is_none());
+    assert!(b.files.info(&[3; 8]).is_some(), "a received file stays");
+}
+
+#[test]
+fn a_repeat_offer_that_changes_name_or_room_is_not_the_same_transfer() {
+    for (name, room, same) in [
+        ("x.png", None, true),
+        ("other.png", None, false),
+        ("x.png", Some([7u8; 16]), false),
+    ] {
+        let (mut a, mut b, pa, pb) = pair("repeat");
+        let (path, _) = source("repeat-src", 5_000);
+        let id = a.files.send(pb, "x.png", &path, 1).unwrap();
+        // B already knows this offer, under the context given here.
+        let mut known = fake(pa, id, State::Offered, 1);
+        known.info.size = a.files.items[0].info.size;
+        known.info.name = name.into();
+        known.info.room = room;
+        known.hash = a.files.items[0].hash;
+        b.files.items.push(known);
+        run(&mut a, &mut b, 1, 100, |_, _| false);
+        assert_eq!(b.files.items[0].channel.is_some(), same, "{name} {room:?}");
+        assert_eq!(b.files.items.len(), 1);
+        assert_eq!(b.files.items[0].info.name, name);
+    }
+}
+
+#[test]
+fn two_real_senders_with_one_id_cannot_overwrite_each_other() {
+    let (mut a, mut b, pa, pb) = pair("two");
+    let mut c = side(3, "twoc");
+    let pc = c.node.peer_id();
+    add(&mut c, pb);
+    add(&mut b, pc);
+    join(&mut c.node, &mut b.node);
+    let (path_a, data_a) = source("two-a", 6_000);
+    let (path_c, _) = source("two-c", 7_000);
+    let id = a.files.send(pb, "a.png", &path_a, 1).unwrap();
+    let other = c.files.send(pb, "c.png", &path_c, 1).unwrap();
+    // The second sender chose the same id on purpose.
+    let at = c
+        .files
+        .items
+        .iter()
+        .position(|i| i.info.id == other)
+        .unwrap();
+    c.files.items[at].info.id = id;
+    for now in 1..4000 {
+        for s in [&mut a, &mut b, &mut c] {
+            let events = s.node.poll(TICK);
+            s.files.poll(&mut s.node, &s.trust, &events, now);
+        }
+        if b.files.info(&id).is_some_and(|i| i.state == State::Done) {
+            break;
+        }
+    }
+    // One transfer owns the id on the receiver; the file is whole and from one sender only.
+    assert_eq!(b.files.items.iter().filter(|i| i.info.id == id).count(), 1);
+    let item = b.files.info(&id).unwrap();
+    if item.state == State::Done {
+        let got = fs::read(b.files.stored_path(&id).unwrap()).unwrap();
+        let from_a = item.peer == pa && got == data_a;
+        let from_c = item.peer == pc && got.len() == 7_000;
+        assert!(from_a || from_c, "a mixed file");
+    }
+    assert!(b.files.items.len() <= 2);
+}
+
+#[test]
+fn a_full_list_drops_a_room_offer_until_an_old_refused_entry_makes_way() {
+    let (mut a, mut b, _pa, pb) = stranger_pair("roomcap");
+    a.files.set_room_keys(keys(KEY));
+    b.files.set_room_keys(keys(KEY));
+    let other = key(9).peer_id().unwrap();
+    for n in 0..MAX_ITEMS {
+        b.files
+            .items
+            .push(fake(other, (n as u64).to_be_bytes(), State::Done, 1000));
+    }
+    let (path, _) = source("roomcap-src", 3_000);
+    let id = a.files.send_room(&[pb], ROOM, "p.jpg", &path, 1).unwrap();
+    run(&mut a, &mut b, 1, 600, |_, _| false);
+    assert_eq!(b.files.items.len(), MAX_ITEMS);
+    assert!(b.files.list_room(&ROOM).is_empty());
+    assert_ne!(state(&a, &id), State::Done);
+    b.files.items[5].info.state = State::Refused;
+    b.files.items[5].info.time_ms = 1;
+    run(&mut a, &mut b, 20_000, 1500, |_, b| {
+        b.files.info(&id).is_some()
+    });
+    assert_eq!(b.files.items.len(), MAX_ITEMS);
+    assert!(b.files.info(&id).is_some());
 }

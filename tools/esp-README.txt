@@ -54,7 +54,7 @@ Settings of a standalone board (optional)
 -----------------------------------------
 
 A standalone board works with its defaults. To change something (neighbours, beacon interval,
-status light pin, automatic updates, update keys, a fixed identity ...):
+status light pin, automatic updates, a fixed identity ...):
 
 1. Copy relay.conf.example to relay.conf in the same folder as the flasher.
 2. Open relay.conf in a text editor, remove the # in front of a line to set it, save.
@@ -78,15 +78,22 @@ The status light of a standalone board
 Updates over the air
 --------------------
 
-Standalone boards can update themselves from signed images that neighbours carry
-(auto_update = yes in relay.conf; off by default). A new image is tried first: if it does not
-run well for two minutes, the board goes back to the old one. Only images signed by the release
-keys that are built in are accepted. The files in update/ are what such images are made from.
+Standalone boards can update themselves from images that neighbours carry (auto_update = yes in
+relay.conf; off by default). A new image is tried first: if it does not run well for two
+minutes, the board goes back to the old one.
 
-A board that has no neighbour board can get its update from a PC or phone that runs the IndieMesh
-program: the release has a second file, indiemesh-update-<version>.zip, with a signed manifest and
-an image per chip. Give the pair for your chip to the program (command update-carry, or copy both
-files into the folder carry/ of its data folder). The program then offers it to the boards nearby.
+A board takes an image only if its owner authorized it. The owner has one secret, kept in the
+file update.secret beside the flasher (the flasher makes it for you the first time: press
+"Generate", then make a safe copy of it). The flasher writes it into every board it flashes, and
+your IndieMesh program holds the same secret (Reveal it in the flasher and import it there). A
+board flashed without the secret installs nothing by itself.
+
+The files in update/ are what the images are made from. Give the file for your chip to the
+program that holds your secret (command owner-authorize FILE TARGET BOARD VERSION). It then
+offers it to the boards nearby at once; they check it and install it, and pass it on.
+
+If you change or lose the secret, the boards that are already flashed keep the old one: every
+one of them must be flashed again to accept updates under a new secret. Keep a safe copy.
 
 
 If something goes wrong

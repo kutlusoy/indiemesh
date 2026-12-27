@@ -28,7 +28,11 @@ fn key(seed: u8) -> IdentityKey {
 }
 
 fn dongle(air: &Medium) -> Box<dyn RadioPort + Send> {
-    let mut d = Dongle::open(Soft::new(air, INFO)).unwrap();
+    dongle_of(air, INFO)
+}
+
+fn dongle_of(air: &Medium, info: Info) -> Box<dyn RadioPort + Send> {
+    let mut d = Dongle::open(Soft::new(air, info)).unwrap();
     d.set_region(Region::Eu868).unwrap();
     Box::new(d)
 }
@@ -49,9 +53,20 @@ fn fast() -> RouterConfig {
 
 #[test]
 fn nodes_join_over_radio_and_routes_form() {
+    join_with(INFO);
+}
+
+/// A radio with 51 octet frames (LoRa at a slow rate) cannot carry the 96 octet handshake
+/// message in one frame; the pieces layer makes the same join work.
+#[test]
+fn nodes_join_over_a_radio_with_tiny_frames() {
+    join_with(Info { mtu: 51, ..INFO });
+}
+
+fn join_with(info: Info) {
     let air = Medium::default();
     let (ka, kb) = (key(1), key(2));
-    let (pa, pb) = (dongle(&air), dongle(&air));
+    let (pa, pb) = (dongle_of(&air, info), dongle_of(&air, info));
     let (la, lb) = thread::scope(|s| {
         let accepted = s.spawn(|| RadioLink::accept(pb, &kb, entropy, lookup(&ka), WAIT));
         let a = RadioLink::connect(pa, &ka, kb.peer_id().unwrap(), entropy, WAIT).unwrap();
@@ -182,4 +197,76 @@ fn a_public_address_travels_over_the_radio_in_the_service_record() {
     // Withdrawn, it is no longer listed by the owner.
     a.offer_endpoint(None).unwrap();
     assert!(a.heard_endpoints().is_empty());
+}
+
+/// A calls B over radio; `setup` prepares B and returns the secret A names for B. Returns whether
+/// A's call came through, and the secret B holds for A afterwards, once both sides had time to talk.
+fn radio_session(
+    setup: impl Fn(&mut im_app::Node, PeerId) -> Option<[u8; 32]>,
+) -> (bool, Option<[u8; 32]>, bool) {
+    let air = Medium::default();
+    let (ka, kb) = (key(1), key(2));
+    let (pa, pb) = (dongle(&air), dongle(&air));
+    let (ida, idb) = (ka.peer_id().unwrap(), kb.peer_id().unwrap());
+    let mut a = im_app::Node::new(ka, Config::default()).unwrap();
+    let mut b = im_app::Node::new(kb, Config::default()).unwrap();
+    if let Some(secret) = setup(&mut b, ida) {
+        a.set_psk(idb, secret);
+    }
+    let short = Duration::from_millis(1500);
+    let (called, answered) = thread::scope(|s| {
+        let accepted = s.spawn(|| (b.accept_radio(pb, ida, short), &mut b));
+        let called = a.connect_radio(pa, idb, short);
+        (called, accepted.join().unwrap().0)
+    });
+    let _ = answered;
+    a.enable_routing(fast()).unwrap();
+    b.enable_routing(fast()).unwrap();
+    for _ in 0..400 {
+        a.poll(Duration::from_millis(1));
+        b.poll(Duration::from_millis(1));
+    }
+    let held = b
+        .psk_state()
+        .into_iter()
+        .find(|(p, _)| *p == ida)
+        .map(|(_, current)| current);
+    (called.is_ok(), held, b.limited(ida))
+}
+
+#[test]
+fn a_radio_session_needs_the_secret_of_the_contact_that_calls() {
+    // B holds a secret for A; A names that of somebody else, the pairing code, or nothing.
+    // Whatever B did with the call, its secret for A stays what it was.
+    let (up, held, _) = radio_session(|b, a| {
+        b.set_psk(a, [9; 32]);
+        b.set_psk(key(7).peer_id().unwrap(), [8; 32]);
+        Some([8; 32])
+    });
+    assert!(!up);
+    assert_eq!(held, Some([9; 32]));
+    let (up, held, _) = radio_session(|b, a| {
+        b.set_psk(a, [9; 32]);
+        b.offer_pairing().ok()
+    });
+    assert!(!up);
+    assert_eq!(held, Some([9; 32]));
+    // A plain caller is a neighbour only: the link comes up, B keeps its secret and serves no
+    // protected service over it.
+    let (up, held, limited) = radio_session(|b, a| {
+        b.set_psk(a, [9; 32]);
+        None
+    });
+    assert!(up && limited);
+    assert_eq!(held, Some([9; 32]));
+    // Controls: the own secret works and stays; the pairing code of a newcomer binds it.
+    let (up, held, limited) = radio_session(|b, a| {
+        b.set_psk(a, [9; 32]);
+        Some([9; 32])
+    });
+    assert!(up && !limited);
+    assert_eq!(held, Some([9; 32]));
+    let (up, held, _) = radio_session(|b, _| b.offer_pairing().ok());
+    assert!(up);
+    assert!(held.is_some());
 }

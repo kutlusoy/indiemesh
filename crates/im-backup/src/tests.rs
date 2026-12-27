@@ -245,6 +245,19 @@ fn hostile_parameters_are_refused_before_any_work() {
         Err(Error::Parameters)
     );
     assert!(started.elapsed() < std::time::Duration::from_millis(200));
+    // Just above what a phone should be asked to spend: memory, passes, lanes.
+    for (at, over) in [
+        (6..10, (Params::MAX.memory_kib + 1).to_be_bytes().to_vec()),
+        (10..14, (Params::MAX.passes + 1).to_be_bytes().to_vec()),
+        (14..15, [Params::MAX.lanes + 1].to_vec()),
+    ] {
+        let mut blob = file::export(&SEED, b"correct horse battery", FAST, entropy).unwrap();
+        blob[at].copy_from_slice(&over);
+        assert_eq!(
+            file::import(&blob, b"correct horse battery"),
+            Err(Error::Parameters)
+        );
+    }
     let weak = Params {
         memory_kib: 8,
         passes: 1,

@@ -226,9 +226,11 @@ impl RouteTable {
     pub fn is_verified(&self, announcement: &Announcement) -> bool {
         self.dests.get(&announcement.dest()).is_some_and(|d| {
             let stored = &d.announcement;
-            stored.sequence == announcement.sequence
+            stored.identity == announcement.identity
+                && stored.sequence == announcement.sequence
                 && stored.lifetime == announcement.lifetime
                 && stored.flags == announcement.flags
+                && stored.nonce == announcement.nonce
                 && stored.signature == announcement.signature
         })
     }

@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Nog geen contacten. Gebruik hieronder \"Contact toevoegen\".</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Buiten bereik</string>
+    <string name="simple_contact_seen" formatted="false">Laatst gezien {when}</string>
+    <string name="simple_ago_now" formatted="false">zojuist</string>
+    <string name="simple_ago_minutes" formatted="false">{n} min geleden</string>
+    <string name="simple_ago_hours" formatted="false">{n} u geleden</string>
+    <string name="simple_ago_days" formatted="false">{n} dagen geleden</string>
     <string name="simple_contact_repair" formatted="false">Niet beschermd. Koppel opnieuw in persoon.</string>
     <string name="simple_contact_blocked" formatted="false">Geblokkeerd</string>
     <string name="simple_contact_rename" formatted="false">Hernoemen</string>
@@ -166,12 +171,16 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_restore_done" formatted="false">Je account is terug. Je adres staat op het beginscherm. Gebruik het niet tegelijk op het oude apparaat.</string>
     <string name="expert_neighbours" formatted="false">Buren</string>
     <string name="expert_routes" formatted="false">Bekende routes</string>
+    <string name="expert_gateways" formatted="false">Gehoorde internetpoorten</string>
+    <string name="expert_gateway_yes" formatted="false">toegestaan</string>
+    <string name="expert_gateway_no" formatted="false">niet toegestaan</string>
     <string name="simple_limits_saved" formatted="false">Opgeslagen. Geldt bij de volgende start van de app.</string>
     <string name="simple_limits_invalid" formatted="false">Deze getallen kloppen niet. Gebruik de getoonde standaardwaarden.</string>
     <string name="expert_limits" formatted="false">Limieten: buren, kanalen per buur, venster (bytes), werkbits. Standaard: {defaults}</string>
     <string name="expert_links" formatted="false">Onthouden verbindingen</string>
     <string name="expert_unlink" formatted="false">Verbinding vergeten (host:port)</string>
     <string name="expert_save" formatted="false">Opslaan</string>
+    <string name="expert_defaults" formatted="false">Standaardwaarden</string>
     <string name="simple_service_saved" formatted="false">Opgeslagen.</string>
     <string name="simple_service_down" formatted="false">Opgeslagen. Het programma antwoordt nu niet op dat adres.</string>
     <string name="simple_service_invalid" formatted="false">Controleer naam, adres en poort.</string>
@@ -231,6 +240,17 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_update_installed" formatted="false">Geïnstalleerd. Het programma start opnieuw.</string>
     <string name="expert_update_notice" formatted="false">Er is een nieuwere versie. Haal ze op de projectpagina:</string>
     <string name="expert_update_carrying" formatted="false">Wordt doorgegeven aan apparaten in de buurt:</string>
+    <string name="expert_owner_title" formatted="false">Relay-updates (eigenaar)</string>
+    <string name="expert_owner_hint" formatted="false">Je relays nemen een update alleen aan als je die met je updategeheim hebt goedgekeurd. Maak of importeer het geheim één keer, gebruik hetzelfde in de flasher en bewaar een veilige kopie: bij verlies of wijziging moet elk relay opnieuw worden geflasht. Bij goedkeuren wordt de firmware meteen aan alles in de buurt aangeboden.</string>
+    <string name="expert_owner_none" formatted="false">Nog geen updategeheim.</string>
+    <string name="expert_owner_secret" formatted="false">Vingerafdruk van het geheim:</string>
+    <string name="expert_owner_generate" formatted="false">Geheim maken</string>
+    <string name="expert_owner_import" formatted="false">Geheim importeren</string>
+    <string name="expert_owner_reveal" formatted="false">Geheim tonen</string>
+    <string name="expert_owner_file" formatted="false">Firmwarebestand (pad)</string>
+    <string name="expert_owner_choose" formatted="false">Bestand kiezen</string>
+    <string name="expert_owner_target" formatted="false">Chip, board, versie, bijvoorbeeld: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Goedkeuren en aanbieden</string>
     <string name="expert_trust_title" formatted="false">Wat contacten voor je mogen doen</string>
     <string name="expert_trust_hint" formatted="false">Alleen jij beslist, niemand hoort het. Een contact kan je altijd berichten sturen.</string>
     <string name="expert_trust_relay" formatted="false">Mag verkeer voor mij doorsturen</string>
@@ -260,4 +280,30 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_limits_title" formatted="false">Grenzen</string>
     <string name="expert_limits_hint" formatted="false">Hoeveel dit apparaat voor anderen draagt. Wijzig dit alleen als je weet waarom; de standaardwaarden passen bij de meeste apparaten.</string>
     <string name="simple_dyndns_invalid" formatted="false">Het updateadres moet met https:// beginnen.</string>
+    <string name="simple_offers_title" formatted="false">Wat je aanbiedt</string>
+    <string name="simple_offers_intro" formatted="false">Kies wat dit apparaat voor anderen doet. Je kunt elke schakelaar altijd wijzigen.</string>
+    <string name="simple_offers_internet" formatted="false">Mijn internet delen met contacten</string>
+    <string name="simple_offers_internet_hint" formatted="false">Je contacten kunnen webpagina’s openen via jouw verbinding. Alleen webpoorten zijn toegestaan en nooit je thuisnetwerk. Hun verkeer gaat vanaf jouw adres uit, deel dus alleen met mensen die je vertrouwt.</string>
+    <string name="simple_offers_programs" formatted="false">Programma’s op dit apparaat</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programma’s die je voor anderen beschikbaar maakte, zoals een webpagina of een database. Toevoegen of wijzigen kan in de expertmodus.</string>
+    <string name="simple_offers_none" formatted="false">Nog geen programma’s aangeboden.</string>
+    <string name="simple_offers_contacts" formatted="false">alleen contacten</string>
+    <string name="simple_offers_everyone" formatted="false">iedereen</string>
+    <string name="simple_offers_pc" formatted="false">Internet en programma’s delen werkt op computers (Windows, Linux, macOS). Een telefoon helpt anderen elkaar te bereiken, zoals hierboven ingesteld.</string>
+    <string name="simple_offers_proxy" formatted="false">Programma’s op deze computer het netwerk laten gebruiken</string>
+    <string name="simple_offers_proxy_hint" formatted="false">Een programma dat een SOCKS5-proxy kan gebruiken (browser, databasetool) bereikt hier mensen en programma’s via 127.0.0.1 poort 1080. Alleen deze computer kan hem gebruiken.</string>
+    <string name="expert_owner_exists" formatted="false">Er is al een geheim opgeslagen. Importeren vervangt het, en relays die al zijn geflasht houden het oude. Druk nogmaals op Importeren om te vervangen.</string>
+    <string name="simple_restore_preview" formatted="false">Deze code opent het account {address}. Is dat jouw account? Druk nogmaals op Herstellen om door te gaan.</string>
+    <string name="simple_add_message" formatted="false">Persoonlijk bericht (zodat ze weten wie je bent)</string>
+    <string name="simple_error_request" formatted="false">Het bericht is leeg of te lang.</string>
+    <string name="simple_error_no_request" formatted="false">Dit verzoek bestaat niet meer.</string>
+    <string name="simple_request_title" formatted="false">Wil je toevoegen</string>
+    <string name="simple_request_accept" formatted="false">Accepteren</string>
+    <string name="simple_request_decline" formatted="false">Weigeren</string>
+    <string name="simple_room_hours_hint" formatted="false">De ruimte sluit na deze tijd vanzelf.</string>
+    <string name="simple_contact_more" formatted="false">Meer</string>
+    <string name="simple_contact_favorite" formatted="false">Aan favorieten toevoegen</string>
+    <string name="simple_contact_unfavorite" formatted="false">Uit favorieten verwijderen</string>
+    <string name="simple_contacts_search" formatted="false">Contacten zoeken</string>
+    <string name="simple_contacts_favorites" formatted="false">Favorieten</string>
 </resources>

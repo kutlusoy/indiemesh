@@ -8,13 +8,14 @@
 
 use im_app::{Event, Node, TopicId};
 use im_core::identity::PeerId;
+use im_simple::vault::Vault;
 use im_update::{
     announce::{topic, Announcement},
-    decode,
-    fetch::{Carrier, Client, Get, Held, Progress, Reply},
-    Manifest, Policy, Verdict,
+    fetch::{Carrier, Client, Get, Held, Hello, Progress, Reply},
+    manifest_of, Manifest, Policy, Verdict,
 };
 use std::{
+    collections::{HashMap, HashSet},
     fs,
     path::{Path, PathBuf},
     time::{Duration, Instant},
@@ -36,6 +37,12 @@ const FAR: Duration = Duration::from_secs(40);
 const HOLDER_TRIES: u32 = 3;
 const MISSES: u32 = 30;
 const PAUSE: Duration = Duration::from_secs(60);
+/// A package that failed this often is not fetched again for `SHUNNED`; at most `REMEMBERED`
+/// failed packages are kept, so a stream of invented announcements costs a few attempts and no
+/// memory.
+const FAILURES: u32 = 3;
+const SHUNNED: Duration = Duration::from_secs(3600);
+const REMEMBERED: usize = 16;
 /// A holder repeats its announcement now and then, and soon after a neighbour connects.
 const REANNOUNCE: Duration = Duration::from_secs(600);
 const AFTER_CONNECT: Duration = Duration::from_secs(2);
@@ -46,7 +53,7 @@ const REPEATS: u8 = 6;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum State {
-    /// No release key is pinned in this build, or no update exists for this system.
+    /// No owner secret is held, or no update exists for this system.
     Off,
     Idle,
     Fetching,
@@ -66,14 +73,14 @@ pub struct Updates {
     /// Whether this kind of system fetches and installs images itself (see `autonomous`).
     full: bool,
     auto: bool,
-    keys: &'static [[u8; 32]],
-    threshold: usize,
     version: u32,
     target: u8,
     client: Option<Client<'static>>,
     pending: Vec<(Get, Instant)>,
     turn: usize,
     misses: u32,
+    /// Packages whose fetch failed: the package id, how often and when last.
+    failed: Vec<([u8; 32], u32, Instant)>,
     image: Vec<u8>,
     state: State,
     held: Carrier,
@@ -97,7 +104,19 @@ pub struct Updates {
     repeats: u8,
     /// Neighbours at the last poll.
     neighbours: usize,
+    /// The version and kind each neighbour told (`Hello`), for the owner to see who is behind.
+    versions: HashMap<PeerId, (u32, u8)>,
+    greeted: HashSet<PeerId>,
+    /// The owner secret of relay updates (`update.secret`), when this device is its owner's.
+    owner: Option<&'static [u8; 32]>,
+    /// Where the secret is kept when the system has a secret store (else the private file).
+    vault: Option<Box<dyn Vault + Send>>,
+    /// The vault holds something that could not be read (locked, stopped, damaged): no new
+    /// secret is made over it.
+    unreadable: bool,
 }
+
+const SECRET: &str = "update.secret";
 
 /// `major.minor.patch` as one number that grows with the version.
 pub fn version_number(text: &str) -> u32 {
@@ -148,6 +167,11 @@ pub fn target_name(target: u8) -> &'static str {
     }
 }
 
+/// The code of a kind of device from its name (`target_name`), as the owner types it.
+pub fn target_code(name: &str) -> Option<u8> {
+    (1..=im_update::ANDROID).find(|t| target_name(*t) == name)
+}
+
 fn own_target() -> u8 {
     if cfg!(target_os = "android") {
         im_update::ANDROID
@@ -164,40 +188,20 @@ fn own_target() -> u8 {
     }
 }
 
-/// The release keys of this build: `IM_UPDATE_KEYS` at build time, up to 8 of 64 hexadecimal
-/// digits, separated by commas. None: no update is ever accepted.
-fn build_keys() -> Vec<[u8; 32]> {
-    option_env!("IM_UPDATE_KEYS")
-        .unwrap_or("")
-        .split(',')
-        .filter_map(|k| {
-            let k = k.trim();
-            let bytes: Option<Vec<u8>> = (k.len() == 64)
-                .then(|| {
-                    (0..32)
-                        .map(|i| u8::from_str_radix(&k[2 * i..2 * i + 2], 16).ok())
-                        .collect()
-                })
-                .flatten();
-            bytes.and_then(|b| b.try_into().ok())
-        })
-        .take(im_update::MAX_KEYS)
-        .collect()
-}
-
 impl Updates {
     pub fn new(dir: &Path) -> Self {
-        let keys = build_keys();
-        let threshold = option_env!("IM_UPDATE_THRESHOLD")
-            .and_then(|t| t.parse().ok())
-            .unwrap_or(2);
-        let mut updates = Self::with(
-            dir,
-            keys,
-            threshold,
-            version_number(env!("CARGO_PKG_VERSION")),
-            own_target(),
-        );
+        let mut updates = Self::with(dir, version_number(env!("CARGO_PKG_VERSION")), own_target());
+        // The secret of the owner goes to the secret store of the system, in the person's own
+        // data folder only (the same rule as for the identity).
+        let own = im_simple::store::data_dir().is_ok_and(|d| d == dir)
+            && std::env::var_os("INDIEMESH_DIR").is_none()
+            && std::env::var_os("INDIEMESH_IDENTITY").is_none_or(|v| v != "file");
+        if let Some(vault) = own
+            .then(|| im_simple::vault::system_for(dir, "update-secret"))
+            .flatten()
+        {
+            updates.use_vault(vault);
+        }
         // The Android app has no program file of its own to replace: the system installs packages.
         if !cfg!(target_os = "android") {
             updates.exe = std::env::current_exe().ok();
@@ -210,29 +214,21 @@ impl Updates {
         self.exe = exe;
     }
 
-    pub fn with(
-        dir: &Path,
-        keys: Vec<[u8; 32]>,
-        threshold: usize,
-        version: u32,
-        target: u8,
-    ) -> Self {
-        let off = keys.is_empty() || target == 0;
+    pub fn with(dir: &Path, version: u32, target: u8) -> Self {
         let auto = fs::read_to_string(dir.join(SETTING)).is_ok_and(|t| t.trim() == "auto");
         let mut updates = Self {
             dir: dir.to_path_buf(),
             full: autonomous(target),
             auto,
-            keys: Box::leak(keys.into_boxed_slice()),
-            threshold,
             version,
             target,
             client: None,
             pending: Vec::new(),
             turn: 0,
             misses: 0,
+            failed: Vec::new(),
             image: Vec::new(),
-            state: if off { State::Off } else { State::Idle },
+            state: State::Off,
             held: Carrier::default(),
             holder: None,
             far: None,
@@ -246,11 +242,46 @@ impl Updates {
             announce_at: None,
             repeats: 0,
             neighbours: 0,
+            versions: HashMap::new(),
+            greeted: HashSet::new(),
+            owner: None,
+            vault: None,
+            unreadable: false,
         };
-        if !off {
+        let key = updates.read_secret();
+        updates.owner = key.map(|k| &*Box::leak(Box::new(k)));
+        if updates.owner.is_some() && target != 0 {
+            updates.state = State::Idle;
+        }
+        if updates.owner.is_some() {
             updates.reload();
         }
         updates
+    }
+
+    /// Takes `key` as the owner secret and forgets everything the old one authorized: downloads
+    /// and a waiting approval end, held and carried images go (the files are read again and only
+    /// those that verify under the new secret come back), the state starts again. The secret is
+    /// leaked into a `'static` reference that the policy needs; a rotation is a rare, manual act.
+    fn set_owner(&mut self, key: Option<[u8; 32]>) {
+        self.owner = key.map(|k| &*Box::leak(Box::new(k)));
+        self.client = None;
+        self.pending.clear();
+        self.image.clear();
+        self.holder = None;
+        self.far = None;
+        self.far_from = None;
+        self.held = Carrier::default();
+        self.announce_at = None;
+        self.repeats = 0;
+        self.forget_partial();
+        self.state = State::Off;
+        if self.owner.is_some() && self.target != 0 {
+            self.state = State::Idle;
+        }
+        if self.owner.is_some() {
+            self.reload();
+        }
     }
 
     /// After a start: the newest image kept in the folder is held and served again (an image
@@ -289,7 +320,7 @@ impl Updates {
         self.reload_carried();
     }
 
-    /// A signed manifest and its image that pass the pinned keys for `target` (the version is
+    /// A signed manifest and its image that carry the owner's tag for `target` (the version is
     /// not compared: the image is only kept and passed on).
     fn check(
         &self,
@@ -298,9 +329,11 @@ impl Updates {
         target: u8,
         version: u32,
     ) -> Option<(Manifest, Held)> {
+        let m = manifest_of(&bytes).ok()?;
         let mut policy = Policy {
             version: version.checked_sub(1)?,
             target,
+            board: m.board,
             ..self.policy()
         };
         if target != self.target {
@@ -327,11 +360,17 @@ impl Updates {
             if path.extension().is_none_or(|e| e != "manifest") {
                 continue;
             }
-            let (Ok(bytes), Ok(image)) = (fs::read(&path), fs::read(path.with_extension("bin")))
-            else {
+            let image_path = path.with_extension("bin");
+            let small = |p: &Path| {
+                fs::metadata(p).is_ok_and(|m| m.len() <= u64::from(im_update::MAX_IMAGE))
+            };
+            if !small(&path) || !small(&image_path) {
+                continue;
+            }
+            let (Ok(bytes), Ok(image)) = (fs::read(&path), fs::read(&image_path)) else {
                 continue;
             };
-            let Some((m, _)) = decode(&bytes).ok() else {
+            let Some(m) = manifest_of(&bytes).ok() else {
                 continue;
             };
             if let Some((_, held)) = self.check(bytes, image, m.target, m.version) {
@@ -342,7 +381,7 @@ impl Updates {
     }
 
     /// Takes the signed image of another kind of device (an ESP32 board, say) from a release, to
-    /// bring it to such devices nearby: checked against the pinned keys, kept and announced.
+    /// bring it to such devices nearby: checked against the owner secret, kept and announced.
     pub fn carry(&mut self, manifest: &Path, image: &Path) -> bool {
         self.try_carry(manifest, image).is_some()
     }
@@ -352,18 +391,187 @@ impl Updates {
             return None;
         }
         let (bytes, data) = (fs::read(manifest).ok()?, fs::read(image).ok()?);
-        let (m, _) = decode(&bytes).ok()?;
+        let m = manifest_of(&bytes).ok()?;
         let (m, held) = self.check(bytes.clone(), data.clone(), m.target, m.version)?;
-        let dir = self.carry_dir();
-        let stem = format!("{}-{}", m.target, version_text(m.version));
-        fs::create_dir_all(&dir)
-            .and_then(|()| fs::write(dir.join(format!("{stem}.manifest")), &bytes))
-            .and_then(|()| fs::write(dir.join(format!("{stem}.bin")), &data))
-            .ok()?;
+        self.keep_carried(m, &bytes, &data)?;
         self.held.add(held);
+        self.announce_now();
+        Some(())
+    }
+
+    fn keep_carried(&self, m: Manifest, bytes: &[u8], data: &[u8]) -> Option<()> {
+        let dir = self.carry_dir();
+        let stem = format!("{}-{}-{}", m.target, m.board, version_text(m.version));
+        // Only the newest image of a kind of device stays on disk.
+        let kind = format!("{}-{}-", m.target, m.board);
+        for entry in fs::read_dir(&dir).into_iter().flatten().flatten() {
+            let name = entry.file_name().to_string_lossy().into_owned();
+            if name.starts_with(&kind) && !name.starts_with(&format!("{stem}.")) {
+                let _ = fs::remove_file(entry.path());
+            }
+        }
+        fs::create_dir_all(&dir)
+            .and_then(|()| fs::write(dir.join(format!("{stem}.manifest")), bytes))
+            .and_then(|()| fs::write(dir.join(format!("{stem}.bin")), data))
+            .ok()
+    }
+
+    /// Announces at once and repeats quickly: for an image that was just taken, or neighbours
+    /// that are behind.
+    fn announce_now(&mut self) {
         self.announce_at = Some(Instant::now());
         self.repeats = REPEATS;
-        Some(())
+    }
+
+    fn read_secret(&mut self) -> Option<[u8; 32]> {
+        self.unreadable = false;
+        let file = fs::read_to_string(self.dir.join(SECRET))
+            .ok()
+            .and_then(|t| parse_secret(&t));
+        let damaged = file.is_none() && self.dir.join(SECRET).exists();
+        let Some(vault) = &self.vault else {
+            self.unreadable = damaged;
+            return file;
+        };
+        let loaded = vault.load();
+        let mut unreadable = damaged;
+        let key = match loaded {
+            Ok(Some(bytes)) => {
+                let key = <[u8; 32]>::try_from(bytes).ok().filter(|k| *k != [0; 32]);
+                unreadable = key.is_none();
+                key
+            }
+            // A secret from before the store was used moves into it, and the file goes.
+            Ok(None) => file.filter(|k| {
+                vault.save(k).is_ok() && {
+                    let _ = fs::remove_file(self.dir.join(SECRET));
+                    true
+                }
+            }),
+            // The store did not answer: nothing is replaced and no secret is used.
+            Err(_) => {
+                unreadable = true;
+                None
+            }
+        };
+        self.unreadable = unreadable;
+        key
+    }
+
+    /// Keeps the secret in `vault` from now on (the host gives one: Android seals it under the
+    /// key of the Keystore). A secret already stored as a file moves into it.
+    pub fn use_vault(&mut self, vault: Box<dyn Vault + Send>) {
+        self.vault = Some(vault);
+        let key = self.read_secret();
+        self.set_owner(key);
+    }
+
+    /// The fingerprint of the owner secret, for comparing it with the flasher (never the secret).
+    pub fn owner_fingerprint(&self) -> Option<String> {
+        self.owner.map(fingerprint)
+    }
+
+    /// The secret as 64 hexadecimal digits, for the owner to copy to the flasher.
+    pub fn owner_reveal(&self) -> Option<String> {
+        self.owner.map(secret_hex)
+    }
+
+    /// Makes the owner secret (a new one never replaces a stored one: that takes `owner_import`
+    /// after the owner has seen the warning).
+    pub fn owner_generate(&mut self) -> bool {
+        if self.owner.is_some() || self.unreadable {
+            return false;
+        }
+        let mut key = [0u8; 32];
+        getrandom::fill(&mut key).is_ok() && key != [0; 32] && self.owner_import(&secret_hex(&key))
+    }
+
+    /// Stores the secret given as 64 hexadecimal digits. The old file stays when writing fails.
+    pub fn owner_import(&mut self, text: &str) -> bool {
+        let Some(key) = parse_secret(text.trim()) else {
+            return false;
+        };
+        let (path, temp) = (self.dir.join(SECRET), self.dir.join("update.secret.new"));
+        let written = match &self.vault {
+            Some(vault) => vault.save(&key).map(|()| {
+                let _ = fs::remove_file(&path);
+            }),
+            None => write_private(&temp, &secret_hex(&key)).and_then(|()| fs::rename(&temp, &path)),
+        };
+        if written.is_err() {
+            let _ = fs::remove_file(&temp);
+            return false;
+        }
+        self.set_owner(Some(key));
+        true
+    }
+
+    /// The owner authorizes a firmware file for boards of `target` (and `board`, 0 for every
+    /// one) at `version`, keeps it and announces it to everybody near at once.
+    pub fn authorize(&mut self, image: &Path, target: u8, board: u16, version: u32) -> bool {
+        let Some(secret) = self.owner else {
+            return false;
+        };
+        let Ok(data) = fs::read(image) else {
+            return false;
+        };
+        let Some((m, _)) = Manifest::for_image(&data, version, target, board) else {
+            return false;
+        };
+        let bytes = im_update::authorize(&m, secret);
+        let Some((m, held)) = self.check(bytes.clone(), data.clone(), target, version) else {
+            return false;
+        };
+        if self.keep_carried(m, &bytes, &data).is_none() {
+            return false;
+        }
+        self.held.add(held);
+        self.announce_now();
+        true
+    }
+
+    /// The version a neighbour told, as text, and whether it is older than the newest image
+    /// that is held for its kind of device.
+    pub fn version_of(&self, peer: PeerId) -> Option<(u32, bool)> {
+        let (version, target) = *self.versions.get(&peer)?;
+        let behind = self
+            .held
+            .manifests()
+            .iter()
+            .any(|m| m.target == target && m.version > version);
+        Some((version, behind))
+    }
+
+    /// Tells every new neighbour this device's version and takes theirs. A neighbour that is
+    /// behind the image held here is told at once (a new announcement).
+    fn greet(&mut self, node: &mut Node, events: &[Event]) {
+        let peers: HashSet<PeerId> = node.peers().collect();
+        self.greeted.retain(|p| peers.contains(p));
+        self.versions.retain(|p, _| peers.contains(p));
+        let hello = Hello {
+            version: self.version,
+            target: self.target,
+        }
+        .encode();
+        for peer in &peers {
+            if self.greeted.insert(*peer) {
+                let _ = node.send_update(*peer, &hello);
+            }
+        }
+        for event in events {
+            if let Event::Update { peer, data } = event {
+                let Some(h) = Hello::decode(data) else {
+                    continue;
+                };
+                if !peers.contains(peer) {
+                    continue;
+                }
+                self.versions.insert(*peer, (h.version, h.target));
+                if self.version_of(*peer).is_some_and(|(_, behind)| behind) {
+                    self.announce_now();
+                }
+            }
+        }
     }
 
     #[cfg(test)]
@@ -465,19 +673,33 @@ impl Updates {
             return false;
         };
         let new = self.path(m.version);
+        // What is staged is what verifies now: the kept manifest against the current owner secret,
+        // target and floor, and the image against its list, read again from the disk.
+        let (Ok(bytes), Ok(image)) = (fs::read(new.with_extension("manifest")), fs::read(&new))
+        else {
+            return false;
+        };
+        let Some((checked, _)) = self.check(bytes, image.clone(), self.target, m.version) else {
+            return false;
+        };
+        if checked != m {
+            return false;
+        }
         let staged = exe.with_extension("new");
         let old = old_path(&exe);
-        let copied = fs::copy(&new, &staged).is_ok() && {
-            #[cfg(unix)]
-            {
-                use std::os::unix::fs::PermissionsExt;
-                fs::set_permissions(&staged, fs::Permissions::from_mode(0o755)).is_ok()
-            }
-            #[cfg(not(unix))]
-            {
-                true
-            }
-        };
+        let copied = fs::write(&staged, &image).is_ok()
+            && fs::read(&staged).is_ok_and(|back| back == image)
+            && {
+                #[cfg(unix)]
+                {
+                    use std::os::unix::fs::PermissionsExt;
+                    fs::set_permissions(&staged, fs::Permissions::from_mode(0o755)).is_ok()
+                }
+                #[cfg(not(unix))]
+                {
+                    true
+                }
+            };
         let _ = fs::remove_file(&old);
         // A running program can be renamed on Linux and on Windows, not overwritten on Windows.
         let swapped = copied && fs::rename(&exe, &old).is_ok() && {
@@ -491,7 +713,13 @@ impl Updates {
             let _ = fs::remove_file(&staged);
             return false;
         }
-        let _ = fs::write(self.dir.join(TRIAL), format!("new {}\n", m.version));
+        // Without the trial record a bad program would never be put back: undo the swap.
+        if fs::write(self.dir.join(TRIAL), format!("new {}\n", m.version)).is_err() {
+            let _ = fs::rename(&exe, &staged);
+            let _ = fs::rename(&old, &exe);
+            let _ = fs::remove_file(&staged);
+            return false;
+        }
         self.state = State::Installed(m);
         self.restart = true;
         true
@@ -524,13 +752,13 @@ impl Updates {
             target: self.target,
             board: 0,
             slot_size: im_update::MAX_IMAGE,
-            keys: self.keys,
-            threshold: self.threshold,
+            secret: self.owner,
         }
     }
 
     /// Call it after every `App::tick` with the events it returned.
     pub fn poll(&mut self, node: &mut Node, events: &[Event]) {
+        self.greet(node, events);
         if self.state == State::Off {
             return;
         }
@@ -581,12 +809,12 @@ impl Updates {
                     },
             );
             self.repeats = self.repeats.saturating_sub(1);
-            for m in self.held.manifests() {
+            for (m, package) in self.held.packages() {
                 let a = Announcement {
                     version: m.version,
                     target: m.target,
                     board: m.board,
-                    image: m.image_hash,
+                    image: package,
                 };
                 let _ = node.publish(TopicId::from_bytes(topic(m.target)), &a.encode());
             }
@@ -597,7 +825,7 @@ impl Updates {
         let Some(a) = Announcement::decode(payload) else {
             return;
         };
-        if self.state == State::Idle && a.worth_asking(&self.policy()) {
+        if self.state == State::Idle && a.worth_asking(&self.policy()) && !self.shunned(&a.image) {
             self.pending.clear();
             self.misses = 0;
             self.image.clear();
@@ -608,7 +836,7 @@ impl Updates {
                 Some(client) => Some(client),
                 None => {
                     self.forget_partial();
-                    Some(Client::new(self.policy()))
+                    Some(Client::new(self.policy(), a.image))
                 }
             };
             self.state = State::Fetching;
@@ -633,7 +861,7 @@ impl Updates {
         let list = fs::read(self.partial("list")).ok()?;
         let image = fs::read(self.partial("bin")).ok()?;
         let (client, taken) = Client::resume(self.policy(), &manifest, &list, &image)?;
-        if client.image_hash() != announced.image {
+        if client.package() != announced.image {
             return None;
         }
         self.image = image[..taken].to_vec();
@@ -723,10 +951,34 @@ impl Updates {
         }
     }
 
+    fn shunned(&self, package: &[u8; 32]) -> bool {
+        self.failed
+            .iter()
+            .any(|(p, n, at)| p == package && *n >= FAILURES && at.elapsed() < SHUNNED)
+    }
+
+    fn remember_failure(&mut self, package: [u8; 32]) {
+        if let Some(entry) = self.failed.iter_mut().find(|(p, ..)| *p == package) {
+            if entry.2.elapsed() >= SHUNNED {
+                entry.1 = 0;
+            }
+            entry.1 += 1;
+            entry.2 = Instant::now();
+            return;
+        }
+        if self.failed.len() >= REMEMBERED {
+            self.failed.remove(0);
+        }
+        self.failed.push((package, 1, Instant::now()));
+    }
+
     fn miss(&mut self) {
         self.turn += 1;
         self.misses += 1;
         if self.misses > MISSES {
+            if let Some(package) = self.client.as_ref().map(|c| c.package()) {
+                self.remember_failure(package);
+            }
             self.client = None;
             self.state = State::Failed;
             self.pause_until = Some(Instant::now() + PAUSE);
@@ -860,6 +1112,48 @@ impl Updates {
     }
 }
 
+fn parse_secret(text: &str) -> Option<[u8; 32]> {
+    let text = text.trim_end_matches(['\r', '\n']);
+    if text.len() != 64 || !text.is_ascii() {
+        return None;
+    }
+    let mut out = [0u8; 32];
+    for (n, byte) in out.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&text[2 * n..2 * n + 2], 16).ok()?;
+    }
+    (out != [0; 32]).then_some(out)
+}
+
+fn secret_hex(key: &[u8; 32]) -> String {
+    key.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// The first 8 octets of SHA-256 of the secret, 16 hexadecimal digits.
+fn fingerprint(key: &[u8; 32]) -> String {
+    use sha2::{Digest, Sha256};
+    secret_hex_of(&Sha256::digest(key)[..8])
+}
+
+fn secret_hex_of(bytes: &[u8]) -> String {
+    bytes.iter().map(|b| format!("{b:02x}")).collect()
+}
+
+/// A new file that only its owner may read (on Unix; elsewhere the folder of the program data).
+fn write_private(path: &Path, text: &str) -> std::io::Result<()> {
+    use std::io::Write;
+    let mut options = fs::OpenOptions::new();
+    options.write(true).create(true).truncate(true);
+    #[cfg(unix)]
+    {
+        use std::os::unix::fs::OpenOptionsExt;
+        options.mode(0o600);
+    }
+    let mut file = options.open(path)?;
+    im_simple::vault::restrict_to_owner(path)?;
+    file.write_all(text.as_bytes())?;
+    file.sync_all()
+}
+
 fn old_path(exe: &Path) -> PathBuf {
     let mut name = exe.as_os_str().to_owned();
     name.push(".old");
@@ -890,7 +1184,7 @@ pub fn restart() {
 impl Updates {
     /// A signed manifest arrived (tests).
     pub(crate) fn offer(&mut self, manifest: Manifest) {
-        self.client = Some(Client::new(self.policy()));
+        self.client = Some(Client::new(self.policy(), [0; 32]));
         self.available(manifest);
     }
 }
@@ -898,39 +1192,43 @@ impl Updates {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use im_core::identity::IdentityKey;
-    use im_update::{encode, fetch::Held, LINUX_X86_64};
+    use im_update::{fetch::Held, LINUX_X86_64};
+
+    const OWNER: [u8; 32] = [5; 32];
+
+    /// Updates of a program whose owner secret is the shared test one.
+    fn updates(d: &Path, version: u32, target: u8) -> Updates {
+        fs::create_dir_all(d).unwrap();
+        let file = d.join("update.secret");
+        if !file.exists() {
+            fs::write(&file, "05".repeat(32)).unwrap();
+        }
+        Updates::with(d, version, target)
+    }
 
     /// A download that was cut off is taken up again where it stopped, after a restart.
     #[test]
     fn an_interrupted_download_resumes_after_a_restart() {
-        let signers: Vec<IdentityKey> = (51..53)
-            .map(|n| IdentityKey::from_seed(&[n; 32]).unwrap())
-            .collect();
-        let keys: Vec<[u8; 32]> = signers
-            .iter()
-            .map(|k| k.peer_id().unwrap().public_key())
-            .collect();
         let image: Vec<u8> = (0..20_000u32).map(|i| (i * 3) as u8).collect();
         let (m, list) = Manifest::for_image(&image, 20_000, LINUX_X86_64, 0).unwrap();
-        let sigs: Vec<_> = (0..2u8)
-            .map(|n| (n, signers[n as usize].sign(&m.signed_bytes())))
-            .collect();
-        let bytes = encode(&m, &sigs);
+        let bytes = im_update::authorize(&m, &OWNER);
         let server = Held::new(bytes, list, image.clone()).unwrap();
         let dir = std::env::temp_dir().join(format!("im-upd-resume-{}", std::process::id()));
         let _ = fs::remove_dir_all(&dir);
         fs::create_dir_all(&dir).unwrap();
 
-        let mut first = Updates::with(&dir, keys.clone(), 2, 100, LINUX_X86_64);
+        let mut first = updates(&dir, 100, LINUX_X86_64);
         first.set_auto(true);
         let a = Announcement {
             version: m.version,
             target: m.target,
             board: 0,
-            image: m.image_hash,
+            image: server.package(),
         };
-        let holder = signers[0].peer_id().unwrap();
+        let holder = im_core::identity::IdentityKey::from_seed(&[51; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap();
         first.hear(&a.encode(), holder);
         assert_eq!(first.state, State::Fetching);
         // Answer by hand until two chunks are in and kept, then "crash".
@@ -952,7 +1250,7 @@ mod tests {
         let before = first.image.len();
         drop(first);
 
-        let mut again = Updates::with(&dir, keys.clone(), 2, 100, LINUX_X86_64);
+        let mut again = updates(&dir, 100, LINUX_X86_64);
         again.set_auto(true);
         again.hear(&a.encode(), holder);
         assert_eq!(again.state, State::Fetching);
@@ -962,7 +1260,7 @@ mod tests {
             before as u64
         );
         // An announcement of another image does not take up the old partial download.
-        let mut other = Updates::with(&dir, keys, 2, 100, LINUX_X86_64);
+        let mut other = updates(&dir, 100, LINUX_X86_64);
         other.hear(
             &Announcement {
                 image: [1; 32],
@@ -973,6 +1271,208 @@ mod tests {
         );
         assert!(other.image.is_empty());
         assert!(!other.partial("manifest").exists());
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// A folder with a kept image that the shared test secret authorized, and a program to replace.
+    fn kept(name: &str) -> (PathBuf, Updates, Vec<u8>) {
+        let image: Vec<u8> = (0..9_000u32).map(|i| (i * 7) as u8).collect();
+        let (m, _) = Manifest::for_image(&image, 200, LINUX_X86_64, 0).unwrap();
+        let dir = std::env::temp_dir().join(format!("im-upd-{name}-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        fs::create_dir_all(&dir).unwrap();
+        let mut u = updates(&dir, 100, LINUX_X86_64);
+        let bin = u.path(200);
+        fs::write(&bin, &image).unwrap();
+        fs::write(
+            bin.with_extension("manifest"),
+            im_update::authorize(&m, &OWNER),
+        )
+        .unwrap();
+        u = Updates::with(&dir, 100, LINUX_X86_64);
+        assert!(matches!(u.state, State::Ready(_)));
+        let exe = dir.join("program");
+        fs::write(&exe, b"old program").unwrap();
+        u.exe = Some(exe);
+        (dir, u, image)
+    }
+
+    #[test]
+    fn an_install_replaces_the_program_with_the_verified_bytes_and_starts_a_trial() {
+        let (dir, mut u, image) = kept("install");
+        assert!(u.install());
+        let exe = u.exe.clone().unwrap();
+        assert_eq!(fs::read(&exe).unwrap(), image);
+        assert_eq!(fs::read(old_path(&exe)).unwrap(), b"old program");
+        assert!(fs::read_to_string(dir.join(TRIAL))
+            .unwrap()
+            .starts_with("new "));
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    #[test]
+    fn bytes_that_changed_after_the_check_are_not_installed() {
+        let (dir, mut u, mut image) = kept("changed");
+        image[100] ^= 1;
+        fs::write(u.path(200), &image).unwrap();
+        assert!(!u.install());
+        assert_eq!(fs::read(u.exe.clone().unwrap()).unwrap(), b"old program");
+        assert!(!dir.join(TRIAL).exists());
+        // A manifest that is cut or has another tag is no better.
+        let (dir2, mut v, _) = kept("tag");
+        let manifest = v.path(200).with_extension("manifest");
+        let mut bytes = fs::read(&manifest).unwrap();
+        bytes[112] ^= 1;
+        fs::write(&manifest, bytes).unwrap();
+        assert!(!v.install());
+        assert_eq!(fs::read(v.exe.clone().unwrap()).unwrap(), b"old program");
+        let _ = fs::remove_dir_all(dir);
+        let _ = fs::remove_dir_all(dir2);
+    }
+
+    struct Locked;
+
+    impl Vault for Locked {
+        fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+            Err(std::io::Error::other("locked"))
+        }
+        fn save(&self, _: &[u8]) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn clear(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    struct Zero;
+
+    impl Vault for Zero {
+        fn load(&self) -> std::io::Result<Option<Vec<u8>>> {
+            Ok(Some(vec![0; 32]))
+        }
+        fn save(&self, _: &[u8]) -> std::io::Result<()> {
+            Ok(())
+        }
+        fn clear(&self) -> std::io::Result<()> {
+            Ok(())
+        }
+    }
+
+    #[test]
+    fn a_vault_that_cannot_be_read_never_gets_a_new_owner_secret() {
+        for vault in [
+            Box::new(Locked) as Box<dyn Vault + Send>,
+            Box::new(Zero) as Box<dyn Vault + Send>,
+        ] {
+            let d = std::env::temp_dir().join(format!("im-upd-vault-{}", std::process::id()));
+            let _ = fs::remove_dir_all(&d);
+            fs::create_dir_all(&d).unwrap();
+            let mut u = Updates::with(&d, 100, LINUX_X86_64);
+            u.use_vault(vault);
+            assert!(u.owner_fingerprint().is_none());
+            assert!(!u.owner_generate(), "no secret over one that exists");
+            let _ = fs::remove_dir_all(&d);
+        }
+        // A damaged or all zero file is no secret either, and is not replaced by generating.
+        let d = std::env::temp_dir().join(format!("im-upd-file-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&d);
+        fs::create_dir_all(&d).unwrap();
+        fs::write(d.join(SECRET), "00".repeat(32)).unwrap();
+        let mut u = Updates::with(&d, 100, LINUX_X86_64);
+        assert!(u.owner_fingerprint().is_none() && !u.owner_generate());
+        assert!(!u.owner_import(&"00".repeat(32)));
+        let _ = fs::remove_dir_all(&d);
+    }
+
+    #[test]
+    fn a_new_owner_secret_ends_what_the_old_one_authorized() {
+        let (dir, mut u, _) = kept("rotate");
+        assert!(u.serving() && u.file().is_some());
+        assert!(u.owner_import(&"06".repeat(32)));
+        assert_eq!(u.state, State::Idle);
+        assert!(!u.serving() && u.file().is_none());
+        assert!(
+            !u.install(),
+            "nothing the old secret authorized is installed"
+        );
+        assert_eq!(fs::read(u.exe.clone().unwrap()).unwrap(), b"old program");
+        // The same after a restart: the files are there, the new secret does not accept them.
+        let again = Updates::with(&dir, 100, LINUX_X86_64);
+        assert!(!again.serving() && again.file().is_none());
+        let _ = fs::remove_dir_all(dir);
+    }
+    fn holder() -> PeerId {
+        im_core::identity::IdentityKey::from_seed(&[51; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    }
+
+    /// An announcement for a package that never delivers is tried a few times, then ignored for
+    /// a while; invented ones fill no memory beyond the list.
+    #[test]
+    fn a_package_that_keeps_failing_is_not_asked_for_again_and_again() {
+        let dir = std::env::temp_dir().join(format!("im-upd-shun-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let mut u = updates(&dir, 100, LINUX_X86_64);
+        u.set_auto(true);
+        let announce = |package: [u8; 32]| {
+            Announcement {
+                version: 200,
+                target: LINUX_X86_64,
+                board: 0,
+                image: package,
+            }
+            .encode()
+        };
+        for round in 0..FAILURES {
+            u.hear(&announce([9; 32]), holder());
+            assert_eq!(u.state, State::Fetching, "round {round}");
+            for _ in 0..=MISSES {
+                u.miss();
+            }
+            assert_eq!(u.state, State::Failed);
+            u.state = State::Idle;
+        }
+        u.hear(&announce([9; 32]), holder());
+        assert_eq!(u.state, State::Idle, "shunned after {FAILURES} failures");
+        // Another package is still tried, and the list stays small.
+        u.hear(&announce([8; 32]), holder());
+        assert_eq!(u.state, State::Fetching);
+        u.state = State::Idle;
+        for n in 0..40u8 {
+            u.client = Some(Client::new(u.policy(), [n; 32]));
+            for _ in 0..=MISSES {
+                u.miss();
+            }
+            u.misses = 0;
+        }
+        assert!(u.failed.len() <= REMEMBERED);
+        let _ = fs::remove_dir_all(dir);
+    }
+
+    /// Only the newest image of a kind of device stays in the carry folder, and a device carries
+    /// images for a few kinds only.
+    #[test]
+    fn carried_images_are_bounded() {
+        let dir = std::env::temp_dir().join(format!("im-upd-carry-{}", std::process::id()));
+        let _ = fs::remove_dir_all(&dir);
+        let u = updates(&dir, 100, LINUX_X86_64);
+        for version in [1, 2, 3] {
+            let image = vec![version as u8; 300];
+            let (m, _) = Manifest::for_image(&image, version, 7, 0).unwrap();
+            u.keep_carried(m, b"manifest", &image).unwrap();
+        }
+        let files: Vec<_> = fs::read_dir(u.carry_dir()).unwrap().flatten().collect();
+        assert_eq!(files.len(), 2, "one manifest and one image");
+        let mut carrier = im_update::fetch::Carrier::default();
+        for target in 1..=20u8 {
+            let image = vec![target; 300];
+            let (m, list) = Manifest::for_image(&image, 5, target, 0).unwrap();
+            let bytes = im_update::authorize(&m, &OWNER);
+            carrier.add(Held::new(bytes, list, image).unwrap());
+        }
+        assert_eq!(carrier.manifests().len(), im_update::fetch::MAX_KINDS);
         let _ = fs::remove_dir_all(dir);
     }
 }

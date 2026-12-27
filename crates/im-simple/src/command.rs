@@ -76,6 +76,18 @@ pub trait Dialer {
     fn set_socks(&mut self, _app: &mut App, _port: u16) -> Note {
         Note::failure("simple.bridge.failed")
     }
+    /// Whether this device can offer an internet gateway and its programs at all (a computer can,
+    /// a phone does not).
+    fn can_offer(&self) -> bool {
+        false
+    }
+    /// Whether this computer lets contacts reach the internet through it.
+    fn gateway_offer(&self) -> bool {
+        false
+    }
+    fn set_gateway_offer(&mut self, _app: &mut App, _on: bool) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
     /// The saved update address of the dynamic DNS service, empty when none is set.
     fn dyndns(&self) -> String {
         String::new()
@@ -114,6 +126,39 @@ pub trait Dialer {
     /// Takes the signed image of another kind of device from a release and carries it to such
     /// devices nearby (`update-carry MANIFEST IMAGE`).
     fn carry_update(&mut self, _app: &mut App, _manifest: &str, _image: &str) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// The version a neighbour told (`Hello`) as text, and whether it is behind the newest image
+    /// that is held for its kind of device.
+    fn peer_version(&self, _peer: im_core::identity::PeerId) -> Option<(String, bool)> {
+        None
+    }
+    /// The fingerprint of the owner secret of relay updates, when there is one.
+    fn owner_fingerprint(&self) -> Option<String> {
+        None
+    }
+    /// The secret as 64 hexadecimal digits, for the owner to copy to the flasher.
+    fn owner_reveal(&self) -> Option<String> {
+        None
+    }
+    /// Makes the owner secret (`owner-secret-new`); a stored one is never replaced this way.
+    fn owner_generate(&mut self) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// Stores a secret given as 64 hexadecimal digits (`owner-secret-import HEX [replace]`); a
+    /// stored one is replaced only when `replace` is given.
+    fn owner_import(&mut self, _hex: &str, _replace: bool) -> Note {
+        Note::failure("simple.bridge.failed")
+    }
+    /// Authorizes a firmware file for boards and offers it to everybody near
+    /// (`owner-authorize FILE TARGET BOARD VERSION`).
+    fn owner_authorize(
+        &mut self,
+        _file: &str,
+        _target: &str,
+        _board: &str,
+        _version: &str,
+    ) -> Note {
         Note::failure("simple.bridge.failed")
     }
     /// The owner confirms the image that was reported.
@@ -176,6 +221,9 @@ pub fn run(
             note(&net.connect(app, address.trim()))
         }
         ("add", [address, name]) => note(&app.add_contact(address, name)),
+        ("request", [address, name, message]) => note(&app.request_send(address, name, message)),
+        ("request-accept", [address, name]) => note(&app.request_accept(address, name)),
+        ("request-decline", [address]) => note(&app.request_decline(address)),
         ("rename", [address, name]) => note(&app.rename_contact(address, name)),
         ("nick", [name]) => note(&app.set_nick(name)),
         ("block", [address]) => note(&app.block(address)),
@@ -208,6 +256,20 @@ pub fn run(
                     .collect::<String>()
             )
         }
+        ("owner-secret", []) => format!(
+            "ok\nfingerprint\t{}\n",
+            net.owner_fingerprint().unwrap_or_default()
+        ),
+        ("owner-secret-reveal", []) => match net.owner_reveal() {
+            Some(hex) => format!("ok\nsecret\t{hex}\n"),
+            None => err("simple.error.retry"),
+        },
+        ("owner-secret-new", []) => note(&net.owner_generate()),
+        ("owner-secret-import", [hex]) => note(&net.owner_import(hex, false)),
+        ("owner-secret-import", [hex, "replace"]) => note(&net.owner_import(hex, true)),
+        ("owner-authorize", [file, target, board, version]) => {
+            note(&net.owner_authorize(file, target, board, version))
+        }
         ("update-set", [value]) => note(&net.set_auto_update(app, *value == "on")),
         ("update-carry", [manifest, image]) => note(&net.carry_update(app, manifest, image)),
         ("update-approve", []) => note(&net.approve_update(app)),
@@ -218,6 +280,12 @@ pub fn run(
             Ok(port) => note(&net.set_socks(app, port)),
             Err(_) => err("simple.service.invalid"),
         },
+        ("gateway-offer", []) => format!(
+            "ok\ngateway-offer\t{}\t{}\n",
+            u8::from(net.gateway_offer()),
+            u8::from(net.can_offer())
+        ),
+        ("gateway-offer-set", [value]) => note(&net.set_gateway_offer(app, *value == "1")),
         ("services", []) => {
             let mut out = String::from("ok\n");
             for s in net.services() {
@@ -286,6 +354,7 @@ pub fn run(
                 default.work_bits
             )
         }
+        ("limits-reset", []) => note(&app.set_limits(im_app::easy::Limits::default())),
         ("set-limits", [peers, channels, window, work]) => {
             let parsed = (
                 peers.parse(),
@@ -311,9 +380,20 @@ pub fn run(
             for n in list {
                 let name = n.name.replace(['\t', '\n', '\r'], " ");
                 let remote = n.remote.map(|r| r.to_string()).unwrap_or_default();
+                let (version, behind) = net.peer_version(n.peer).unwrap_or_default();
                 out.push_str(&format!(
-                    "neighbour\t{name}\t{remote}\t{}\n",
-                    n.kind.as_str()
+                    "neighbour\t{name}\t{remote}\t{}\t{version}\t{}\t{}\n",
+                    n.kind.as_str(),
+                    u8::from(behind),
+                    im_app::easy::host_text(&im_core::address::Address::from_peer_id(&n.peer))
+                ));
+            }
+            for g in app.easy().gateways() {
+                let name = g.name.replace(['\t', '\n', '\r'], " ");
+                out.push_str(&format!(
+                    "gateway\t{name}\t{}\t{}\n",
+                    g.metric,
+                    u8::from(g.allowed)
                 ));
             }
             out
@@ -700,6 +780,15 @@ fn home(app: &App) -> String {
         u8::from(app.easy().settings().internet_bridge),
         u8::from(app.easy().settings().expert)
     );
+    out.push_str(&format!("offers\t{}\n", app.easy().file_offers()));
+    for (address, nick, message) in app.easy().requests() {
+        out.push_str(&format!(
+            "request\t{}\t{}\t{}\n",
+            address_text(&address),
+            nick.replace(['\t', '\n', '\r'], " "),
+            message.replace(['\t', '\n', '\r'], " ")
+        ));
+    }
     for (address, count) in app.easy().unread() {
         out.push_str(&format!(
             "unread\t{}\t{count}\t{}\n",
@@ -707,13 +796,20 @@ fn home(app: &App) -> String {
             u8::from(app.easy().is_muted(&address))
         ));
     }
+    let now = std::time::SystemTime::now()
+        .duration_since(std::time::UNIX_EPOCH)
+        .map_or(0, |d| d.as_secs());
     for row in home.contacts {
         let flags = u8::from(row.blocked)
             | (u8::from(row.online) << 1)
             | (u8::from(row.repair) << 2)
             | (u8::from(row.muted) << 3);
         let name = row.name.replace(['\t', '\n', '\r'], " ");
-        out.push_str(&format!("contact\t{name}\t{}\t{flags}\n", row.address));
+        let ago = row
+            .last_seen
+            .map(|t| format!("\t{}", now.saturating_sub(t)))
+            .unwrap_or_default();
+        out.push_str(&format!("contact\t{name}\t{}\t{flags}{ago}\n", row.address));
     }
     out
 }

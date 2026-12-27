@@ -11,6 +11,7 @@ use crate::{
 use im_app::{
     book::{self, Book, Endpoint, Payload},
     bridge::{Config as BridgeConfig, Dial},
+    gateway::{client::Client as GatewayClient, Config as GatewayConfig, Gateway},
     socks::{Config as SocksConfig, Proxy},
     Event, Node,
 };
@@ -24,7 +25,7 @@ use std::{
     fs, io,
     net::{IpAddr, SocketAddr, TcpListener, TcpStream, ToSocketAddrs, UdpSocket},
     path::{Path, PathBuf},
-    sync::mpsc,
+    sync::{mpsc, Arc, Mutex},
     thread,
     time::{Duration, Instant},
 };
@@ -37,6 +38,7 @@ const WAITING: &str = "waiting.txt";
 const MAX_WAITING: usize = 8;
 const WAIT_EVERY: Duration = Duration::from_secs(20);
 const SOCKS: &str = "socks";
+const GATEWAY_OFFER: &str = "gateway-offer";
 const DYNDNS: &str = "dyndns";
 const PUBLIC_FILE: &str = "public";
 /// How often the own public address is published and the ones heard are taken into the book.
@@ -135,6 +137,12 @@ pub struct Net {
     last_beacon_dial: Instant,
     services: Services,
     socks: Option<Proxy>,
+    /// Picks the gateway that the proxy sends other host names to.
+    gateways: GatewayClient,
+    /// Serves the internet to contacts while on (off unless the user turned it on).
+    offer: Option<(Gateway, Arc<Mutex<Vec<PeerId>>>)>,
+    gateway_faults: u64,
+    clock: Instant,
     socks_port: u16,
     dialed: Vec<(Dial, Instant)>,
     book: Book,
@@ -259,6 +267,10 @@ impl Net {
             last_beacon_dial: Instant::now() - BEACON_DIAL_EVERY,
             services: Services::load(dir),
             socks: None,
+            gateways: GatewayClient::new(),
+            offer: None,
+            gateway_faults: 0,
+            clock: Instant::now(),
             socks_port: 0,
             dialed: Vec::new(),
             book: Book::default(),
@@ -276,10 +288,19 @@ impl Net {
         };
         let mut net = net;
         net.load_book();
+        if read_text(dir, GATEWAY_OFFER).is_some_and(|t| t.trim() == "1") {
+            net.start_offer(app, true);
+        }
         if let Some(port) = read_text(dir, SOCKS).and_then(|t| t.trim().parse::<u16>().ok()) {
             let _ = net.bind_socks(port);
         }
         Ok(net)
+    }
+
+    /// Keeps the owner secret of relay updates in a store the host gives (Android: sealed under
+    /// the key of the Keystore).
+    pub fn use_secret_vault(&mut self, vault: Box<dyn im_simple::vault::Vault + Send>) {
+        self.updates.use_vault(vault);
     }
 
     pub fn ports(&self) -> (u16, u16) {
@@ -412,6 +433,9 @@ impl Net {
         };
         if self.services.any_live() {
             caps |= beacon::SERVICES;
+        }
+        if self.offer.is_some() {
+            caps |= beacon::GATEWAY;
         }
         beacons.set_caps(caps);
         for heard in beacons.poll(now) {
@@ -602,6 +626,11 @@ impl Net {
             self.probe_done.retain(|(p, _, _)| *p != peer);
             self.probe_done.push((peer, open, Instant::now()));
         }
+        // An answer older than its use is no use; the list is bounded like the others.
+        self.probe_done
+            .retain(|(_, _, at)| at.elapsed() < PROBE_EVERY);
+        let excess = self.probe_done.len().saturating_sub(SEEN_KEPT);
+        self.probe_done.drain(..excess);
         if let Some(rx) = &self.resolving {
             match rx.try_recv() {
                 Ok(found) => {
@@ -660,7 +689,7 @@ impl Net {
         let mut learned = false;
         for (peer, endpoint) in node.heard_endpoints() {
             if peer != me {
-                learned |= self.book.learn(peer, endpoint, false, now);
+                learned |= self.book.learn_owned(peer, endpoint, false, now);
             }
         }
         self.book_news |= learned;
@@ -703,7 +732,8 @@ impl Net {
                     .map(|(_, open, _)| *open),
             };
             // Datagram-only links refuse it; that is fine.
-            let _ = node.send_peers(*peer, &payload.encode());
+            let limit = node.peers_limit(*peer).unwrap_or(usize::MAX);
+            let _ = node.send_peers(*peer, &payload.encode_within(limit));
             match self.sent_book.iter_mut().find(|(p, _)| p == peer) {
                 Some(entry) => entry.1 = now,
                 None => self.sent_book.push((*peer, now)),
@@ -718,7 +748,7 @@ impl Net {
         }
         let mut connected: Vec<SocketAddr> = peers.iter().filter_map(|p| node.remote(*p)).collect();
         connected.extend(self.advertised.iter().flat_map(|(_, a)| *a));
-        let Some(endpoint) = self.book.next_dial(&connected, now, !want) else {
+        let Some((endpoint, owner)) = self.book.next_target(&connected, now, !want) else {
             return;
         };
         self.last_book_dial = now;
@@ -730,9 +760,17 @@ impl Net {
         let mut byte = [0u8; 1];
         let _ = getrandom::fill(&mut byte);
         self.book_wait = self.book_dial_every + self.book_dial_every * u32::from(byte[0]) / 256;
-        match self.dial_endpoint(app, &endpoint.text(), BOOK_DIAL_TIMEOUT) {
+        // An endpoint that an identity announced is dialled for that identity and counts as
+        // verified only if it answers; any other answer is a failure of this hint.
+        let dialled = match owner {
+            Some(owner) => {
+                dial(app, &endpoint.text(), Some(owner), BOOK_DIAL_TIMEOUT).map(|_| owner)
+            }
+            None => self.dial_endpoint(app, &endpoint.text(), BOOK_DIAL_TIMEOUT),
+        };
+        match dialled {
             Ok(peer) => {
-                self.verified(endpoint, now);
+                self.verified_for(endpoint, owner, now);
                 if rotate {
                     self.far.push((peer, now));
                     while self.far.len() > FAR_LINKS {
@@ -741,7 +779,7 @@ impl Net {
                     }
                 }
             }
-            Err(()) => self.book.mark_fail(endpoint, now),
+            Err(()) => self.book.mark_fail_for(endpoint, owner, now),
         }
     }
 
@@ -761,9 +799,8 @@ impl Net {
             .map(|(_, peer)| *peer)
             .filter(|peer| app.easy().node().has_psk(*peer));
         if let Some(peer) = known {
-            if dial(app, target, Some(peer), timeout).is_ok() {
-                return Ok(peer);
-            }
+            // A contact with a shared secret is reached under it or not at all.
+            return dial(app, target, Some(peer), timeout).map(|_| peer);
         }
         let peer = dial(app, target, None, timeout)?;
         if app.easy().node().has_psk(peer) {
@@ -785,37 +822,70 @@ impl Net {
     }
 
     fn verified(&mut self, endpoint: Endpoint, now: Instant) {
-        if self.book.mark_ok(endpoint, now) {
+        self.verified_for(endpoint, None, now);
+    }
+
+    fn verified_for(&mut self, endpoint: Endpoint, owner: Option<PeerId>, now: Instant) {
+        if self.book.mark_ok_for(endpoint, owner, now) {
             self.book_news = true;
             self.save_book();
         }
     }
 
     /// The endpoints that answered are kept across restarts, one per line:
-    /// `tcp` or `udp`, then the address.
+    /// `tcp` or `udp`, the address and, when it answered as one identity, that identity's
+    /// public key in hexadecimal.
     fn save_book(&self) {
         let text: String = self
             .book
-            .verified()
+            .kept()
             .iter()
-            .map(|e| format!("{} {}\n", if e.udp { "udp" } else { "tcp" }, e.addr))
+            .map(|(e, owner)| {
+                let who = owner
+                    .map(|p| {
+                        let hex: String =
+                            p.public_key().iter().map(|b| format!("{b:02x}")).collect();
+                        format!(" {hex}")
+                    })
+                    .unwrap_or_default();
+                format!("{} {}{who}\n", if e.udp { "udp" } else { "tcp" }, e.addr)
+            })
             .collect();
         let _ = fs::write(self.dir.join(BOOK_FILE), text);
     }
 
     fn load_book(&mut self) {
+        fn peer_of_hex(hex: &str) -> Option<PeerId> {
+            let bytes: Vec<u8> = (hex.len() == 64)
+                .then(|| {
+                    (0..32)
+                        .map(|i| u8::from_str_radix(hex.get(2 * i..2 * i + 2)?, 16).ok())
+                        .collect()
+                })
+                .flatten()?;
+            PeerId::from_public_key(&bytes.try_into().ok()?).ok()
+        }
         let text = fs::read_to_string(self.dir.join(BOOK_FILE)).unwrap_or_default();
         let now = Instant::now();
         for line in text.lines().take(book::MAX_ENTRIES) {
-            let Some((kind, addr)) = line.split_once(' ') else {
+            let mut words = line.split(' ');
+            let (Some(kind), Some(addr)) = (words.next(), words.next()) else {
                 continue;
             };
+            let owner = match words.next() {
+                None => None,
+                Some(hex) => match peer_of_hex(hex) {
+                    Some(peer) => Some(peer),
+                    None => continue,
+                },
+            };
             if let (Ok(addr), true) = (addr.parse(), matches!(kind, "tcp" | "udp")) {
-                self.book.restore(
+                self.book.restore_owned(
                     Endpoint {
                         addr,
                         udp: kind == "udp",
                     },
+                    owner,
                     now,
                 );
             }
@@ -866,7 +936,8 @@ impl Net {
             None => self.advertised.push((peer, own)),
         }
         for (addr, udp) in [(own[0], false), (own[1], true)] {
-            self.book.learn(peer, Endpoint { addr, udp }, lan, now);
+            self.book
+                .learn_owned(peer, Endpoint { addr, udp }, lan, now);
         }
         for (endpoint, _age) in payload.entries {
             self.book.learn(peer, endpoint, lan, now);
@@ -917,8 +988,36 @@ impl Net {
         if after != before {
             self.note_log(format!("update {}", self.update_info().state));
         }
-        let node = app.easy_mut().node_mut();
+        if let Some((_, allowed)) = &self.offer {
+            if let Ok(mut list) = allowed.lock() {
+                *list = app
+                    .easy()
+                    .contacts()
+                    .iter()
+                    .filter(|c| !c.blocked)
+                    .filter_map(|c| c.address.to_peer_id().ok())
+                    .collect();
+            }
+        }
+        let contacts = if self.socks.is_some() {
+            app.easy().contacts()
+        } else {
+            Vec::new()
+        };
+        let (node, store) = app.easy_mut().parts_mut();
+        if let Some((gateway, _)) = &mut self.offer {
+            gateway.revoke_unadmitted(node);
+            gateway.poll(node, events);
+        }
         if let Some(proxy) = &mut self.socks {
+            proxy.set_names(
+                contacts
+                    .iter()
+                    .filter_map(|c| Some((c.label.as_str(), c.address.to_peer_id().ok()?))),
+            );
+            let now_ms = u64::try_from(self.clock.elapsed().as_millis()).unwrap_or(u64::MAX);
+            self.gateways
+                .drive(node, events, store, now_ms, proxy, &mut self.gateway_faults);
             proxy.poll(node, events);
         }
         for (dial, tried) in &mut self.dialed {
@@ -929,6 +1028,30 @@ impl Net {
                 let _ = node.connect_routed(Node::dest_of(&peer), Some(peer));
             }
             dial.poll(node, events);
+        }
+    }
+
+    /// Turns the internet gateway for contacts on or off: ports 80 and 443, no private
+    /// destinations, and only people in the contact list who are not blocked.
+    fn start_offer(&mut self, app: &mut App, on: bool) {
+        let node = app.easy_mut().node_mut();
+        node.set_gateway_flag(on);
+        if on {
+            node.accept_routed(|_| true);
+            if self.offer.is_none() {
+                let allowed: Arc<Mutex<Vec<PeerId>>> = Arc::default();
+                let list = allowed.clone();
+                let gateway = Gateway::new(GatewayConfig::default(), move |peer| {
+                    list.lock().is_ok_and(|l| l.contains(&peer))
+                });
+                self.offer = Some((gateway, allowed));
+            }
+        } else if let Some((mut gateway, _)) = self.offer.take() {
+            // Running sessions end now, not when they would time out.
+            let ended = app.easy_mut().node_mut();
+            for peer in ended.peers().collect::<Vec<_>>() {
+                gateway.revoke(ended, peer);
+            }
         }
     }
 
@@ -1135,8 +1258,77 @@ impl Dialer for Net {
         }
     }
 
+    fn peer_version(&self, peer: im_core::identity::PeerId) -> Option<(String, bool)> {
+        self.updates
+            .version_of(peer)
+            .map(|(v, behind)| (crate::update::version_text(v), behind))
+    }
+
+    fn owner_fingerprint(&self) -> Option<String> {
+        self.updates.owner_fingerprint()
+    }
+
+    fn owner_reveal(&self) -> Option<String> {
+        self.updates.owner_reveal()
+    }
+
+    fn owner_generate(&mut self) -> Note {
+        if self.updates.owner_generate() {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("simple.bridge.failed")
+        }
+    }
+
+    fn owner_import(&mut self, hex: &str, replace: bool) -> Note {
+        if !replace && self.updates.owner_fingerprint().is_some() {
+            return Note::failure("expert.owner.exists");
+        }
+        if self.updates.owner_import(hex) {
+            Note::success("simple.service.saved")
+        } else {
+            Note::failure("simple.bridge.failed")
+        }
+    }
+
+    fn owner_authorize(&mut self, file: &str, target: &str, board: &str, version: &str) -> Note {
+        let parsed = (
+            crate::update::target_code(target),
+            board.parse::<u16>(),
+            crate::update::version_number(version),
+        );
+        match parsed {
+            (Some(target), Ok(board), version)
+                if version > 0
+                    && self.updates.authorize(
+                        std::path::Path::new(file),
+                        target,
+                        board,
+                        version,
+                    ) =>
+            {
+                Note::success("simple.service.saved")
+            }
+            _ => Note::failure("simple.bridge.failed"),
+        }
+    }
+
     fn approve_update(&mut self, _app: &mut App) -> Note {
         self.updates.approve();
+        Note::success("simple.service.saved")
+    }
+
+    fn can_offer(&self) -> bool {
+        true
+    }
+
+    fn gateway_offer(&self) -> bool {
+        self.offer.is_some()
+    }
+
+    fn set_gateway_offer(&mut self, app: &mut App, on: bool) -> Note {
+        self.start_offer(app, on);
+        let _ = fs::write(self.dir.join(GATEWAY_OFFER), if on { "1\n" } else { "0\n" });
         Note::success("simple.service.saved")
     }
 

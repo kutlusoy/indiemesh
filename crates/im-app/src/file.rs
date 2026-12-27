@@ -51,6 +51,12 @@ const REPLY: usize = 14;
 const CHUNK: usize = 4096;
 const RETRY_MS: u64 = 15_000;
 const MAX_TRIES: u32 = 5;
+/// Entries kept in the list (the saved state holds the same number).
+pub const MAX_ITEMS: usize = 1024;
+/// Refused and failed incoming entries are forgotten after a day, offers nobody answered after a week.
+const REFUSED_KEEP_MS: u64 = 24 * 3600 * 1000;
+const OFFERED_KEEP_MS: u64 = 7 * 24 * 3600 * 1000;
+const PRUNE_EVERY_MS: u64 = 60_000;
 
 pub fn service() -> ServiceId {
     ServiceId::from_name(SERVICE_NAME)
@@ -146,6 +152,7 @@ pub struct Files {
     items: Vec<Item>,
     heads: HashMap<ChannelId, Vec<u8>>,
     changed: bool,
+    pruned_ms: u64,
 }
 
 fn allowed<const N: usize>(trust: &TrustStore<N>, peer: &PeerId) -> bool {
@@ -326,6 +333,7 @@ impl Files {
             items: Vec::new(),
             heads: HashMap::new(),
             changed: false,
+            pruned_ms: 0,
         })
     }
 
@@ -372,6 +380,15 @@ impl Files {
             .iter()
             .filter(|i| i.info.peer == *peer && i.info.room.is_none())
             .map(|i| i.info.clone())
+            .collect()
+    }
+
+    /// The contacts with an offer that waits for a decision (outside rooms), one entry per offer.
+    pub fn offered_peers(&self) -> Vec<PeerId> {
+        self.items
+            .iter()
+            .filter(|i| i.info.room.is_none() && !i.info.outgoing && i.info.state == State::Offered)
+            .map(|i| i.info.peer)
             .collect()
     }
 
@@ -526,7 +543,7 @@ impl Files {
                 || size == 0
                 || size > MAX_FILE
                 || flags > if version >= 3 { 7 } else { 3 }
-                || items.len() >= 1024
+                || items.len() >= MAX_ITEMS
             {
                 return Err(FileError::Io);
             }
@@ -830,9 +847,64 @@ impl Files {
             }
         }
         self.read_heads(node, trust, now_ms);
+        self.prune(now_ms);
         let connected: Vec<PeerId> = node.peers().collect();
         for index in 0..self.items.len() {
             self.drive(node, index, &connected, now_ms);
+        }
+    }
+
+    /// Forgets incoming entries that nothing will use: refused and failed ones, and offers that
+    /// were never answered, with their partial files.
+    fn prune(&mut self, now_ms: u64) {
+        if now_ms.saturating_sub(self.pruned_ms) < PRUNE_EVERY_MS {
+            return;
+        }
+        self.pruned_ms = now_ms;
+        let dir = self.dir.clone();
+        let stale = |i: &Item| {
+            let age = now_ms.saturating_sub(i.info.time_ms);
+            !i.info.outgoing
+                && i.channel.is_none()
+                && match i.info.state {
+                    State::Refused | State::Failed => age > REFUSED_KEEP_MS,
+                    State::Offered => age > OFFERED_KEEP_MS,
+                    _ => false,
+                }
+        };
+        let before = self.items.len();
+        for item in self.items.iter().filter(|i| stale(i)) {
+            let _ = fs::remove_file(dir.join(format!("{}.part", hex(&item.info.id))));
+            let _ = fs::remove_file(dir.join(hex(&item.info.id)));
+        }
+        self.items.retain(|i| !stale(i));
+        self.changed |= self.items.len() != before;
+    }
+
+    /// Room for one more entry: the oldest refused or failed incoming one makes way.
+    fn make_room(&mut self) -> bool {
+        if self.items.len() < MAX_ITEMS {
+            return true;
+        }
+        let oldest = self
+            .items
+            .iter()
+            .enumerate()
+            .filter(|(_, i)| {
+                !i.info.outgoing
+                    && i.channel.is_none()
+                    && matches!(i.info.state, State::Refused | State::Failed)
+            })
+            .min_by_key(|(_, i)| i.info.time_ms)
+            .map(|(index, _)| index);
+        match oldest {
+            Some(index) => {
+                let id = self.items.remove(index).info.id;
+                let _ = fs::remove_file(self.part(&id));
+                let _ = fs::remove_file(self.path(&id));
+                true
+            }
+            None => false,
         }
     }
 
@@ -939,7 +1011,13 @@ impl Files {
         if let Some(index) = known {
             let part = self.part(&id);
             let item = &mut self.items[index];
-            if item.info.size != size || item.hash != hash {
+            // The same transfer keeps its size, hash, name and room: a repeat that changes the
+            // context (a file moved into another room or renamed) is not the same offer.
+            if item.info.size != size
+                || item.hash != hash
+                || item.info.name != name
+                || item.info.room != room
+            {
                 let _ = node.reset(channel);
                 return;
             }
@@ -954,6 +1032,16 @@ impl Files {
                 _ => item.stage = Stage::Idle,
             }
             self.changed = true;
+            return;
+        }
+        // The id names the local file, so it is the sender's alone: an id that another sender or
+        // one of our own transfers already uses is not served, and a full list takes no more.
+        let clash = self
+            .items
+            .iter()
+            .any(|i| i.info.id == id && (i.info.outgoing || i.info.peer != peer));
+        if clash || !self.make_room() {
+            let _ = node.reset(channel);
             return;
         }
         let (largest, limit) = if room.is_some() {

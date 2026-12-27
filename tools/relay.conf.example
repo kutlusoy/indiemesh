@@ -27,13 +27,11 @@ verify_per_second = 5
 led_pin = 8
 led_active_low = yes
 
-# Install a newer signed image by itself. no (the default): the board only reports it.
+# Install a newer image by itself, when the owner authorized it with the update secret. no (the
+# default): the board only reports it. The secret is not set here: the flasher keeps it in
+# update.secret beside the program and writes it into every board it flashes. A board flashed
+# without the secret installs nothing, whatever this says.
 auto_update = no
-
-# Release keys that updates must be signed by: up to 8 keys of 64 hexadecimal digits, separated
-# by commas, and how many of them must sign. Without keys no update is ever accepted.
-# update_keys =
-update_threshold = 2
 
 # A fixed identity: 64 hexadecimal digits. Everybody who has this file has this identity, so use
 # it for tests only. Leave it out and the board makes its own at the first start.

@@ -122,6 +122,8 @@ pub struct Proxy {
     listener: TcpListener,
     config: Config,
     gateway: Option<PeerId>,
+    /// Petnames of contacts as a host name label (`host_label`), so that `mysql.berit.indie` works.
+    names: Vec<(String, PeerId)>,
     conns: Vec<Conn>,
     stats: Stats,
     handover: Handover,
@@ -140,6 +142,7 @@ impl Proxy {
             listener,
             config,
             gateway: None,
+            names: Vec::new(),
             conns: Vec::new(),
             stats: Stats::default(),
             handover: Handover::new(Duration::from_secs(600)),
@@ -156,6 +159,25 @@ impl Proxy {
     /// requests are answered with "network unreachable".
     pub fn set_gateway(&mut self, gateway: Option<PeerId>) {
         self.gateway = gateway;
+    }
+
+    /// The petnames that may stand in a host name in place of an address, as the contacts have
+    /// them (`host_label`). A label two contacts share, or one that is no label, is left out.
+    pub fn set_names<'a>(&mut self, names: impl IntoIterator<Item = (&'a str, PeerId)>) {
+        let mut out: Vec<(String, PeerId)> = Vec::new();
+        let mut twice: Vec<String> = Vec::new();
+        for (name, peer) in names {
+            let Some(label) = host_label(name) else {
+                continue;
+            };
+            if out.iter().any(|(l, p)| *l == label && *p != peer) {
+                twice.push(label);
+            } else if !out.iter().any(|(l, _)| *l == label) {
+                out.push((label, peer));
+            }
+        }
+        out.retain(|(label, _)| !twice.contains(label));
+        self.names = out;
     }
 
     pub fn connections(&self) -> usize {
@@ -402,7 +424,7 @@ impl Proxy {
         };
         if let Target::Host(host, _) = &target {
             if host.ends_with(".indie") {
-                match mesh_target(host) {
+                match mesh_target(host, &self.names) {
                     Some((peer, service)) => {
                         conn.phase = Phase::Mesh(Box::new(Mesh {
                             peer,
@@ -442,19 +464,40 @@ impl Proxy {
 
 /// `service.ADDRESS.indie`: the person and the name of the service on the mesh (a double
 /// hyphen stands for a slash, so `db--1` is `db/1`). The port the program asks for is ignored.
-fn mesh_target(host: &str) -> Option<(PeerId, ServiceId)> {
+fn mesh_target(host: &str, names: &[(String, PeerId)]) -> Option<(PeerId, ServiceId)> {
     let rest = host.strip_suffix(".indie")?;
     let (service, address) = rest.rsplit_once('.')?;
     let name = service.replace("--", "/");
     if name.is_empty() || name.len() > 64 {
         return None;
     }
+    // An address wins over a petname that looks like one.
     let peer = parse_host(format!("{address}.indie").as_bytes())
-        .ok()?
-        .address
-        .to_peer_id()
-        .ok()?;
+        .ok()
+        .and_then(|h| h.address.to_peer_id().ok())
+        .or_else(|| {
+            names
+                .iter()
+                .find(|(label, _)| label == &address.to_ascii_lowercase())
+                .map(|(_, peer)| *peer)
+        })?;
     Some((peer, ServiceId::from_name(&name)))
+}
+
+/// A petname as one host name label: lower case letters and digits, any other run of characters
+/// one hyphen, no hyphen at the ends (`Berit Ö` is `berit`, `Ünal` is `nal`); `None` when nothing
+/// is left or it is longer than 63 octets.
+pub fn host_label(name: &str) -> Option<String> {
+    let mut label = String::new();
+    for ch in name.chars().flat_map(char::to_lowercase) {
+        if ch.is_ascii_alphanumeric() {
+            label.push(ch);
+        } else if !label.ends_with('-') && !label.is_empty() {
+            label.push('-');
+        }
+    }
+    let label = label.trim_end_matches('-');
+    (!label.is_empty() && label.len() <= 63).then(|| label.to_owned())
 }
 
 enum Request {

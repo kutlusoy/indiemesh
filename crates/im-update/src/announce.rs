@@ -16,8 +16,8 @@ pub struct Announcement {
     pub target: u8,
     /// 0 for every board of the target.
     pub board: u16,
-    /// The image hash of the manifest (`Manifest::image_hash`), which the asker names in its
-    /// requests.
+    /// The package: the hash of the whole signed manifest (`fetch::package_id`), which the asker
+    /// names in every request.
     pub image: [u8; 32],
 }
 

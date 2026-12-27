@@ -18,14 +18,23 @@ const REMINDER_SHOWN: u8 = 16;
 const NICK: u8 = 32;
 const CHAT: u8 = 64;
 const ROOMS: u8 = 128;
-/// Marks the optional last section: shared secrets of paired contacts.
+/// Marks the optional last section: shared secrets of paired contacts. `P` (one previous secret
+/// each) and `Q` (up to three) are only read, from builds that renewed the secrets.
 const PSKS: u8 = b'P';
+const PSKS_OLDER: u8 = b'Q';
+/// The shared secrets, one per contact, followed by the version octet of `secrets`.
+const PSKS_SINGLE: u8 = b'R';
+const SECRETS_VERSION: u8 = 2;
 /// Marks the optional section after it: the list of file transfers.
 const FILES: u8 = b'F';
+/// Marks the optional section after it: contact requests.
+const REQUESTS: u8 = b'I';
 /// Marks the optional section after it: muted contacts.
 const MUTED: u8 = b'M';
 /// Marks the optional section after it: what a contact may do beyond messages (relay, gateway).
 const CAPS: u8 = b'C';
+/// Marks the optional last section: when each contact was last connected.
+const SEEN: u8 = b'S';
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -76,6 +85,69 @@ impl Easy {
     /// The state to keep. It contains labels and addresses of contacts, so
     /// the platform stores it like other private application data.
     pub fn save(&self) -> Vec<u8> {
+        self.save_with(true)
+    }
+
+    /// The same without the shared secrets of paired contacts, which a host keeps apart in its
+    /// secret store (`secrets`, `load_secrets`).
+    pub fn save_without_secrets(&self) -> Vec<u8> {
+        self.save_with(false)
+    }
+
+    /// The shared secrets of paired contacts as one record: the version octet 2, the count, then
+    /// per contact the id and the secret. Empty when there is none.
+    pub fn secrets(&self) -> Vec<u8> {
+        let psks = self.node.psk_state();
+        let mut out = Vec::new();
+        if psks.is_empty() {
+            return out;
+        }
+        out.push(SECRETS_VERSION);
+        out.extend_from_slice(&(psks.len() as u16).to_be_bytes());
+        for (peer, secret) in psks {
+            out.extend_from_slice(peer.as_bytes());
+            out.extend_from_slice(&secret);
+        }
+        out
+    }
+
+    /// Takes the record that `secrets` made (an empty one is nothing). A record of the builds with
+    /// older secrets (no version octet, three slots) gives its current secrets.
+    pub fn load_secrets(&mut self, bytes: &[u8]) -> Result<(), EasyError> {
+        let mut r = Reader(bytes);
+        let read = match bytes.first() {
+            None => return Ok(()),
+            Some(&SECRETS_VERSION) => {
+                r.take(1).map_err(EasyError::State)?;
+                self.read_secrets(&mut r, 0)
+            }
+            Some(_) => self.read_secrets(&mut r, 3),
+        };
+        read.map_err(EasyError::State)
+    }
+
+    /// Reads the contacts of a record. `slots` is 0 for the current layout (id, secret); for the
+    /// layouts with older secrets it is their room: id, secret, a count octet, that many slots
+    /// (only the current secret is kept).
+    fn read_secrets(&mut self, r: &mut Reader, slots: usize) -> Result<(), StateError> {
+        let count = usize::from(r.u16()?);
+        if count > MAX_CONTACTS {
+            return Err(StateError::Contact);
+        }
+        for _ in 0..count {
+            let id = r.take(PEER_ID_LEN)?;
+            let peer = PeerId::decode(id).map_err(|_| StateError::Contact)?;
+            let secret: [u8; 32] = r.take(32)?.try_into().expect("32");
+            if slots > 0 {
+                r.take(1)?;
+                r.take(32 * slots)?;
+            }
+            self.node.restore_psk(peer, secret);
+        }
+        Ok(())
+    }
+
+    fn save_with(&self, with_secrets: bool) -> Vec<u8> {
         let mut flags = 0;
         let chat = self.chat.save();
         let chat = if self.chat.chats().is_empty() && self.chat.waiting_total() == 0 {
@@ -134,18 +206,15 @@ impl Easy {
             out.extend_from_slice(&(rooms.len() as u32).to_be_bytes());
             out.extend_from_slice(&rooms);
         }
-        // Shared secrets of paired contacts (post-quantum draft): count, then
-        // contact, current secret, and the previous one when there is one.
-        let psks = self.node.psk_state();
-        if !psks.is_empty() {
-            out.push(PSKS);
-            out.extend_from_slice(&(psks.len() as u16).to_be_bytes());
-            for (peer, current, previous) in psks {
-                out.extend_from_slice(peer.as_bytes());
-                out.extend_from_slice(&current);
-                out.push(u8::from(previous.is_some()));
-                out.extend_from_slice(&previous.unwrap_or([0; 32]));
-            }
+        // Shared secrets of paired contacts (post-quantum draft), as `secrets` writes them.
+        let record = if with_secrets {
+            self.secrets()
+        } else {
+            Vec::new()
+        };
+        if !record.is_empty() {
+            out.push(PSKS_SINGLE);
+            out.extend_from_slice(&record);
         }
         let list = match &self.files {
             Some(files) => files.save(),
@@ -155,6 +224,12 @@ impl Easy {
             out.push(FILES);
             out.extend_from_slice(&(list.len() as u32).to_be_bytes());
             out.extend_from_slice(&list);
+        }
+        if self.requests.worth_saving() {
+            let requests = self.requests.save();
+            out.push(REQUESTS);
+            out.extend_from_slice(&(requests.len() as u32).to_be_bytes());
+            out.extend_from_slice(&requests);
         }
         if !self.muted.is_empty() {
             out.push(MUTED);
@@ -177,6 +252,31 @@ impl Easy {
             for (peer, bits) in granted {
                 out.extend_from_slice(peer.as_bytes());
                 out.push(bits);
+            }
+        }
+        // Contacts connected now were last seen now; the others keep what was noted at the close.
+        let now = super::seconds();
+        let online: Vec<PeerId> = self.node.peers().collect();
+        let mut seen: Vec<(PeerId, u64)> = self
+            .trust
+            .entries()
+            .filter(|e| e.level() == Level::Verified)
+            .filter_map(|e| {
+                let peer = e.peer();
+                if online.contains(&peer) {
+                    Some((peer, now))
+                } else {
+                    self.last_online.get(&peer).map(|t| (peer, *t))
+                }
+            })
+            .collect();
+        if !seen.is_empty() {
+            seen.sort_by_key(|(p, _)| *p.as_bytes());
+            out.push(SEEN);
+            out.extend_from_slice(&(seen.len() as u16).to_be_bytes());
+            for (peer, time) in seen {
+                out.extend_from_slice(peer.as_bytes());
+                out.extend_from_slice(&time.to_be_bytes());
             }
         }
         out
@@ -265,26 +365,30 @@ impl Easy {
             easy.rooms = super::Rooms::restore(r.take(length).map_err(s)?, now_ms)
                 .map_err(|_| s(StateError::Contact))?;
         }
-        if r.0.first() == Some(&PSKS) {
+        // Older builds wrote the secrets with one previous one (`P`) or three (`Q`).
+        if let Some(&tag @ (PSKS | PSKS_OLDER | PSKS_SINGLE)) = r.0.first() {
             r.take(1).map_err(s)?;
-            let count = usize::from(r.u16().map_err(s)?);
-            if count > MAX_CONTACTS {
-                return Err(s(StateError::Contact));
+            if tag == PSKS_SINGLE {
+                r.take(1).map_err(s)?;
             }
-            for _ in 0..count {
-                let id = r.take(PEER_ID_LEN).map_err(s)?;
-                let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
-                let current: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
-                let has_previous = r.u8().map_err(s)? == 1;
-                let previous: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
-                easy.node
-                    .restore_psk(peer, current, has_previous.then_some(previous));
-            }
+            let slots = match tag {
+                PSKS => 1,
+                PSKS_OLDER => 3,
+                _ => 0,
+            };
+            easy.read_secrets(&mut r, slots).map_err(s)?;
         }
+
         if r.0.first() == Some(&FILES) {
             r.take(1).map_err(s)?;
             let length = r.u32().map_err(s)? as usize;
             easy.saved_files = r.take(length).map_err(s)?.to_vec();
+        }
+        if r.0.first() == Some(&REQUESTS) {
+            r.take(1).map_err(s)?;
+            let length = r.u32().map_err(s)? as usize;
+            easy.requests = super::Requests::restore(r.take(length).map_err(s)?)
+                .map_err(|_| s(StateError::Contact))?;
         }
         if r.0.first() == Some(&MUTED) {
             r.take(1).map_err(s)?;
@@ -313,6 +417,19 @@ impl Easy {
                 easy.trust
                     .trust_verified(peer, caps)
                     .map_err(|_| s(StateError::Contact))?;
+            }
+        }
+        if r.0.first() == Some(&SEEN) {
+            r.take(1).map_err(s)?;
+            let count = usize::from(r.u16().map_err(s)?);
+            if count > MAX_CONTACTS {
+                return Err(s(StateError::Contact));
+            }
+            for _ in 0..count {
+                let id = r.take(PEER_ID_LEN).map_err(s)?;
+                let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
+                let time = r.u64().map_err(s)?;
+                easy.last_online.insert(peer, time);
             }
         }
         if !r.0.is_empty() {

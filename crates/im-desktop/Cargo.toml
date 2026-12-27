@@ -12,6 +12,7 @@ im-core = { path = "../im-core" }
 im-backup = { path = "../im-backup" }
 im-discovery = { path = "../im-discovery", features = ["beacon"] }
 getrandom = "0.4"
+sha2 = { version = "=0.10.9", default-features = false }
 im-radio = { path = "../im-radio" }
 im-update = { path = "../im-update" }
 serialport = { version = "4.10", default-features = false }

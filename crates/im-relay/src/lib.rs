@@ -12,6 +12,7 @@ extern crate alloc;
 
 pub mod config;
 pub mod kept;
+pub mod split;
 pub mod store;
 pub mod trial;
 pub mod update;

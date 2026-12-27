@@ -4,16 +4,42 @@
 //! answers with `serve`. Nothing a neighbour says is believed before the signature and the
 //! hashes have been checked, so any neighbour may be asked, and another one when one fails.
 
-use crate::{decode, evaluate, Download, Error, Manifest, Policy, Verdict, CHUNK};
+use crate::{evaluate, manifest_of, Download, Error, Manifest, Policy, Verdict, CHUNK};
 use alloc::vec::Vec;
 
 /// Octets of data in one answer: it fits a radio record with the headers of the session.
 pub const PART: usize = 128;
-/// A manifest is at most this long (header, count, three signatures).
-pub const MAX_MANIFEST: usize = crate::HEADER_LEN + 1 + crate::MAX_SIGNATURES * (1 + 64);
+/// A manifest is exactly this long.
+pub const MAX_MANIFEST: usize = crate::MANIFEST_LEN;
 const GET: u8 = 1;
 const DATA: u8 = 2;
 const MISSING: u8 = 3;
+const HELLO: u8 = 4;
+
+/// What a device tells each neighbour about itself: the version it runs and its kind, so that
+/// everybody can see who has the newest one. Nothing is trusted from it but the display.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Hello {
+    pub version: u32,
+    pub target: u8,
+}
+
+impl Hello {
+    pub fn encode(&self) -> Vec<u8> {
+        let mut out = Vec::with_capacity(6);
+        out.push(HELLO);
+        out.extend_from_slice(&self.version.to_be_bytes());
+        out.push(self.target);
+        out
+    }
+
+    pub fn decode(bytes: &[u8]) -> Option<Self> {
+        (bytes.len() == 6 && bytes[0] == HELLO).then(|| Self {
+            version: u32::from_be_bytes([bytes[1], bytes[2], bytes[3], bytes[4]]),
+            target: bytes[5],
+        })
+    }
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Kind {
@@ -139,11 +165,17 @@ impl Reply {
     }
 }
 
+/// The name of a package in announcements and requests: the SHA-256 of its whole signed manifest
+/// (tag included), so that one owner's version for one board cannot be taken for another.
+pub fn package_id(manifest: &[u8]) -> [u8; 32] {
+    use sha2::{Digest, Sha256};
+    Sha256::digest(manifest).into()
+}
+
 /// An image a node holds and offers to its neighbours.
 pub struct Held {
     manifest: Vec<u8>,
-    target: u8,
-    image_hash: [u8; 32],
+    package: [u8; 32],
     list: Vec<u8>,
     image: Vec<u8>,
 }
@@ -152,29 +184,31 @@ impl Held {
     /// `manifest` is the signed manifest of `image`, `list` its chunk hashes. Nothing is
     /// trusted here: a node that serves a bad image only wastes the time of the others.
     pub fn new(manifest: Vec<u8>, list: Vec<u8>, image: Vec<u8>) -> Option<Self> {
-        let (m, _) = decode(&manifest).ok()?;
+        manifest_of(&manifest).ok()?;
         Some(Self {
-            target: m.target,
-            image_hash: m.image_hash,
+            package: package_id(&manifest),
             manifest,
             list,
             image,
         })
     }
 
+    /// The package id of the held manifest.
+    pub fn package(&self) -> [u8; 32] {
+        self.package
+    }
+
     /// What the signed manifest of the held image says.
     pub fn manifest(&self) -> Option<crate::Manifest> {
-        decode(&self.manifest).ok().map(|(m, _)| m)
+        manifest_of(&self.manifest).ok()
     }
 
     pub fn serve(&self, get: &Get) -> Reply {
+        // Every request names the package: the hash of the whole signed manifest.
         let object: Option<&[u8]> = match get.kind {
-            // The first octet of the image field names the kind of device that asks (0: any).
-            Kind::Manifest if get.image[0] == 0 || get.image[0] == self.target => {
-                Some(&self.manifest)
-            }
-            Kind::List if get.image == self.image_hash => Some(&self.list),
-            Kind::Chunk if get.image == self.image_hash => {
+            Kind::Manifest if get.image == self.package => Some(&self.manifest),
+            Kind::List if get.image == self.package => Some(&self.list),
+            Kind::Chunk if get.image == self.package => {
                 let start = usize::from(get.index) * CHUNK;
                 (start < self.image.len())
                     .then(|| &self.image[start..self.image.len().min(start + CHUNK)])
@@ -190,7 +224,7 @@ impl Held {
         }
         Reply::Data {
             kind: get.kind,
-            image: self.image_hash,
+            image: self.package,
             index: get.index,
             part: get.part,
             total: object.len() as u32,
@@ -210,18 +244,19 @@ pub fn serve_stored(
 ) -> Reply {
     use sha2::{Digest, Sha256};
     let missing = Reply::Missing(*get);
-    let Ok((m, _)) = decode(manifest) else {
+    let Ok(m) = manifest_of(manifest) else {
         return missing;
     };
     let start = usize::from(get.part) * PART;
+    let package = package_id(manifest);
     let (total, bytes) = match get.kind {
-        Kind::Manifest if get.image[0] == 0 || get.image[0] == m.target => (
+        Kind::Manifest if get.image == package => (
             manifest.len(),
             manifest
                 .get(start..manifest.len().min(start + PART))
                 .map(<[u8]>::to_vec),
         ),
-        Kind::List if get.image == m.image_hash => {
+        Kind::List if get.image == package => {
             let total = m.chunks() * 32;
             let mut out = Vec::new();
             let mut at = start;
@@ -245,7 +280,7 @@ pub fn serve_stored(
             }
             (total, (start < total).then_some(out))
         }
-        Kind::Chunk if get.image == m.image_hash => {
+        Kind::Chunk if get.image == package => {
             let from = usize::from(get.index) * CHUNK;
             let len = if from < m.size as usize {
                 CHUNK.min(m.size as usize - from)
@@ -264,13 +299,16 @@ pub fn serve_stored(
     };
     Reply::Data {
         kind: get.kind,
-        image: m.image_hash,
+        image: package,
         index: get.index,
         part: get.part,
         total: total as u32,
         bytes,
     }
 }
+
+/// Kinds of device (targets) a device carries images for at most.
+pub const MAX_KINDS: usize = 8;
 
 /// Everything a device holds for the neighbours: its own image and the images of other kinds of
 /// device that it only carries (a PC that brings an ESP32 image to boards nearby).
@@ -280,9 +318,18 @@ pub struct Carrier {
 }
 
 impl Carrier {
-    /// A newer image of the same kind of device replaces the older one.
+    /// A newer image of the same kind of device replaces the older one; no more than `MAX_KINDS`
+    /// kinds are held.
     pub fn add(&mut self, held: Held) {
         let Some(new) = held.manifest() else { return };
+        if self.held.len() >= MAX_KINDS
+            && !self
+                .held
+                .iter()
+                .any(|h| h.manifest().is_some_and(|m| m.target == new.target))
+        {
+            return;
+        }
         self.held.retain(|h| {
             h.manifest()
                 .is_some_and(|m| m.target != new.target || m.version > new.version)
@@ -302,6 +349,14 @@ impl Carrier {
 
     pub fn manifests(&self) -> alloc::vec::Vec<crate::Manifest> {
         self.held.iter().filter_map(Held::manifest).collect()
+    }
+
+    /// The manifests with their package ids, as announced.
+    pub fn packages(&self) -> alloc::vec::Vec<(crate::Manifest, [u8; 32])> {
+        self.held
+            .iter()
+            .filter_map(|h| Some((h.manifest()?, h.package)))
+            .collect()
     }
 
     /// The first holder that has what is asked.
@@ -348,11 +403,13 @@ pub struct Client<'a> {
 }
 
 impl<'a> Client<'a> {
-    pub fn new(policy: Policy<'a>) -> Self {
+    /// Asks for the package `package` (`package_id` of its manifest, as announced): the manifest
+    /// that arrives must hash to it, and the list and the chunks are asked for under it.
+    pub fn new(policy: Policy<'a>, package: [u8; 32]) -> Self {
         Self {
             policy,
             phase: Phase::Manifest { buf: Vec::new() },
-            image: [0; 32],
+            image: package,
             manifest: Vec::new(),
             list: Vec::new(),
             ready: None,
@@ -398,7 +455,7 @@ impl<'a> Client<'a> {
                     download,
                     buf: Vec::new(),
                 },
-                image: m.image_hash,
+                image: package_id(manifest),
                 manifest: manifest.to_vec(),
                 list: list.to_vec(),
                 ready: None,
@@ -429,7 +486,7 @@ impl<'a> Client<'a> {
                 manifest: m,
                 buf: Vec::new(),
             },
-            image: m.image_hash,
+            image: package_id(manifest),
             manifest: manifest.to_vec(),
             list: Vec::new(),
             ready: None,
@@ -463,8 +520,8 @@ impl<'a> Client<'a> {
         taken
     }
 
-    /// The hash of the image this client is fetching, once the manifest is known.
-    pub fn image_hash(&self) -> [u8; 32] {
+    /// The package this client is fetching (the hash of its signed manifest).
+    pub fn package(&self) -> [u8; 32] {
         self.image
     }
 
@@ -481,11 +538,7 @@ impl<'a> Client<'a> {
     /// The next question for a neighbour, `None` while waiting for the owner or when done.
     pub fn request(&self) -> Option<Get> {
         let (kind, image, index, part) = match &self.phase {
-            Phase::Manifest { buf } => {
-                let mut asked = [0; 32];
-                asked[0] = self.policy.target;
-                (Kind::Manifest, asked, 0, buf.len() / PART)
-            }
+            Phase::Manifest { buf } => (Kind::Manifest, self.image, 0, buf.len() / PART),
             Phase::List { buf, .. } => (Kind::List, self.image, 0, buf.len() / PART),
             Phase::Chunks { download, buf } => {
                 if self.ready.is_some() {
@@ -555,17 +608,21 @@ impl<'a> Client<'a> {
     pub fn on_reply(&mut self, asked: &Get, reply: &Reply) -> Result<Progress, Error> {
         let Reply::Data {
             kind,
+            image,
             index,
             part,
             total,
             bytes,
-            ..
         } = reply
         else {
             return Err(Error::Malformed);
         };
         // The answer must be the one that was asked for, with the right amount of data.
-        if *kind != asked.kind || *index != asked.index || *part != asked.part {
+        if *kind != asked.kind
+            || *index != asked.index
+            || *part != asked.part
+            || *image != asked.image
+        {
             return Err(Error::Malformed);
         }
         let next = self.request().ok_or(Error::Malformed)?;
@@ -592,10 +649,13 @@ impl<'a> Client<'a> {
                     return Ok(Progress::More);
                 }
                 let whole = core::mem::take(buf);
+                // Only the package that was asked for counts, whoever answers.
+                if package_id(&whole) != self.image {
+                    return Err(Error::Malformed);
+                }
                 match evaluate(&whole, &self.policy) {
                     Ok(verdict) => {
                         let (Verdict::Install(manifest) | Verdict::Notify(manifest)) = verdict;
-                        self.image = manifest.image_hash;
                         self.manifest = whole.clone();
                         if matches!(verdict, Verdict::Install(_)) {
                             self.phase = Phase::List {

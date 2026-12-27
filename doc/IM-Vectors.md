@@ -17,7 +17,7 @@ The signature covers the identity, sequence, lifetime, flags and nonce. The work
 
 ## Decoder robustness
 
-Coverage guided fuzzing (`fuzz/`, cargo-fuzz and libFuzzer, nightly Rust) runs nine targets: the routing frames, the application frames, addresses and identities, invitations and introductions and revocations, sealed messages and the compact handshake and retry packets, serial dongle messages and beacons, address book payloads and name claims and room invites, backup codes and shares, and the update transport (manifests, announcements, questions and answers, the records a board keeps in flash). `cargo +nightly fuzz run <target>` in `fuzz/` starts one; CI runs each for 30 seconds on every push, and a crash fails the build. Not yet covered: the datagram session after a handshake, the open handshake over TCP and UDP, fragments and the chat records, and long runs (hours) with a kept corpus.
+Coverage guided fuzzing (`fuzz/`, cargo-fuzz and libFuzzer, nightly Rust) runs twelve targets: the routing frames, the application frames, addresses and identities, invitations and introductions and revocations, sealed messages and the compact handshake and retry packets, serial dongle messages and beacons, address book payloads and name claims and room invites, backup codes and shares, the update transport (manifests, announcements, questions and answers, the records a board keeps in flash), the open datagram handshake with one damaged, cut, doubled or replayed flight (a damaged flight is never accepted, the real one still goes through, an established session carries traffic) and the datagram and fragment traffic of an established session (records lost, doubled, damaged and out of order open only once and only as what was sent; fragments in any order complete only as the message that was sent) and the stream handshake (TCP and routed sessions, with and without a shared secret, one of five messages damaged: it ends the handshake, an intact one gives two sessions that carry traffic). The chat records are the application frames already covered. `cargo +nightly fuzz run <target>` in `fuzz/` starts one; CI runs each for 30 seconds on every push, and a crash fails the build. Not yet covered: long runs (hours) with a kept corpus.
 
 Every decoder of untrusted input is also run by tests against random and corrupted octets: the routing frames (`im-route`, wire and router), the application frames (`im-app::frame`), the gateway request and the SOCKS5 greeting and request. The tests assert that nothing panics and that table and queue bounds hold. They are deterministic and fast; they are not a replacement for coverage guided fuzzing, which remains open.
 
@@ -39,7 +39,7 @@ Every decoder of untrusted input is also run by tests against random and corrupt
 
 ## Open handshake under a shared secret (Open Link Handshake Profile, post-quantum draft)
 
-The same test file, same seeds, secret `07 x 32`, `Noise_XXpsk2_25519_ChaChaPoly_SHA256` with the same prologue (see [IM-Links](IM-Links.md#41-shared-secret)). The entropy blocks are taken in the order they are asked for: 0 initiator static key, 1 the nonce of the hint (its first 4 octets), 2 initiator ephemeral key, 3 responder static key of the first read (which only finds the secret and is discarded), 4 responder static key, 5 responder ephemeral key. The first message is `e` and the sealed hint (4 octets nonce, 4 octets `SHA-256("IndieMesh/IM-0053/v1/psk-hint:" || secret || nonce)`), 56 octets in all; the others have the sizes of the plain handshake. `psk_next` is `SHA-256("IndieMesh/IM-0053/v1/psk-next:" || secret || handshake hash)`.
+The same test file, same seeds, secret `07 x 32`, `Noise_XXpsk2_25519_ChaChaPoly_SHA256` with the same prologue (see [IM-Links](IM-Links.md#41-shared-secret)). The entropy blocks are taken in the order they are asked for: 0 initiator static key, 1 the nonce of the hint (its first 4 octets), 2 initiator ephemeral key, 3 responder static key of the first read (which only finds the secret and is discarded), 4 responder static key, 5 responder ephemeral key. The first message is `e` and the sealed hint (4 octets nonce, 4 octets `SHA-256("IndieMesh/IM-0053/v1/psk-hint:" || secret || nonce)`), 56 octets in all; the others have the sizes of the plain handshake. `psk_next` is `SHA-256("IndieMesh/IM-0053/v1/psk-next:" || secret || handshake hash)`. The handshake bytes are unchanged by the removal of the renewal; a node no longer stores `psk_next`, the value stays as a check of the handshake hash and of the session under the secret.
 
 | Message | Hex |
 | --- | --- |
@@ -225,3 +225,33 @@ Same test file, same seeds and entropy as the open handshake vectors (counter re
 | reliable_ack | `0000000000000002eb56de41b9167ea24f2442fd1265a0d1f583a4687d5d0d09d203252c4513f4030838` |
 | reliable_data | `00000000000000034e8c308a7a22a7513cd766acd24edcc0c5c6a622c8ad8b9942199d32a6106725ceb42852773d540fca51faea` |
 | reliable_ack | `0000000000000003ad121bbeccae1ca0ec4fdd53aa478b4f7b896f857ccb746097e047ddbd97d5d05148` |
+
+## Updates over the air (Owner-authorized updates, update transport)
+
+Executed by `crates/im-update/src/tests.rs` (module `vectors`, which reads this table) and rebuilt from the specification alone by `tools/conformance/check.py`. The owner secret is the 32 octets `00 01 .. 1f`. Integers are big endian. The tag is `HMAC-SHA256(secret, "IndieMesh/IM-0060/v2/update:" || header)`, the topic id the first 16 octets of `SHA-256("IndieMesh/IM-0051/v1/topic-id:" || name)`. A part is at most 128 octets.
+
+| Name | Hex |
+| --- | --- |
+| update_manifest | `494d555002000007d0040000000000240c2bc58160d546e1f9aaebccef78f3f7b8c0537b6319375b2a6e1d2bf79ae27662993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a2d26dbe7c9b85923f46b4b2135a0dd2857c327b4cceb8dddbb5c56b0fd8ae7d8e` |
+| update_list | `993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a2` |
+| update_announcement | `000007d0040000398c637f8b3761c8bac0af99187f8a0ddd1bbc6f4d85a58fd6e6e7027b5ec430` |
+| update_topic_esp32c6 | `b9a143e24e968211eda2e24a8672de70` |
+| update_hello | `04000007d004` |
+| update_get_manifest | `0101398c637f8b3761c8bac0af99187f8a0ddd1bbc6f4d85a58fd6e6e7027b5ec43000000000` |
+| update_get_list | `0102398c637f8b3761c8bac0af99187f8a0ddd1bbc6f4d85a58fd6e6e7027b5ec43000000000` |
+| update_get_chunk | `0103398c637f8b3761c8bac0af99187f8a0ddd1bbc6f4d85a58fd6e6e7027b5ec43000000000` |
+| update_reply_manifest | `0201398c637f8b3761c8bac0af99187f8a0ddd1bbc6f4d85a58fd6e6e7027b5ec430000000000000007171494d555002000007d0040000000000240c2bc58160d546e1f9aaebccef78f3f7b8c0537b6319375b2a6e1d2bf79ae27662993e2f4c91cf21fdae49632de4ceeba5516bd2fa6607cb00709a64d87c53c8a2d26dbe7c9b85923f46b4b2135a0dd2857c327b4cceb8dddbb5c56b0fd8ae7d8e` |
+| update_reply_chunk | `0203398c637f8b3761c8bac0af99187f8a0ddd1bbc6f4d85a58fd6e6e7027b5ec430000000000000002424496e6469654d657368207465737420696d61676520286e6f74206669726d77617265290a` |
+| update_missing | `0303398c637f8b3761c8bac0af99187f8a0ddd1bbc6f4d85a58fd6e6e7027b5ec43000010000` |
+
+- `update_manifest`: Manifest authorized by the owner secret (octets `00 01 .. 1f`): version 2000, target 4 (ESP32-C6), board 0, image `IndieMesh test image (not firmware)\n`; 81 octet header and the 32 octet tag (113).
+- `update_list`: Hash list of that image: SHA-256 of its one chunk.
+- `update_announcement`: Announcement: version, target, board, package id (39).
+- `update_topic_esp32c6`: Topic id of `indiemesh/update/4`.
+- `update_hello`: Hello: tag 4, version 2000, target 4.
+- `update_get_manifest`: Get the manifest of the package, named by its id, the SHA-256 of the whole signed manifest.
+- `update_get_list`: Get the hash list, part 0.
+- `update_get_chunk`: Get chunk 0, part 0.
+- `update_reply_manifest`: Reply with the manifest: total 113, 113 octets in this part.
+- `update_reply_chunk`: Reply with chunk 0: total 36, 36 octets.
+- `update_missing`: Missing: the question for chunk 1 (tag 3 in place of 1).

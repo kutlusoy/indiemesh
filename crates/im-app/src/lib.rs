@@ -16,6 +16,7 @@ pub mod mail;
 pub mod names;
 mod node;
 pub mod radio;
+pub mod request;
 pub mod room;
 mod routed;
 mod served;

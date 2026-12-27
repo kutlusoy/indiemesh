@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Brak kontaktów. Użyj poniżej „Dodaj kontakt”.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Poza zasięgiem</string>
+    <string name="simple_contact_seen" formatted="false">Ostatnio widziany {when}</string>
+    <string name="simple_ago_now" formatted="false">przed chwilą</string>
+    <string name="simple_ago_minutes" formatted="false">{n} min temu</string>
+    <string name="simple_ago_hours" formatted="false">{n} godz. temu</string>
+    <string name="simple_ago_days" formatted="false">{n} dni temu</string>
     <string name="simple_contact_repair" formatted="false">Brak ochrony. Sparujcie się ponownie osobiście.</string>
     <string name="simple_contact_blocked" formatted="false">Zablokowany</string>
     <string name="simple_contact_rename" formatted="false">Zmień nazwę</string>
@@ -166,12 +171,16 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_restore_done" formatted="false">Twoje konto wróciło. Adres jest na ekranie głównym. Nie używaj go jednocześnie na starym urządzeniu.</string>
     <string name="expert_neighbours" formatted="false">Sąsiedzi</string>
     <string name="expert_routes" formatted="false">Znane trasy</string>
+    <string name="expert_gateways" formatted="false">Wykryte bramy internetowe</string>
+    <string name="expert_gateway_yes" formatted="false">dozwolona</string>
+    <string name="expert_gateway_no" formatted="false">niedozwolona</string>
     <string name="simple_limits_saved" formatted="false">Zapisano. Zadziała po ponownym uruchomieniu aplikacji.</string>
     <string name="simple_limits_invalid" formatted="false">Te liczby nie pasują. Użyj pokazanych wartości domyślnych.</string>
     <string name="expert_limits" formatted="false">Limity: sąsiedzi, kanały na sąsiada, okno (bajty), bity pracy. Domyślnie: {defaults}</string>
     <string name="expert_links" formatted="false">Zapamiętane połączenia</string>
     <string name="expert_unlink" formatted="false">Zapomnij połączenie (host:port)</string>
     <string name="expert_save" formatted="false">Zapisz</string>
+    <string name="expert_defaults" formatted="false">Przywróć domyślne</string>
     <string name="simple_service_saved" formatted="false">Zapisano.</string>
     <string name="simple_service_down" formatted="false">Zapisano. Program nie odpowiada teraz pod tym adresem.</string>
     <string name="simple_service_invalid" formatted="false">Sprawdź nazwę, adres i port.</string>
@@ -231,6 +240,17 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_update_installed" formatted="false">Zainstalowano. Program uruchomi się ponownie.</string>
     <string name="expert_update_notice" formatted="false">Dostępna jest nowsza wersja. Pobierz ją ze strony projektu:</string>
     <string name="expert_update_carrying" formatted="false">Przekazywane urządzeniom w pobliżu:</string>
+    <string name="expert_owner_title" formatted="false">Aktualizacje przekaźników (właściciel)</string>
+    <string name="expert_owner_hint" formatted="false">Twoje przekaźniki przyjmują aktualizację tylko wtedy, gdy autoryzowałeś ją swoim sekretem aktualizacji. Utwórz lub zaimportuj sekret raz, użyj tego samego we flasherze i zachowaj bezpieczną kopię: po utracie lub zmianie każdy przekaźnik trzeba wgrać od nowa. Autoryzacja od razu oferuje firmware wszystkiemu w pobliżu.</string>
+    <string name="expert_owner_none" formatted="false">Brak jeszcze sekretu aktualizacji.</string>
+    <string name="expert_owner_secret" formatted="false">Odcisk sekretu:</string>
+    <string name="expert_owner_generate" formatted="false">Utwórz sekret</string>
+    <string name="expert_owner_import" formatted="false">Importuj sekret</string>
+    <string name="expert_owner_reveal" formatted="false">Pokaż sekret</string>
+    <string name="expert_owner_file" formatted="false">Plik firmware (ścieżka)</string>
+    <string name="expert_owner_choose" formatted="false">Wybierz plik</string>
+    <string name="expert_owner_target" formatted="false">Układ, płytka, wersja, na przykład: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Autoryzuj i oferuj</string>
     <string name="expert_trust_title" formatted="false">Co kontakty mogą dla ciebie robić</string>
     <string name="expert_trust_hint" formatted="false">Decydujesz tylko ty, nikt nie jest informowany. Kontakt zawsze może pisać do ciebie.</string>
     <string name="expert_trust_relay" formatted="false">Może przekazywać mój ruch</string>
@@ -260,4 +280,30 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_limits_title" formatted="false">Limity</string>
     <string name="expert_limits_hint" formatted="false">Ile to urządzenie dźwiga dla innych. Zmieniaj tylko, jeśli wiesz dlaczego; wartości domyślne pasują do większości urządzeń.</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
+    <string name="simple_offers_title" formatted="false">Co oferujesz</string>
+    <string name="simple_offers_intro" formatted="false">Wybierz, co to urządzenie robi dla innych. Każdy przełącznik możesz zmienić w dowolnej chwili.</string>
+    <string name="simple_offers_internet" formatted="false">Udostępnij mój internet kontaktom</string>
+    <string name="simple_offers_internet_hint" formatted="false">Twoje kontakty mogą otwierać strony przez Twoje łącze. Dozwolone są tylko porty WWW, nigdy sieć domowa. Ich ruch wychodzi z Twojego adresu, więc udostępniaj tylko zaufanym osobom.</string>
+    <string name="simple_offers_programs" formatted="false">Programy na tym urządzeniu</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programy udostępnione innym, na przykład strona WWW lub baza danych. Dodasz je lub zmienisz w trybie eksperta.</string>
+    <string name="simple_offers_none" formatted="false">Nie oferujesz jeszcze żadnych programów.</string>
+    <string name="simple_offers_contacts" formatted="false">tylko kontakty</string>
+    <string name="simple_offers_everyone" formatted="false">wszyscy</string>
+    <string name="simple_offers_pc" formatted="false">Udostępnianie internetu i programów działa na komputerach (Windows, Linux, macOS). Telefon pomaga innym się łączyć, jak ustawiono wyżej.</string>
+    <string name="simple_offers_proxy" formatted="false">Pozwól programom na tym komputerze korzystać z sieci</string>
+    <string name="simple_offers_proxy_hint" formatted="false">Program, który obsługuje proxy SOCKS5 (przeglądarka, narzędzie bazodanowe), dociera tu do ludzi i programów przez 127.0.0.1 port 1080. Korzystać może tylko ten komputer.</string>
+    <string name="expert_owner_exists" formatted="false">Sekret jest już zapisany. Import go zastąpi, a już wgrane przekaźniki zachowają stary. Naciśnij Importuj jeszcze raz, aby go zastąpić.</string>
+    <string name="simple_restore_preview" formatted="false">Ten kod otwiera konto {address}. Czy to Twoje konto? Naciśnij Przywróć jeszcze raz, aby kontynuować.</string>
+    <string name="simple_add_message" formatted="false">Wiadomość osobista (aby wiedzieli, kim jesteś)</string>
+    <string name="simple_error_request" formatted="false">Wiadomość jest pusta lub za długa.</string>
+    <string name="simple_error_no_request" formatted="false">Tej prośby już nie ma.</string>
+    <string name="simple_request_title" formatted="false">Chce cię dodać</string>
+    <string name="simple_request_accept" formatted="false">Przyjmij</string>
+    <string name="simple_request_decline" formatted="false">Odrzuć</string>
+    <string name="simple_room_hours_hint" formatted="false">Pokój zamyka się sam po tym czasie.</string>
+    <string name="simple_contact_more" formatted="false">Więcej</string>
+    <string name="simple_contact_favorite" formatted="false">Dodaj do ulubionych</string>
+    <string name="simple_contact_unfavorite" formatted="false">Usuń z ulubionych</string>
+    <string name="simple_contacts_search" formatted="false">Szukaj kontaktów</string>
+    <string name="simple_contacts_favorites" formatted="false">Ulubione</string>
 </resources>

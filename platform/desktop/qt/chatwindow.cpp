@@ -7,6 +7,8 @@
 #include <QFile>
 #include <QFileDialog>
 #include <QFileInfo>
+#include <QImage>
+#include <QTextDocument>
 #include <QListWidget>
 #include <QMimeData>
 #include <QUrl>
@@ -69,6 +71,9 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     files_ = new QListWidget;
     files_->setMaximumHeight(110);
     files_->setVisible(false);
+    tray_ = new QListWidget;
+    tray_->setMaximumHeight(72);
+    tray_->setVisible(false);
     accept_ = new QPushButton;
     decline_ = new QPushButton;
     save_ = new QPushButton;
@@ -87,6 +92,7 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     share_->setProperty("ghost", true);
     column->addWidget(log_, 1);
     column->addWidget(files_);
+    column->addWidget(tray_);
     auto *fileRow = new QHBoxLayout;
     fileRow->addWidget(accept_);
     fileRow->addWidget(decline_);
@@ -106,7 +112,11 @@ ChatWindow::ChatWindow(const ControlClient &client, const Strings &strings, cons
     });
     connect(attach_, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(this, strings_.get(QStringLiteral("simple.file.attach")));
-        if (!path.isEmpty()) sendFile(path);
+        if (!path.isEmpty()) stage(path);
+    });
+    connect(tray_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        delete tray_->takeItem(tray_->row(item));
+        tray_->setVisible(tray_->count() > 0);
     });
     connect(ping_, &QPushButton::clicked, this, [this] {
         QString answer;
@@ -141,6 +151,13 @@ void ChatWindow::applyTexts() {
 
 void ChatWindow::send() {
     const QString text = input_->text().trimmed();
+    // Picked files go first, then the text; they wait in the tray until Send.
+    while (tray_->count() > 0) {
+        QListWidgetItem *item = tray_->takeItem(0);
+        sendFile(item->data(Qt::UserRole).toString());
+        delete item;
+    }
+    tray_->setVisible(false);
     if (text.isEmpty()) return;
     QString answer;
     if (!client_.request({room_ ? QStringLiteral("room-send") : QStringLiteral("chat-send"), address_, escape(text)}, &answer)) return;
@@ -170,6 +187,13 @@ void ChatWindow::clear() {
     reload();
 }
 
+void ChatWindow::stage(const QString &path) {
+    auto *item = new QListWidgetItem(QFileInfo(path).fileName() + QStringLiteral("   \u2715"));
+    item->setData(Qt::UserRole, path);
+    tray_->addItem(item);
+    tray_->setVisible(true);
+}
+
 void ChatWindow::sendFile(const QString &path) {
     QString answer;
     if (!client_.request({room_ ? QStringLiteral("room-file-send") : QStringLiteral("file-send"), address_, path}, &answer)) return;
@@ -184,7 +208,7 @@ void ChatWindow::dragEnterEvent(QDragEnterEvent *event) {
 
 void ChatWindow::dropEvent(QDropEvent *event) {
     for (const QUrl &url : event->mimeData()->urls()) {
-        if (url.isLocalFile()) sendFile(url.toLocalFile());
+        if (url.isLocalFile()) stage(url.toLocalFile());
     }
 }
 
@@ -209,7 +233,9 @@ void ChatWindow::reloadFiles() {
         const QString text = QStringLiteral("%1 %2%3  %4 \u00B7 %5").arg(mine ? QStringLiteral(">") : QStringLiteral("<"), who, unescape(f.at(6)), sizeText, label);
         if (f.size() >= 8) {
             const qint64 ms = f.at(7).toLongLong();
-            fileLog_ << qMakePair(ms, text + QStringLiteral("  ") + QDateTime::fromMSecsSinceEpoch(ms).toString(QStringLiteral("HH:mm")));
+            const QString picture = thumbnail(f.at(1), unescape(f.at(6)), state);
+            fileLog_ << qMakePair(ms, text.toHtmlEscaped() + QStringLiteral("  ") + QDateTime::fromMSecsSinceEpoch(ms).toString(QStringLiteral("HH:mm"))
+                                          + (picture.isEmpty() ? QString() : QStringLiteral("<br><img src=\"%1\">").arg(picture)));
         }
         // The list below the log only holds what can be answered or saved.
         if (mine || state == QLatin1String("failed") || state == QLatin1String("refused")) continue;
@@ -236,6 +262,27 @@ void ChatWindow::reloadFiles() {
     accept_->setEnabled(state == QLatin1String("in-offered"));
     decline_->setEnabled(state == QLatin1String("in-offered") || state == QLatin1String("in-active"));
     save_->setEnabled(state == QLatin1String("in-done"));
+}
+
+// A received picture shows as a small preview in the log: the name of an image resource of the
+// document, made once per file from the stored copy.
+QString ChatWindow::thumbnail(const QString &id, const QString &name, const QString &state) {
+    static const QStringList kinds{QStringLiteral("png"), QStringLiteral("jpg"), QStringLiteral("jpeg"), QStringLiteral("gif"), QStringLiteral("bmp"), QStringLiteral("webp")};
+    if (state != QLatin1String("done") || !kinds.contains(QFileInfo(name).suffix().toLower())) return QString();
+    const QString key = QStringLiteral("thumb:") + id;
+    if (thumbs_.contains(id)) return thumbs_.value(id);
+    QString answer;
+    QString shown;
+    if (client_.request({QStringLiteral("file-path"), id}, &answer)) {
+        const int at = answer.indexOf(QStringLiteral("path="));
+        QImage image(at >= 0 ? answer.mid(at + 5).trimmed() : QString());
+        if (!image.isNull()) {
+            images_.insert(key, image.scaledToWidth(qMin(image.width(), 220), Qt::SmoothTransformation));
+            shown = key;
+        }
+    }
+    thumbs_.insert(id, shown);
+    return shown;
 }
 
 void ChatWindow::fileAction(const QString &command) {
@@ -280,7 +327,7 @@ void ChatWindow::reload() {
         const QStringList f = line.split(QLatin1Char('\t'));
         if (f.size() < (room_ ? 6 : 5) || f.at(0) != QLatin1String("msg")) continue;
         while (nextFile < fileLog_.size() && fileLog_.at(nextFile).first <= f.at(3).toLongLong()) {
-            out << QStringLiteral("<p>%1</p>").arg(fileLog_.at(nextFile++).second.toHtmlEscaped());
+            out << QStringLiteral("<p>%1</p>").arg(fileLog_.at(nextFile++).second);
             ++count;
         }
         const int flags = f.at(2).toInt();
@@ -312,7 +359,7 @@ void ChatWindow::reload() {
         ++count;
     }
     while (nextFile < fileLog_.size()) {
-        out << QStringLiteral("<p>%1</p>").arg(fileLog_.at(nextFile++).second.toHtmlEscaped());
+        out << QStringLiteral("<p>%1</p>").arg(fileLog_.at(nextFile++).second);
         ++count;
     }
     if (count > 0 && isActiveWindow()) {
@@ -324,6 +371,8 @@ void ChatWindow::reload() {
     if (text == shownHtml_) return;
     shownHtml_ = text;
     log_->setHtml(text);
+    // Setting the text drops the image resources of the document: put them back.
+    for (auto it = images_.cbegin(); it != images_.cend(); ++it) log_->document()->addResource(QTextDocument::ImageResource, QUrl(it.key()), it.value());
     if (count != shown_) {
         shown_ = count;
         log_->verticalScrollBar()->setValue(log_->verticalScrollBar()->maximum());

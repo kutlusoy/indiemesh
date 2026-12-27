@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Контактов пока нет. Нажмите «Добавить контакт» ниже.</string>
     <string name="simple_contact_online" formatted="false">В сети</string>
     <string name="simple_contact_offline" formatted="false">Вне зоны досягаемости</string>
+    <string name="simple_contact_seen" formatted="false">Был в сети {when}</string>
+    <string name="simple_ago_now" formatted="false">только что</string>
+    <string name="simple_ago_minutes" formatted="false">{n} мин назад</string>
+    <string name="simple_ago_hours" formatted="false">{n} ч назад</string>
+    <string name="simple_ago_days" formatted="false">{n} дн. назад</string>
     <string name="simple_contact_repair" formatted="false">Не защищено. Свяжитесь заново лично.</string>
     <string name="simple_contact_blocked" formatted="false">Заблокирован</string>
     <string name="simple_contact_rename" formatted="false">Переименовать</string>
@@ -166,12 +171,16 @@
     <string name="simple_restore_done" formatted="false">Аккаунт восстановлен. Ваш адрес на главном экране. Не используйте его одновременно на старом устройстве.</string>
     <string name="expert_neighbours" formatted="false">Соседи</string>
     <string name="expert_routes" formatted="false">Известные маршруты</string>
+    <string name="expert_gateways" formatted="false">Найденные шлюзы в интернет</string>
+    <string name="expert_gateway_yes" formatted="false">разрешён</string>
+    <string name="expert_gateway_no" formatted="false">не разрешён</string>
     <string name="simple_limits_saved" formatted="false">Сохранено. Вступит в силу при следующем запуске приложения.</string>
     <string name="simple_limits_invalid" formatted="false">Эти числа не подходят. Используйте значения по умолчанию.</string>
     <string name="expert_limits" formatted="false">Лимиты: соседи, каналы на соседа, окно (байты), биты работы. По умолчанию: {defaults}</string>
     <string name="expert_links" formatted="false">Запомненные связи</string>
     <string name="expert_unlink" formatted="false">Забыть связь (host:port)</string>
     <string name="expert_save" formatted="false">Сохранить</string>
+    <string name="expert_defaults" formatted="false">Сбросить</string>
     <string name="simple_service_saved" formatted="false">Сохранено.</string>
     <string name="simple_service_down" formatted="false">Сохранено. Сейчас программа не отвечает по этому адресу.</string>
     <string name="simple_service_invalid" formatted="false">Проверьте имя, адрес и порт.</string>
@@ -231,6 +240,17 @@
     <string name="expert_update_installed" formatted="false">Установлено. Программа перезапустится.</string>
     <string name="expert_update_notice" formatted="false">Доступна более новая версия. Скачайте её на странице проекта:</string>
     <string name="expert_update_carrying" formatted="false">Передаётся устройствам рядом:</string>
+    <string name="expert_owner_title" formatted="false">Обновления ретрансляторов (владелец)</string>
+    <string name="expert_owner_hint" formatted="false">Ваши ретрансляторы принимают обновление только если вы разрешили его своим секретом обновления. Создайте или импортируйте секрет один раз, используйте тот же во флешере и храните надёжную копию: при потере или смене каждый ретранслятор придётся прошить заново. При разрешении прошивка сразу предлагается всем поблизости.</string>
+    <string name="expert_owner_none" formatted="false">Секрета обновления ещё нет.</string>
+    <string name="expert_owner_secret" formatted="false">Отпечаток секрета:</string>
+    <string name="expert_owner_generate" formatted="false">Создать секрет</string>
+    <string name="expert_owner_import" formatted="false">Импортировать секрет</string>
+    <string name="expert_owner_reveal" formatted="false">Показать секрет</string>
+    <string name="expert_owner_file" formatted="false">Файл прошивки (путь)</string>
+    <string name="expert_owner_choose" formatted="false">Выбрать файл</string>
+    <string name="expert_owner_target" formatted="false">Чип, плата, версия, например: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Разрешить и предложить</string>
     <string name="expert_trust_title" formatted="false">Что контакты могут делать для вас</string>
     <string name="expert_trust_hint" formatted="false">Решаете только вы, никого не уведомляют. Контакт всегда может писать вам.</string>
     <string name="expert_trust_relay" formatted="false">Может пересылать мой трафик</string>
@@ -260,4 +280,30 @@
     <string name="expert_limits_title" formatted="false">Ограничения</string>
     <string name="expert_limits_hint" formatted="false">Сколько это устройство несёт для других. Меняйте, только если знаете зачем; значения по умолчанию подходят большинству устройств.</string>
     <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
+    <string name="simple_offers_title" formatted="false">Что вы предлагаете</string>
+    <string name="simple_offers_intro" formatted="false">Выберите, что это устройство делает для других. Каждый переключатель можно изменить в любой момент.</string>
+    <string name="simple_offers_internet" formatted="false">Делиться моим интернетом с контактами</string>
+    <string name="simple_offers_internet_hint" formatted="false">Ваши контакты смогут открывать веб-страницы через ваше подключение. Разрешены только веб-порты, домашняя сеть недоступна. Их трафик выходит с вашего адреса, поэтому делитесь только с теми, кому доверяете.</string>
+    <string name="simple_offers_programs" formatted="false">Программы на этом устройстве</string>
+    <string name="simple_offers_programs_hint" formatted="false">Программы, которые вы сделали доступными другим, например веб-страница или база данных. Добавлять и менять их можно в режиме эксперта.</string>
+    <string name="simple_offers_none" formatted="false">Пока нет предложенных программ.</string>
+    <string name="simple_offers_contacts" formatted="false">только контакты</string>
+    <string name="simple_offers_everyone" formatted="false">все</string>
+    <string name="simple_offers_pc" formatted="false">Делиться интернетом и программами можно на компьютерах (Windows, Linux, macOS). Телефон помогает другим находить друг друга, как настроено выше.</string>
+    <string name="simple_offers_proxy" formatted="false">Разрешить программам на этом компьютере пользоваться сетью</string>
+    <string name="simple_offers_proxy_hint" formatted="false">Программа, умеющая работать через прокси SOCKS5 (браузер, инструмент для баз данных), попадёт к людям и программам здесь через 127.0.0.1, порт 1080. Пользоваться им может только этот компьютер.</string>
+    <string name="expert_owner_exists" formatted="false">Секрет уже сохранён. Импорт заменит его, а уже прошитые ретрансляторы сохранят старый. Нажмите «Импорт» ещё раз, чтобы заменить.</string>
+    <string name="simple_restore_preview" formatted="false">Этот код открывает аккаунт {address}. Это ваш аккаунт? Нажмите «Восстановить» ещё раз, чтобы продолжить.</string>
+    <string name="simple_add_message" formatted="false">Личное сообщение (чтобы знали, кто вы)</string>
+    <string name="simple_error_request" formatted="false">Сообщение пустое или слишком длинное.</string>
+    <string name="simple_error_no_request" formatted="false">Этого запроса больше нет.</string>
+    <string name="simple_request_title" formatted="false">Хочет добавить вас</string>
+    <string name="simple_request_accept" formatted="false">Принять</string>
+    <string name="simple_request_decline" formatted="false">Отклонить</string>
+    <string name="simple_room_hours_hint" formatted="false">Комната закроется сама по истечении этого времени.</string>
+    <string name="simple_contact_more" formatted="false">Ещё</string>
+    <string name="simple_contact_favorite" formatted="false">В избранное</string>
+    <string name="simple_contact_unfavorite" formatted="false">Убрать из избранного</string>
+    <string name="simple_contacts_search" formatted="false">Поиск контактов</string>
+    <string name="simple_contacts_favorites" formatted="false">Избранное</string>
 </resources>

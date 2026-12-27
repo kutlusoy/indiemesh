@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">No contacts yet. Use \"Add contact\" below.</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Not in reach</string>
+    <string name="simple_contact_seen" formatted="false">Last seen {when}</string>
+    <string name="simple_ago_now" formatted="false">just now</string>
+    <string name="simple_ago_minutes" formatted="false">{n} min ago</string>
+    <string name="simple_ago_hours" formatted="false">{n} h ago</string>
+    <string name="simple_ago_days" formatted="false">{n} days ago</string>
     <string name="simple_contact_repair" formatted="false">Not protected. Pair again in person.</string>
     <string name="simple_contact_blocked" formatted="false">Blocked</string>
     <string name="simple_contact_rename" formatted="false">Rename</string>
@@ -123,7 +128,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_room_rooms" formatted="false">Rooms</string>
     <string name="simple_room_new" formatted="false">New room</string>
     <string name="simple_room_name" formatted="false">Room name</string>
-    <string name="simple_room_hours" formatted="false">Lasts hours</string>
+    <string name="simple_room_hours" formatted="false">Lifetime in hours</string>
     <string name="simple_room_join" formatted="false">Join with an invite</string>
     <string name="simple_room_invite" formatted="false">Paste an invite</string>
     <string name="simple_room_share" formatted="false">Share invite</string>
@@ -166,12 +171,16 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_restore_done" formatted="false">Your account is back. Your address is on the home screen. Do not keep using it on the old device at the same time.</string>
     <string name="expert_neighbours" formatted="false">Neighbours</string>
     <string name="expert_routes" formatted="false">Known routes</string>
+    <string name="expert_gateways" formatted="false">Internet gateways heard</string>
+    <string name="expert_gateway_yes" formatted="false">allowed</string>
+    <string name="expert_gateway_no" formatted="false">not allowed</string>
     <string name="simple_limits_saved" formatted="false">Saved. It takes effect when the app starts again.</string>
     <string name="simple_limits_invalid" formatted="false">These numbers do not fit. Use the defaults shown.</string>
     <string name="expert_limits" formatted="false">Limits: neighbours, channels per neighbour, window (bytes), work bits. Defaults: {defaults}</string>
     <string name="expert_links" formatted="false">Remembered links</string>
     <string name="expert_unlink" formatted="false">Forget a link (host:port)</string>
     <string name="expert_save" formatted="false">Save</string>
+    <string name="expert_defaults" formatted="false">Restore defaults</string>
     <string name="simple_service_saved" formatted="false">Saved.</string>
     <string name="simple_service_down" formatted="false">Saved. The program does not answer at that address right now.</string>
     <string name="simple_service_invalid" formatted="false">Please check name, address and port.</string>
@@ -231,6 +240,17 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_update_installed" formatted="false">Installed. The program restarts.</string>
     <string name="expert_update_notice" formatted="false">A newer version is available. Get it from the project page:</string>
     <string name="expert_update_carrying" formatted="false">Carried to devices nearby:</string>
+    <string name="expert_owner_title" formatted="false">Relay updates (owner)</string>
+    <string name="expert_owner_hint" formatted="false">Your relays take an update only if you authorized it with your update secret. Make or import the secret once, use the same one in the flasher, and keep a safe copy: if it is lost or changed, every relay must be flashed again. Authorizing offers the firmware to everything nearby at once.</string>
+    <string name="expert_owner_none" formatted="false">No update secret yet.</string>
+    <string name="expert_owner_secret" formatted="false">Secret fingerprint:</string>
+    <string name="expert_owner_generate" formatted="false">Make secret</string>
+    <string name="expert_owner_import" formatted="false">Import secret</string>
+    <string name="expert_owner_reveal" formatted="false">Show secret</string>
+    <string name="expert_owner_file" formatted="false">Firmware file (path)</string>
+    <string name="expert_owner_choose" formatted="false">Choose file</string>
+    <string name="expert_owner_target" formatted="false">Chip, board, version, for example: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Authorize and offer</string>
     <string name="expert_trust_title" formatted="false">What contacts may do for you</string>
     <string name="expert_trust_hint" formatted="false">Only you decide this, nobody is told. A contact can always send you messages.</string>
     <string name="expert_trust_relay" formatted="false">May forward traffic for me</string>
@@ -260,4 +280,30 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_limits_title" formatted="false">Limits</string>
     <string name="expert_limits_hint" formatted="false">How much this device carries for others. Change them only if you know why; the defaults suit most devices.</string>
     <string name="simple_dyndns_invalid" formatted="false">The update address must start with https://</string>
+    <string name="simple_offers_title" formatted="false">What you offer</string>
+    <string name="simple_offers_intro" formatted="false">Choose what this device does for others. You can change each switch at any time.</string>
+    <string name="simple_offers_internet" formatted="false">Share my internet with contacts</string>
+    <string name="simple_offers_internet_hint" formatted="false">Your contacts can open web pages through your connection. Only web ports are allowed and never your home network. Their traffic leaves from your address, so share only with people you trust.</string>
+    <string name="simple_offers_programs" formatted="false">Programs on this device</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programs you made available to others, such as a web page or a database. Add or change them in expert mode.</string>
+    <string name="simple_offers_none" formatted="false">No programs offered yet.</string>
+    <string name="simple_offers_contacts" formatted="false">contacts only</string>
+    <string name="simple_offers_everyone" formatted="false">everybody</string>
+    <string name="simple_offers_pc" formatted="false">Sharing internet and programs works on computers (Windows, Linux, macOS). A phone helps others reach each other, as set above.</string>
+    <string name="simple_offers_proxy" formatted="false">Let programs on this computer use the network</string>
+    <string name="simple_offers_proxy_hint" formatted="false">A program that can use a SOCKS5 proxy (a browser, a database tool) reaches people and programs here through 127.0.0.1 port 1080. Only this computer can use it.</string>
+    <string name="expert_owner_exists" formatted="false">A secret is already stored. Importing replaces it, and relays that were flashed keep the old one. Press Import again to replace it.</string>
+    <string name="simple_restore_preview" formatted="false">This code opens the account {address}. Is that your account? Press Restore again to continue.</string>
+    <string name="simple_add_message" formatted="false">Personal message (so they know who you are)</string>
+    <string name="simple_error_request" formatted="false">The message is empty or too long.</string>
+    <string name="simple_error_no_request" formatted="false">This request is gone.</string>
+    <string name="simple_request_title" formatted="false">Wants to add you</string>
+    <string name="simple_request_accept" formatted="false">Accept</string>
+    <string name="simple_request_decline" formatted="false">Decline</string>
+    <string name="simple_room_hours_hint" formatted="false">The room closes by itself after this time.</string>
+    <string name="simple_contact_more" formatted="false">More</string>
+    <string name="simple_contact_favorite" formatted="false">Add to favourites</string>
+    <string name="simple_contact_unfavorite" formatted="false">Remove from favourites</string>
+    <string name="simple_contacts_search" formatted="false">Search contacts</string>
+    <string name="simple_contacts_favorites" formatted="false">Favourites</string>
 </resources>

@@ -142,3 +142,49 @@ fn entries_expire_and_a_flood_cannot_grow_the_list() {
     a.poll(now + Duration::from_secs(61));
     assert_ne!(a.last_sent, before);
 }
+
+#[test]
+fn only_link_local_sources_are_taken_over_ipv6() {
+    for (text, yes) in [
+        ("fe80::1", true),
+        ("febf::1", true),
+        ("fec0::1", false),
+        ("2001:db8::1", false),
+        ("::1", false),
+        ("ff02::1", false),
+        ("::ffff:192.0.2.1", false),
+    ] {
+        assert_eq!(link_local(&text.parse().unwrap()), yes, "{text}");
+    }
+}
+
+#[test]
+fn a_link_local_neighbour_is_dialled_on_its_interface() {
+    let heard = Heard {
+        ip: "fe80::1".parse().unwrap(),
+        scope: 7,
+        caps: RELAY | GATEWAY,
+        tcp_port: 10,
+        udp_port: 0,
+        nonce: [0; 4],
+    };
+    let SocketAddr::V6(tcp) = heard.tcp().unwrap() else {
+        panic!("an IPv6 address");
+    };
+    assert_eq!((tcp.port(), tcp.scope_id()), (10, 7));
+    assert!(heard.udp().is_none() && heard.gateway());
+    let plain = Heard {
+        ip: "192.0.2.1".parse().unwrap(),
+        scope: 0,
+        caps: RELAY,
+        ..heard
+    };
+    assert_eq!(plain.tcp(), Some("192.0.2.1:10".parse().unwrap()));
+    assert!(!plain.gateway());
+}
+
+#[test]
+fn the_ipv6_socket_follows_the_port_after_the_ipv4_one_and_stays_off_for_port_zero() {
+    let (a, _) = pair();
+    assert!(a.socket6.is_none(), "port 0 means tests: no IPv6");
+}

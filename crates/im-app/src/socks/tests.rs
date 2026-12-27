@@ -355,18 +355,43 @@ fn a_mesh_host_name_names_a_person_and_a_service() {
     let identity = im_core::identity::IdentityKey::from_seed(&[7; 32]).unwrap();
     let peer = identity.peer_id().unwrap();
     let host = im_app_host(&peer);
-    let (found, service) = mesh_target(&format!("db--1.{host}")).unwrap();
+    let (found, service) = mesh_target(&format!("db--1.{host}"), &[]).unwrap();
     assert_eq!(found, peer);
     assert_eq!(service, ServiceId::from_name("db/1"));
     assert_eq!(
-        mesh_target(&format!("mysql.{host}")).unwrap().1,
+        mesh_target(&format!("mysql.{host}"), &[]).unwrap().1,
         ServiceId::from_name("mysql")
     );
     // No service, no address, a bad address, an empty name.
-    assert!(mesh_target(&host).is_none());
-    assert!(mesh_target("mysql.nobody.indie").is_none());
-    assert!(mesh_target(&format!(".{host}")).is_none());
-    assert!(mesh_target("example.com").is_none());
+    assert!(mesh_target(&host, &[]).is_none());
+    assert!(mesh_target("mysql.nobody.indie", &[]).is_none());
+    assert!(mesh_target(&format!(".{host}"), &[]).is_none());
+    assert!(mesh_target("example.com", &[]).is_none());
+}
+
+#[test]
+fn a_petname_stands_in_for_the_address() {
+    let id = |seed: u8| {
+        im_core::identity::IdentityKey::from_seed(&[seed; 32])
+            .unwrap()
+            .peer_id()
+            .unwrap()
+    };
+    let (one, two) = (id(1), id(2));
+    let names = [("Berit Ö", one), ("Ali", two), ("berit-ö", two)];
+    let mut proxy = Proxy::bind("127.0.0.1:0".parse().unwrap(), Config::default()).unwrap();
+    proxy.set_names(names);
+    // The label two contacts share is left out for both.
+    assert_eq!(proxy.names, vec![("ali".to_owned(), two)]);
+    assert_eq!(
+        mesh_target("mysql.ali.indie", &proxy.names),
+        Some((two, ServiceId::from_name("mysql")))
+    );
+    assert!(mesh_target("mysql.berit.indie", &proxy.names).is_none());
+    assert_eq!(host_label("  Berit  Ö!"), Some("berit".to_owned()));
+    assert_eq!(host_label("a b/c"), Some("a-b-c".to_owned()));
+    assert_eq!(host_label("!!!"), None);
+    assert_eq!(host_label(&"x".repeat(64)), None);
 }
 
 fn im_app_host(peer: &PeerId) -> String {

@@ -16,6 +16,11 @@
     <string name="simple_home_empty" formatted="false">Noch keine Kontakte. Nutze unten \"Kontakt hinzufügen\".</string>
     <string name="simple_contact_online" formatted="false">Online</string>
     <string name="simple_contact_offline" formatted="false">Nicht in Reichweite</string>
+    <string name="simple_contact_seen" formatted="false">Zuletzt online {when}</string>
+    <string name="simple_ago_now" formatted="false">gerade eben</string>
+    <string name="simple_ago_minutes" formatted="false">vor {n} Min.</string>
+    <string name="simple_ago_hours" formatted="false">vor {n} Std.</string>
+    <string name="simple_ago_days" formatted="false">vor {n} Tagen</string>
     <string name="simple_contact_repair" formatted="false">Nicht geschützt. Kopple euch erneut persönlich.</string>
     <string name="simple_contact_blocked" formatted="false">Gesperrt</string>
     <string name="simple_contact_rename" formatted="false">Umbenennen</string>
@@ -166,12 +171,16 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_restore_done" formatted="false">Dein Konto ist zurück. Deine Adresse steht auf dem Startbildschirm. Nutze es nicht gleichzeitig weiter auf dem alten Gerät.</string>
     <string name="expert_neighbours" formatted="false">Nachbarn</string>
     <string name="expert_routes" formatted="false">Bekannte Routen</string>
+    <string name="expert_gateways" formatted="false">Gehörte Internet-Zugänge</string>
+    <string name="expert_gateway_yes" formatted="false">erlaubt</string>
+    <string name="expert_gateway_no" formatted="false">nicht erlaubt</string>
     <string name="simple_limits_saved" formatted="false">Gespeichert. Gilt beim nächsten Start der App.</string>
     <string name="simple_limits_invalid" formatted="false">Diese Zahlen passen nicht. Nimm die gezeigten Standardwerte.</string>
     <string name="expert_limits" formatted="false">Grenzen: Nachbarn, Kanäle je Nachbar, Fenster (Bytes), Arbeitsbits. Standard: {defaults}</string>
     <string name="expert_links" formatted="false">Gemerkte Verbindungen</string>
     <string name="expert_unlink" formatted="false">Verbindung vergessen (host:port)</string>
     <string name="expert_save" formatted="false">Speichern</string>
+    <string name="expert_defaults" formatted="false">Standardwerte</string>
     <string name="simple_service_saved" formatted="false">Gespeichert.</string>
     <string name="simple_service_down" formatted="false">Gespeichert. Das Programm antwortet unter dieser Adresse gerade nicht.</string>
     <string name="simple_service_invalid" formatted="false">Bitte Name, Adresse und Port prüfen.</string>
@@ -231,6 +240,17 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_update_installed" formatted="false">Installiert. Das Programm startet neu.</string>
     <string name="expert_update_notice" formatted="false">Eine neuere Version ist verfügbar. Hol sie dir von der Projektseite:</string>
     <string name="expert_update_carrying" formatted="false">Wird an Geräte in der Nähe weitergegeben:</string>
+    <string name="expert_owner_title" formatted="false">Relay-Updates (Besitzer)</string>
+    <string name="expert_owner_hint" formatted="false">Deine Relays nehmen ein Update nur an, wenn du es mit deinem Update-Geheimnis freigegeben hast. Erzeuge oder importiere das Geheimnis einmal, nimm im Flasher dasselbe und bewahre eine sichere Kopie auf: Geht es verloren oder wird es geändert, muss jedes Relay neu geflasht werden. Beim Freigeben wird die Firmware sofort allen in der Nähe angeboten.</string>
+    <string name="expert_owner_none" formatted="false">Noch kein Update-Geheimnis.</string>
+    <string name="expert_owner_secret" formatted="false">Fingerabdruck des Geheimnisses:</string>
+    <string name="expert_owner_generate" formatted="false">Geheimnis erzeugen</string>
+    <string name="expert_owner_import" formatted="false">Geheimnis importieren</string>
+    <string name="expert_owner_reveal" formatted="false">Geheimnis anzeigen</string>
+    <string name="expert_owner_file" formatted="false">Firmware-Datei (Pfad)</string>
+    <string name="expert_owner_choose" formatted="false">Datei wählen</string>
+    <string name="expert_owner_target" formatted="false">Chip, Board, Version, zum Beispiel: esp32-c3 0 0.1.1</string>
+    <string name="expert_owner_authorize" formatted="false">Freigeben und anbieten</string>
     <string name="expert_trust_title" formatted="false">Was Kontakte für dich tun dürfen</string>
     <string name="expert_trust_hint" formatted="false">Das entscheidest nur du, niemand wird informiert. Ein Kontakt kann dir immer Nachrichten schicken.</string>
     <string name="expert_trust_relay" formatted="false">Darf Datenverkehr für mich weiterleiten</string>
@@ -260,4 +280,30 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_limits_title" formatted="false">Grenzen</string>
     <string name="expert_limits_hint" formatted="false">Wie viel dieses Gerät für andere trägt. Nur ändern, wenn du weißt warum; die Standardwerte passen für die meisten Geräte.</string>
     <string name="simple_dyndns_invalid" formatted="false">Die Update-Adresse muss mit https:// beginnen.</string>
+    <string name="simple_offers_title" formatted="false">Was du anbietest</string>
+    <string name="simple_offers_intro" formatted="false">Wähle, was dieses Gerät für andere tut. Du kannst jeden Schalter jederzeit ändern.</string>
+    <string name="simple_offers_internet" formatted="false">Mein Internet mit Kontakten teilen</string>
+    <string name="simple_offers_internet_hint" formatted="false">Deine Kontakte können Webseiten über deinen Anschluss öffnen. Erlaubt sind nur Web-Ports und nie dein Heimnetz. Ihr Verkehr geht von deiner Adresse aus, teile also nur mit Menschen, denen du vertraust.</string>
+    <string name="simple_offers_programs" formatted="false">Programme auf diesem Gerät</string>
+    <string name="simple_offers_programs_hint" formatted="false">Programme, die du anderen bereitgestellt hast, etwa eine Webseite oder eine Datenbank. Hinzufügen und ändern geht im Expertenmodus.</string>
+    <string name="simple_offers_none" formatted="false">Noch keine Programme angeboten.</string>
+    <string name="simple_offers_contacts" formatted="false">nur Kontakte</string>
+    <string name="simple_offers_everyone" formatted="false">alle</string>
+    <string name="simple_offers_pc" formatted="false">Internet und Programme teilen geht auf Computern (Windows, Linux, macOS). Ein Telefon hilft anderen, sich zu erreichen, wie oben eingestellt.</string>
+    <string name="simple_offers_proxy" formatted="false">Programme auf diesem Computer das Netz nutzen lassen</string>
+    <string name="simple_offers_proxy_hint" formatted="false">Ein Programm, das einen SOCKS5-Proxy nutzen kann (Browser, Datenbank-Werkzeug), erreicht hier Menschen und Programme über 127.0.0.1 Port 1080. Nur dieser Computer kann ihn nutzen.</string>
+    <string name="expert_owner_exists" formatted="false">Es ist schon ein Geheimnis gespeichert. Das Importieren ersetzt es, bereits geflashte Relays behalten das alte. Drücke noch einmal auf Importieren, um es zu ersetzen.</string>
+    <string name="simple_restore_preview" formatted="false">Dieser Code öffnet das Konto {address}. Ist das dein Konto? Drücke noch einmal auf Wiederherstellen, um fortzufahren.</string>
+    <string name="simple_add_message" formatted="false">Persönliche Nachricht (damit man weiß, wer du bist)</string>
+    <string name="simple_error_request" formatted="false">Die Nachricht ist leer oder zu lang.</string>
+    <string name="simple_error_no_request" formatted="false">Diese Anfrage gibt es nicht mehr.</string>
+    <string name="simple_request_title" formatted="false">Möchte dich hinzufügen</string>
+    <string name="simple_request_accept" formatted="false">Annehmen</string>
+    <string name="simple_request_decline" formatted="false">Ablehnen</string>
+    <string name="simple_room_hours_hint" formatted="false">Der Raum schließt sich nach dieser Zeit von selbst.</string>
+    <string name="simple_contact_more" formatted="false">Mehr</string>
+    <string name="simple_contact_favorite" formatted="false">Zu Favoriten</string>
+    <string name="simple_contact_unfavorite" formatted="false">Aus Favoriten entfernen</string>
+    <string name="simple_contacts_search" formatted="false">Kontakte suchen</string>
+    <string name="simple_contacts_favorites" formatted="false">Favoriten</string>
 </resources>

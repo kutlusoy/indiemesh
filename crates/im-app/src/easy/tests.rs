@@ -257,6 +257,19 @@ fn a_gateway_shows_as_internet_only_when_the_bridge_is_allowed() {
     assert_eq!(a.status(), Status::Mesh);
     a.set_internet_bridge(true);
     assert_eq!(a.status(), Status::MeshWithInternet);
+    // The list names what the network announces and whether the user allows it.
+    let rows = a.gateways();
+    assert_eq!(rows.len(), 1);
+    assert_eq!(rows[0].name.len(), 8, "a stranger shows as a short id");
+    assert!(!rows[0].allowed);
+    a.add_contact(&address_of(3), "Hub").unwrap();
+    assert_eq!(a.gateways()[0].name, "Hub");
+    assert!(
+        !a.gateways()[0].allowed,
+        "an announcement alone allows nothing"
+    );
+    a.set_contact_caps(&address_of(3), false, true).unwrap();
+    assert!(a.gateways()[0].allowed);
 }
 
 #[test]
@@ -413,6 +426,55 @@ fn a_pairing_link_makes_a_paired_contact_that_survives_a_restart() {
 }
 
 #[test]
+fn the_secret_of_a_contact_survives_a_restart_and_a_split_record() {
+    let peer = identity(2).peer_id().unwrap();
+    let mut e = easy(1);
+    e.add_contact(&address_of(2), "B").unwrap();
+    e.node_mut().restore_psk(peer, [1; 32]);
+    let expected = e.node().psk_state();
+    let again = Easy::restore(identity(1), &e.save()).unwrap();
+    assert_eq!(again.node().psk_state(), expected);
+    // Kept apart: the state has none, the record gives them back.
+    let apart = e.save_without_secrets();
+    assert!(!apart.windows(32).any(|w| w == [1; 32]));
+    let mut other = Easy::restore(identity(1), &apart).unwrap();
+    assert!(!other.node().has_psk(peer));
+    other.load_secrets(&e.secrets()).unwrap();
+    assert_eq!(other.node().psk_state(), expected);
+    assert!(other.load_secrets(&[2, 0, 1, 9]).is_err());
+}
+
+/// Builds from before kept older secrets as well; only the current one is taken over.
+#[test]
+fn the_secrets_of_builds_that_renewed_them_are_read_as_their_current_secret() {
+    let peer = identity(2).peer_id().unwrap();
+    let mut e = easy(1);
+    e.add_contact(&address_of(2), "B").unwrap();
+    let base = e.save_without_secrets();
+    for (tag, slots) in [(b'P', 1usize), (b'Q', 3)] {
+        let mut old = base.clone();
+        old.push(tag);
+        old.extend_from_slice(&1u16.to_be_bytes());
+        old.extend_from_slice(peer.as_bytes());
+        old.extend_from_slice(&[7; 32]);
+        old.push(1);
+        old.extend(std::iter::repeat_n(5u8, 32 * slots));
+        let read = Easy::restore(identity(1), &old).unwrap();
+        assert_eq!(read.node().psk_state(), vec![(peer, [7; 32])], "{tag}");
+        assert!(read.save().windows(32).all(|w| w != [5; 32]), "older gone");
+    }
+    // The record of the secret store, three slots and no version octet.
+    let mut record = 1u16.to_be_bytes().to_vec();
+    record.extend_from_slice(peer.as_bytes());
+    record.extend_from_slice(&[7; 32]);
+    record.push(2);
+    record.extend(std::iter::repeat_n(5u8, 96));
+    let mut read = Easy::restore(identity(1), &base).unwrap();
+    read.load_secrets(&record).unwrap();
+    assert_eq!(read.node().psk_state(), vec![(peer, [7; 32])]);
+}
+
+#[test]
 fn a_file_goes_to_a_contact_and_the_list_survives_a_restart() {
     let base = std::env::temp_dir().join(format!("im-easy-files-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);
@@ -514,4 +576,239 @@ fn what_a_contact_may_do_is_a_local_choice_and_survives_a_restart() {
     assert_eq!(b.contact_caps(&address).unwrap(), (true, true));
     assert!(b.contact_caps("unknown").is_err());
     assert!(a.set_contact_caps(&address_of(5), true, false).is_err());
+}
+
+#[test]
+fn a_contact_shows_when_it_was_last_connected_and_the_time_is_kept() {
+    let mut a = Easy::start(identity(1), Settings::default()).unwrap();
+    let mut b = Easy::start(identity(2), Settings::default()).unwrap();
+    a.add_contact(&address_of(2), "Berit").unwrap();
+    assert_eq!(a.contacts()[0].last_seen, None, "never connected");
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0].contacts()[0].online));
+    assert_eq!(a.contacts()[0].last_seen, None, "online now");
+    let peer = identity(2).peer_id().unwrap();
+    a.node_mut().close_peer(peer).unwrap();
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[0].contacts()[0].online));
+    let seen = a.contacts()[0]
+        .last_seen
+        .expect("last seen after the close");
+    assert!(seen > 1_700_000_000);
+    // The time survives a restart; a contact never connected stays without one.
+    a.add_contact(&address_of(3), "Ünal").unwrap();
+    let again = Easy::restore(identity(1), &a.save()).unwrap();
+    let list = again.contacts();
+    let berit = list.iter().find(|c| c.label == "Berit").unwrap();
+    let unal = list.iter().find(|c| c.label == "Ünal").unwrap();
+    assert_eq!(berit.last_seen, Some(seen));
+    assert_eq!(unal.last_seen, None);
+}
+
+#[test]
+fn a_contact_request_carries_the_first_words_and_a_stranger_can_answer_it() {
+    let mut a = easy(1);
+    let mut b = easy(2);
+    a.set_nick("Anna").unwrap();
+    a.request_send(&address_of(2), "Berit", "Hi, we met at the market")
+        .unwrap();
+    assert_eq!(a.contacts().len(), 1);
+    assert_eq!(
+        a.chat_log(&address_of(2), 0).unwrap()[0].text,
+        "Hi, we met at the market"
+    );
+    assert!(b.requests().is_empty() && b.contacts().is_empty());
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    let (address, nick, message) = b.requests().remove(0);
+    assert_eq!(host_text(&address), address_of(1));
+    assert_eq!(
+        (nick.as_str(), message.as_str()),
+        ("Anna", "Hi, we met at the market")
+    );
+    // Nothing is granted: no contact, no chat from the stranger, until it is accepted.
+    assert!(b.contacts().is_empty());
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .chat_log(&address_of(2), 0)
+        .unwrap()[0]
+        .delivered));
+    b.request_accept(&address_of(1), "").unwrap();
+    assert!(b.requests().is_empty());
+    let contacts = b.contacts();
+    assert_eq!(contacts[0].label, "Anna");
+    let log = b.chat_log(&address_of(1), 0).unwrap();
+    assert_eq!(
+        (log[0].text.as_str(), log[0].outgoing),
+        ("Hi, we met at the market", false)
+    );
+    // Now both are contacts and hold a secret: the session ends and the next one is protected.
+    let pb = identity(2).peer_id().unwrap();
+    assert!(settle_saving(&mut [&mut a, &mut b], |n| n[0]
+        .node()
+        .has_psk(pb)
+        && !n[0].node().peers().any(|p| p == pb)));
+    connect_to(&mut a, &mut b, 2);
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .node()
+        .peers()
+        .any(|p| p == pb)));
+    b.chat_send(&address_of(1), "Hello Anna").unwrap();
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .chat_log(&address_of(2), 0)
+        .unwrap()
+        .len()
+        == 2));
+}
+
+/// Like `settle`, and saves as an app does: secrets that came in are confirmed once saved.
+fn settle_saving(nodes: &mut [&mut Easy], done: impl Fn(&[&mut Easy]) -> bool) -> bool {
+    for _ in 0..400 {
+        for node in nodes.iter_mut() {
+            node.poll(Duration::from_millis(5));
+            if node.secrets_changed() {
+                node.confirm_saved();
+            }
+        }
+        if done(nodes) {
+            return true;
+        }
+    }
+    false
+}
+
+#[test]
+fn a_declined_or_blocked_sender_is_not_heard_and_a_contact_needs_no_request() {
+    let mut a = easy(1);
+    let mut b = easy(2);
+    a.request_send(&address_of(2), "B", "first").unwrap();
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    assert!(b.request_decline(&address_of(1)).unwrap());
+    assert!(b.requests().is_empty() && b.contacts().is_empty());
+    // A second request of the declined sender is acknowledged and dropped.
+    a.request_send(&address_of(2), "B", "second").unwrap();
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .chat_log(&address_of(2), 0)
+        .unwrap()
+        .iter()
+        .all(|e| e.delivered)));
+    assert!(b.requests().is_empty());
+    // The decision survives a restart.
+    let mut again = Easy::restore(identity(2), &b.save()).unwrap();
+    assert!(again.request_decline(&address_of(1)).is_ok());
+    // A blocked sender is refused at the door.
+    let mut c = easy(3);
+    b.block(&address_of(3)).unwrap();
+    c.request_send(&address_of(2), "B", "hello").unwrap();
+    connect(&mut c, &mut b);
+    assert!(!settle(&mut [&mut c, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    // A contact has no need for a request: it is ignored.
+    let mut d = easy(4);
+    b.add_contact(&address_of(4), "D").unwrap();
+    d.request_send(&address_of(2), "B", "hi again").unwrap();
+    connect(&mut d, &mut b);
+    assert!(!settle(&mut [&mut d, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+}
+
+#[test]
+fn requests_are_bounded_and_kept_across_a_restart() {
+    let mut a = easy(1);
+    assert!(matches!(
+        a.request_send(&address_of(2), "B", "  "),
+        Err(EasyError::Request(request::RequestError::InvalidMessage))
+    ));
+    let long = "x".repeat(request::MAX_MESSAGE + 1);
+    assert!(a.request_send(&address_of(2), "B", &long).is_err());
+    assert!(
+        a.contacts().is_empty(),
+        "nothing is added by a refused request"
+    );
+    a.request_send(&address_of(2), "B", &"x".repeat(request::MAX_MESSAGE))
+        .unwrap();
+    let mut b = easy(2);
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    let state = b.save();
+    let mut again = Easy::restore(identity(2), &state).unwrap();
+    assert_eq!(again.requests().len(), 1);
+    assert!(matches!(
+        again.request_accept(&address_of(9), ""),
+        Err(EasyError::NoRequest)
+    ));
+    let mut damaged = state.clone();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0xff;
+    let _ = Easy::restore(identity(2), &damaged);
+}
+
+fn connect_to(a: &mut Easy, b: &mut Easy, expected: u8) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let left = TcpStream::connect(addr).unwrap();
+    let (right, _) = listener.accept().unwrap();
+    let peer = identity(expected).peer_id().unwrap();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.node_mut().accept_tcp(right, |_| true, WAIT));
+        a.node_mut().connect_tcp(left, Some(peer), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+}
+
+#[test]
+fn accepting_a_request_gives_both_sides_the_secret_over_the_session() {
+    let (pa, pb) = (
+        identity(1).peer_id().unwrap(),
+        identity(2).peer_id().unwrap(),
+    );
+    let mut a = easy(1);
+    let mut b = easy(2);
+    a.request_send(&address_of(2), "B", "We met at the pass")
+        .unwrap();
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    // Before the answer nobody holds a secret.
+    assert!(!a.node().has_psk(pb) && !b.node().has_psk(pa));
+    b.request_accept(&address_of(1), "").unwrap();
+    // The secret goes back over the session; B ends that session once A confirmed.
+    assert!(settle_saving(&mut [&mut a, &mut b], |n| n[0]
+        .node()
+        .has_psk(pb)
+        && !n[0].node().peers().any(|p| p == pb)));
+    assert_eq!(
+        a.node().psk_state(),
+        b.node()
+            .psk_state()
+            .iter()
+            .map(|(_, s)| (pb, *s))
+            .collect::<Vec<_>>()
+    );
+    // A new session runs under the secret: both are protected contacts, and chat works.
+    connect_to(&mut a, &mut b, 2);
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .node()
+        .peers()
+        .any(|p| p == pb)));
+    assert!(!a.node().limited(pb) && !b.node().limited(pa));
+    assert!(!a.node().needs_repair(pb) && !b.node().needs_repair(pa));
+    b.chat_send(&address_of(1), "Hello Anna").unwrap();
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .chat_log(&address_of(2), 0)
+        .unwrap()
+        .len()
+        == 2));
+    // The secret is permanent: a second request does not change it.
+    let secret = a.node().psk_state();
+    a.request_send(&address_of(2), "B", "again").unwrap();
+    assert_eq!(a.node().psk_state(), secret);
 }

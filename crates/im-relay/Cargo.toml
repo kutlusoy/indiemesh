@@ -10,6 +10,7 @@ im-update = { path = "../im-update" }
 im-core = { path = "../im-core" }
 im-route = { path = "../im-route" }
 im-session = { path = "../im-session" }
+im-radio = { path = "../im-radio", default-features = false }
 sha2 = { version = "=0.10.9", default-features = false }
 
 [dev-dependencies]

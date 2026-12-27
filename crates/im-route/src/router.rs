@@ -502,6 +502,11 @@ impl Router {
         self.config.forwarding = on;
     }
 
+    /// Announces or stops announcing the gateway capability; the next announcement carries it.
+    pub fn set_gateway(&mut self, on: bool) {
+        self.config.gateway = on;
+    }
+
     /// Prefers or stops preferring a neighbour (IM-Architecture: principles: trust is a local
     /// preference). See `RouteTable::set_preferred`.
     pub fn set_preferred(&mut self, id: NeighbourId, preferred: bool) {

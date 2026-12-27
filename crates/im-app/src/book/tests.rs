@@ -222,3 +222,91 @@ fn restored_endpoints_are_verified_but_old() {
     assert!(shared[0].1 >= 1000 || shared[0].1 == 0);
     assert_eq!(book.next_dial(&[], now, false), Some(tcp("8.8.8.8:80")));
 }
+
+#[test]
+fn an_endpoint_is_verified_only_for_its_owner() {
+    let now = Instant::now();
+    let mut book = Book::default();
+    book.set_retry(Duration::ZERO);
+    let e = tcp("8.8.8.8:80");
+    assert!(book.learn_owned(peer(1), e, false, now));
+    // Another identity claiming the same endpoint gets its own entry.
+    assert!(book.learn_owned(peer(2), e, false, now));
+    assert_eq!(book.len(), 2);
+    assert!(book.verified().is_empty());
+    let mut book = Book::default();
+    assert!(book.learn_owned(peer(1), e, false, now));
+    assert!(book.verified().is_empty());
+    assert!(book.mark_ok_for(e, Some(peer(1)), now));
+    assert_eq!(book.verified(), vec![e]);
+    // A hint without an owner that is claimed later gets the owner and keeps one entry.
+    let mut book = Book::default();
+    assert!(book.learn(peer(9), e, false, now));
+    assert!(book.learn_owned(peer(1), e, false, now));
+    assert_eq!(book.len(), 1);
+    assert_eq!(book.next_target(&[], now, false), Some((e, Some(peer(1)))));
+    // Failures count against the owner's entry.
+    for _ in 0..10 {
+        book.mark_fail_for(e, Some(peer(2)), now);
+    }
+    assert_eq!(book.len(), 1);
+    for _ in 0..10 {
+        book.mark_fail_for(e, Some(peer(1)), now);
+    }
+    assert_eq!(book.len(), 0);
+}
+
+#[test]
+fn a_restored_endpoint_keeps_the_identity_it_answered_as() {
+    let mut book = Book::default();
+    let now = Instant::now();
+    book.restore_owned(tcp("8.8.8.8:80"), Some(peer(1)), now);
+    book.restore_owned(tcp("8.8.8.8:80"), Some(peer(1)), now);
+    book.restore_owned(tcp("8.8.8.8:80"), Some(peer(2)), now);
+    assert_eq!(
+        book.kept(),
+        vec![
+            (tcp("8.8.8.8:80"), Some(peer(1))),
+            (tcp("8.8.8.8:80"), Some(peer(2)))
+        ]
+    );
+    // Another identity that answers there gets its own entry; the restored ones stay as they were.
+    assert!(book.mark_ok_for(tcp("8.8.8.8:80"), Some(peer(3)), now));
+    assert_eq!(book.kept().len(), 3);
+}
+
+#[test]
+fn a_payload_is_cut_to_the_frame_of_a_small_link() {
+    let entries: Vec<(Endpoint, u16)> = (1..=16u8)
+        .map(|n| (tcp(&format!("203.0.113.{n}:7000")), u16::from(n)))
+        .collect();
+    let payload = Payload {
+        tcp_port: 7000,
+        udp_port: 7001,
+        entries: entries.clone(),
+        seen: Some("198.51.100.7".parse().unwrap()),
+        reach: Some(true),
+    };
+    let full = payload.encode();
+    assert_eq!(payload.encode_within(usize::MAX), full);
+    for limit in [100usize, 120, 150, 200] {
+        let bytes = payload.encode_within(limit);
+        assert!(bytes.len() <= limit, "{limit}: {}", bytes.len());
+        let back = Payload::decode(&bytes).expect("a cut payload still decodes");
+        assert_eq!((back.tcp_port, back.udp_port), (7000, 7001));
+        assert_eq!(
+            back.entries[..],
+            entries[..back.entries.len()],
+            "the first ones stay"
+        );
+    }
+    // At 100 octets the entries shrink before anything else does.
+    let small = Payload::decode(&payload.encode_within(100)).unwrap();
+    assert!(small.entries.len() < 16 && small.seen.is_some() && small.reach == Some(true));
+    // With no room for an entry the address seen goes first, then the answer; the ports stay.
+    let mid = Payload::decode(&payload.encode_within(10)).unwrap();
+    assert!(mid.entries.is_empty() && mid.seen.is_none() && mid.reach == Some(true));
+    let tiny = Payload::decode(&payload.encode_within(5)).unwrap();
+    assert!(tiny.entries.is_empty() && tiny.seen.is_none() && tiny.reach.is_none());
+    assert_eq!(payload.encode_within(0).len(), 5);
+}

@@ -8,7 +8,7 @@ use crate::PeerId;
 use crate::{Radio, Relay};
 use alloc::vec::Vec;
 use im_update::announce::{topic, Announcement};
-use im_update::fetch::{serve_stored, Client, Get, Progress, Reply};
+use im_update::fetch::{serve_stored, Client, Get, Hello, Progress, Reply};
 use im_update::{Manifest, Policy};
 
 /// The new image slot of the board.
@@ -91,6 +91,8 @@ pub struct Updater<'a, S: Sink> {
     resuming: bool,
     announce_at: u64,
     neighbours: usize,
+    /// Neighbours that were told this board's version (`Hello`).
+    greeted: Vec<PeerId>,
 }
 
 impl<'a, S: Sink> Updater<'a, S> {
@@ -99,18 +101,19 @@ impl<'a, S: Sink> Updater<'a, S> {
         // Only the manifest of the image that runs is of use: after a rollback an older image
         // runs and the kept manifest is of another one.
         let kept = sink.kept().filter(|bytes| {
-            im_update::decode(bytes)
-                .is_ok_and(|(m, _)| m.version == policy.version && m.target == policy.target)
+            im_update::manifest_of(bytes)
+                .is_ok_and(|m| m.version == policy.version && m.target == policy.target)
         });
         let partial = sink
             .partial()
-            .filter(|bytes| im_update::decode(bytes).is_ok_and(|(m, _)| m.target == policy.target));
+            .filter(|bytes| im_update::manifest_of(bytes).is_ok_and(|m| m.target == policy.target));
         Self {
             kept,
             partial,
             resuming: false,
             announce_at: ANNOUNCE_SOON_MS,
             neighbours: 0,
+            greeted: Vec::new(),
             policy,
             sink,
             client: None,
@@ -152,18 +155,17 @@ impl<'a, S: Sink> Updater<'a, S> {
             let heard =
                 Announcement::decode(&payload).is_some_and(|a| a.worth_asking(&self.policy));
             if heard && self.status == Status::Idle && now_ms >= self.pause_until {
+                let package = Announcement::decode(&payload).map_or([0; 32], |a| a.image);
                 // An interrupted download of this very image goes on where the slot stopped.
                 let resumed = Announcement::decode(&payload)
                     .zip(self.partial.as_deref())
-                    .filter(|(a, bytes)| {
-                        im_update::decode(bytes).is_ok_and(|(m, _)| m.image_hash == a.image)
-                    })
+                    .filter(|(a, bytes)| im_update::fetch::package_id(bytes) == a.image)
                     .and_then(|(_, bytes)| Client::resume_list(self.policy, bytes));
                 self.resuming = resumed.is_some();
                 if !self.resuming && self.partial.take().is_some() {
                     self.sink.keep_partial(&[]);
                 }
-                self.client = Some(resumed.unwrap_or_else(|| Client::new(self.policy)));
+                self.client = Some(resumed.unwrap_or_else(|| Client::new(self.policy, package)));
                 self.pending.clear();
                 self.holder = None;
                 self.lacking.clear();
@@ -173,6 +175,7 @@ impl<'a, S: Sink> Updater<'a, S> {
             }
         }
         self.offer(relay, now_ms);
+        self.greet(relay);
         while let Some((peer, data)) = relay.take_update() {
             if let Some(get) = Get::decode(&data) {
                 // A neighbour that does not hold the image says so, so that it is not waited for.
@@ -242,11 +245,14 @@ impl<'a, S: Sink> Updater<'a, S> {
 
     /// An answer of the neighbour that is asked.
     fn heard(&mut self, reply: &Reply, now_ms: u64) {
-        if let Reply::Missing(_) = reply {
-            if let Some(holder) = self.holder.take() {
-                self.lacking.push(holder);
+        if let Reply::Missing(asked) = reply {
+            // Only an answer to a question that is out counts; any other one is noise.
+            if self.pending.iter().any(|(g, _)| g == asked) {
+                if let Some(holder) = self.holder.take() {
+                    self.lacking.push(holder);
+                }
+                self.pending.clear();
             }
-            self.pending.clear();
             return;
         }
         let Reply::Data {
@@ -266,9 +272,31 @@ impl<'a, S: Sink> Updater<'a, S> {
         self.answer(&get, reply, now_ms);
     }
 
+    /// Every new neighbour is told the version and kind of this board, so that the programs and
+    /// the owner near it can see who runs what.
+    fn greet<R: Radio>(&mut self, relay: &mut Relay<R>) {
+        let peers = relay.peers();
+        self.greeted.retain(|p| peers.contains(p));
+        let hello = Hello {
+            version: self.policy.version,
+            target: self.policy.target,
+        }
+        .encode();
+        for peer in peers {
+            if !self.greeted.contains(&peer) && relay.send_update(peer, &hello) {
+                self.greeted.push(peer);
+            }
+        }
+    }
+
     /// The running image is announced so that boards and programs near it hear that it exists.
     fn offer<R: Radio>(&mut self, relay: &mut Relay<R>, now_ms: u64) {
-        let Some((m, _)) = self.kept.as_deref().and_then(|b| im_update::decode(b).ok()) else {
+        let Some((m, package)) = self.kept.as_deref().and_then(|b| {
+            Some((
+                im_update::manifest_of(b).ok()?,
+                im_update::fetch::package_id(b),
+            ))
+        }) else {
             return;
         };
         let near = relay.neighbours();
@@ -281,7 +309,7 @@ impl<'a, S: Sink> Updater<'a, S> {
                 version: m.version,
                 target: m.target,
                 board: m.board,
-                image: m.image_hash,
+                image: package,
             };
             self.announce_at = now_ms
                 + if relay.publish(topic(m.target), &a.encode()) {

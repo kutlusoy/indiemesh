@@ -227,7 +227,7 @@ fn a_shared_secret_is_used_renewed_and_required() {
                 right,
                 &b,
                 &[[1; 32], psk],
-                |_, used| used,
+                |_, used| used.is_some(),
                 WAIT,
             )
             .unwrap()
@@ -249,7 +249,7 @@ fn a_shared_secret_is_used_renewed_and_required() {
                 right,
                 &b,
                 &[psk],
-                |_, used| used,
+                |_, used| used.is_some(),
                 WAIT,
             )
         });

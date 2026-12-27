@@ -45,6 +45,7 @@ usage: indiemesh [--data-dir DIR] <command>
   backup shares NEEDED TOTAL  split the account among friends (restore with NEEDED shares)
   backup file PASSWORD     print a backup file (text) locked with the password
   restore CODE [PASSWORD]  use the account of a recovery code or a backup file text
+                           (restore preview:CODE tells the address first)
                            (node must be stopped)
   service install|uninstall|start|stop|status [--system]
                            run the node in the background (Linux: systemd,
@@ -358,12 +359,26 @@ fn client(dir: &std::path::Path, text: &Text, args: &[&str]) -> ExitCode {
                 Err(e) => return fail(&e.to_string()),
             };
             let note = App::restore(&store, code);
-            let message = text.get(note.key).to_owned();
+            let args: Vec<(&str, &str)> = note.args.iter().map(|(k, v)| (*k, v.as_str())).collect();
+            let message = text.format(note.key, &args);
             if note.ok {
                 println!("{message}");
                 ExitCode::SUCCESS
             } else {
                 fail(&message)
+            }
+        }
+        ["restore-address", code, rest @ ..] => {
+            let code = std::iter::once(*code)
+                .chain(rest.iter().copied())
+                .collect::<Vec<_>>()
+                .join(" ");
+            match Store::preview_identity(&code) {
+                Ok(address) => {
+                    println!("{address}");
+                    ExitCode::SUCCESS
+                }
+                Err(_) => fail(text.get("simple.restore.wrong")),
             }
         }
         ["stop"] => match ask(dir, &["quit"]) {

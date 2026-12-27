@@ -1,6 +1,8 @@
 #pragma once
 #include <QMainWindow>
+#include "switchbutton.h"
 #include <QMap>
+#include <QSet>
 #include <QProcess>
 #include <QTimer>
 class QNetworkAccessManager;
@@ -22,7 +24,7 @@ class QSystemTrayIcon;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage, RoomsPage };
+    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage, RoomsPage, OffersPage };
 
     MainWindow(const QString &dataDir, const QString &lang);
     ~MainWindow() override;
@@ -53,6 +55,7 @@ private slots:
     void showCode();
 
 private:
+    QString contactState(const Contact &c) const;
     QWidget *buildWelcome();
     QWidget *buildHome();
     QWidget *buildAdd();
@@ -61,11 +64,15 @@ private:
     QWidget *buildRestore();
     QWidget *buildSettings();
     QWidget *buildRooms();
+    QWidget *buildOffers();
     void refreshRooms();
     void applyTexts();
     void notify(const Note &note);
     void showError(QLabel *label, const Note &note);
     void openContact(int row);
+    void fillContacts();
+    static QString shortName(const QString &name, const QString &address);
+    bool favourite(const QString &address) const;
     void toggleBackground(bool on);
     void restoreAccount();
     QString nodeProgram() const;
@@ -93,11 +100,19 @@ private:
     QPushButton *roomsButton_, *start_, *restoreLink_, *copy_, *add_, *settings_, *backupNow_;
     QLabel *contactsTitle_;
     QListWidget *list_;
+    QLineEdit *search_;
+    QVector<int> rows_;
+    QPushButton *contactFavourite_, *contactMore_;
+    QWidget *contactMoreTile_;
     QListWidget *convs_;
-    QLineEdit *addAddress_, *addName_, *restoreCode_;
+    QLineEdit *addAddress_, *addName_, *addMessage_, *restoreCode_;
+    QWidget *expertTile_ = nullptr;
+    QLabel *statNames_[4], *statValues_[4];
+    QSet<QString> askedRequests_;
+    bool asking_ = false;
     QLabel *addError_, *addIpHint_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
-    QLabel *contactName_, *contactAddress_, *contactState_;
+    QLabel *contactName_, *contactShort_, *contactAddress_, *contactState_;
     QLineEdit *nickEdit_;
     QPushButton *contactRename_, *contactChat_, *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
     QLabel *nickLabel_, *nickHint_;
@@ -108,7 +123,7 @@ private:
     QPushButton *backupFile_, *restoreFile_, *sharesButton_;
     QLineEdit *sharesNeeded_, *sharesTotal_, *limitsEdit_, *unlinkEdit_;
     QLabel *limitsInfo_;
-    QPushButton *limitsSave_, *unlinkButton_;
+    QPushButton *limitsSave_, *limitsReset_, *unlinkButton_;
     QPushButton *backupCopy_, *backupDone_, *backupLater_;
     QLabel *settingsTitle_, *versionLabel_, *expertInfo_;
     QPushButton *settingsBackup_, *dynSave_, *pubSave_;
@@ -122,6 +137,11 @@ private:
     QComboBox *trustWho_;
     QCheckBox *trustRelay_, *trustGateway_;
     QPushButton *updFetch_, *updInstall_;
+    QLabel *ownTitle_, *ownHint_, *ownState_;
+    QLineEdit *ownSecret_, *ownFile_, *ownTarget_;
+    // What was shown and has to be confirmed by pressing the button again.
+    QString ownReplace_, restorePreviewed_;
+    QPushButton *ownChoose_, *ownGenerate_, *ownImport_, *ownReveal_, *ownAuthorize_;
     bool updBusy_ = false;
     QLabel *dynTitle_, *dynHint_, *dynResult_;
     QLineEdit *dynUrl_;
@@ -131,8 +151,15 @@ private:
     bool dynOk_ = false;
     void updateDynDns();
     void showDynResult();
-    QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
-    QCheckBox *relay_, *bridge_, *background_;
+    QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_, *roomHoursHint_;
+    QCheckBox *bridge_, *background_;
+    SwitchButton *relay_, *internet_, *proxy_;
+    QLabel *proxyHint_;
+    QWidget *proxyTile_;
+    QLabel *offersTitle_, *offersIntro_, *internetHint_, *programsTitle_, *programsHint_, *offersNote_;
+    QWidget *internetTile_, *programsTile_, *programsRows_;
+    QPushButton *offersButton_, *offersBack_;
+    void refreshOffers();
     QPushButton *expert_;
     bool expertOn_ = false;
     QWidget *svcPanel_;

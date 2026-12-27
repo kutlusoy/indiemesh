@@ -72,6 +72,8 @@ fn error_note(error: &EasyError) -> Note {
         EasyError::Short => "simple.error.short",
         EasyError::NotContact => "simple.error.not_contact",
         EasyError::Chat(_) => "simple.error.chat",
+        EasyError::Request(_) => "simple.error.request",
+        EasyError::NoRequest => "simple.error.no_request",
         EasyError::File(_) => "simple.error.file",
         EasyError::Room(im_app::room::RoomError::Invite) => "simple.error.invite",
         EasyError::Room(im_app::room::RoomError::Ended) => "simple.error.room_ended",
@@ -89,6 +91,8 @@ pub struct Row {
     pub online: bool,
     pub repair: bool,
     pub muted: bool,
+    /// Seconds since 1970 when the contact was last connected, if it is not now.
+    pub last_seen: Option<u64>,
 }
 
 /// Everything the home screen shows.
@@ -108,6 +112,8 @@ pub struct App {
     text: Text,
     screen: Screen,
     first_start: bool,
+    /// Set while the secret store did not take the secrets: when to try again.
+    secrets_retry: Option<std::time::Instant>,
 }
 
 fn now_ms() -> u64 {
@@ -138,6 +144,15 @@ impl App {
             None => Easy::start(identity, Settings::default()).map_err(node_error)?,
         };
         let mut easy = easy;
+        // Contact secrets live in the secret store when there is one; a state file from before
+        // holds them itself and is moved over by the save below.
+        let moved = store.load_secrets()?;
+        if let Some(record) = &moved {
+            easy.load_secrets(record)
+                .map_err(|_| io::Error::other("the shared secrets of the contacts are damaged"))?;
+        } else if store.save_secrets(&easy.secrets()) {
+            let _ = store.save_state(&easy.save_without_secrets());
+        }
         easy.set_file_dir(store.dir().join("files"))
             .map_err(|_| io::Error::other("files"))?;
         Ok(Self {
@@ -150,6 +165,7 @@ impl App {
                 Screen::Home
             },
             first_start,
+            secrets_retry: None,
         })
     }
 
@@ -190,7 +206,11 @@ impl App {
     /// Lets the node work. Call it regularly from the window loop.
     pub fn tick(&mut self, budget: Duration) -> Vec<im_app::Event> {
         let events = self.easy.poll(budget);
-        if self.easy.chat_changed() | self.easy.secrets_changed() {
+        let changed = self.easy.chat_changed() | self.easy.secrets_changed();
+        let retry = self
+            .secrets_retry
+            .is_some_and(|at| at.elapsed() >= Duration::from_secs(5));
+        if changed || retry {
             self.persist();
         }
         events
@@ -386,8 +406,27 @@ impl App {
         }
     }
 
-    fn persist(&self) {
-        let _ = self.store.save_state(&self.easy.save());
+    /// Saves the state. The secrets of contacts go to the secret store when there is one; where
+    /// that store already holds them it alone counts at the next start, so a failed write there is
+    /// no save: the state file does not take them over, nothing is confirmed to a sender, and the
+    /// write is tried again.
+    fn persist(&mut self) {
+        let in_vault = self.store.save_secrets(&self.easy.secrets());
+        let pending = !in_vault && self.store.secrets_in_vault();
+        let state = if in_vault || pending {
+            self.easy.save_without_secrets()
+        } else {
+            self.easy.save()
+        };
+        let saved = self.store.save_state(&state).is_ok();
+        if pending {
+            self.secrets_retry = Some(std::time::Instant::now());
+        } else {
+            self.secrets_retry = None;
+            if saved {
+                self.easy.confirm_saved();
+            }
+        }
     }
 
     pub fn home(&self) -> Home {
@@ -412,6 +451,37 @@ impl App {
             Ok(_) => {
                 self.persist();
                 Note::ok("simple.add.done").with("name", name.trim())
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    /// Adds a person and asks them with a first personal message to add this user back.
+    pub fn request_send(&mut self, address: &str, name: &str, message: &str) -> Note {
+        match self.easy.request_send(address, name, message) {
+            Ok(_) => {
+                self.persist();
+                Note::ok("simple.add.done").with("name", name.trim())
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn request_accept(&mut self, address: &str, name: &str) -> Note {
+        match self.easy.request_accept(address, name) {
+            Ok(_) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn request_decline(&mut self, address: &str) -> Note {
+        match self.easy.request_decline(address) {
+            Ok(_) => {
+                self.persist();
+                Note::ok("simple.done")
             }
             Err(error) => error_note(&error),
         }
@@ -500,6 +570,13 @@ impl App {
     /// Restores an account from a recovery code. The app has to be opened
     /// again afterwards (the node belongs to the old account).
     pub fn restore(store: &Store, code: &str) -> Note {
+        // `preview:CODE` only says which address the code opens; nothing is changed.
+        if let Some(code) = code.strip_prefix("preview:") {
+            return match Store::preview_identity(code) {
+                Ok(address) => Note::ok("simple.restore.preview").with("address", &address),
+                Err(_) => Note::error("simple.restore.wrong"),
+            };
+        }
         match store.restore_identity(code) {
             Ok(()) => Note::ok("simple.restore.done"),
             Err(RestoreError::Code) => Note::error("simple.restore.wrong"),
@@ -524,6 +601,7 @@ fn row(contact: Contact) -> Row {
         online: contact.online,
         repair: contact.repair,
         muted: contact.muted,
+        last_seen: contact.last_seen,
     }
 }
 

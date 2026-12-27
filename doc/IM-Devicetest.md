@@ -23,12 +23,16 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] 3.2 Add B from the list: a question "Add ...?" with the address appears; confirm. B is now a contact with a green status dot.
 - [ ] 3.3 On B, scan the QR code of A with the camera button. The address is filled in, confirm. A shows as online on both sides.
 - [ ] 3.4 Phone on mobile data, PC on cable: they do not find each other (expected). Enter the address by hand and connect with *Expert*: they connect only if one of them can be reached (note whether it worked).
+- [ ] 3.5b Two PCs on one network with IPv6 (a router with IPv6 off or a cable between them): they find each other even if the IPv4 broadcast is blocked (for example `ip addr` shows only `fe80::` addresses on the link).
 - [ ] 3.5 The PC window lists both phones as people nearby; add one, confirm.
+- [ ] 3.6 Empty lists: a new account shows a glyph, a hint and an "Add contact" button on Home and in Chats (Android).
+- [ ] 3.7 Last seen: close the link to a contact; the row changes from "Online" to "Last seen just now", later "5 min ago"; after a restart of the app the time is still there; a contact never connected says "Offline".
 
 ## 4. Chat and rooms
 
 - [ ] Send a text A to B and back. The text arrives within seconds, the sender sees it as delivered.
 - [ ] Switch B off (airplane mode), send two texts from A, switch B on: they arrive.
+- [ ] Ping: the bell makes the other phone sound, with the chat open, with the app in the background and with the screen off; with the notification volume at zero it stays silent (expected). A file offer from a contact makes a notification "Wants to send you a file".
 - [ ] Unread count shows on Home, on the contact and in the notification text; opening the chat clears it.
 - [ ] A stranger (not in the contact list) cannot write: a text from an unknown node is refused, no request appears.
 - [ ] Create a room on A for one hour, share the invite as text (copy and paste on B), join on B and on the PC. All three see each other's lines; leaving works.
@@ -50,6 +54,8 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] Split among friends with 2 of 3: restore on a spare phone with two shares in any order, then with one share (refused) and with a wrong share (refused).
 - [ ] Restore on a spare phone with the code, the file with the right password and with a wrong password (refused). The address after the restore is the old one, the app says the account is back.
 - [ ] After a restore, the old phone must not run at the same time; check that the text says so.
+- [ ] Address preview: pressing *Restore* once shows "This code opens the account ..." with the address and changes nothing; pressing it again with the same code restores. Compare the address with the old phone. Try shares from two different splits: the shown address is not yours, so you stop. Change one character of the code after the preview: the preview is shown again. Command line: `indiemesh restore-address CODE` prints the address.
+- [ ] Contact secrets in the secret store: pair two phones (QR code), chat, restart both apps and the phones; they still connect under the pairing without "pair again". Check on a PC that `state.bin` contains no pairing secret (it is in the keychain, Secret Service or DPAPI file); after a restore the contacts are gone together with their secrets.
 
 ## 7. Desktop
 
@@ -68,21 +74,31 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 ## 8. Expert
 
 - [ ] Expert mode asks for a confirmation. It lists neighbours and routes; with the third device in reach, the routes number goes up.
-- [ ] Limits show the defaults; saving a bad value (zero neighbours) is refused with a hint.
+- [ ] Limits show the defaults; saving a bad value (zero neighbours) is refused with a hint; "Restore defaults" puts the defaults back, also after a restart.
 - [ ] A remembered link can be forgotten.
 - [ ] Contact permissions: choose a contact, switch "May forward traffic for me" on, close the app and open it again: the switch is still on. Off again: the contact is not used as a relay.
 - [ ] Recent events: connect to a node, then see "connected to ..." at the top of the list; close the link on the other side and see "link closed".
-- [ ] Updates (PC with release keys in its build): the state shows `idle` with the version; with automatic updates off and an announcement in reach it shows the newer version and a button to fetch; Windows, macOS and Android show only the reminder, without the switch.
+- [ ] Updates (PC with an owner secret): the state shows `idle` with the version; with automatic updates off and an announcement in reach it shows the newer version and a button to fetch; Windows, macOS and Android show only the reminder, without the switch.
+- [ ] Owner secret: on Android and a PC, choose an image with "Choose file" and authorize it; restart the program and the secret is still there (Android: sealed under the device key, Windows: DPAPI, Linux: Secret Service, macOS: Keychain; the file `update.secret` of the flasher: on Windows only your account in its security tab).
+- [ ] Owner secret replace: with a secret stored, paste another into *Import secret* and press *Import*: a warning appears and nothing changes (the fingerprint stays); press *Import* again with the same text: the fingerprint changes. Change the text between the presses: the warning appears again.
+- [ ] Pairing is stable: pair two devices (PC and phone, and two phones over mobile data), then break the link at random moments (airplane mode during connecting, kill the app during a chat, power off one device, restart both). The next connection works at the first try and the pairing never asks to pair again; a backup of one side restored from before the last sessions still pairs (the secret never changes). A device that really lost the secret is shown as "pair again" and must pair in person.
+- [ ] Lost secret stays a neighbour: restore a backup on one phone (it loses its pairings) and bring it next to the other. The other phone shows the contact as "pair again", the two still see each other as neighbours and a third device can use either as a relay, but no chat text, file or room is sent between them (waiting texts stay waiting). Pair again in person: the waiting texts arrive.
+- [ ] Contact request: phone A picks the nearby phone B in Add, writes a personal message and adds. B shows a card with the name and the message on Home; Accept makes A a contact and the message the first line; the contact is shown as paired (no "pair again") after the two phones reconnect, and chat works both ways. Repeat with B declining (A shows the message as not delivered or delivered but gets no chat), and once with B only reachable over the air or through a relay (the request waits and arrives).
+- [ ] Phone book (Android): search finds by name and by short address; online contacts are listed first, favourites next, then A to Z; two contacts with the same name show different short addresses; a tap on a connection opens the contact page (a stranger opens Add with the address); Rename, Mute, Block and Remove sit under "More".
+- [ ] Contact request with power loss: switch B off right after Accept, before the app saved (or kill the app). After the restart A is not confirmed and sends the secret again; B ends as a protected contact with A. Pair A and B in person while a request is still pending: afterwards the personal secret stays and no old secret arrives.
+- [ ] Failed update offers: a device announcing an update that never delivers (a board with a bad image) is tried a few times, then ignored for an hour; the PC does not stay busy asking.
+- [ ] Versions: the connection list shows the version behind each neighbour (`v0.1.0`), also for a standalone board once it has linked.
 
 ## 8b. ESP32 boards and the flasher
 
 - [ ] The flasher (`indiemesh-flasher.exe`, `-linux`, `-macos`) opens, finds a plugged-in board (chip, flash size and port shown) and refuses a standalone node on a 2 MB board with a message.
 - [ ] Flash a board as standalone node, then as antenna; after it a PC with the desktop program finds the antenna. With a `relay.conf` beside the flasher (for example `neighbours = 6`) the window says the settings are written; a mistake in the file is named and nothing is written.
 - [ ] Two standalone boards 1 to 10 m apart: the status light changes from "no neighbour" to "neighbour"; a third board between them lights "relaying".
-- [ ] Updates over the air: with the release keys pinned, give a PC the signed manifest and image of the board kind (`update-carry`); a board nearby takes the update (auto update on in `relay.conf`), restarts on the new image and the light shows it is running; pulling the power during the transfer does not break the board (it starts the old image).
+- [ ] Updates over the air: flash a board with the update secret (the flasher made `update.secret`; auto update on), import the same secret into a PC program, give it the image of the board kind (`owner-authorize`); the board takes the update at once, restarts on the new image and the light shows it is running; its version in the connection list goes up; pulling the power during the transfer does not break the board (it starts the old image). A second board flashed with another secret does not take it. The same steps through the tile "Relay updates (owner)" on the Expert page of the phone and of the Qt program: make or import the secret, compare the fingerprint with the flasher, authorize.
+- [ ] Failure gate (every chip, production bootloader and partition table; the host model is `crates/im-relay/tests/failure.rs`): an image that hangs at start and one that crashes at start are replaced by the old image within a few restarts and not taken again; power cut during the write of the slot, and between the end of the write and the first start, leaves a board that starts on a good image; identity and settings are unchanged after each; with auto update off nothing is written and the board never restarts by itself.
 - [ ] Resume: pull the power of a board in the middle of an update transfer and power it again; at the next announcement the transfer does not start from the first chunk (it is clearly shorter) and ends on the new image.
 - [ ] Spreading: with two boards, only the first one in reach of the PC, the second one gets the update from the first one a few minutes after the first one restarted on the new image (it announces every 5 minutes and when a neighbour appears).
-- [ ] Measure and write down: free heap with 4 and with 8 neighbours, the time of one signature check, the current of a board that only listens (the numbers decide the default neighbour limit).
+- [ ] Measure and write down: free heap with 4 and with 8 neighbours, the time of one update tag check, the current of a board that only listens (the numbers decide the default neighbour limit).
 
 ## 9. Report
 

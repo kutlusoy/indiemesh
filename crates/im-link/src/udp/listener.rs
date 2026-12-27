@@ -11,6 +11,7 @@ use super::{
     stream::{Received, RecordStream},
     unix_ms, UdpError,
 };
+use crate::PskRules;
 use im_core::identity::{IdentityKey, PeerId};
 use im_session::open::FIRST_PSK_LEN;
 use im_session::{
@@ -24,7 +25,7 @@ use im_session::{
 };
 use std::{
     boxed::Box,
-    collections::{HashMap, HashSet},
+    collections::HashMap,
     io,
     net::{SocketAddr, UdpSocket},
     time::{Duration, Instant},
@@ -127,7 +128,7 @@ pub struct UdpListener {
     pending: usize,
     epoch: Instant,
     secrets: Vec<Psk>,
-    require: HashSet<PeerId>,
+    rules: PskRules,
     renewals: HashMap<PeerId, (Psk, Psk)>,
 }
 
@@ -152,16 +153,15 @@ impl UdpListener {
             pending: 0,
             epoch: Instant::now(),
             secrets: Vec::new(),
-            require: HashSet::new(),
+            rules: PskRules::default(),
             renewals: HashMap::new(),
         })
     }
 
-    /// The shared secrets initiators may name, and the contacts that are
-    /// served only under one. Set before each `poll`.
-    pub fn set_secrets(&mut self, secrets: Vec<Psk>, require: HashSet<PeerId>) {
-        self.secrets = secrets;
-        self.require = require;
+    /// Which shared secrets initiators may name and who may use which. Set before each `poll`.
+    pub fn set_rules(&mut self, rules: PskRules) {
+        self.secrets = rules.secrets();
+        self.rules = rules;
     }
 
     /// The secret a session just used and the one for next time, once, after
@@ -584,7 +584,7 @@ impl UdpListener {
         let peer = authenticated.peer();
         let used = authenticated.used_psk();
         let renewal = used.zip(authenticated.next_psk());
-        if used.is_none() && self.require.contains(&peer) {
+        if !self.rules.admits(peer, used) {
             return;
         }
         let replaces = self.by_peer.get(&peer).copied();

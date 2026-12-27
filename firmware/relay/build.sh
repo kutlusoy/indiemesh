@@ -12,6 +12,9 @@ cargo_home="${CARGO_HOME:-$HOME/.cargo}"
 sysroot="$(rustc --print sysroot)"
 export RUSTFLAGS="-C link-arg=-Tlinkall.x --remap-path-prefix=$here=/src --remap-path-prefix=$cargo_home=/cargo --remap-path-prefix=$sysroot=/rustc"
 export SOURCE_DATE_EPOCH="${SOURCE_DATE_EPOCH:-0}"
+# The version the board reports and compares updates by: VERSION as major*10000+minor*100+patch
+# (the same number the programs use).
+export IM_VERSION="${IM_VERSION:-$(awk -F. '{print $1*10000+$2*100+$3}' ../../VERSION)}"
 chips="esp32c2:riscv32imc esp32c3:riscv32imc esp32c5:riscv32imac esp32c6:riscv32imac esp32c61:riscv32imac"
 for entry in $chips; do
   chip="${entry%%:*}"

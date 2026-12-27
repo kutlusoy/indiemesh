@@ -5,6 +5,7 @@
 
 mod conf;
 mod flash;
+mod secret;
 
 use eframe::egui;
 use flash::{Board, Images};
@@ -27,9 +28,18 @@ struct App {
     images: Images,
     antenna: bool,
     sure: bool,
+    /// Keep the identity and settings that are on the board (an update); off is a factory reset.
+    keep: bool,
     ports: Vec<String>,
     checked: Instant,
     settings: Option<Result<conf::Parsed, String>>,
+    secret: secret::State,
+    auto: bool,
+    reveal: bool,
+    import: String,
+    replacing: bool,
+    ack: bool,
+    note: String,
 }
 
 fn settings_file() -> Option<std::path::PathBuf> {
@@ -50,14 +60,24 @@ impl App {
                 .and_then(|t| conf::parse(&t).map_err(|e| format!("relay.conf: {e}")))
         });
         let antenna = matches!(&settings, Some(Ok(p)) if p.antenna == Some(true));
+        let secret = secret::load(&secret::folder());
+        let auto = matches!(&settings, Some(Ok(p)) if p.record.auto_update);
         let mut app = Self {
             shared: Arc::default(),
             images: Images::beside_program(),
             antenna,
             sure: false,
+            keep: true,
             ports: Vec::new(),
             checked: Instant::now() - Duration::from_secs(10),
             settings,
+            secret,
+            auto,
+            reveal: false,
+            import: String::new(),
+            replacing: false,
+            ack: false,
+            note: String::new(),
         };
         app.look();
         app
@@ -100,11 +120,126 @@ impl App {
         });
     }
 
+    /// The settings of the file with the secret that is stored here. Without a secret the board
+    /// installs nothing, so the switch goes off with it.
+    fn record(&self, from: &im_relay::config::Record) -> im_relay::config::Record {
+        let mut r = from.clone();
+        r.secret = match &self.secret {
+            secret::State::Stored(k) => Some(*k),
+            _ => None,
+        };
+        r.auto_update = self.auto && r.secret.is_some();
+        r
+    }
+
+    fn store(&mut self, key: [u8; 32], replace: bool) {
+        let dir = secret::folder();
+        let done = if replace {
+            secret::replace(&dir, &key)
+        } else {
+            secret::create(&dir, &key)
+        };
+        self.note = match done {
+            Ok(()) => {
+                self.secret = secret::State::Stored(key);
+                self.import.clear();
+                self.reveal = false;
+                self.replacing = false;
+                self.ack = false;
+                String::new()
+            }
+            Err(e) => e,
+        };
+    }
+
+    fn secret_ui(&mut self, ui: &mut egui::Ui) {
+        ui.group(|ui| {
+            ui.set_width(ui.available_width());
+            ui.strong("Update secret (autonomous updates)");
+            match &self.secret {
+                secret::State::Stored(k) => {
+                    let k = *k;
+                    ui.label(format!("Stored. Fingerprint: {}", secret::fingerprint(&k)));
+                    ui.label(if self.reveal {
+                        secret::hex(&k)
+                    } else {
+                        "*".repeat(64)
+                    });
+                    ui.horizontal(|ui| {
+                        if ui.button(if self.reveal { "Hide" } else { "Reveal" }).clicked() {
+                            self.reveal = !self.reveal;
+                        }
+                        if ui.button("Copy").clicked() {
+                            ui.ctx().copy_text(secret::hex(&k));
+                        }
+                        if ui.button("Import / Replace").clicked() {
+                            self.replacing = !self.replacing;
+                        }
+                    });
+                    if self.replacing {
+                        ui.label("Changing the secret does not change the secret on relays that are already installed. For them to accept updates under the new secret you must reconfigure or flash every affected relay locally. Keep a safe copy of the current secret.");
+                        ui.checkbox(&mut self.ack, "I understand: boards already flashed keep the old secret.");
+                        ui.horizontal(|ui| {
+                            ui.text_edit_singleline(&mut self.import);
+                            let parsed = secret::parse(&self.import);
+                            if ui.add_enabled(self.ack && parsed.is_ok(), egui::Button::new("Replace with this")).clicked() {
+                                if let Ok(key) = parsed {
+                                    self.store(key, true);
+                                }
+                            }
+                            if ui.add_enabled(self.ack, egui::Button::new("Generate new")).clicked() {
+                                match secret::generate() {
+                                    Ok(key) => self.store(key, true),
+                                    Err(e) => self.note = e,
+                                }
+                            }
+                        });
+                    }
+                }
+                secret::State::Missing => {
+                    ui.label("No update secret configured. Boards flashed now install nothing by themselves. Back the secret up when you make it: a lost secret cannot be recovered.");
+                    ui.horizontal(|ui| {
+                        if ui.button("Generate").clicked() {
+                            match secret::generate() {
+                                Ok(key) => self.store(key, false),
+                                Err(e) => self.note = e,
+                            }
+                        }
+                        ui.text_edit_singleline(&mut self.import);
+                        let parsed = secret::parse(&self.import);
+                        if ui.add_enabled(parsed.is_ok(), egui::Button::new("Import")).clicked() {
+                            if let Ok(key) = parsed {
+                                self.store(key, false);
+                            }
+                        }
+                    });
+                }
+                secret::State::Broken(e) => {
+                    ui.colored_label(egui::Color32::LIGHT_RED, e);
+                    ui.label("Autonomous updates are off for boards flashed now. The file is not touched: repair or restore it.");
+                }
+            }
+            if !self.note.is_empty() {
+                ui.colored_label(egui::Color32::LIGHT_RED, &self.note);
+            }
+            ui.add_enabled(
+                matches!(self.secret, secret::State::Stored(_)),
+                egui::Checkbox::new(&mut self.auto, "Enable autonomous updates on the next board (default off)"),
+            );
+        });
+    }
+
     fn start(&mut self, board: Board) {
         let kind_antenna = self.antenna;
+        let keep = self.keep && !kind_antenna;
         let path = self.images.path(kind_antenna, &board.chip);
         let settings = match (&self.settings, kind_antenna) {
-            (Some(Ok(p)), false) => Some(p.record.encode().to_vec()),
+            (Some(Ok(p)), false) => Some(self.record(&p.record).encode().to_vec()),
+            (None, false) => Some(
+                self.record(&im_relay::config::Record::default())
+                    .encode()
+                    .to_vec(),
+            ),
             _ => None,
         };
         let shared = self.shared.clone();
@@ -114,7 +249,7 @@ impl App {
             s.done = 0;
             s.total = 0;
             s.finished = None;
-            s.message = "Erasing and writing. Do not unplug the board.".into();
+            s.message = "Writing. Do not unplug the board.".into();
         }
         std::thread::spawn(move || {
             let result = std::fs::read(&path)
@@ -127,7 +262,7 @@ impl App {
                         }
                         s.done = done as u32;
                     };
-                    flash::write(&board, &image, settings.as_deref(), &progress)
+                    flash::write(&board, &image, settings.as_deref(), keep, &progress)
                 });
             let mut s = shared.lock().unwrap();
             s.flashing = false;
@@ -206,6 +341,10 @@ impl eframe::App for App {
                     None => ui.label("Settings: the defaults (put a relay.conf beside this program to change them)."),
                 };
             }
+            if !self.antenna {
+                ui.add_space(6.0);
+                self.secret_ui(ui);
+            }
             ui.add_space(10.0);
             let problem = board.as_ref().and_then(|b| {
                 let have = self.images.available(self.antenna);
@@ -222,9 +361,20 @@ impl eframe::App for App {
             if let Some(p) = &problem {
                 ui.colored_label(egui::Color32::LIGHT_RED, p);
             }
+            if !self.antenna {
+                ui.checkbox(
+                    &mut self.keep,
+                    "Keep the address and the version floor that are on the board (untick for a factory reset)",
+                );
+            }
+            let keeping = self.keep && !self.antenna;
             ui.checkbox(
                 &mut self.sure,
-                "This erases everything on the board. It is the board I want to use.",
+                if keeping {
+                    "It is the board I want to use."
+                } else {
+                    "This erases everything on the board, also its address. It is the board I want to use."
+                },
             );
             ui.add_space(6.0);
             let ready = board.is_some() && problem.is_none() && self.sure && !flashing && !looking;
@@ -272,8 +422,8 @@ impl eframe::App for App {
 fn main() -> eframe::Result {
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
-            .with_inner_size([560.0, 420.0])
-            .with_min_inner_size([480.0, 380.0]),
+            .with_inner_size([600.0, 640.0])
+            .with_min_inner_size([520.0, 560.0]),
         ..Default::default()
     };
     eframe::run_native(
