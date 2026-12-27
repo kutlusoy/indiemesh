@@ -21,6 +21,7 @@ pub mod pieces;
 pub mod soft;
 #[cfg(feature = "std")]
 pub mod split;
+pub mod sx126x;
 
 use alloc::vec::Vec;
 #[cfg(feature = "std")]
