@@ -257,6 +257,9 @@ fn beaconing(
         let config = beacon::Config {
             port: mine,
             targets: vec![SocketAddr::new(LOCAL, other)],
+            // The IPv6 socket sits on port + 1: on a dual stack host it would take the port of the
+            // other test node and leave that one without beacons.
+            v6: false,
             ..beacon::Config::default()
         };
         let mut net = Net::start_with(&d, &mut app, LOCAL, None, config).unwrap();

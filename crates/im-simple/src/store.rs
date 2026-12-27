@@ -371,6 +371,12 @@ impl Store {
             && fs::write(&marker, b"").is_ok()
     }
 
+    /// True when the secret store holds the secrets of the contacts and is the one that counts at
+    /// the next start.
+    pub fn secrets_in_vault(&self) -> bool {
+        self.secrets.is_some() && self.dir.join(SECRETS_IN_VAULT).exists()
+    }
+
     pub fn load_state(&self) -> io::Result<Option<Vec<u8>>> {
         match fs::read(self.dir.join(STATE)) {
             Ok(bytes) => Ok(Some(bytes)),

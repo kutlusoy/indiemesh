@@ -1255,6 +1255,52 @@ mod routing {
         ));
     }
 
+    /// A failed routed dial under the secret is followed by one plain dial, a failed plain dial
+    /// by the secret again, and pairing again ends the fallback at once.
+    #[test]
+    fn the_routed_fallback_follows_every_dial_and_pairing_again_ends_it() {
+        let mut nodes = [1, 2, 3].map(|seed| Node::new(key(seed), Config::default()).unwrap());
+        {
+            let [a, b, c] = &mut nodes;
+            connect(a, b);
+            connect(b, c);
+        }
+        for node in &mut nodes {
+            node.enable_routing(fast()).unwrap();
+            node.accept_routed(|_| true);
+        }
+        let idc = nodes[2].peer_id();
+        let dest = nodes[2].dest_id();
+        nodes[0].set_psk(idc, [3; 32]);
+        let mut ready = false;
+        for _ in 0..3000 {
+            for node in &mut nodes {
+                node.poll(Duration::from_millis(3));
+            }
+            if nodes[0].connect_routed(dest, Some(idc)).is_ok() {
+                ready = true;
+                break;
+            }
+        }
+        assert!(ready);
+        assert_eq!(nodes[0].dialing.get(&dest), Some(&idc));
+        nodes[0].handshakes.remove(&dest);
+        nodes[0].routed_dial_ended(dest, false);
+        assert!(nodes[0].plain_next.contains(&idc));
+        assert!(nodes[0].secret_of(Some(idc)).is_none());
+        // The plain dial is noted as well; when it fails the secret is tried again.
+        nodes[0].connect_routed(dest, Some(idc)).unwrap();
+        assert_eq!(nodes[0].dialing.get(&dest), Some(&idc));
+        nodes[0].handshakes.remove(&dest);
+        nodes[0].routed_dial_ended(dest, false);
+        assert!(nodes[0].secret_of(Some(idc)).is_some());
+        // Pairing again after a failed dial restores protected dialing without a restart.
+        nodes[0].routed_dial_ended(dest, false);
+        nodes[0].plain_next.insert(idc);
+        nodes[0].set_psk(idc, [4; 32]);
+        assert_eq!(nodes[0].secret_of(Some(idc)), Some([4; 32]));
+    }
+
     #[test]
     fn a_session_is_established_although_the_preferred_relay_stops() {
         let mut nodes = [1, 2, 3, 4].map(|seed| Node::new(key(seed), Config::default()).unwrap());

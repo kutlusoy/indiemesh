@@ -423,6 +423,8 @@ impl Requests {
                 Event::PeerClosed(peer) => {
                     self.out.remove(peer);
                     self.inbound.retain(|c| c.peer() != *peer);
+                    self.sent_on.retain(|_, c| c.peer() != *peer);
+                    self.unconfirmed.retain(|(p, ..)| p != peer);
                 }
                 _ => {}
             }
@@ -582,19 +584,13 @@ impl Requests {
                     }
                     Ok(n) => {
                         if let Some(id) = decode_conflict(&buffer[..n]) {
-                            // The other side holds another secret: ours is withdrawn, the two
-                            // pair in person.
+                            // The other side holds another secret: the duty ends and the two pair
+                            // in person. Our secret stays: removing it would turn the contact
+                            // into one that needs none and open protected services.
                             if let Some(i) =
                                 self.owed.iter().position(|o| o.peer == peer && o.id == id)
                             {
-                                let o = self.owed.remove(i);
-                                let ours = node
-                                    .psk_state()
-                                    .into_iter()
-                                    .find_map(|(p, secret)| (p == peer).then_some(secret));
-                                if ours.is_some_and(|secret| tag_of(&secret, &o.id) == o.tag) {
-                                    node.remove_psk(peer);
-                                }
+                                self.owed.remove(i);
                                 self.dirty = true;
                             }
                         } else if let Some(id) = decode_ack(&buffer[..n]) {

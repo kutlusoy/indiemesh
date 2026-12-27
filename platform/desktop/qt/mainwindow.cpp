@@ -280,7 +280,6 @@ QWidget *MainWindow::buildHome() {
     contactsTitle_ = label();
     list_ = new QListWidget;
     search_ = new QLineEdit;
-    search_->setClearButtonEnabled(true);
     connect(search_, &QLineEdit::textChanged, this, [this] { fillContacts(); });
     convs_ = new QListWidget;
     add_ = new QPushButton;
@@ -1140,6 +1139,7 @@ void MainWindow::applyTexts() {
     contactsTitle_->setText(t("simple.contact.title"));
     search_->setPlaceholderText(t("simple.contacts.search"));
     contactMore_->setText(t("simple.contact.more"));
+    contactFavourite_->setText(t("simple.contact.favorite"));
     add_->setText(t("simple.home.add"));
     settings_->setText(t("simple.settings.title"));
     roomsButton_->setText(t("simple.room.rooms"));

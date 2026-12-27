@@ -624,6 +624,10 @@ impl Node {
         self.unpaired.contains(&peer)
     }
 
+    pub fn mark_psk_changed(&mut self) {
+        self.psk_changed = true;
+    }
+
     pub fn take_psk_changed(&mut self) -> bool {
         std::mem::take(&mut self.psk_changed)
     }
@@ -2168,7 +2172,8 @@ impl Node {
         }
         let psk = self.secret_of(expected);
         let (handshake, first) = Handshake::initiate(&self.identity, expected, psk, now)?;
-        if let (Some(peer), Some(_)) = (expected, psk) {
+        // Plain dials count as well: a failed plain dial puts the secret back in use.
+        if let Some(peer) = expected.filter(|p| self.psks.contains_key(p)) {
             self.dialing.insert(dest, peer);
         }
         self.handshakes.insert(dest, handshake);

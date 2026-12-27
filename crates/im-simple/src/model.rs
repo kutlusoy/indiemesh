@@ -112,6 +112,8 @@ pub struct App {
     text: Text,
     screen: Screen,
     first_start: bool,
+    /// Set while the secret store did not take the secrets: when to try again.
+    secrets_retry: Option<std::time::Instant>,
 }
 
 fn now_ms() -> u64 {
@@ -163,6 +165,7 @@ impl App {
                 Screen::Home
             },
             first_start,
+            secrets_retry: None,
         })
     }
 
@@ -203,7 +206,11 @@ impl App {
     /// Lets the node work. Call it regularly from the window loop.
     pub fn tick(&mut self, budget: Duration) -> Vec<im_app::Event> {
         let events = self.easy.poll(budget);
-        if self.easy.chat_changed() | self.easy.secrets_changed() {
+        let changed = self.easy.chat_changed() | self.easy.secrets_changed();
+        let retry = self
+            .secrets_retry
+            .is_some_and(|at| at.elapsed() >= Duration::from_secs(5));
+        if changed || retry {
             self.persist();
         }
         events
@@ -399,14 +406,26 @@ impl App {
         }
     }
 
+    /// Saves the state. The secrets of contacts go to the secret store when there is one; where
+    /// that store already holds them it alone counts at the next start, so a failed write there is
+    /// no save: the state file does not take them over, nothing is confirmed to a sender, and the
+    /// write is tried again.
     fn persist(&mut self) {
-        let state = if self.store.save_secrets(&self.easy.secrets()) {
+        let in_vault = self.store.save_secrets(&self.easy.secrets());
+        let pending = !in_vault && self.store.secrets_in_vault();
+        let state = if in_vault || pending {
             self.easy.save_without_secrets()
         } else {
             self.easy.save()
         };
-        if self.store.save_state(&state).is_ok() {
-            self.easy.confirm_saved();
+        let saved = self.store.save_state(&state).is_ok();
+        if pending {
+            self.secrets_retry = Some(std::time::Instant::now());
+        } else {
+            self.secrets_retry = None;
+            if saved {
+                self.easy.confirm_saved();
+            }
         }
     }
 

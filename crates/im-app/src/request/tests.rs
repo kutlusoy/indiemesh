@@ -44,6 +44,23 @@ fn line() -> [Side; 3] {
     sides
 }
 
+/// Like `line`, and a and c are neighbours too: sessions need no route and no fallback dial,
+/// so the tests do not depend on the clock.
+fn triangle() -> [Side; 3] {
+    let mut sides = [1, 2, 3].map(|seed| {
+        let node = Node::new(key(seed), Config::default()).unwrap();
+        let trust = TrustStore::new(node.peer_id());
+        Side {
+            node,
+            requests: Requests::new(),
+            trust,
+        }
+    });
+    let [a, _, c] = &mut sides;
+    join(&mut a.node, &mut c.node);
+    sides
+}
+
 fn run(sides: &mut [Side; 3], from: u64, rounds: u64, done: impl Fn(&[Side; 3]) -> bool) -> bool {
     for i in 0..rounds {
         for side in sides.iter_mut() {
@@ -149,7 +166,7 @@ fn senders_are_limited_and_the_inbox_is_bounded() {
 
 #[test]
 fn a_secret_nobody_asked_for_is_refused_and_a_held_secret_is_kept() {
-    let mut sides = line();
+    let mut sides = triangle();
     let (a, c) = (sides[0].node.peer_id(), sides[2].node.peer_id());
     // C sends a secret to A without a request of A: refused, nothing is stored.
     sides[2].trust.trust_verified(a, Caps::MESSAGE).unwrap();
@@ -161,7 +178,7 @@ fn a_secret_nobody_asked_for_is_refused_and_a_held_secret_is_kept() {
     run(&mut sides, 0, 300, |_| false);
     assert!(!sides[0].node.has_psk(c));
     // A asked C but already holds another secret for C: it stays, the answer is a conflict, and
-    // C withdraws the secret it made.
+    // C ends its duty but keeps the secret (removing it would free protected services).
     sides[0].node.set_psk(c, [1; 32]);
     let id = sides[0].requests.send(c, "hello", 100_000).unwrap();
     sides[2].node.remove_psk(a);
@@ -171,9 +188,9 @@ fn a_secret_nobody_asked_for_is_refused_and_a_held_secret_is_kept() {
         .grant(&mut sides[2].node, a, id, 100_000)
         .unwrap();
     assert!(sides[2].node.has_psk(a));
-    run(&mut sides, 100_000, 2000, |s| !s[2].node.has_psk(a));
+    run(&mut sides, 100_000, 300, |s| s[2].requests.owed.is_empty());
     assert_eq!(sides[0].node.psk_state(), vec![(c, [1; 32])]);
-    assert!(!sides[2].node.has_psk(a) && sides[2].requests.owed.is_empty());
+    assert!(sides[2].node.has_psk(a) && sides[2].requests.owed.is_empty());
     // The state keeps the debt, and an old state file without it still reads.
     let saved = sides[2].requests.save();
     assert!(Requests::restore(&saved).is_ok());
@@ -186,7 +203,7 @@ fn a_secret_nobody_asked_for_is_refused_and_a_held_secret_is_kept() {
 /// A secret is confirmed only once the receiver saved it: before, the sender keeps its duty.
 #[test]
 fn a_secret_is_confirmed_only_after_it_is_saved() {
-    let mut sides = line();
+    let mut sides = triangle();
     let (a, c) = (sides[0].node.peer_id(), sides[2].node.peer_id());
     sides[2].trust.trust_verified(a, Caps::MESSAGE).unwrap();
     sides[0].trust.trust_verified(c, Caps::MESSAGE).unwrap();
@@ -195,7 +212,7 @@ fn a_secret_is_confirmed_only_after_it_is_saved() {
         .requests
         .grant(&mut sides[2].node, a, id, 0)
         .unwrap();
-    assert!(run(&mut sides, 0, 1500, |s| s[0].node.has_psk(c)));
+    assert!(run(&mut sides, 0, 400, |s| s[0].node.has_psk(c)));
     run(&mut sides, 40_000, 100, |_| false);
     assert!(
         sides[2].requests.owed.iter().any(|o| o.peer == a),
@@ -239,7 +256,7 @@ fn manual_pairing_cancels_a_pending_secret() {
 /// Both sides asked each other at the same time: one secret is made, by the smaller identity.
 #[test]
 fn simultaneous_requests_make_one_secret() {
-    let mut sides = line();
+    let mut sides = triangle();
     let (a, c) = (sides[0].node.peer_id(), sides[2].node.peer_id());
     sides[0].trust.trust_verified(c, Caps::MESSAGE).unwrap();
     sides[2].trust.trust_verified(a, Caps::MESSAGE).unwrap();
@@ -295,7 +312,7 @@ fn the_request_service_stays_inside_its_limits() {
 /// secret again and the restarted receiver takes it in.
 #[test]
 fn a_secret_not_saved_before_a_restart_is_sent_again() {
-    let mut sides = line();
+    let mut sides = triangle();
     let (a, c) = (sides[0].node.peer_id(), sides[2].node.peer_id());
     sides[2].trust.trust_verified(a, Caps::MESSAGE).unwrap();
     sides[0].trust.trust_verified(c, Caps::MESSAGE).unwrap();
@@ -305,7 +322,7 @@ fn a_secret_not_saved_before_a_restart_is_sent_again() {
         .requests
         .grant(&mut sides[2].node, a, id, 0)
         .unwrap();
-    assert!(run(&mut sides, 0, 1500, |s| s[0].node.has_psk(c)));
+    assert!(run(&mut sides, 0, 400, |s| s[0].node.has_psk(c)));
     // A is gone before it saved anything and comes back with its old state.
     let node = Node::new(key(1), Config::default()).unwrap();
     sides[0] = Side {
@@ -317,19 +334,15 @@ fn a_secret_not_saved_before_a_restart_is_sent_again() {
             trust
         },
     };
-    let [a_side, b_side, _] = &mut sides;
-    let _ = b_side.node.close_peer(a);
-    join(&mut a_side.node, &mut b_side.node);
-    for side in &mut sides {
-        side.node.enable_routing(fast()).unwrap();
-        side.node.accept_routed(|_| true);
-    }
+    let [a_side, _, c_side] = &mut sides;
+    let _ = c_side.node.close_peer(a);
+    join(&mut a_side.node, &mut c_side.node);
     assert!(!sides[0].node.has_psk(c));
     assert!(sides[2].requests.owed.iter().any(|o| o.peer == a));
-    assert!(run(&mut sides, 200_000, 3000, |s| s[0].node.has_psk(c)));
+    assert!(run(&mut sides, 200_000, 400, |s| s[0].node.has_psk(c)));
     let [a_side, ..] = &mut sides;
     a_side.requests.confirm_saved(&mut a_side.node);
-    assert!(run(&mut sides, 500_000, 1500, |s| s[2]
+    assert!(run(&mut sides, 500_000, 400, |s| s[2]
         .requests
         .owed
         .is_empty()));
