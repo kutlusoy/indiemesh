@@ -65,7 +65,6 @@
     <string name="simple_expert_cancel" formatted="false">Отмена</string>
     <string name="simple_expert_off" formatted="false">Выйти из режима эксперта</string>
     <string name="expert_connect" formatted="false">Подключиться (хост:порт или udp:хост:порт, несколько через пробел)</string>
-    <string name="expert_expose" formatted="false">Предложить программу (имя и хост:порт)</string>
     <string name="expert_dial" formatted="false">Использовать программу (адрес, имя и порт)</string>
     <string name="expert_run" formatted="false">Выполнить</string>
     <string name="simple_version" formatted="false">Версия {version}</string>
@@ -178,7 +177,6 @@
     <string name="simple_limits_invalid" formatted="false">Эти числа не подходят. Используйте значения по умолчанию.</string>
     <string name="expert_limits" formatted="false">Лимиты: соседи, каналы на соседа, окно (байты), биты работы. По умолчанию: {defaults}</string>
     <string name="expert_links" formatted="false">Запомненные связи</string>
-    <string name="expert_unlink" formatted="false">Забыть связь (host:port)</string>
     <string name="expert_save" formatted="false">Сохранить</string>
     <string name="expert_defaults" formatted="false">Сбросить</string>
     <string name="simple_service_saved" formatted="false">Сохранено.</string>
@@ -249,13 +247,7 @@
     <string name="expert_owner_reveal" formatted="false">Показать секрет</string>
     <string name="expert_owner_file" formatted="false">Файл прошивки (путь)</string>
     <string name="expert_owner_choose" formatted="false">Выбрать файл</string>
-    <string name="expert_owner_target" formatted="false">Чип, плата, версия, например: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Разрешить и предложить</string>
-    <string name="expert_trust_title" formatted="false">Что контакты могут делать для вас</string>
-    <string name="expert_trust_hint" formatted="false">Решаете только вы, никого не уведомляют. Контакт всегда может писать вам.</string>
-    <string name="expert_trust_relay" formatted="false">Может пересылать мой трафик</string>
-    <string name="expert_trust_gateway" formatted="false">Может быть моим шлюзом в интернет</string>
-    <string name="expert_trust_none" formatted="false">Контактов пока нет.</string>
     <string name="expert_log_title" formatted="false">Последние события</string>
     <string name="expert_log_clear" formatted="false">Очистить</string>
     <string name="expert_log_empty" formatted="false">Пока ничего не было.</string>
@@ -276,7 +268,7 @@
     <string name="expert_connect_title" formatted="false">Подключиться по адресу</string>
     <string name="expert_connect_hint" formatted="false">Соединяет это устройство с другой группой сети через интернет или мобильные данные. Введите один или несколько IP-адресов или имён. Адрес без ответа остаётся в списке ниже и проверяется снова, пока кто-нибудь не ответит; затем он запоминается, а соседи сами обмениваются адресами.</string>
     <string name="expert_apps_title" formatted="false">Программы через сеть</string>
-    <string name="expert_apps_hint" formatted="false">Предложите программу этого устройства другим (имя и локальный хост:порт) или выведите программу другого человека на порт этого устройства (адрес, имя, порт). Интернет не нужен ни для того, ни для другого.</string>
+    <string name="expert_apps_hint" formatted="false">Показывает программу другого человека на порту этого устройства (адрес, имя, порт). Интернет не нужен. Программы этого устройства предлагаются выше, в разделе «Услуги, которые вы предлагаете».</string>
     <string name="expert_limits_title" formatted="false">Ограничения</string>
     <string name="expert_limits_hint" formatted="false">Сколько это устройство несёт для других. Меняйте, только если знаете зачем; значения по умолчанию подходят большинству устройств.</string>
     <string name="simple_dyndns_invalid" formatted="false">Адрес обновления должен начинаться с https://</string>
@@ -308,4 +300,17 @@
     <string name="simple_contacts_favorites" formatted="false">Избранное</string>
     <string name="simple_request_heading" formatted="false">Запросы контактов</string>
     <string name="simple_request_new" formatted="false">Новый запрос контакта</string>
+    <string name="expert_owner_exists_new" formatted="false">Секрет уже сохранён. Новый заменит его, а уже прошитые реле сохранят старый. Нажмите «Создать секрет» ещё раз, чтобы заменить.</string>
+    <string name="expert_owner_copied" formatted="false">Секрет скопирован.</string>
+    <string name="expert_owner_chip" formatted="false">Чип</string>
+    <string name="expert_owner_board" formatted="false">Плата</string>
+    <string name="expert_owner_version" formatted="false">Версия</string>
+    <string name="expert_owner_board_any" formatted="false">Любая плата</string>
+    <string name="simple_caps_title" formatted="false">Услуги для меня</string>
+    <string name="simple_caps_hint" formatted="false">Решаете только вы, никто об этом не узнает. Контакт всегда может писать вам.</string>
+    <string name="simple_caps_relay" formatted="false">Передавать мои сообщения</string>
+    <string name="simple_caps_relay_hint" formatted="false">Сообщения далёким людям могут идти через этот контакт.</string>
+    <string name="simple_caps_internet" formatted="false">Открыть мне доступ в интернет</string>
+    <string name="simple_caps_internet_hint" formatted="false">Мой трафик в интернет может выходить через этот контакт.</string>
+    <string name="expert_owner_tapcopy" formatted="false">Нажмите на секрет, чтобы скопировать.</string>
 </resources>

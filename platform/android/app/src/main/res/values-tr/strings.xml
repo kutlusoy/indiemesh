@@ -65,7 +65,6 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_expert_cancel" formatted="false">İptal</string>
     <string name="simple_expert_off" formatted="false">Uzman modundan çık</string>
     <string name="expert_connect" formatted="false">Bağlan (ana makine:port veya udp:ana makine:port, birden fazla boşlukla)</string>
-    <string name="expert_expose" formatted="false">Bir program sun (ad ve ana makine:port)</string>
     <string name="expert_dial" formatted="false">Bir program kullan (adres, ad ve port)</string>
     <string name="expert_run" formatted="false">Çalıştır</string>
     <string name="simple_version" formatted="false">Sürüm {version}</string>
@@ -178,7 +177,6 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_limits_invalid" formatted="false">Bu sayılar uygun değil. Gösterilen varsayılanları kullanın.</string>
     <string name="expert_limits" formatted="false">Sınırlar: komşu, komşu başına kanal, pencere (bayt), iş bitleri. Varsayılan: {defaults}</string>
     <string name="expert_links" formatted="false">Hatırlanan bağlantılar</string>
-    <string name="expert_unlink" formatted="false">Bağlantıyı unut (host:port)</string>
     <string name="expert_save" formatted="false">Kaydet</string>
     <string name="expert_defaults" formatted="false">Varsayılanlara dön</string>
     <string name="simple_service_saved" formatted="false">Kaydedildi.</string>
@@ -249,13 +247,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_owner_reveal" formatted="false">Sırrı göster</string>
     <string name="expert_owner_file" formatted="false">Yazılım dosyası (yol)</string>
     <string name="expert_owner_choose" formatted="false">Dosya seç</string>
-    <string name="expert_owner_target" formatted="false">Çip, kart, sürüm, örneğin: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Onayla ve sun</string>
-    <string name="expert_trust_title" formatted="false">Kişilerin senin için yapabilecekleri</string>
-    <string name="expert_trust_hint" formatted="false">Bunu yalnızca sen belirlersin, kimseye haber verilmez. Bir kişi her zaman sana mesaj yollayabilir.</string>
-    <string name="expert_trust_relay" formatted="false">Benim için trafiği iletebilir</string>
-    <string name="expert_trust_gateway" formatted="false">İnternete çıkış kapım olabilir</string>
-    <string name="expert_trust_none" formatted="false">Henüz kişi yok.</string>
     <string name="expert_log_title" formatted="false">Son olaylar</string>
     <string name="expert_log_clear" formatted="false">Temizle</string>
     <string name="expert_log_empty" formatted="false">Henüz bir şey olmadı.</string>
@@ -276,7 +268,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_connect_title" formatted="false">Adresle bağlan</string>
     <string name="expert_connect_hint" formatted="false">Bu cihazı internet veya mobil veri üzerinden başka bir ağ topluluğuna bağlar. Bir veya daha fazla IP adresi ya da ad girin. Yanıt vermeyen adres aşağıdaki listede kalır ve biri yanıt verene kadar yeniden denenir; sonra hatırlanır ve komşular adresleri kendiliğinden paylaşır.</string>
     <string name="expert_apps_title" formatted="false">Ağ üzerinden programlar</string>
-    <string name="expert_apps_hint" formatted="false">Bu cihazdaki bir programı başkalarına sunun (ad ve yerel ana makine:port) veya başka birinin programını bu cihazın bir portunda görünür kılın (adres, ad, port). İkisi için de internet gerekmez.</string>
+    <string name="expert_apps_hint" formatted="false">Başka birinin programını bu cihazın bir portunda gösterir (adres, ad, port). İnternet gerekmez. Bu cihazın programları yukarıda, Sunduğunuz hizmetler bölümünde sunulur.</string>
     <string name="expert_limits_title" formatted="false">Sınırlar</string>
     <string name="expert_limits_hint" formatted="false">Bu cihazın başkaları için ne kadar taşıdığı. Nedenini biliyorsanız değiştirin; varsayılanlar çoğu cihaza uyar.</string>
     <string name="simple_dyndns_invalid" formatted="false">Güncelleme adresi https:// ile başlamalıdır.</string>
@@ -308,4 +300,17 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_contacts_favorites" formatted="false">Favoriler</string>
     <string name="simple_request_heading" formatted="false">Kişi istekleri</string>
     <string name="simple_request_new" formatted="false">Yeni kişi isteği</string>
+    <string name="expert_owner_exists_new" formatted="false">Zaten kayıtlı bir sır var. Yenisi onun yerini alır, daha önce yazılmış röleler eskisini korur. Değiştirmek için Sır oluştur düğmesine bir kez daha basın.</string>
+    <string name="expert_owner_copied" formatted="false">Sır kopyalandı.</string>
+    <string name="expert_owner_chip" formatted="false">Çip</string>
+    <string name="expert_owner_board" formatted="false">Kart</string>
+    <string name="expert_owner_version" formatted="false">Sürüm</string>
+    <string name="expert_owner_board_any" formatted="false">Herhangi bir kart</string>
+    <string name="simple_caps_title" formatted="false">Benim için hizmetler</string>
+    <string name="simple_caps_hint" formatted="false">Bunu yalnızca siz belirlersiniz, kimseye haber verilmez. Bir kişi size her zaman mesaj gönderebilir.</string>
+    <string name="simple_caps_relay" formatted="false">Mesajlarımı ilet</string>
+    <string name="simple_caps_relay_hint" formatted="false">Uzaktaki kişilere giden mesajlar bu kişi üzerinden geçebilir.</string>
+    <string name="simple_caps_internet" formatted="false">İnterneti benim için aç</string>
+    <string name="simple_caps_internet_hint" formatted="false">İnternete giden trafiğim bu kişi üzerinden çıkabilir.</string>
+    <string name="expert_owner_tapcopy" formatted="false">Kopyalamak için sır üzerine dokunun.</string>
 </resources>

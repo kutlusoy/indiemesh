@@ -65,7 +65,6 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_expert_cancel" formatted="false">Cancel</string>
     <string name="simple_expert_off" formatted="false">Leave expert mode</string>
     <string name="expert_connect" formatted="false">Connect (host:port or udp:host:port, several separated by blanks)</string>
-    <string name="expert_expose" formatted="false">Offer a program (name and host:port)</string>
     <string name="expert_dial" formatted="false">Use a program (address, name and port)</string>
     <string name="expert_run" formatted="false">Run</string>
     <string name="simple_version" formatted="false">Version {version}</string>
@@ -178,7 +177,6 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_limits_invalid" formatted="false">These numbers do not fit. Use the defaults shown.</string>
     <string name="expert_limits" formatted="false">Limits: neighbours, channels per neighbour, window (bytes), work bits. Defaults: {defaults}</string>
     <string name="expert_links" formatted="false">Remembered links</string>
-    <string name="expert_unlink" formatted="false">Forget a link (host:port)</string>
     <string name="expert_save" formatted="false">Save</string>
     <string name="expert_defaults" formatted="false">Restore defaults</string>
     <string name="simple_service_saved" formatted="false">Saved.</string>
@@ -249,13 +247,7 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_owner_reveal" formatted="false">Show secret</string>
     <string name="expert_owner_file" formatted="false">Firmware file (path)</string>
     <string name="expert_owner_choose" formatted="false">Choose file</string>
-    <string name="expert_owner_target" formatted="false">Chip, board, version, for example: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Authorize and offer</string>
-    <string name="expert_trust_title" formatted="false">What contacts may do for you</string>
-    <string name="expert_trust_hint" formatted="false">Only you decide this, nobody is told. A contact can always send you messages.</string>
-    <string name="expert_trust_relay" formatted="false">May forward traffic for me</string>
-    <string name="expert_trust_gateway" formatted="false">May be my gateway to the internet</string>
-    <string name="expert_trust_none" formatted="false">No contacts yet.</string>
     <string name="expert_log_title" formatted="false">Recent events</string>
     <string name="expert_log_clear" formatted="false">Clear</string>
     <string name="expert_log_empty" formatted="false">Nothing happened yet.</string>
@@ -276,7 +268,7 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_connect_title" formatted="false">Connect by address</string>
     <string name="expert_connect_hint" formatted="false">Links this device to another mesh population over the internet or mobile data. Enter one or more IP addresses or names. An address that does not answer stays on the list below and is tried again until somebody does; then it is remembered and the neighbours exchange addresses by themselves.</string>
     <string name="expert_apps_title" formatted="false">Programs over the mesh</string>
-    <string name="expert_apps_hint" formatted="false">Offer a program of this device to others (name and local host:port), or make the program of another person appear on a port of this device (address, name, port). No internet is needed for either.</string>
+    <string name="expert_apps_hint" formatted="false">Make the program of another person appear on a port of this device (address, name, port). No internet is needed. Programs of this device are offered above, under Services you offer.</string>
     <string name="expert_limits_title" formatted="false">Limits</string>
     <string name="expert_limits_hint" formatted="false">How much this device carries for others. Change them only if you know why; the defaults suit most devices.</string>
     <string name="simple_dyndns_invalid" formatted="false">The update address must start with https://</string>
@@ -308,4 +300,17 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_contacts_favorites" formatted="false">Favourites</string>
     <string name="simple_request_heading" formatted="false">Contact requests</string>
     <string name="simple_request_new" formatted="false">New contact request</string>
+    <string name="expert_owner_exists_new" formatted="false">A secret is already stored. A new one replaces it, and relays that were flashed keep the old one. Press Make secret again to replace it.</string>
+    <string name="expert_owner_copied" formatted="false">Secret copied.</string>
+    <string name="expert_owner_chip" formatted="false">Chip</string>
+    <string name="expert_owner_board" formatted="false">Board</string>
+    <string name="expert_owner_version" formatted="false">Version</string>
+    <string name="expert_owner_board_any" formatted="false">Any board</string>
+    <string name="simple_caps_title" formatted="false">Services for me</string>
+    <string name="simple_caps_hint" formatted="false">Only you decide this, nobody is told. A contact can always send you messages.</string>
+    <string name="simple_caps_relay" formatted="false">Pass on my messages</string>
+    <string name="simple_caps_relay_hint" formatted="false">Messages to people far away may travel through this contact.</string>
+    <string name="simple_caps_internet" formatted="false">Open the internet for me</string>
+    <string name="simple_caps_internet_hint" formatted="false">My traffic to the internet may leave through this contact.</string>
+    <string name="expert_owner_tapcopy" formatted="false">Tap the secret to copy it.</string>
 </resources>

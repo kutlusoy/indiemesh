@@ -141,8 +141,12 @@ pub trait Dialer {
     fn owner_reveal(&self) -> Option<String> {
         None
     }
-    /// Makes the owner secret (`owner-secret-new`); a stored one is never replaced this way.
-    fn owner_generate(&mut self) -> Note {
+    /// The kinds of device and the version the owner can authorize an image for.
+    fn owner_options(&self) -> (Vec<&'static str>, String) {
+        (Vec::new(), String::new())
+    }
+    /// Makes the owner secret (`owner-secret-new`); a stored one is replaced only with `replace`.
+    fn owner_generate(&mut self, _replace: bool) -> Note {
         Note::failure("simple.bridge.failed")
     }
     /// Stores a secret given as 64 hexadecimal digits (`owner-secret-import HEX [replace]`); a
@@ -186,6 +190,14 @@ pub trait Dialer {
     /// The addresses remembered for reconnecting (expert: links).
     fn links(&self) -> Vec<String> {
         Vec::new()
+    }
+    /// Whether a remembered address is switched off (kept, not dialled).
+    fn link_paused(&self, _target: &str) -> bool {
+        false
+    }
+    /// Switches a remembered address on or off.
+    fn link_enable(&mut self, _target: &str, _on: bool) -> bool {
+        false
     }
     /// Forgets one remembered address.
     fn unlink(&mut self, _target: &str) -> bool {
@@ -264,7 +276,16 @@ pub fn run(
             Some(hex) => format!("ok\nsecret\t{hex}\n"),
             None => err("simple.error.retry"),
         },
-        ("owner-secret-new", []) => note(&net.owner_generate()),
+        ("owner-secret-new", []) => note(&net.owner_generate(false)),
+        ("owner-secret-new", ["replace"]) => note(&net.owner_generate(true)),
+        ("owner-options", []) => {
+            let (targets, version) = net.owner_options();
+            let mut out = format!("ok\nversion\t{version}\n");
+            for target in targets {
+                out.push_str(&format!("target\t{target}\n"));
+            }
+            out
+        }
         ("owner-secret-import", [hex]) => note(&net.owner_import(hex, false)),
         ("owner-secret-import", [hex, "replace"]) => note(&net.owner_import(hex, true)),
         ("owner-authorize", [file, target, board, version]) => {
@@ -329,9 +350,19 @@ pub fn run(
         ("links", []) => {
             let mut out = String::from("ok\n");
             for link in net.links() {
-                out.push_str(&format!("link\t{link}\n"));
+                out.push_str(&format!(
+                    "link\t{link}\t{}\n",
+                    u8::from(!net.link_paused(&link))
+                ));
             }
             out
+        }
+        ("link-enable", [target, on]) => {
+            if net.link_enable(target, *on == "1") {
+                "ok\tsimple.done\n".to_owned()
+            } else {
+                err("simple.error.retry")
+            }
         }
         ("unlink", [target]) => {
             if net.unlink(target) {
@@ -410,10 +441,13 @@ pub fn run(
             net.clear_log();
             "ok\n".to_owned()
         }
-        ("trust", []) => {
+        ("trust", rest) if rest.len() <= 1 => {
             let mut out = String::from("ok\n");
             for c in app.easy().contacts().iter().filter(|c| !c.blocked) {
                 let text = im_app::easy::host_text(&c.address);
+                if rest.first().is_some_and(|only| *only != text) {
+                    continue;
+                }
                 if let Ok((relay, gateway)) = app.easy().contact_caps(&text) {
                     out.push_str(&format!(
                         "contact\t{text}\t{}\t{}\t{}\n",
@@ -863,6 +897,9 @@ mod tests {
             assert!(row.ends_with("\t0\t0"));
             assert!(ask("trust-set", &[&address, "1", "0"], &mut quit).starts_with("ok"));
             assert!(ask("trust", &[], &mut quit).contains("\t1\t0\n"));
+            // One contact only, for its own page.
+            assert_eq!(ask("trust", &[&address], &mut quit).lines().count(), 2);
+            assert_eq!(ask("trust", &["nobody.indie"], &mut quit), "ok\n");
         }
         assert_eq!(ask("log", &[], &mut quit), "ok\n");
         assert!(is_endpoint("1.2.3.4") && is_endpoint("[::1]:5") && !is_endpoint("abc.indie"));

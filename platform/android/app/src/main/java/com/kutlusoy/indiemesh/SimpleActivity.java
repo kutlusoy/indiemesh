@@ -19,7 +19,6 @@ import android.text.InputType;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.Button;
-import android.widget.CheckBox;
 import android.widget.EditText;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
@@ -1130,13 +1129,15 @@ public final class SimpleActivity extends Activity {
                 shown.sort((x, y) -> x[0].compareToIgnoreCase(y[0]));
                 java.util.Set<String> loved = favourites();
                 String[] groups = {"online", "favourites", "all"};
+                // A contact stands in one place only: the first group it belongs to.
+                java.util.Set<String> placed = new java.util.HashSet<>();
                 for (String group : groups) {
                     String lastLetter = "";
                     boolean first = true;
                     for (String[] entry : shown) {
                         boolean in = group.equals("all") || (group.equals("online") ? entry[3].equals("1")
                                 : loved.contains(entry[1]));
-                        if (!in) continue;
+                        if (!in || !placed.add(entry[1])) continue;
                         if (group.equals("all")) {
                             String letter = entry[0].isEmpty() ? "#" : entry[0].substring(0, 1).toUpperCase(java.util.Locale.ROOT);
                             if (!letter.equals(lastLetter)) {
@@ -1148,7 +1149,8 @@ public final class SimpleActivity extends Activity {
                                     : t("simple.contacts.favorites"));
                             first = false;
                         }
-                        contactRow(contacts, entry[0], entry[2], shortName(entry[0], entry[1]), v -> {
+                        contactRow(contacts, entry[0], entry[2], shortName(entry[0], entry[1]),
+                                entry[3].equals("1"), v -> {
                             contactName = entry[0];
                             contactAddress = entry[1];
                             show(Screen.CONTACT);
@@ -1394,12 +1396,31 @@ public final class SimpleActivity extends Activity {
     /** A list row: round avatar with the initial, the name, a second line and the short address. */
     private void contactRow(LinearLayout list, String name, String state, String shortForm,
             View.OnClickListener action) {
+        contactRow(list, name, state, shortForm, false, action);
+    }
+
+    /** A contact; `online` puts a green dot on the picture. */
+    private void contactRow(LinearLayout list, String name, String state, String shortForm,
+            boolean online, View.OnClickListener action) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
         row.setBackground(rounded(card(), line(), 14));
         row.setOnClickListener(action);
-        row.addView(avatar(name, 18), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        android.widget.FrameLayout face = new android.widget.FrameLayout(this);
+        face.addView(avatar(name, 18), new android.widget.FrameLayout.LayoutParams(dp(44), dp(44)));
+        if (online) {
+            View dot = new View(this);
+            GradientDrawable green = new GradientDrawable();
+            green.setShape(GradientDrawable.OVAL);
+            green.setColor(Color.parseColor("#2EB872"));
+            green.setStroke(dp(2), card());
+            dot.setBackground(green);
+            android.widget.FrameLayout.LayoutParams at = new android.widget.FrameLayout.LayoutParams(dp(14), dp(14));
+            at.gravity = Gravity.BOTTOM | Gravity.END;
+            face.addView(dot, at);
+        }
+        row.addView(face, new LinearLayout.LayoutParams(dp(44), dp(44)));
         LinearLayout words = new LinearLayout(this);
         words.setOrientation(LinearLayout.VERTICAL);
         words.setPadding(dp(12), 0, 0, 0);
@@ -1550,10 +1571,12 @@ public final class SimpleActivity extends Activity {
             prefs().edit().putStringSet("favorites", set).apply();
             show(Screen.CONTACT);
         });
-        LinearLayout more = section(page);
+        LinearLayout more = new LinearLayout(this);
+        more.setOrientation(LinearLayout.VERTICAL);
         more.setVisibility(View.GONE);
         button(actions, t("simple.contact.more"), v ->
                 more.setVisibility(more.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
+        actions.addView(more, new LinearLayout.LayoutParams(-1, -2));
         button(more, t("simple.contact.rename"), v -> {
             EditText rename = new EditText(this);
             rename.setSingleLine(true);
@@ -1574,6 +1597,12 @@ public final class SimpleActivity extends Activity {
         });
         Button toggle = button(more, "", v -> { });
         Button mute = button(more, "", v -> { });
+        fieldHeading(more, t("simple.caps.title"));
+        hint(more, t("simple.caps.hint"));
+        android.widget.Switch capRelay = toggle(more, t("simple.caps.relay"), t("simple.caps.relay.hint"));
+        android.widget.Switch capInternet = toggle(more, t("simple.caps.internet"), t("simple.caps.internet.hint"));
+        capRelay.setEnabled(false);
+        capInternet.setEnabled(false);
         Button remove = button(more, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
                 .setPositiveButton(t("simple.contact.remove"), (d, w) ->
@@ -1581,6 +1610,22 @@ public final class SimpleActivity extends Activity {
                 .setNegativeButton(t("simple.expert.cancel"), null).show());
         remove.setTextColor(Color.parseColor("#D64545"));
         setScreen(scroll(page));
+        ask(() -> SimpleHost.get().ask("trust", contactAddress), answer -> {
+            if (answer == null || screen != Screen.CONTACT) return;
+            for (String[] l : answer.lines) {
+                if (l.length < 5 || !l[0].equals("contact")) continue;
+                capRelay.setChecked(l[3].equals("1"));
+                capInternet.setChecked(l[4].equals("1"));
+                capRelay.setEnabled(true);
+                capInternet.setEnabled(true);
+                android.widget.CompoundButton.OnCheckedChangeListener save = (b, on) -> ask(
+                        () -> SimpleHost.get().ask("trust-set", contactAddress,
+                                capRelay.isChecked() ? "1" : "0", capInternet.isChecked() ? "1" : "0"),
+                        a -> { if (a == null || !a.ok) note(a); });
+                capRelay.setOnCheckedChangeListener(save);
+                capInternet.setOnCheckedChangeListener(save);
+            }
+        });
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.CONTACT) return;
             boolean blocked = false;
@@ -2275,8 +2320,8 @@ public final class SimpleActivity extends Activity {
         });
         LinearLayout network = section(page);
         button(network, t("simple.offers.title"), v -> show(Screen.OFFERS));
-        CheckBox bridge = check(network, t("simple.settings.bridge"));
-        CheckBox background = check(network, t("simple.settings.background"));
+        android.widget.Switch bridge = check(network, t("simple.settings.bridge"));
+        android.widget.Switch background = check(network, t("simple.settings.background"));
         hint(network, t("simple.settings.background.hint"));
         android.os.PowerManager power = (android.os.PowerManager) getSystemService(POWER_SERVICE);
         if (power != null && !power.isIgnoringBatteryOptimizations(getPackageName())) {
@@ -2290,18 +2335,18 @@ public final class SimpleActivity extends Activity {
             });
             hint(network, t("simple.settings.battery.hint"));
         }
-        CheckBox guard = check(network, t("simple.settings.guard"));
+        android.widget.Switch guard = check(network, t("simple.settings.guard"));
         hint(network, t("simple.settings.guard.hint"));
         guard.setChecked(prefs().getBoolean("guard", true));
         guard.setOnCheckedChangeListener((b, on) -> {
             prefs().edit().putBoolean("guard", on).apply();
             if (!on) SimpleHost.get().setBatteryPaused(false);
         });
-        CheckBox wifiOnly = check(network, t("simple.settings.wifi"));
+        android.widget.Switch wifiOnly = check(network, t("simple.settings.wifi"));
         hint(network, t("simple.settings.wifi.hint"));
         wifiOnly.setChecked(prefs().getBoolean("wifi_only", false));
         wifiOnly.setOnCheckedChangeListener((b, on) -> prefs().edit().putBoolean("wifi_only", on).apply());
-        CheckBox awake = check(network, t("simple.settings.awake"));
+        android.widget.Switch awake = check(network, t("simple.settings.awake"));
         hint(network, t("simple.settings.awake.hint"));
         awake.setChecked(prefs().getBoolean("awake", false));
         awake.setOnCheckedChangeListener((b, on) -> prefs().edit().putBoolean("awake", on).apply());
@@ -2381,28 +2426,14 @@ public final class SimpleActivity extends Activity {
                 show(Screen.EXPERT);
             });
         }), true);
-        TextView links = text(by, "");
-        links.setTypeface(android.graphics.Typeface.MONOSPACE);
-        links.setTextSize(12);
-        EditText unlink = field(by, t("expert.unlink"), false);
-        button(by, t("expert.run"), v -> {
-            String target = unlink.getText().toString().trim();
-            ask(() -> SimpleHost.get().ask("unlink", target), a -> {
-                note(a);
-                show(Screen.EXPERT);
-            });
-        });
+        LinearLayout links = new LinearLayout(this);
+        links.setOrientation(LinearLayout.VERTICAL);
+        by.addView(links);
 
         publicSection(tile(page));
         dyndnsSection(tile(page));
         servicesSection(tile(page));
         LinearLayout apps = tile(page, "expert.apps.title", "expert.apps.hint");
-        EditText expose = field(apps, t("expert.expose"), false);
-        button(apps, t("expert.run"), v -> {
-            String[] parts = expose.getText().toString().trim().split("\\s+");
-            if (parts.length != 2) return;
-            ask(() -> SimpleHost.get().ask("expose", parts[0], parts[1]), this::note);
-        });
         EditText dial = field(apps, t("expert.dial"), false);
         button(apps, t("expert.run"), v -> {
             String[] parts = dial.getText().toString().trim().split("\\s+");
@@ -2412,7 +2443,6 @@ public final class SimpleActivity extends Activity {
         socksSection(tile(page));
         updateSection(tile(page));
         ownerSection(tile(page));
-        trustSection(tile(page));
 
         LinearLayout limitsTile = tile(page, "expert.limits.title", "expert.limits.hint");
         TextView limitsInfo = text(limitsTile, "");
@@ -2449,9 +2479,38 @@ public final class SimpleActivity extends Activity {
         });
         ask(() -> SimpleHost.get().ask("links"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
-            StringBuilder out = new StringBuilder(t("expert.links")).append('\n');
-            for (String[] line : answer.lines) if (line.length >= 2 && line[0].equals("link")) out.append(line[1]).append('\n');
-            links.setText(out.toString());
+            boolean heading = true;
+            for (String[] line : answer.lines) {
+                if (line.length < 3 || !line[0].equals("link")) continue;
+                if (heading) {
+                    fieldHeading(links, t("expert.links"));
+                    heading = false;
+                }
+                final String target = line[1];
+                LinearLayout row = new LinearLayout(this);
+                row.setGravity(Gravity.CENTER_VERTICAL);
+                android.widget.Switch on = new android.widget.Switch(this);
+                on.setText(target);
+                on.setTextColor(ink());
+                on.setTextSize(14);
+                on.setTypeface(android.graphics.Typeface.MONOSPACE);
+                on.setChecked(line[2].equals("1"));
+                on.setOnCheckedChangeListener((b, enabled) -> ask(
+                        () -> SimpleHost.get().ask("link-enable", target, enabled ? "1" : "0"), a -> {
+                            if (a == null || !a.ok) b.setChecked(!enabled);
+                        }));
+                row.addView(on, new LinearLayout.LayoutParams(0, -2, 1));
+                TextView remove = new TextView(this);
+                remove.setText(t("simple.contact.remove"));
+                remove.setTextColor(Color.parseColor("#D64545"));
+                remove.setPadding(dp(12), dp(10), dp(4), dp(10));
+                remove.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("unlink", target), a -> {
+                    note(a);
+                    show(Screen.EXPERT);
+                }));
+                row.addView(remove, new LinearLayout.LayoutParams(-2, -2));
+                links.addView(row, new LinearLayout.LayoutParams(-1, -2));
+            }
         });
         ask(() -> SimpleHost.get().ask("network"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;
@@ -2562,65 +2621,11 @@ public final class SimpleActivity extends Activity {
         });
     }
 
-    /** What each contact may do for this user besides messages (expert): relay, gateway. */
-    private void trustSection(LinearLayout page) {
-        title(page, t("expert.trust.title"));
-        hint(page, t("expert.trust.hint"));
-        android.widget.Spinner who = new android.widget.Spinner(this);
-        page.addView(who);
-        CheckBox relayBox = check(page, t("expert.trust.relay"));
-        CheckBox gatewayBox = check(page, t("expert.trust.gateway"));
-        java.util.List<String[]> people = new java.util.ArrayList<>();
-        boolean[] busy = {true};
-        Runnable save = () -> {
-            int at = who.getSelectedItemPosition();
-            if (busy[0] || at < 0 || at >= people.size()) return;
-            String[] one = people.get(at);
-            one[2] = relayBox.isChecked() ? "1" : "0";
-            one[3] = gatewayBox.isChecked() ? "1" : "0";
-            ask(() -> SimpleHost.get().ask("trust-set", one[0], one[2], one[3]), this::note);
-        };
-        relayBox.setOnCheckedChangeListener((b, on) -> save.run());
-        gatewayBox.setOnCheckedChangeListener((b, on) -> save.run());
-        who.setOnItemSelectedListener(new android.widget.AdapterView.OnItemSelectedListener() {
-            @Override public void onItemSelected(android.widget.AdapterView<?> parent, View view, int position, long id) {
-                if (position < 0 || position >= people.size()) return;
-                busy[0] = true;
-                relayBox.setChecked("1".equals(people.get(position)[2]));
-                gatewayBox.setChecked("1".equals(people.get(position)[3]));
-                busy[0] = false;
-            }
-            @Override public void onNothingSelected(android.widget.AdapterView<?> parent) { }
-        });
-        ask(() -> SimpleHost.get().ask("trust"), answer -> {
-            if (answer == null || screen != Screen.EXPERT) return;
-            java.util.List<String> names = new java.util.ArrayList<>();
-            for (String[] l : answer.lines) {
-                if (l.length == 5 && "contact".equals(l[0])) {
-                    people.add(new String[] {l[1], l[2], l[3], l[4]});
-                    names.add(l[2].isEmpty() ? l[1] : l[2]);
-                }
-            }
-            who.setAdapter(new android.widget.ArrayAdapter<>(this, android.R.layout.simple_spinner_dropdown_item, names));
-            boolean any = !people.isEmpty();
-            who.setEnabled(any);
-            relayBox.setEnabled(any);
-            gatewayBox.setEnabled(any);
-            busy[0] = false;
-            if (any) {
-                busy[0] = true;
-                relayBox.setChecked("1".equals(people.get(0)[2]));
-                gatewayBox.setChecked("1".equals(people.get(0)[3]));
-                busy[0] = false;
-            }
-        });
-    }
-
     /** Signed updates of this program from neighbours (expert): automatic or reported only. */
     private void updateSection(LinearLayout page) {
         title(page, t("expert.update.title"));
         hint(page, t("expert.update.hint"));
-        CheckBox autoBox = check(page, t("expert.update.auto"));
+        android.widget.Switch autoBox = check(page, t("expert.update.auto"));
         TextView updateState = text(page, "");
         updateState.setTextColor(muted());
         Button fetchNow = button(page, t("expert.update.approve"), v ->
@@ -2670,9 +2675,17 @@ public final class SimpleActivity extends Activity {
             state.setText(fp == null || fp.isEmpty() ? t("expert.owner.none") : t("expert.owner.secret") + " " + fp);
         });
         refresh.run();
-        style(button(page, t("expert.owner.generate"), v ->
-                ask(() -> SimpleHost.get().ask("owner-secret-new"), answer -> { note(answer); refresh.run(); })), true);
-        // A stored secret is replaced only after a second press with the same text.
+        // A stored secret is replaced only after a second press of the same button.
+        final boolean[] making = {false};
+        style(button(page, t("expert.owner.generate"), v -> {
+            final boolean replace = making[0];
+            ask(() -> replace ? SimpleHost.get().ask("owner-secret-new", "replace")
+                    : SimpleHost.get().ask("owner-secret-new"), answer -> {
+                making[0] = answer != null && !answer.ok && "expert.owner.exists.new".equals(answer.key);
+                note(answer);
+                refresh.run();
+            });
+        }), true);
         final String[] replacing = {""};
         style(button(page, t("expert.owner.import"), v -> {
             String hex = secret.getText().toString().trim();
@@ -2691,7 +2704,15 @@ public final class SimpleActivity extends Activity {
         }), false);
         style(button(page, t("expert.owner.reveal"), v ->
                 ask(() -> SimpleHost.get().ask("owner-secret-reveal"), answer -> {
-                    if (answer != null) state.setText(t("expert.owner.reveal") + ": " + answer.field("secret"));
+                    if (answer == null) return;
+                    String hex = answer.field("secret");
+                    state.setText(t("expert.owner.reveal") + ": " + hex + "\n" + t("expert.owner.tapcopy"));
+                    state.setTextIsSelectable(false);
+                    state.setOnClickListener(x -> {
+                        copy(hex);
+                        android.widget.Toast.makeText(this, t("expert.owner.copied"),
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    });
                 })), false);
         EditText file = field(page, t("expert.owner.file"), false);
         ownerFile = file;
@@ -2701,13 +2722,48 @@ public final class SimpleActivity extends Activity {
             pick.setType("*/*");
             startActivityForResult(pick, OWNER_FILE);
         }), false);
-        EditText target = field(page, t("expert.owner.target"), false);
+        java.util.List<String> chips = new java.util.ArrayList<>();
+        java.util.List<String> boards = new java.util.ArrayList<>();
+        java.util.List<String> versions = new java.util.ArrayList<>();
+        boards.add(t("expert.owner.board.any"));
+        android.widget.Spinner chip = dropdown(page, t("expert.owner.chip"), chips);
+        android.widget.Spinner board = dropdown(page, t("expert.owner.board"), boards);
+        android.widget.Spinner version = dropdown(page, t("expert.owner.version"), versions);
+        ask(() -> SimpleHost.get().ask("owner-options"), answer -> {
+            if (answer == null || screen != Screen.EXPERT) return;
+            for (String[] l : answer.lines) {
+                if (l.length >= 2 && l[0].equals("target")) chips.add(l[1]);
+                if (l.length >= 2 && l[0].equals("version")) versions.add(l[1]);
+            }
+            ((android.widget.BaseAdapter) chip.getAdapter()).notifyDataSetChanged();
+            ((android.widget.BaseAdapter) version.getAdapter()).notifyDataSetChanged();
+        });
         style(button(page, t("expert.owner.authorize"), v -> {
-            String[] parts = target.getText().toString().trim().split("\\s+");
-            if (parts.length != 3) return;
+            if (chip.getSelectedItem() == null || version.getSelectedItem() == null) return;
             String path = file.getText().toString().trim();
-            ask(() -> SimpleHost.get().ask("owner-authorize", path, parts[0], parts[1], parts[2]), this::note);
+            String target = chip.getSelectedItem().toString();
+            String model = String.valueOf(board.getSelectedItemPosition());
+            String number = version.getSelectedItem().toString();
+            ask(() -> SimpleHost.get().ask("owner-authorize", path, target, model, number), this::note);
         }), true);
+    }
+
+    /** A drop-down list with a small heading above it. */
+    private android.widget.Spinner dropdown(LinearLayout page, String heading, java.util.List<String> items) {
+        fieldHeading(page, heading);
+        android.widget.Spinner box = new android.widget.Spinner(this);
+        box.setBackground(rounded(card(), line(), 12));
+        box.setPadding(dp(8), dp(4), dp(8), dp(4));
+        box.setAdapter(new android.widget.ArrayAdapter<String>(this,
+                android.R.layout.simple_spinner_dropdown_item, items) {
+            @Override public View getView(int position, View view, ViewGroup parent) {
+                View row = super.getView(position, view, parent);
+                if (row instanceof TextView) ((TextView) row).setTextColor(ink());
+                return row;
+            }
+        });
+        page.addView(box, new LinearLayout.LayoutParams(-1, dp(48)));
+        return box;
     }
 
     private static final String INSTALL_RESULT = "com.kutlusoy.indiemesh.INSTALL_RESULT";
@@ -2965,11 +3021,13 @@ public final class SimpleActivity extends Activity {
         });
     }
 
-    private CheckBox check(LinearLayout page, String label) {
-        CheckBox box = new CheckBox(this);
+    private android.widget.Switch check(LinearLayout page, String label) {
+        android.widget.Switch box = new android.widget.Switch(this);
         box.setText(label);
         box.setTextColor(ink());
-        page.addView(box);
+        box.setTextSize(16);
+        box.setPadding(0, dp(6), 0, dp(2));
+        page.addView(box, new LinearLayout.LayoutParams(-1, -2));
         return box;
     }
 

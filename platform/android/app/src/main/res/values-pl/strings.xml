@@ -65,7 +65,6 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_expert_cancel" formatted="false">Anuluj</string>
     <string name="simple_expert_off" formatted="false">Wyjdź z trybu eksperta</string>
     <string name="expert_connect" formatted="false">Połącz (host:port lub udp:host:port, kilka oddzielonych spacjami)</string>
-    <string name="expert_expose" formatted="false">Udostępnij program (nazwa i host:port)</string>
     <string name="expert_dial" formatted="false">Użyj programu (adres, nazwa i port)</string>
     <string name="expert_run" formatted="false">Uruchom</string>
     <string name="simple_version" formatted="false">Wersja {version}</string>
@@ -178,7 +177,6 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_limits_invalid" formatted="false">Te liczby nie pasują. Użyj pokazanych wartości domyślnych.</string>
     <string name="expert_limits" formatted="false">Limity: sąsiedzi, kanały na sąsiada, okno (bajty), bity pracy. Domyślnie: {defaults}</string>
     <string name="expert_links" formatted="false">Zapamiętane połączenia</string>
-    <string name="expert_unlink" formatted="false">Zapomnij połączenie (host:port)</string>
     <string name="expert_save" formatted="false">Zapisz</string>
     <string name="expert_defaults" formatted="false">Przywróć domyślne</string>
     <string name="simple_service_saved" formatted="false">Zapisano.</string>
@@ -249,13 +247,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_owner_reveal" formatted="false">Pokaż sekret</string>
     <string name="expert_owner_file" formatted="false">Plik firmware (ścieżka)</string>
     <string name="expert_owner_choose" formatted="false">Wybierz plik</string>
-    <string name="expert_owner_target" formatted="false">Układ, płytka, wersja, na przykład: esp32-c3 0 0.1.1</string>
     <string name="expert_owner_authorize" formatted="false">Autoryzuj i oferuj</string>
-    <string name="expert_trust_title" formatted="false">Co kontakty mogą dla ciebie robić</string>
-    <string name="expert_trust_hint" formatted="false">Decydujesz tylko ty, nikt nie jest informowany. Kontakt zawsze może pisać do ciebie.</string>
-    <string name="expert_trust_relay" formatted="false">Może przekazywać mój ruch</string>
-    <string name="expert_trust_gateway" formatted="false">Może być moją bramą do internetu</string>
-    <string name="expert_trust_none" formatted="false">Brak kontaktów.</string>
     <string name="expert_log_title" formatted="false">Ostatnie zdarzenia</string>
     <string name="expert_log_clear" formatted="false">Wyczyść</string>
     <string name="expert_log_empty" formatted="false">Nic się jeszcze nie stało.</string>
@@ -276,7 +268,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_connect_title" formatted="false">Połącz przez adres</string>
     <string name="expert_connect_hint" formatted="false">Łączy to urządzenie z inną grupą sieci kratowej przez internet lub dane mobilne. Wpisz jeden lub więcej adresów IP albo nazw. Adres, który nie odpowiada, zostaje na liście poniżej i jest ponawiany, aż ktoś odpowie; potem jest zapamiętany, a sąsiedzi sami wymieniają adresy.</string>
     <string name="expert_apps_title" formatted="false">Programy przez sieć</string>
-    <string name="expert_apps_hint" formatted="false">Udostępnij program z tego urządzenia innym (nazwa i lokalny host:port) albo pokaż program innej osoby na porcie tego urządzenia (adres, nazwa, port). Żadne nie wymaga internetu.</string>
+    <string name="expert_apps_hint" formatted="false">Pokazuje program innej osoby na porcie tego urządzenia (adres, nazwa, port). Internet nie jest potrzebny. Programy tego urządzenia udostępniasz wyżej, w Usługi, które oferujesz.</string>
     <string name="expert_limits_title" formatted="false">Limity</string>
     <string name="expert_limits_hint" formatted="false">Ile to urządzenie dźwiga dla innych. Zmieniaj tylko, jeśli wiesz dlaczego; wartości domyślne pasują do większości urządzeń.</string>
     <string name="simple_dyndns_invalid" formatted="false">Adres aktualizacji musi zaczynać się od https://</string>
@@ -308,4 +300,17 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_contacts_favorites" formatted="false">Ulubione</string>
     <string name="simple_request_heading" formatted="false">Prośby o kontakt</string>
     <string name="simple_request_new" formatted="false">Nowa prośba o kontakt</string>
+    <string name="expert_owner_exists_new" formatted="false">Sekret jest już zapisany. Nowy go zastąpi, a już wgrane przekaźniki zachowają stary. Naciśnij Utwórz sekret jeszcze raz, aby go zastąpić.</string>
+    <string name="expert_owner_copied" formatted="false">Sekret skopiowany.</string>
+    <string name="expert_owner_chip" formatted="false">Układ</string>
+    <string name="expert_owner_board" formatted="false">Płytka</string>
+    <string name="expert_owner_version" formatted="false">Wersja</string>
+    <string name="expert_owner_board_any" formatted="false">Dowolna płytka</string>
+    <string name="simple_caps_title" formatted="false">Usługi dla mnie</string>
+    <string name="simple_caps_hint" formatted="false">Decydujesz tylko ty, nikt się o tym nie dowiaduje. Kontakt zawsze może wysyłać ci wiadomości.</string>
+    <string name="simple_caps_relay" formatted="false">Przekazywać moje wiadomości</string>
+    <string name="simple_caps_relay_hint" formatted="false">Wiadomości do odległych osób mogą przechodzić przez ten kontakt.</string>
+    <string name="simple_caps_internet" formatted="false">Udostępnić mi internet</string>
+    <string name="simple_caps_internet_hint" formatted="false">Mój ruch do internetu może wychodzić przez ten kontakt.</string>
+    <string name="expert_owner_tapcopy" formatted="false">Dotknij sekretu, aby go skopiować.</string>
 </resources>

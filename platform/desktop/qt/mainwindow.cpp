@@ -11,6 +11,7 @@
 #include <QSettings>
 #include <algorithm>
 #include <QClipboard>
+#include <functional>
 #include <QCoreApplication>
 #include <QDialog>
 #include <QDir>
@@ -56,6 +57,29 @@ QLabel *label(bool title = false) {
         f.setBold(true);
         l->setFont(f);
     }
+    return l;
+}
+
+// A label that does something when it is pressed.
+class ClickLabel : public QLabel {
+public:
+    std::function<void()> onClick;
+
+protected:
+    void mousePressEvent(QMouseEvent *event) override {
+        QLabel::mousePressEvent(event);
+        if (onClick) onClick();
+    }
+};
+
+// A small bold heading above a control that has none of its own.
+QLabel *caption() {
+    auto *l = new QLabel;
+    QFont f = l->font();
+    f.setBold(true);
+    f.setPointSizeF(f.pointSizeF() * 0.9);
+    l->setFont(f);
+    l->setEnabled(false);
     return l;
 }
 
@@ -132,7 +156,7 @@ QString sheet(bool night) {
         .arg(bg, card, text, muted, line, accent, onAccent);
 }
 
-QIcon avatar(const QString &name) {
+QIcon avatar(const QString &name, bool online = false) {
     QPixmap px(80, 80);
     px.fill(Qt::transparent);
     QPainter p(&px);
@@ -148,6 +172,11 @@ QIcon avatar(const QString &name) {
     f.setBold(true);
     p.setFont(f);
     p.drawText(px.rect(), Qt::AlignCenter, name.left(1).toUpper());
+    if (online) {
+        p.setBrush(QColor("#2eb872"));
+        p.setPen(QPen(Qt::white, 4));
+        p.drawEllipse(QRect(52, 52, 26, 26));
+    }
     return QIcon(px);
 }
 }  // namespace
@@ -706,10 +735,38 @@ QWidget *MainWindow::buildContact() {
         settings.setValue(QStringLiteral("favorites"), loved);
         openContact(selected_);
     });
-    contactMoreTile_ = tile({contactRename_, contactBlock_, contactRemove_});
-    contactMoreTile_->setVisible(false);
-    connect(contactMore_, &QPushButton::clicked, this, [this] { contactMoreTile_->setVisible(!contactMoreTile_->isVisible()); });
-    return column({tile({contactName_, contactShort_, contactAddress_, contactState_}), tile({contactChat_, contactFavourite_, contactMore_}), contactMoreTile_, contactBack_});
+    capTitle_ = caption();
+    capHint_ = label();
+    capHint_->setProperty("muted", true);
+    capRelay_ = new SwitchButton;
+    capRelayHint_ = label();
+    capRelayHint_->setProperty("muted", true);
+    capInternet_ = new SwitchButton;
+    capInternetHint_ = label();
+    capInternetHint_->setProperty("muted", true);
+    auto saveCaps = [this] {
+        if (selected_ < 0 || selected_ >= last_.contacts.size() || updBusy_) return;
+        QString a;
+        if (!client_.request({QStringLiteral("trust-set"), last_.contacts.at(selected_).address, capRelay_->isChecked() ? QStringLiteral("1") : QStringLiteral("0"),
+                              capInternet_->isChecked() ? QStringLiteral("1") : QStringLiteral("0")}, &a))
+            return;
+        const Note note = ControlClient::parseNote(a);
+        if (!note.ok) notify(note);
+    };
+    connect(capRelay_, &QAbstractButton::toggled, this, saveCaps);
+    connect(capInternet_, &QAbstractButton::toggled, this, saveCaps);
+    // Everything under "More" sits in the same tile as the buttons above it.
+    contactMorePanel_ = new QWidget;
+    auto *moreLayout = new QVBoxLayout(contactMorePanel_);
+    moreLayout->setContentsMargins(0, 0, 0, 0);
+    moreLayout->setSpacing(8);
+    for (QWidget *w : {static_cast<QWidget *>(contactRename_), static_cast<QWidget *>(contactBlock_), static_cast<QWidget *>(capTitle_), static_cast<QWidget *>(capHint_),
+                       static_cast<QWidget *>(capRelay_), static_cast<QWidget *>(capRelayHint_), static_cast<QWidget *>(capInternet_), static_cast<QWidget *>(capInternetHint_),
+                       static_cast<QWidget *>(contactRemove_)})
+        moreLayout->addWidget(w);
+    contactMorePanel_->setVisible(false);
+    connect(contactMore_, &QPushButton::clicked, this, [this] { contactMorePanel_->setVisible(!contactMorePanel_->isVisible()); });
+    return column({tile({contactName_, contactShort_, contactAddress_, contactState_}), tile({contactChat_, contactFavourite_, contactMore_, contactMorePanel_}), contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -827,8 +884,8 @@ QWidget *MainWindow::buildSettings() {
         refreshOffers();
         showPage(OffersPage);
     });
-    bridge_ = new QCheckBox;
-    background_ = new QCheckBox;
+    bridge_ = new SwitchButton;
+    background_ = new SwitchButton;
     expert_ = new QPushButton;
     settingsBackup_ = new QPushButton;
     expertInfo_ = label();
@@ -836,8 +893,12 @@ QWidget *MainWindow::buildSettings() {
     limitsEdit_ = new QLineEdit;
     limitsSave_ = new QPushButton;
     limitsReset_ = new QPushButton;
-    unlinkEdit_ = new QLineEdit;
-    unlinkButton_ = new QPushButton;
+    connectEdit_ = new QLineEdit;
+    connectButton_ = new QPushButton;
+    linksBox_ = new QWidget;
+    auto *linksLayout = new QVBoxLayout(linksBox_);
+    linksLayout->setContentsMargins(0, 0, 0, 0);
+    linksLayout->setSpacing(6);
     svcPanel_ = new QWidget;
     auto *svcLayout = new QVBoxLayout(svcPanel_);
     svcLayout->setContentsMargins(0, 0, 0, 0);
@@ -883,14 +944,14 @@ QWidget *MainWindow::buildSettings() {
     updTitle_ = label(true);
     updHint_ = label();
     updState_ = label();
-    updAuto_ = new QCheckBox;
+    updAuto_ = new SwitchButton;
     updFetch_ = new QPushButton;
     updInstall_ = new QPushButton;
     connect(updInstall_, &QPushButton::clicked, this, [this] {
         QString a;
         if (client_.request({QStringLiteral("update-install")}, &a)) notify(ControlClient::parseNote(a));
     });
-    connect(updAuto_, &QCheckBox::toggled, this, [this](bool on) {
+    connect(updAuto_, &QAbstractButton::toggled, this, [this](bool on) {
         QString a;
         if (!updBusy_ && client_.request({QStringLiteral("update-set"), on ? QStringLiteral("on") : QStringLiteral("off")}, &a)) notify(ControlClient::parseNote(a));
     });
@@ -900,10 +961,17 @@ QWidget *MainWindow::buildSettings() {
     });
     ownTitle_ = label(true);
     ownHint_ = label();
-    ownState_ = label();
+    ownState_ = new ClickLabel;
+    ownState_->setWordWrap(true);
     ownSecret_ = new QLineEdit;
     ownFile_ = new QLineEdit;
-    ownTarget_ = new QLineEdit;
+    ownChipCap_ = caption();
+    ownBoardCap_ = caption();
+    ownVersionCap_ = caption();
+    ownChip_ = new QComboBox;
+    ownBoard_ = new QComboBox;
+    ownBoard_->addItem(QString());
+    ownVersion_ = new QComboBox;
     ownChoose_ = new QPushButton;
     connect(ownChoose_, &QPushButton::clicked, this, [this] {
         const QString path = QFileDialog::getOpenFileName(this, strings_.get(QStringLiteral("expert.owner.file")));
@@ -916,7 +984,13 @@ QWidget *MainWindow::buildSettings() {
     connect(ownGenerate_, &QPushButton::clicked, this, [this] {
         QString a;
         ownState_->setProperty("shown", false);
-        if (client_.request({QStringLiteral("owner-secret-new")}, &a)) notify(ControlClient::parseNote(a));
+        // A stored secret is replaced only after a second press of the same button.
+        QStringList request{QStringLiteral("owner-secret-new")};
+        if (ownMaking_) request << QStringLiteral("replace");
+        if (!client_.request(request, &a)) return;
+        const Note note = ControlClient::parseNote(a);
+        notify(note);
+        ownMaking_ = !note.ok && note.key == QLatin1String("expert.owner.exists.new");
     });
     connect(ownImport_, &QPushButton::clicked, this, [this] {
         QString a;
@@ -940,41 +1014,29 @@ QWidget *MainWindow::buildSettings() {
         if (!client_.request({QStringLiteral("owner-secret-reveal")}, &a)) return;
         for (const QString &line : a.split(QLatin1Char('\n'))) {
             const QStringList f = line.split(QLatin1Char('\t'));
-            if (f.size() == 2 && f.at(0) == QLatin1String("secret")) ownState_->setProperty("shown", true), ownState_->setText(strings_.get(QStringLiteral("expert.owner.reveal")) + QStringLiteral(": ") + f.at(1));
+            if (f.size() != 2 || f.at(0) != QLatin1String("secret")) continue;
+            const QString hex = f.at(1);
+            const QString head = strings_.get(QStringLiteral("expert.owner.reveal")) + QStringLiteral(": ") + hex + QLatin1Char('\n');
+            ownState_->setProperty("shown", true);
+            ownState_->setText(head + strings_.get(QStringLiteral("expert.owner.tapcopy")));
+            ownState_->setCursor(Qt::PointingHandCursor);
+            static_cast<ClickLabel *>(ownState_)->onClick = [this, hex, head] {
+                if (!ownState_->property("shown").toBool()) return;
+                QGuiApplication::clipboard()->setText(hex);
+                ownState_->setText(head + strings_.get(QStringLiteral("expert.owner.copied")));
+            };
         }
     });
     connect(ownAuthorize_, &QPushButton::clicked, this, [this] {
-        const QStringList parts = ownTarget_->text().trimmed().split(QLatin1Char(' '), Qt::SkipEmptyParts);
-        if (parts.size() != 3) return;
+        if (ownChip_->count() == 0 || ownVersion_->count() == 0) return;
         QString a;
-        if (client_.request({QStringLiteral("owner-authorize"), ownFile_->text().trimmed(), parts.at(0), parts.at(1), parts.at(2)}, &a)) notify(ControlClient::parseNote(a));
+        if (client_.request({QStringLiteral("owner-authorize"), ownFile_->text().trimmed(), ownChip_->currentText(), QString::number(ownBoard_->currentIndex()), ownVersion_->currentText()}, &a))
+            notify(ControlClient::parseNote(a));
     });
     logTitle_ = label(true);
     logView_ = new QPlainTextEdit;
     logView_->setReadOnly(true);
     logView_->setMaximumHeight(140);
-    trustTitle_ = label(true);
-    trustHint_ = label();
-    trustWho_ = new QComboBox;
-    trustRelay_ = new QCheckBox;
-    trustGateway_ = new QCheckBox;
-    const auto saveTrust = [this] {
-        const QStringList d = trustWho_->currentData().toStringList();
-        if (d.isEmpty() || updBusy_) return;
-        QString a;
-        if (client_.request({QStringLiteral("trust-set"), d.at(0), trustRelay_->isChecked() ? QStringLiteral("1") : QStringLiteral("0"),
-                             trustGateway_->isChecked() ? QStringLiteral("1") : QStringLiteral("0")}, &a))
-            notify(ControlClient::parseNote(a));
-    };
-    connect(trustRelay_, &QCheckBox::toggled, this, saveTrust);
-    connect(trustGateway_, &QCheckBox::toggled, this, saveTrust);
-    connect(trustWho_, &QComboBox::currentIndexChanged, this, [this] {
-        const QStringList d = trustWho_->currentData().toStringList();
-        updBusy_ = true;
-        trustRelay_->setChecked(d.size() == 3 && d.at(1) == QLatin1String("1"));
-        trustGateway_->setChecked(d.size() == 3 && d.at(2) == QLatin1String("1"));
-        updBusy_ = false;
-    });
     socksTitle_ = label(true);
     socksHint_ = label();
     socksPort_ = new QLineEdit;
@@ -991,9 +1053,8 @@ QWidget *MainWindow::buildSettings() {
                        static_cast<QWidget *>(dynUrl_), static_cast<QWidget *>(dynSave_), static_cast<QWidget *>(dynResult_),
                        static_cast<QWidget *>(pubTitle_), static_cast<QWidget *>(pubHint_), static_cast<QWidget *>(pubWhere_), static_cast<QWidget *>(pubState_), static_cast<QWidget *>(pubSave_),
                        static_cast<QWidget *>(updTitle_), static_cast<QWidget *>(updHint_), static_cast<QWidget *>(updAuto_), static_cast<QWidget *>(updState_), static_cast<QWidget *>(updFetch_), static_cast<QWidget *>(updInstall_),
-                       static_cast<QWidget *>(ownTitle_), static_cast<QWidget *>(ownHint_), static_cast<QWidget *>(ownState_), static_cast<QWidget *>(ownSecret_), static_cast<QWidget *>(ownGenerate_), static_cast<QWidget *>(ownImport_), static_cast<QWidget *>(ownReveal_), static_cast<QWidget *>(ownFile_), static_cast<QWidget *>(ownChoose_), static_cast<QWidget *>(ownTarget_), static_cast<QWidget *>(ownAuthorize_),
-                       static_cast<QWidget *>(trustTitle_), static_cast<QWidget *>(trustHint_), static_cast<QWidget *>(trustWho_), static_cast<QWidget *>(trustRelay_),
-                       static_cast<QWidget *>(trustGateway_), static_cast<QWidget *>(logTitle_), static_cast<QWidget *>(logView_)})
+                       static_cast<QWidget *>(ownTitle_), static_cast<QWidget *>(ownHint_), static_cast<QWidget *>(ownState_), static_cast<QWidget *>(ownSecret_), static_cast<QWidget *>(ownGenerate_), static_cast<QWidget *>(ownImport_), static_cast<QWidget *>(ownReveal_), static_cast<QWidget *>(ownFile_), static_cast<QWidget *>(ownChoose_), static_cast<QWidget *>(ownChipCap_), static_cast<QWidget *>(ownChip_), static_cast<QWidget *>(ownBoardCap_), static_cast<QWidget *>(ownBoard_), static_cast<QWidget *>(ownVersionCap_), static_cast<QWidget *>(ownVersion_), static_cast<QWidget *>(ownAuthorize_),
+                       static_cast<QWidget *>(logTitle_), static_cast<QWidget *>(logView_)})
         svcLayout->addWidget(w);
     svcHost_->setText(QStringLiteral("127.0.0.1"));
     svcSave_->setProperty("primary", true);
@@ -1058,10 +1119,11 @@ QWidget *MainWindow::buildSettings() {
             limitsEdit_->clear();
         }
     });
-    connect(unlinkButton_, &QPushButton::clicked, this, [this] {
+    connect(connectButton_, &QPushButton::clicked, this, [this] {
         QString a;
-        if (client_.request({QStringLiteral("unlink"), unlinkEdit_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
-        unlinkEdit_->clear();
+        if (client_.request({QStringLiteral("connect"), connectEdit_->text().trimmed()}, &a)) notify(ControlClient::parseNote(a));
+        connectEdit_->clear();
+        linksSig_.clear();
         refresh();
     });
     versionLabel_ = label();
@@ -1071,8 +1133,8 @@ QWidget *MainWindow::buildSettings() {
     nickSave_ = new QPushButton;
     settingsBack_ = new QPushButton;
     connect(nickSave_, &QPushButton::clicked, this, [this] { notify(client_.setNick(nickEdit_->text().trimmed())); });
-        connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expertOn_); });
-    connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
+        connect(bridge_, &QAbstractButton::clicked, this, [this](bool on) { client_.setSettings(on, expertOn_); });
+    connect(background_, &QAbstractButton::clicked, this, [this](bool on) { toggleBackground(on); });
     connect(expert_, &QPushButton::clicked, this, [this] {
         if (expertOn_) {
             showPage(HomePage);
@@ -1121,7 +1183,7 @@ QWidget *MainWindow::buildSettings() {
         backupCode_->setPlainText(client_.recoveryCode());
         showPage(BackupPage);
     });
-    expertTile_ = tile({expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, limitsReset_, svcPanel_, unlinkEdit_, unlinkButton_});
+    expertTile_ = tile({expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, limitsReset_, svcPanel_, connectEdit_, connectButton_, linksBox_});
     return column({settingsTitle_, tile({languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_}), tile({offersButton_, bridge_, background_, backgroundHint_}), tile({expert_, expertHint_}), expertTile_, tile({nickLabel_, nickEdit_, nickHint_, nickSave_}), settingsBackup_, versionLabel_, settingsBack_});
 }
 
@@ -1145,6 +1207,12 @@ void MainWindow::applyTexts() {
     contactsTitle_->setText(t("simple.contact.title"));
     search_->setPlaceholderText(t("simple.contacts.search"));
     contactMore_->setText(t("simple.contact.more"));
+    capTitle_->setText(t("simple.caps.title"));
+    capHint_->setText(t("simple.caps.hint"));
+    capRelay_->setText(t("simple.caps.relay"));
+    capRelayHint_->setText(t("simple.caps.relay.hint"));
+    capInternet_->setText(t("simple.caps.internet"));
+    capInternetHint_->setText(t("simple.caps.internet.hint"));
     contactFavourite_->setText(t("simple.contact.favorite"));
     add_->setText(t("simple.home.add"));
     settings_->setText(t("simple.settings.title"));
@@ -1273,12 +1341,11 @@ void MainWindow::applyTexts() {
     ownChoose_->setText(t("expert.owner.choose"));
     ownSecret_->setPlaceholderText(t("expert.owner.import"));
     ownFile_->setPlaceholderText(t("expert.owner.file"));
-    ownTarget_->setPlaceholderText(t("expert.owner.target"));
+    ownChipCap_->setText(t("expert.owner.chip"));
+    ownBoardCap_->setText(t("expert.owner.board"));
+    ownVersionCap_->setText(t("expert.owner.version"));
+    ownBoard_->setItemText(0, t("expert.owner.board.any"));
     logTitle_->setText(t("expert.log.title"));
-    trustTitle_->setText(t("expert.trust.title"));
-    trustHint_->setText(t("expert.trust.hint"));
-    trustRelay_->setText(t("expert.trust.relay"));
-    trustGateway_->setText(t("expert.trust.gateway"));
     socksTitle_->setText(t("expert.socks.title"));
     socksHint_->setText(t("expert.socks.hint"));
     socksPort_->setPlaceholderText(t("expert.socks.port"));
@@ -1297,8 +1364,9 @@ void MainWindow::applyTexts() {
     limitsSave_->setText(t("expert.save"));
     limitsReset_->setText(t("expert.defaults"));
     limitsEdit_->setPlaceholderText(QStringLiteral("16 32 16384 0"));
-    unlinkButton_->setText(t("expert.run"));
-    unlinkEdit_->setPlaceholderText(t("expert.unlink"));
+    connectButton_->setText(t("expert.run"));
+    connectEdit_->setPlaceholderText(t("expert.connect"));
+    linksSig_.clear();
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
     settingsBack_->setText(t("simple.dialog.back"));
@@ -1460,7 +1528,7 @@ void MainWindow::refresh() {
     expertOn_ = home.expert;
     expert_->setText(strings_.get(home.expert ? QStringLiteral("simple.expert.off") : QStringLiteral("simple.settings.expert")));
     for (QWidget *w : {static_cast<QWidget *>(limitsInfo_), static_cast<QWidget *>(limitsEdit_), static_cast<QWidget *>(limitsSave_), static_cast<QWidget *>(limitsReset_),
-                       static_cast<QWidget *>(unlinkEdit_), static_cast<QWidget *>(unlinkButton_)})
+                       static_cast<QWidget *>(connectEdit_), static_cast<QWidget *>(connectButton_), static_cast<QWidget *>(linksBox_)})
         w->setVisible(home.expert);
     expertInfo_->setVisible(home.expert);
     expertTile_->setVisible(home.expert);
@@ -1516,6 +1584,16 @@ void MainWindow::refresh() {
                 updInstall_->setVisible(kind == QLatin1String("ready"));
             }
         }
+        if (ownChip_->count() == 0) {
+            QString options;
+            if (client_.request({QStringLiteral("owner-options")}, &options)) {
+                for (const QString &line : options.split(QLatin1Char('\n'))) {
+                    const QStringList f = line.split(QLatin1Char('\t'));
+                    if (f.size() == 2 && f.at(0) == QLatin1String("target")) ownChip_->addItem(f.at(1));
+                    if (f.size() == 2 && f.at(0) == QLatin1String("version")) ownVersion_->addItem(f.at(1));
+                }
+            }
+        }
         QString ownAnswer;
         if (!ownState_->property("shown").toBool() && client_.request({QStringLiteral("owner-secret")}, &ownAnswer)) {
             QString fingerprint;
@@ -1524,26 +1602,6 @@ void MainWindow::refresh() {
                 if (f.size() == 2 && f.at(0) == QLatin1String("fingerprint")) fingerprint = f.at(1);
             }
             ownState_->setText(fingerprint.isEmpty() ? strings_.get(QStringLiteral("expert.owner.none")) : strings_.get(QStringLiteral("expert.owner.secret")) + QLatin1Char(' ') + fingerprint);
-        }
-        QString trustAnswer;
-        if (!trustWho_->hasFocus() && !trustRelay_->hasFocus() && !trustGateway_->hasFocus() && client_.request({QStringLiteral("trust")}, &trustAnswer)) {
-            const QStringList before = trustWho_->currentData().toStringList();
-            updBusy_ = true;
-            trustWho_->clear();
-            for (const QString &line : trustAnswer.split(QLatin1Char('\n'))) {
-                const QStringList f = line.split(QLatin1Char('\t'));
-                if (f.size() != 5 || f.at(0) != QLatin1String("contact")) continue;
-                const QString name = f.at(2).isEmpty() ? f.at(1) : f.at(2);
-                trustWho_->addItem(name, QStringList{f.at(1), f.at(3), f.at(4)});
-                if (!before.isEmpty() && before.at(0) == f.at(1)) trustWho_->setCurrentIndex(trustWho_->count() - 1);
-            }
-            const QStringList d = trustWho_->currentData().toStringList();
-            trustRelay_->setChecked(d.size() == 3 && d.at(1) == QLatin1String("1"));
-            trustGateway_->setChecked(d.size() == 3 && d.at(2) == QLatin1String("1"));
-            trustWho_->setEnabled(trustWho_->count() > 0);
-            trustRelay_->setEnabled(trustWho_->count() > 0);
-            trustGateway_->setEnabled(trustWho_->count() > 0);
-            updBusy_ = false;
         }
         QString logAnswer;
         if (client_.request({QStringLiteral("log")}, &logAnswer)) {
@@ -1571,14 +1629,7 @@ void MainWindow::refresh() {
         QString answer;
         QString text = client_.dataDir();
         if (client_.request({QStringLiteral("network")}, &answer)) {
-            text += QStringLiteral("\n\n") + strings_.get(QStringLiteral("expert.links"));
-            QString linkAnswer;
-            if (client_.request({QStringLiteral("links")}, &linkAnswer)) {
-                for (const QString &line : linkAnswer.split(QLatin1Char('\n'))) {
-                    const QStringList f = line.split(QLatin1Char('\t'));
-                    if (f.size() == 2 && f.at(0) == QLatin1String("link")) text += QStringLiteral("\n") + f.at(1);
-                }
-            }
+            fillLinks();
             text += QStringLiteral("\n\n") + strings_.get(QStringLiteral("expert.neighbours"));
             for (const QString &line : answer.split(QLatin1Char('\n'))) {
                 const QStringList f = line.split(QLatin1Char('\t'));
@@ -1668,6 +1719,8 @@ void MainWindow::fillContacts() {
         list_->addItem(item);
         rows_.append(-1);
     };
+    // A contact stands in one place only: the first group it belongs to.
+    QSet<int> placed;
     for (int group = 0; group < 3; ++group) {
         QString letter;
         bool first = true;
@@ -1675,6 +1728,8 @@ void MainWindow::fillContacts() {
             const Contact &c = last_.contacts.at(i);
             if (group == 0 && !c.online) continue;
             if (group == 1 && !favourite(c.address)) continue;
+            if (placed.contains(i)) continue;
+            placed.insert(i);
             if (group == 2) {
                 const QString l = c.name.isEmpty() ? QStringLiteral("#") : c.name.left(1).toUpper();
                 if (l != letter) {
@@ -1688,7 +1743,7 @@ void MainWindow::fillContacts() {
             const QString news = c.unread > 0
                 ? strings_.format(QStringLiteral("simple.chat.new"), {{QStringLiteral("count"), c.unread}}) + QStringLiteral(" \u2022 ")
                 : QString();
-            auto *item = new QListWidgetItem(avatar(c.name), c.name + QLatin1Char('\n') + news + contactState(c) + QLatin1Char('\n') + shortName(c.name, c.address));
+            auto *item = new QListWidgetItem(avatar(c.name, c.online), c.name + QLatin1Char('\n') + news + contactState(c) + QLatin1Char('\n') + shortName(c.name, c.address));
             list_->addItem(item);
             rows_.append(i);
         }
@@ -1702,6 +1757,57 @@ void MainWindow::fillContacts() {
     }
 }
 
+// The remembered addresses: each with a switch (off keeps it, but it is not dialled) and a remove button.
+void MainWindow::fillLinks() {
+    QString answer;
+    if (!client_.request({QStringLiteral("links")}, &answer)) return;
+    QVector<QStringList> links;
+    QString sig;
+    for (const QString &line : answer.split(QLatin1Char('\n'))) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() != 3 || f.at(0) != QLatin1String("link")) continue;
+        links.append(f);
+        sig += f.at(1) + QLatin1Char(' ') + f.at(2) + QLatin1Char('\n');
+    }
+    if (sig == linksSig_) return;
+    linksSig_ = sig;
+    auto *layout = linksBox_->layout();
+    while (QLayoutItem *item = layout->takeAt(0)) {
+        delete item->widget();
+        delete item;
+    }
+    if (links.isEmpty()) return;
+    auto *heading = caption();
+    heading->setText(strings_.get(QStringLiteral("expert.links")));
+    layout->addWidget(heading);
+    for (const QStringList &f : links) {
+        const QString target = f.at(1);
+        auto *row = new QWidget;
+        auto *line = new QHBoxLayout(row);
+        line->setContentsMargins(0, 0, 0, 0);
+        auto *on = new SwitchButton;
+        on->setText(target);
+        on->setChecked(f.at(2) == QLatin1String("1"));
+        connect(on, &QAbstractButton::clicked, this, [this, target](bool enabled) {
+            QString a;
+            client_.request({QStringLiteral("link-enable"), target, enabled ? QStringLiteral("1") : QStringLiteral("0")}, &a);
+            linksSig_.clear();
+        });
+        auto *remove = new QPushButton(strings_.get(QStringLiteral("simple.contact.remove")));
+        remove->setFlat(true);
+        remove->setStyleSheet(QStringLiteral("color: #d64545;"));
+        connect(remove, &QPushButton::clicked, this, [this, target] {
+            QString a;
+            if (client_.request({QStringLiteral("unlink"), target}, &a)) notify(ControlClient::parseNote(a));
+            linksSig_.clear();
+            refresh();
+        });
+        line->addWidget(on, 1);
+        line->addWidget(remove);
+        layout->addWidget(row);
+    }
+}
+
 void MainWindow::openContact(int row) {
     if (row < 0 || row >= last_.contacts.size()) return;
     selected_ = row;
@@ -1709,7 +1815,26 @@ void MainWindow::openContact(int row) {
     contactName_->setText(c.name);
     contactShort_->setText(shortName(c.name, c.address));
     contactFavourite_->setText(strings_.get(favourite(c.address) ? QStringLiteral("simple.contact.unfavorite") : QStringLiteral("simple.contact.favorite")));
-    contactMoreTile_->setVisible(false);
+    contactMorePanel_->setVisible(false);
+    {
+        QString answer;
+        updBusy_ = true;
+        capRelay_->setChecked(false);
+        capInternet_->setChecked(false);
+        capRelay_->setEnabled(false);
+        capInternet_->setEnabled(false);
+        if (client_.request({QStringLiteral("trust"), c.address}, &answer)) {
+            for (const QString &line : answer.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() != 5 || f.at(0) != QLatin1String("contact")) continue;
+                capRelay_->setChecked(f.at(3) == QLatin1String("1"));
+                capInternet_->setChecked(f.at(4) == QLatin1String("1"));
+                capRelay_->setEnabled(true);
+                capInternet_->setEnabled(true);
+            }
+        }
+        updBusy_ = false;
+    }
     contactAddress_->setText(c.address);
     contactState_->setText(contactState(c));
     contactBlock_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.unblock") : QStringLiteral("simple.contact.block")));
