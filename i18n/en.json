@@ -295,11 +295,13 @@
   "simple.error.no_request": "This request is gone.",
   "simple.request.title": "Wants to add you",
   "simple.request.accept": "Accept",
-  "simple.request.decline": "Decline",
+  "simple.request.decline": "Ignore",
   "simple.room.hours.hint": "The room closes by itself after this time.",
   "simple.contact.more": "More",
   "simple.contact.favorite": "Add to favourites",
   "simple.contact.unfavorite": "Remove from favourites",
   "simple.contacts.search": "Search contacts",
-  "simple.contacts.favorites": "Favourites"
+  "simple.contacts.favorites": "Favourites",
+  "simple.request.heading": "Contact requests",
+  "simple.request.new": "New contact request"
 }

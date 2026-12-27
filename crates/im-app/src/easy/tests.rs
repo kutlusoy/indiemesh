@@ -812,3 +812,33 @@ fn accepting_a_request_gives_both_sides_the_secret_over_the_session() {
     a.request_send(&address_of(2), "B", "again").unwrap();
     assert_eq!(a.node().psk_state(), secret);
 }
+
+/// Block removes a waiting request and keeps the sender out until the block is lifted; ignoring
+/// removes it as well.
+#[test]
+fn blocking_or_ignoring_a_sender_removes_the_request() {
+    let mut a = easy(1);
+    let mut b = easy(2);
+    a.set_nick("Anna").unwrap();
+    a.request_send(&address_of(2), "Berit", "Hi").unwrap();
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    assert_eq!(b.requests().len(), 1);
+    b.block(&address_of(1)).unwrap();
+    assert!(b.requests().is_empty());
+    assert!(matches!(
+        b.request_accept(&address_of(1), ""),
+        Err(EasyError::NoRequest)
+    ));
+    assert!(b.unblock(&address_of(1)).unwrap());
+    let mut c = easy(3);
+    c.request_send(&address_of(2), "Berit", "Hello").unwrap();
+    connect(&mut c, &mut b);
+    assert!(settle(&mut [&mut c, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    assert!(b.request_decline(&address_of(3)).unwrap());
+    assert!(b.requests().is_empty());
+}

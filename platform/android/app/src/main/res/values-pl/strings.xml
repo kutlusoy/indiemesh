@@ -299,11 +299,13 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_error_no_request" formatted="false">Tej prośby już nie ma.</string>
     <string name="simple_request_title" formatted="false">Chce cię dodać</string>
     <string name="simple_request_accept" formatted="false">Przyjmij</string>
-    <string name="simple_request_decline" formatted="false">Odrzuć</string>
+    <string name="simple_request_decline" formatted="false">Ignoruj</string>
     <string name="simple_room_hours_hint" formatted="false">Pokój zamyka się sam po tym czasie.</string>
     <string name="simple_contact_more" formatted="false">Więcej</string>
     <string name="simple_contact_favorite" formatted="false">Dodaj do ulubionych</string>
     <string name="simple_contact_unfavorite" formatted="false">Usuń z ulubionych</string>
     <string name="simple_contacts_search" formatted="false">Szukaj kontaktów</string>
     <string name="simple_contacts_favorites" formatted="false">Ulubione</string>
+    <string name="simple_request_heading" formatted="false">Prośby o kontakt</string>
+    <string name="simple_request_new" formatted="false">Nowa prośba o kontakt</string>
 </resources>

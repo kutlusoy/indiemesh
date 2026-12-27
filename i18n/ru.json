@@ -295,11 +295,13 @@
   "simple.error.no_request": "Этого запроса больше нет.",
   "simple.request.title": "Хочет добавить вас",
   "simple.request.accept": "Принять",
-  "simple.request.decline": "Отклонить",
+  "simple.request.decline": "Игнорировать",
   "simple.room.hours.hint": "Комната закроется сама по истечении этого времени.",
   "simple.contact.more": "Ещё",
   "simple.contact.favorite": "В избранное",
   "simple.contact.unfavorite": "Убрать из избранного",
   "simple.contacts.search": "Поиск контактов",
-  "simple.contacts.favorites": "Избранное"
+  "simple.contacts.favorites": "Избранное",
+  "simple.request.heading": "Запросы контактов",
+  "simple.request.new": "Новый запрос контакта"
 }

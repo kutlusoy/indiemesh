@@ -299,11 +299,13 @@
     <string name="simple_error_no_request" formatted="false">このリクエストはもうありません。</string>
     <string name="simple_request_title" formatted="false">あなたを追加したがっています</string>
     <string name="simple_request_accept" formatted="false">承認</string>
-    <string name="simple_request_decline" formatted="false">断る</string>
+    <string name="simple_request_decline" formatted="false">無視</string>
     <string name="simple_room_hours_hint" formatted="false">この時間が過ぎるとルームは自動的に閉じます。</string>
     <string name="simple_contact_more" formatted="false">その他</string>
     <string name="simple_contact_favorite" formatted="false">お気に入りに追加</string>
     <string name="simple_contact_unfavorite" formatted="false">お気に入りから外す</string>
     <string name="simple_contacts_search" formatted="false">連絡先を検索</string>
     <string name="simple_contacts_favorites" formatted="false">お気に入り</string>
+    <string name="simple_request_heading" formatted="false">連絡先リクエスト</string>
+    <string name="simple_request_new" formatted="false">新しい連絡先リクエスト</string>
 </resources>

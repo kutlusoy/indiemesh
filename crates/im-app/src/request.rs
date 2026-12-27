@@ -29,9 +29,9 @@ pub const MAX_INBOX: usize = 32;
 pub const MAX_OUTBOX: usize = 16;
 /// How long a request waits unanswered, or for its receiver to be reachable.
 pub const LIFETIME_MS: u64 = 14 * 24 * 3_600_000;
-/// A sender is heard once in this time; a declined sender is not heard again for as long.
+/// A sender is heard once in this time; an ignored sender is not heard again for a day.
 pub const SENDER_GAP_MS: u64 = 3_600_000;
-pub const DECLINED_MS: u64 = 7 * 24 * 3_600_000;
+pub const DECLINED_MS: u64 = 24 * 3_600_000;
 const MAX_DECLINED: usize = 64;
 const RETRY_MS: u64 = 15_000;
 const VERSION: u8 = 1;

@@ -295,11 +295,13 @@
   "simple.error.no_request": "Cette demande n'existe plus.",
   "simple.request.title": "Souhaite vous ajouter",
   "simple.request.accept": "Accepter",
-  "simple.request.decline": "Refuser",
+  "simple.request.decline": "Ignorer",
   "simple.room.hours.hint": "Le salon se ferme tout seul après ce délai.",
   "simple.contact.more": "Plus",
   "simple.contact.favorite": "Ajouter aux favoris",
   "simple.contact.unfavorite": "Retirer des favoris",
   "simple.contacts.search": "Rechercher des contacts",
-  "simple.contacts.favorites": "Favoris"
+  "simple.contacts.favorites": "Favoris",
+  "simple.request.heading": "Demandes de contact",
+  "simple.request.new": "Nouvelle demande de contact"
 }

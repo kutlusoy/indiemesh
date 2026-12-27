@@ -295,11 +295,13 @@
   "simple.error.no_request": "该请求已不存在。",
   "simple.request.title": "想添加你",
   "simple.request.accept": "接受",
-  "simple.request.decline": "拒绝",
+  "simple.request.decline": "忽略",
   "simple.room.hours.hint": "房间会在此时间后自动关闭。",
   "simple.contact.more": "更多",
   "simple.contact.favorite": "加入收藏",
   "simple.contact.unfavorite": "取消收藏",
   "simple.contacts.search": "搜索联系人",
-  "simple.contacts.favorites": "收藏"
+  "simple.contacts.favorites": "收藏",
+  "simple.request.heading": "联系人请求",
+  "simple.request.new": "新的联系人请求"
 }

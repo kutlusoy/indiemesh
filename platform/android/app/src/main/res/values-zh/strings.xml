@@ -299,11 +299,13 @@
     <string name="simple_error_no_request" formatted="false">该请求已不存在。</string>
     <string name="simple_request_title" formatted="false">想添加你</string>
     <string name="simple_request_accept" formatted="false">接受</string>
-    <string name="simple_request_decline" formatted="false">拒绝</string>
+    <string name="simple_request_decline" formatted="false">忽略</string>
     <string name="simple_room_hours_hint" formatted="false">房间会在此时间后自动关闭。</string>
     <string name="simple_contact_more" formatted="false">更多</string>
     <string name="simple_contact_favorite" formatted="false">加入收藏</string>
     <string name="simple_contact_unfavorite" formatted="false">取消收藏</string>
     <string name="simple_contacts_search" formatted="false">搜索联系人</string>
     <string name="simple_contacts_favorites" formatted="false">收藏</string>
+    <string name="simple_request_heading" formatted="false">联系人请求</string>
+    <string name="simple_request_new" formatted="false">新的联系人请求</string>
 </resources>

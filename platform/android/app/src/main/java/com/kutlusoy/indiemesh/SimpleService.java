@@ -194,6 +194,24 @@ public final class SimpleService extends Service {
     /** File offers that wait for a decision at the last look; -1 before the first. A rise makes a sound. */
     private int lastOffers = -1;
 
+    /** Contact requests that wait at the last look; -1 before the first. A rise makes a notification. */
+    private int lastRequests = -1;
+
+    private void requestAlert() {
+        NotificationManager manager = getSystemService(NotificationManager.class);
+        manager.createNotificationChannel(new NotificationChannel(
+                ALERTS, SimpleText.get(this, "simple.nav.chats"), NotificationManager.IMPORTANCE_DEFAULT));
+        PendingIntent open = PendingIntent.getActivity(this, 1,
+                new Intent(this, SimpleActivity.class), PendingIntent.FLAG_IMMUTABLE);
+        manager.notify(ALERT_ID + 2, new Notification.Builder(this, ALERTS)
+                .setSmallIcon(R.drawable.ic_stat)
+                .setContentTitle(getString(R.string.app_name))
+                .setContentText(SimpleText.get(this, "simple.request.new"))
+                .setContentIntent(open)
+                .setAutoCancel(true)
+                .build());
+    }
+
     private void offerAlert() {
         NotificationManager manager = getSystemService(NotificationManager.class);
         manager.createNotificationChannel(new NotificationChannel(
@@ -247,6 +265,12 @@ public final class SimpleService extends Service {
                 }
                 if (lastOffers >= 0 && offers > lastOffers) offerAlert();
                 lastOffers = offers;
+                int requests = 0;
+                for (String[] row : home.lines) {
+                    if (row.length >= 4 && row[0].equals("request")) requests++;
+                }
+                if (lastRequests >= 0 && requests > lastRequests) requestAlert();
+                lastRequests = requests;
                 for (String[] row : home.lines) {
                     if (row.length >= 3 && row[0].equals("unread")) {
                         try {

@@ -295,11 +295,13 @@
   "simple.error.no_request": "このリクエストはもうありません。",
   "simple.request.title": "あなたを追加したがっています",
   "simple.request.accept": "承認",
-  "simple.request.decline": "断る",
+  "simple.request.decline": "無視",
   "simple.room.hours.hint": "この時間が過ぎるとルームは自動的に閉じます。",
   "simple.contact.more": "その他",
   "simple.contact.favorite": "お気に入りに追加",
   "simple.contact.unfavorite": "お気に入りから外す",
   "simple.contacts.search": "連絡先を検索",
-  "simple.contacts.favorites": "お気に入り"
+  "simple.contacts.favorites": "お気に入り",
+  "simple.request.heading": "連絡先リクエスト",
+  "simple.request.new": "新しい連絡先リクエスト"
 }

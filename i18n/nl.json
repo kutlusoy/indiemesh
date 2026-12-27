@@ -295,11 +295,13 @@
   "simple.error.no_request": "Dit verzoek bestaat niet meer.",
   "simple.request.title": "Wil je toevoegen",
   "simple.request.accept": "Accepteren",
-  "simple.request.decline": "Weigeren",
+  "simple.request.decline": "Negeren",
   "simple.room.hours.hint": "De ruimte sluit na deze tijd vanzelf.",
   "simple.contact.more": "Meer",
   "simple.contact.favorite": "Aan favorieten toevoegen",
   "simple.contact.unfavorite": "Uit favorieten verwijderen",
   "simple.contacts.search": "Contacten zoeken",
-  "simple.contacts.favorites": "Favorieten"
+  "simple.contacts.favorites": "Favorieten",
+  "simple.request.heading": "Contactverzoeken",
+  "simple.request.new": "Nieuw contactverzoek"
 }

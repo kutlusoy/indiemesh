@@ -299,11 +299,13 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="simple_error_no_request" formatted="false">Este pedido já não existe.</string>
     <string name="simple_request_title" formatted="false">Quer adicionar-te</string>
     <string name="simple_request_accept" formatted="false">Aceitar</string>
-    <string name="simple_request_decline" formatted="false">Recusar</string>
+    <string name="simple_request_decline" formatted="false">Ignorar</string>
     <string name="simple_room_hours_hint" formatted="false">A sala fecha sozinha passado este tempo.</string>
     <string name="simple_contact_more" formatted="false">Mais</string>
     <string name="simple_contact_favorite" formatted="false">Adicionar aos favoritos</string>
     <string name="simple_contact_unfavorite" formatted="false">Remover dos favoritos</string>
     <string name="simple_contacts_search" formatted="false">Pesquisar contactos</string>
     <string name="simple_contacts_favorites" formatted="false">Favoritos</string>
+    <string name="simple_request_heading" formatted="false">Pedidos de contacto</string>
+    <string name="simple_request_new" formatted="false">Novo pedido de contacto</string>
 </resources>

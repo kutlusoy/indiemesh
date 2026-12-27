@@ -295,11 +295,13 @@
   "simple.error.no_request": "Tej prośby już nie ma.",
   "simple.request.title": "Chce cię dodać",
   "simple.request.accept": "Przyjmij",
-  "simple.request.decline": "Odrzuć",
+  "simple.request.decline": "Ignoruj",
   "simple.room.hours.hint": "Pokój zamyka się sam po tym czasie.",
   "simple.contact.more": "Więcej",
   "simple.contact.favorite": "Dodaj do ulubionych",
   "simple.contact.unfavorite": "Usuń z ulubionych",
   "simple.contacts.search": "Szukaj kontaktów",
-  "simple.contacts.favorites": "Ulubione"
+  "simple.contacts.favorites": "Ulubione",
+  "simple.request.heading": "Prośby o kontakt",
+  "simple.request.new": "Nowa prośba o kontakt"
 }

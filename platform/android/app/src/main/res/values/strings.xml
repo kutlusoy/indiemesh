@@ -299,11 +299,13 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_error_no_request" formatted="false">This request is gone.</string>
     <string name="simple_request_title" formatted="false">Wants to add you</string>
     <string name="simple_request_accept" formatted="false">Accept</string>
-    <string name="simple_request_decline" formatted="false">Decline</string>
+    <string name="simple_request_decline" formatted="false">Ignore</string>
     <string name="simple_room_hours_hint" formatted="false">The room closes by itself after this time.</string>
     <string name="simple_contact_more" formatted="false">More</string>
     <string name="simple_contact_favorite" formatted="false">Add to favourites</string>
     <string name="simple_contact_unfavorite" formatted="false">Remove from favourites</string>
     <string name="simple_contacts_search" formatted="false">Search contacts</string>
     <string name="simple_contacts_favorites" formatted="false">Favourites</string>
+    <string name="simple_request_heading" formatted="false">Contact requests</string>
+    <string name="simple_request_new" formatted="false">New contact request</string>
 </resources>

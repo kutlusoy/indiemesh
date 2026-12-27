@@ -299,11 +299,13 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_error_no_request" formatted="false">Cette demande n\'existe plus.</string>
     <string name="simple_request_title" formatted="false">Souhaite vous ajouter</string>
     <string name="simple_request_accept" formatted="false">Accepter</string>
-    <string name="simple_request_decline" formatted="false">Refuser</string>
+    <string name="simple_request_decline" formatted="false">Ignorer</string>
     <string name="simple_room_hours_hint" formatted="false">Le salon se ferme tout seul après ce délai.</string>
     <string name="simple_contact_more" formatted="false">Plus</string>
     <string name="simple_contact_favorite" formatted="false">Ajouter aux favoris</string>
     <string name="simple_contact_unfavorite" formatted="false">Retirer des favoris</string>
     <string name="simple_contacts_search" formatted="false">Rechercher des contacts</string>
     <string name="simple_contacts_favorites" formatted="false">Favoris</string>
+    <string name="simple_request_heading" formatted="false">Demandes de contact</string>
+    <string name="simple_request_new" formatted="false">Nouvelle demande de contact</string>
 </resources>
