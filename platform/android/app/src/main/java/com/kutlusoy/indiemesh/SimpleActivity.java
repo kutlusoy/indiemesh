@@ -57,6 +57,7 @@ public final class SimpleActivity extends Activity {
     private EditText restoreCode;
 
     private Runnable contactDraw;
+    private Button navPeople;
     private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, OFFERS, EXPERT, LINKS }
 
     private static final long REFRESH_MS = 2_000;
@@ -528,7 +529,7 @@ public final class SimpleActivity extends Activity {
     }
 
     /** A round glyph, the hint and one button to start: shown where a list has nothing yet. */
-    private void emptyState(LinearLayout page, String glyph, String hint) {
+    private void emptyState(LinearLayout page, String glyph, String hint, boolean withAdd) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setGravity(Gravity.CENTER_HORIZONTAL);
@@ -543,7 +544,7 @@ public final class SimpleActivity extends Activity {
         words.setTextColor(muted());
         words.setGravity(Gravity.CENTER);
         words.setPadding(0, dp(16), 0, dp(12));
-        style(button(box, t("simple.home.add"), v -> show(Screen.ADD)), true);
+        if (withAdd) style(button(box, t("simple.home.add"), v -> show(Screen.ADD)), true);
         page.addView(box);
     }
 
@@ -978,6 +979,9 @@ public final class SimpleActivity extends Activity {
             }
         });
         people.addView(search);
+        LinearLayout requests = new LinearLayout(this);
+        requests.setOrientation(LinearLayout.VERTICAL);
+        people.addView(requests);
         people.addView(contacts);
         style(button(people, t("simple.home.add"), v -> show(Screen.ADD)), true);
         button(people, t("simple.room.rooms"), v -> show(Screen.ROOMS));
@@ -998,6 +1002,7 @@ public final class SimpleActivity extends Activity {
             Button item = new Button(this);
             item.setText(t(i == 0 ? "simple.nav.chats" : i == 1 ? "simple.tile.contacts" : "simple.nav.me"));
             if (i == 0) navChats = item;
+            if (i == 1) navPeople = item;
             item.setAllCaps(false);
             item.setBackgroundColor(Color.TRANSPARENT);
             item.setTextColor(homeTab == i ? ink() : muted());
@@ -1078,19 +1083,20 @@ public final class SimpleActivity extends Activity {
             for (String[] line : answer.lines) {
                 if (line.length >= 3 && line[0].equals("unread")) unread.put(line[1], parse(line[2]));
             }
+            // Waiting requests have a place of their own: the list below is redrawn on every search.
+            requests.removeAllViews();
+            int waiting = 0;
             for (String[] line : answer.lines) {
-                if (line.length < 4 || !line[0].equals("request")) continue;
-                String who = line[1];
-                String nick = line[2];
-                text(contacts, t("simple.request.title") + ": " + (nick.isEmpty() ? who : nick));
-                text(contacts, line[3]);
-                style(button(contacts, t("simple.request.accept"), v ->
-                        ask(() -> SimpleHost.get().ask("request-accept", who, nick), done -> {
-                            note(done);
-                            show(Screen.HOME);
-                        })), true);
-                button(contacts, t("simple.request.decline"), v ->
-                        ask(() -> SimpleHost.get().ask("request-decline", who), done -> show(Screen.HOME)));
+                if (line.length >= 4 && line[0].equals("request")) waiting++;
+            }
+            if (waiting > 0) {
+                sectionLabel(requests, t("simple.request.heading") + " (" + waiting + ")");
+                for (String[] line : answer.lines) {
+                    if (line.length >= 4 && line[0].equals("request")) requestCard(requests, line[1], line[2], line[3]);
+                }
+            }
+            if (navPeople != null) {
+                navPeople.setText(t("simple.tile.contacts") + (waiting > 0 ? " (" + waiting + ")" : ""));
             }
             int count = 0;
             final java.util.List<String[]> book = new java.util.ArrayList<>();
@@ -1151,7 +1157,7 @@ public final class SimpleActivity extends Activity {
                 }
             };
             contactDraw.run();
-            if (count == 0) emptyState(contacts, "\uD83D\uDC65", t("simple.home.empty"));
+            if (count == 0) emptyState(contacts, "\uD83D\uDC65", t("simple.home.empty"), false);
             int unreadTotal = 0;
             for (int n : unread.values()) unreadTotal += n;
             if (navChats != null) {
@@ -1200,7 +1206,7 @@ public final class SimpleActivity extends Activity {
                     shown++;
                 }
                 if (shown == 0) {
-                    emptyState(conversations, "\uD83D\uDCAC", t("simple.chats.empty"));
+                    emptyState(conversations, "\uD83D\uDCAC", t("simple.chats.empty"), true);
                 }
             });
             tileValues[0].setText(String.valueOf(count));
@@ -1306,6 +1312,62 @@ public final class SimpleActivity extends Activity {
         disc.setColor(Color.HSVToColor(new float[] {Math.abs(name.hashCode()) % 360, 0.5f, 0.78f}));
         avatar.setBackground(disc);
         return avatar;
+    }
+
+    /** A waiting contact request: who, their words, and the three answers. */
+    private void requestCard(LinearLayout list, String who, String nick, String message) {
+        LinearLayout card = new LinearLayout(this);
+        card.setOrientation(LinearLayout.VERTICAL);
+        card.setPadding(dp(14), dp(12), dp(14), dp(12));
+        card.setBackground(rounded(card(), line(), 14));
+        String name = nick.isEmpty() ? who : nick;
+        LinearLayout head = new LinearLayout(this);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.addView(avatar(name, 18), new LinearLayout.LayoutParams(dp(44), dp(44)));
+        LinearLayout words = new LinearLayout(this);
+        words.setOrientation(LinearLayout.VERTICAL);
+        words.setPadding(dp(12), 0, 0, 0);
+        TextView first = new TextView(this);
+        first.setText(name);
+        first.setTextSize(16);
+        first.setTypeface(null, android.graphics.Typeface.BOLD);
+        first.setTextColor(ink());
+        words.addView(first);
+        TextView second = new TextView(this);
+        second.setText(nick.isEmpty() ? who : shortName(nick, who));
+        second.setTextSize(12);
+        second.setTextColor(muted());
+        words.addView(second);
+        head.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
+        card.addView(head);
+        text(card, message);
+        LinearLayout answers = new LinearLayout(this);
+        Button accept = new Button(this);
+        accept.setText(t("simple.request.accept"));
+        style(accept, true);
+        accept.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("request-accept", who, nick), done -> {
+            note(done);
+            show(Screen.HOME);
+        }));
+        Button ignore = new Button(this);
+        ignore.setText(t("simple.request.decline"));
+        style(ignore, false);
+        ignore.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("request-decline", who), done -> show(Screen.HOME)));
+        Button block = new Button(this);
+        block.setText(t("simple.contact.block"));
+        style(block, false);
+        block.setTextColor(Color.parseColor("#D64545"));
+        block.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("block", who), done -> show(Screen.HOME)));
+        for (Button b : new Button[] {accept, ignore, block}) {
+            b.setAllCaps(false);
+            LinearLayout.LayoutParams p = new LinearLayout.LayoutParams(0, -2, 1);
+            p.rightMargin = dp(6);
+            answers.addView(b, p);
+        }
+        card.addView(answers);
+        LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
+        params.topMargin = dp(8);
+        list.addView(card, params);
     }
 
     /** `name@abc12345.indie`: the name with the short form of the address, to tell equal names apart. */

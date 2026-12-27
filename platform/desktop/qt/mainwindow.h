@@ -108,8 +108,8 @@ private:
     QLineEdit *addAddress_, *addName_, *addMessage_, *restoreCode_;
     QWidget *expertTile_ = nullptr;
     QLabel *statNames_[4], *statValues_[4];
-    QSet<QString> askedRequests_;
-    bool asking_ = false;
+    QWidget *requestsBox_ = nullptr;
+    QString requestsSignature_;
     QLabel *addError_, *addIpHint_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
     QLabel *contactName_, *contactShort_, *contactAddress_, *contactState_;

@@ -295,11 +295,13 @@
   "simple.error.no_request": "Este pedido já não existe.",
   "simple.request.title": "Quer adicionar-te",
   "simple.request.accept": "Aceitar",
-  "simple.request.decline": "Recusar",
+  "simple.request.decline": "Ignorar",
   "simple.room.hours.hint": "A sala fecha sozinha passado este tempo.",
   "simple.contact.more": "Mais",
   "simple.contact.favorite": "Adicionar aos favoritos",
   "simple.contact.unfavorite": "Remover dos favoritos",
   "simple.contacts.search": "Pesquisar contactos",
-  "simple.contacts.favorites": "Favoritos"
+  "simple.contacts.favorites": "Favoritos",
+  "simple.request.heading": "Pedidos de contacto",
+  "simple.request.new": "Novo pedido de contacto"
 }

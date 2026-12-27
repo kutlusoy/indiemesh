@@ -138,7 +138,7 @@ fn senders_are_limited_and_the_inbox_is_bounded() {
         .all(|r| r.delivered)));
     assert_eq!(sides[2].requests.pending().len(), 1);
     assert_eq!(sides[2].requests.pending()[0].message, "one");
-    // After a decline the sender is not heard for a week; the memory survives a restart.
+    // After a decline the sender is not heard for a day; the memory survives a restart.
     assert!(sides[2].requests.decline(&a, 20));
     let restored = Requests::restore(&sides[2].requests.save()).unwrap();
     assert!(restored.declined.contains_key(&a));
@@ -346,4 +346,28 @@ fn a_secret_not_saved_before_a_restart_is_sent_again() {
         .requests
         .owed
         .is_empty()));
+}
+
+/// Ignoring a sender holds for 24 hours, survives a restart and touches nobody else.
+#[test]
+fn an_ignored_sender_is_not_heard_for_a_day_and_nobody_else_is_affected() {
+    let mut sides = triangle();
+    let (a, c) = (sides[0].node.peer_id(), sides[2].node.peer_id());
+    let other = key(9).peer_id().unwrap();
+    assert!(!sides[2].requests.decline(&a, 1_000));
+    let mut restored = Requests::restore(&sides[2].requests.save()).unwrap();
+    assert!(restored.declined.contains_key(&a) && !restored.declined.contains_key(&other));
+    let [_, _, c_side] = &mut sides;
+    let day = 24 * 3_600_000;
+    restored.poll(&mut c_side.node, &c_side.trust, &[], 1_000 + day - 1);
+    assert!(restored.declined.contains_key(&a));
+    restored.poll(&mut c_side.node, &c_side.trust, &[], 1_000 + day);
+    assert!(!restored.declined.contains_key(&a));
+    // While ignored, a request of that sender is acknowledged and dropped, not shown.
+    sides[2].requests.decline(&a, 0);
+    sides[0].requests.send(c, "hello", 0).unwrap();
+    run(&mut sides, 0, 300, |s| {
+        s[0].requests.sent().iter().all(|r| r.delivered)
+    });
+    assert!(sides[2].requests.pending().is_empty());
 }

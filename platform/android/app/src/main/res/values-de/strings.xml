@@ -299,11 +299,13 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_error_no_request" formatted="false">Diese Anfrage gibt es nicht mehr.</string>
     <string name="simple_request_title" formatted="false">Möchte dich hinzufügen</string>
     <string name="simple_request_accept" formatted="false">Annehmen</string>
-    <string name="simple_request_decline" formatted="false">Ablehnen</string>
+    <string name="simple_request_decline" formatted="false">Ignorieren</string>
     <string name="simple_room_hours_hint" formatted="false">Der Raum schließt sich nach dieser Zeit von selbst.</string>
     <string name="simple_contact_more" formatted="false">Mehr</string>
     <string name="simple_contact_favorite" formatted="false">Zu Favoriten</string>
     <string name="simple_contact_unfavorite" formatted="false">Aus Favoriten entfernen</string>
     <string name="simple_contacts_search" formatted="false">Kontakte suchen</string>
     <string name="simple_contacts_favorites" formatted="false">Favoriten</string>
+    <string name="simple_request_heading" formatted="false">Kontaktanfragen</string>
+    <string name="simple_request_new" formatted="false">Neue Kontaktanfrage</string>
 </resources>

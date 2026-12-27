@@ -299,11 +299,13 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_error_no_request" formatted="false">Dit verzoek bestaat niet meer.</string>
     <string name="simple_request_title" formatted="false">Wil je toevoegen</string>
     <string name="simple_request_accept" formatted="false">Accepteren</string>
-    <string name="simple_request_decline" formatted="false">Weigeren</string>
+    <string name="simple_request_decline" formatted="false">Negeren</string>
     <string name="simple_room_hours_hint" formatted="false">De ruimte sluit na deze tijd vanzelf.</string>
     <string name="simple_contact_more" formatted="false">Meer</string>
     <string name="simple_contact_favorite" formatted="false">Aan favorieten toevoegen</string>
     <string name="simple_contact_unfavorite" formatted="false">Uit favorieten verwijderen</string>
     <string name="simple_contacts_search" formatted="false">Contacten zoeken</string>
     <string name="simple_contacts_favorites" formatted="false">Favorieten</string>
+    <string name="simple_request_heading" formatted="false">Contactverzoeken</string>
+    <string name="simple_request_new" formatted="false">Nieuw contactverzoek</string>
 </resources>

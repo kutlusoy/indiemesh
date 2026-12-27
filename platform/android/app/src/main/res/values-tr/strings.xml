@@ -299,11 +299,13 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_error_no_request" formatted="false">Bu istek artık yok.</string>
     <string name="simple_request_title" formatted="false">Seni eklemek istiyor</string>
     <string name="simple_request_accept" formatted="false">Kabul et</string>
-    <string name="simple_request_decline" formatted="false">Reddet</string>
+    <string name="simple_request_decline" formatted="false">Yoksay</string>
     <string name="simple_room_hours_hint" formatted="false">Oda bu süre sonunda kendiliğinden kapanır.</string>
     <string name="simple_contact_more" formatted="false">Daha fazla</string>
     <string name="simple_contact_favorite" formatted="false">Favorilere ekle</string>
     <string name="simple_contact_unfavorite" formatted="false">Favorilerden çıkar</string>
     <string name="simple_contacts_search" formatted="false">Kişilerde ara</string>
     <string name="simple_contacts_favorites" formatted="false">Favoriler</string>
+    <string name="simple_request_heading" formatted="false">Kişi istekleri</string>
+    <string name="simple_request_new" formatted="false">Yeni kişi isteği</string>
 </resources>

@@ -367,6 +367,12 @@ QWidget *MainWindow::buildHome() {
     pl2->setContentsMargins(20, 20, 20, 12);
     pl2->setSpacing(12);
     pl2->addWidget(search_);
+    requestsBox_ = new QWidget;
+    requestsBox_->setObjectName(QStringLiteral("plain"));
+    auto *rbl = new QVBoxLayout(requestsBox_);
+    rbl->setContentsMargins(0, 0, 0, 0);
+    rbl->setSpacing(8);
+    pl2->addWidget(requestsBox_);
     pl2->addWidget(list_, 1);
     auto *actions = new QHBoxLayout;
     actions->addWidget(add_, 2);
@@ -1396,25 +1402,50 @@ void MainWindow::refresh() {
         statValues_[2]->setText(QString::number(direct));
         statValues_[3]->setText(reachable);
     }
-    if (!asking_) {
+    // Waiting requests stay above the list until the user answers or they expire.
+    QString signature;
+    for (const QStringList &r : home.requests) signature += r.at(0) + QLatin1Char('\n') + r.at(2) + QLatin1Char('\n');
+    if (signature != requestsSignature_) {
+        requestsSignature_ = signature;
+        qDeleteAll(requestsBox_->findChildren<QWidget *>(QString(), Qt::FindDirectChildrenOnly));
+        auto *box = static_cast<QVBoxLayout *>(requestsBox_->layout());
+        if (!home.requests.isEmpty()) {
+            auto *heading = label(true);
+            heading->setText(strings_.get(QStringLiteral("simple.request.heading")) + QStringLiteral(" (%1)").arg(home.requests.size()));
+            box->addWidget(heading);
+        }
         for (const QStringList &r : home.requests) {
-            if (askedRequests_.contains(r.at(0))) continue;
-            askedRequests_.insert(r.at(0));
-            asking_ = true;
-            QMessageBox box(this);
-            box.setWindowTitle(strings_.get(QStringLiteral("simple.request.title")));
-            box.setText((r.at(1).isEmpty() ? r.at(0) : r.at(1)) + QStringLiteral(": ") + strings_.get(QStringLiteral("simple.request.title")));
-            box.setInformativeText(r.at(2));
-            QPushButton *accept = box.addButton(strings_.get(QStringLiteral("simple.request.accept")), QMessageBox::AcceptRole);
-            box.addButton(strings_.get(QStringLiteral("simple.request.decline")), QMessageBox::RejectRole);
-            box.exec();
-            QString ignored;
-            if (box.clickedButton() == accept) client_.request({QStringLiteral("request-accept"), r.at(0), r.at(1)}, &ignored);
-            else client_.request({QStringLiteral("request-decline"), r.at(0)}, &ignored);
-            asking_ = false;
-            break;
+            const QString address = r.at(0), nick = r.at(1);
+            auto *name = label(true);
+            name->setText(nick.isEmpty() ? address : nick);
+            auto *shortLine = label();
+            shortLine->setProperty("muted", true);
+            shortLine->setText(nick.isEmpty() ? address : shortName(nick, address));
+            auto *message = label();
+            message->setText(r.at(2));
+            auto *accept = new QPushButton(strings_.get(QStringLiteral("simple.request.accept")));
+            accept->setProperty("primary", true);
+            auto *ignore = new QPushButton(strings_.get(QStringLiteral("simple.request.decline")));
+            auto *block = new QPushButton(strings_.get(QStringLiteral("simple.contact.block")));
+            auto answer = [this, address](const QStringList &command) {
+                return [this, address, command] {
+                    QString ignored;
+                    client_.request(command, &ignored);
+                    refresh();
+                };
+            };
+            connect(accept, &QPushButton::clicked, this, answer({QStringLiteral("request-accept"), address, nick}));
+            connect(ignore, &QPushButton::clicked, this, answer({QStringLiteral("request-decline"), address}));
+            connect(block, &QPushButton::clicked, this, answer({QStringLiteral("block"), address}));
+            auto *row = new QWidget;
+            row->setObjectName(QStringLiteral("plain"));
+            auto *rl = new QHBoxLayout(row);
+            rl->setContentsMargins(0, 0, 0, 0);
+            for (QPushButton *b : {accept, ignore, block}) rl->addWidget(b);
+            box->addWidget(tile({name, shortLine, message, row}));
         }
     }
+    navPeople_->setText(strings_.get(QStringLiteral("simple.tile.contacts")) + (home.requests.isEmpty() ? QString() : QStringLiteral(" (%1)").arg(home.requests.size())));
     myName_->setText(home.shortName.isEmpty() ? QString() : strings_.get(QStringLiteral("simple.home.my_name")) + QStringLiteral(": ") + home.shortName);
     myName_->setVisible(!home.shortName.isEmpty());
     status_->setText(strings_.get(home.statusKey));
