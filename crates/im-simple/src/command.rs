@@ -382,9 +382,10 @@ pub fn run(
                 let remote = n.remote.map(|r| r.to_string()).unwrap_or_default();
                 let (version, behind) = net.peer_version(n.peer).unwrap_or_default();
                 out.push_str(&format!(
-                    "neighbour\t{name}\t{remote}\t{}\t{version}\t{}\n",
+                    "neighbour\t{name}\t{remote}\t{}\t{version}\t{}\t{}\n",
                     n.kind.as_str(),
-                    u8::from(behind)
+                    u8::from(behind),
+                    im_app::easy::host_text(&im_core::address::Address::from_peer_id(&n.peer))
                 ));
             }
             for g in app.easy().gateways() {

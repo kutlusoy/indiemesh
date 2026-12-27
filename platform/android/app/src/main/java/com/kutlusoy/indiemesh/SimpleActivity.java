@@ -56,6 +56,7 @@ public final class SimpleActivity extends Activity {
     private int sharesTotal = 3;
     private EditText restoreCode;
 
+    private Runnable contactDraw;
     private enum Screen { WELCOME, RESTORE, HOME, ADD, CONTACT, CHAT, ROOMS, BACKUP, SHARES, SETTINGS, OFFERS, EXPERT, LINKS }
 
     private static final long REFRESH_MS = 2_000;
@@ -822,6 +823,23 @@ public final class SimpleActivity extends Activity {
                 name.setTextColor(ink());
                 name.setText(row[1]);
                 cell.addView(name);
+                final String linkAddress = row.length >= 7 ? row[6] : "";
+                if (!linkAddress.isEmpty()) {
+                    name.setText(shortName(row[1], linkAddress));
+                    cell.setOnClickListener(v -> ask(() -> SimpleHost.get().ask("home"), home -> {
+                        if (home == null) return;
+                        for (String[] line : home.lines) {
+                            if (line.length >= 4 && line[0].equals("contact") && line[2].equals(linkAddress)) {
+                                contactName = line[1];
+                                contactAddress = linkAddress;
+                                show(Screen.CONTACT);
+                                return;
+                            }
+                        }
+                        pendingLink = linkAddress;
+                        show(Screen.ADD);
+                    }));
+                }
                 TextView how = new TextView(this);
                 how.setTextSize(14);
                 how.setTextColor(muted());
@@ -945,6 +963,21 @@ public final class SimpleActivity extends Activity {
         chats.addView(conversations);
         LinearLayout contacts = new LinearLayout(this);
         contacts.setOrientation(LinearLayout.VERTICAL);
+        EditText search = new EditText(this);
+        search.setSingleLine(true);
+        search.setHint(t("simple.contacts.search"));
+        search.setHintTextColor(muted());
+        search.setTextColor(ink());
+        search.setPadding(dp(16), dp(10), dp(16), dp(10));
+        search.setBackground(rounded(card(), line(), 24));
+        search.addTextChangedListener(new android.text.TextWatcher() {
+            public void beforeTextChanged(CharSequence c, int a, int b, int d) { }
+            public void onTextChanged(CharSequence c, int a, int b, int d) { }
+            public void afterTextChanged(android.text.Editable e) {
+                if (contactDraw != null) contactDraw.run();
+            }
+        });
+        people.addView(search);
         people.addView(contacts);
         style(button(people, t("simple.home.add"), v -> show(Screen.ADD)), true);
         button(people, t("simple.room.rooms"), v -> show(Screen.ROOMS));
@@ -1060,6 +1093,7 @@ public final class SimpleActivity extends Activity {
                         ask(() -> SimpleHost.get().ask("request-decline", who), done -> show(Screen.HOME)));
             }
             int count = 0;
+            final java.util.List<String[]> book = new java.util.ArrayList<>();
             for (String[] line : answer.lines) {
                 if (line.length < 4 || !line[0].equals("contact")) continue;
                 count++;
@@ -1075,12 +1109,48 @@ public final class SimpleActivity extends Activity {
                     state = SimpleText.get(this, "simple.chat.new",
                             Collections.singletonMap("count", String.valueOf(news))) + " \u2022 " + state;
                 }
-                contactRow(contacts, name, state, v -> {
-                    contactName = name;
-                    contactAddress = who;
-                    show(Screen.CONTACT);
-                });
+                book.add(new String[] {name, who, state, (flags & 2) != 0 ? "1" : "0"});
             }
+            contactDraw = () -> {
+                contacts.removeAllViews();
+                String needle = search.getText().toString().trim().toLowerCase(java.util.Locale.ROOT);
+                java.util.List<String[]> shown = new java.util.ArrayList<>();
+                for (String[] entry : book) {
+                    if (needle.isEmpty() || entry[0].toLowerCase(java.util.Locale.ROOT).contains(needle)
+                            || shortName(entry[0], entry[1]).toLowerCase(java.util.Locale.ROOT).contains(needle)) {
+                        shown.add(entry);
+                    }
+                }
+                shown.sort((x, y) -> x[0].compareToIgnoreCase(y[0]));
+                java.util.Set<String> loved = favourites();
+                String[] groups = {"online", "favourites", "all"};
+                for (String group : groups) {
+                    String lastLetter = "";
+                    boolean first = true;
+                    for (String[] entry : shown) {
+                        boolean in = group.equals("all") || (group.equals("online") ? entry[3].equals("1")
+                                : loved.contains(entry[1]));
+                        if (!in) continue;
+                        if (group.equals("all")) {
+                            String letter = entry[0].isEmpty() ? "#" : entry[0].substring(0, 1).toUpperCase(java.util.Locale.ROOT);
+                            if (!letter.equals(lastLetter)) {
+                                sectionLabel(contacts, letter);
+                                lastLetter = letter;
+                            }
+                        } else if (first) {
+                            sectionLabel(contacts, group.equals("online") ? t("simple.contact.online")
+                                    : t("simple.contacts.favorites"));
+                            first = false;
+                        }
+                        contactRow(contacts, entry[0], entry[2], shortName(entry[0], entry[1]), v -> {
+                            contactName = entry[0];
+                            contactAddress = entry[1];
+                            show(Screen.CONTACT);
+                        });
+                    }
+                }
+            };
+            contactDraw.run();
             if (count == 0) emptyState(contacts, "\uD83D\uDC65", t("simple.home.empty"));
             int unreadTotal = 0;
             for (int n : unread.values()) unreadTotal += n;
@@ -1238,8 +1308,30 @@ public final class SimpleActivity extends Activity {
         return avatar;
     }
 
-    /** A list row: round avatar with the initial, the name and a second line. */
-    private void contactRow(LinearLayout list, String name, String state, View.OnClickListener action) {
+    /** `name@abc12345.indie`: the name with the short form of the address, to tell equal names apart. */
+    private static String shortName(String name, String address) {
+        String host = address.endsWith(".indie") ? address.substring(0, address.length() - 6) : address;
+        if (host.length() < 8 || name.contains("@")) return name;
+        return name + "@" + host.substring(0, 3) + host.substring(host.length() - 5) + ".indie";
+    }
+
+    private java.util.Set<String> favourites() {
+        return new java.util.HashSet<>(prefs().getStringSet("favorites", new java.util.HashSet<>()));
+    }
+
+    private void sectionLabel(LinearLayout list, String label) {
+        TextView view = new TextView(this);
+        view.setText(label);
+        view.setTextSize(13);
+        view.setTypeface(null, android.graphics.Typeface.BOLD);
+        view.setTextColor(muted());
+        view.setPadding(dp(6), dp(14), 0, 0);
+        list.addView(view);
+    }
+
+    /** A list row: round avatar with the initial, the name, a second line and the short address. */
+    private void contactRow(LinearLayout list, String name, String state, String shortForm,
+            View.OnClickListener action) {
         LinearLayout row = new LinearLayout(this);
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setPadding(dp(12), dp(10), dp(12), dp(10));
@@ -1259,6 +1351,13 @@ public final class SimpleActivity extends Activity {
         second.setTextColor(muted());
         words.addView(first);
         words.addView(second);
+        if (shortForm != null) {
+            TextView third = new TextView(this);
+            third.setText(shortForm);
+            third.setTextSize(12);
+            third.setTextColor(muted());
+            words.addView(third);
+        }
         row.addView(words, new LinearLayout.LayoutParams(0, -2, 1));
         LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
         params.topMargin = dp(8);
@@ -1365,6 +1464,9 @@ public final class SimpleActivity extends Activity {
         page.addView(face, faceSize);
         TextView heading = title(page, contactName);
         heading.setGravity(Gravity.CENTER_HORIZONTAL);
+        TextView shortLine = text(page, shortName(contactName, contactAddress));
+        shortLine.setGravity(Gravity.CENTER_HORIZONTAL);
+        shortLine.setTextColor(muted());
         TextView state = text(page, "");
         state.setGravity(Gravity.CENTER_HORIZONTAL);
         state.setTextColor(muted());
@@ -1379,7 +1481,18 @@ public final class SimpleActivity extends Activity {
             fromList = false;
             show(Screen.CHAT);
         }), true);
-        button(actions, t("simple.contact.rename"), v -> {
+        boolean loved = favourites().contains(contactAddress);
+        button(actions, t(loved ? "simple.contact.unfavorite" : "simple.contact.favorite"), v -> {
+            java.util.Set<String> set = favourites();
+            if (!set.remove(contactAddress)) set.add(contactAddress);
+            prefs().edit().putStringSet("favorites", set).apply();
+            show(Screen.CONTACT);
+        });
+        LinearLayout more = section(page);
+        more.setVisibility(View.GONE);
+        button(actions, t("simple.contact.more"), v ->
+                more.setVisibility(more.getVisibility() == View.GONE ? View.VISIBLE : View.GONE));
+        button(more, t("simple.contact.rename"), v -> {
             EditText rename = new EditText(this);
             rename.setSingleLine(true);
             rename.setText(contactName);
@@ -1397,9 +1510,9 @@ public final class SimpleActivity extends Activity {
                     })
                     .setNegativeButton(t("simple.expert.cancel"), null).show();
         });
-        Button toggle = button(actions, "", v -> { });
-        Button mute = button(actions, "", v -> { });
-        Button remove = button(actions, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
+        Button toggle = button(more, "", v -> { });
+        Button mute = button(more, "", v -> { });
+        Button remove = button(more, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
                 .setPositiveButton(t("simple.contact.remove"), (d, w) ->
                         ask(() -> SimpleHost.get().ask("remove", contactAddress), a -> show(Screen.HOME)))

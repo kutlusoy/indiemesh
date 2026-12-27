@@ -296,5 +296,10 @@
   "simple.request.title": "Seni eklemek istiyor",
   "simple.request.accept": "Kabul et",
   "simple.request.decline": "Reddet",
-  "simple.room.hours.hint": "Oda bu süre sonunda kendiliğinden kapanır."
+  "simple.room.hours.hint": "Oda bu süre sonunda kendiliğinden kapanır.",
+  "simple.contact.more": "Daha fazla",
+  "simple.contact.favorite": "Favorilere ekle",
+  "simple.contact.unfavorite": "Favorilerden çıkar",
+  "simple.contacts.search": "Kişilerde ara",
+  "simple.contacts.favorites": "Favoriler"
 }

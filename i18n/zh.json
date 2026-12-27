@@ -296,5 +296,10 @@
   "simple.request.title": "想添加你",
   "simple.request.accept": "接受",
   "simple.request.decline": "拒绝",
-  "simple.room.hours.hint": "房间会在此时间后自动关闭。"
+  "simple.room.hours.hint": "房间会在此时间后自动关闭。",
+  "simple.contact.more": "更多",
+  "simple.contact.favorite": "加入收藏",
+  "simple.contact.unfavorite": "取消收藏",
+  "simple.contacts.search": "搜索联系人",
+  "simple.contacts.favorites": "收藏"
 }

@@ -301,4 +301,9 @@
     <string name="simple_request_accept" formatted="false">Принять</string>
     <string name="simple_request_decline" formatted="false">Отклонить</string>
     <string name="simple_room_hours_hint" formatted="false">Комната закроется сама по истечении этого времени.</string>
+    <string name="simple_contact_more" formatted="false">Ещё</string>
+    <string name="simple_contact_favorite" formatted="false">В избранное</string>
+    <string name="simple_contact_unfavorite" formatted="false">Убрать из избранного</string>
+    <string name="simple_contacts_search" formatted="false">Поиск контактов</string>
+    <string name="simple_contacts_favorites" formatted="false">Избранное</string>
 </resources>

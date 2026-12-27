@@ -301,4 +301,9 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_request_accept" formatted="false">Accepter</string>
     <string name="simple_request_decline" formatted="false">Refuser</string>
     <string name="simple_room_hours_hint" formatted="false">Le salon se ferme tout seul après ce délai.</string>
+    <string name="simple_contact_more" formatted="false">Plus</string>
+    <string name="simple_contact_favorite" formatted="false">Ajouter aux favoris</string>
+    <string name="simple_contact_unfavorite" formatted="false">Retirer des favoris</string>
+    <string name="simple_contacts_search" formatted="false">Rechercher des contacts</string>
+    <string name="simple_contacts_favorites" formatted="false">Favoris</string>
 </resources>

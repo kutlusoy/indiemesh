@@ -296,5 +296,10 @@
   "simple.request.title": "Möchte dich hinzufügen",
   "simple.request.accept": "Annehmen",
   "simple.request.decline": "Ablehnen",
-  "simple.room.hours.hint": "Der Raum schließt sich nach dieser Zeit von selbst."
+  "simple.room.hours.hint": "Der Raum schließt sich nach dieser Zeit von selbst.",
+  "simple.contact.more": "Mehr",
+  "simple.contact.favorite": "Zu Favoriten",
+  "simple.contact.unfavorite": "Aus Favoriten entfernen",
+  "simple.contacts.search": "Kontakte suchen",
+  "simple.contacts.favorites": "Favoriten"
 }

@@ -296,5 +296,10 @@
   "simple.request.title": "Wil je toevoegen",
   "simple.request.accept": "Accepteren",
   "simple.request.decline": "Weigeren",
-  "simple.room.hours.hint": "De ruimte sluit na deze tijd vanzelf."
+  "simple.room.hours.hint": "De ruimte sluit na deze tijd vanzelf.",
+  "simple.contact.more": "Meer",
+  "simple.contact.favorite": "Aan favorieten toevoegen",
+  "simple.contact.unfavorite": "Uit favorieten verwijderen",
+  "simple.contacts.search": "Contacten zoeken",
+  "simple.contacts.favorites": "Favorieten"
 }

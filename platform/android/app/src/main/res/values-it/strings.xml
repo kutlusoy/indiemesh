@@ -301,4 +301,9 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_request_accept" formatted="false">Accetta</string>
     <string name="simple_request_decline" formatted="false">Rifiuta</string>
     <string name="simple_room_hours_hint" formatted="false">La stanza si chiude da sola dopo questo tempo.</string>
+    <string name="simple_contact_more" formatted="false">Altro</string>
+    <string name="simple_contact_favorite" formatted="false">Aggiungi ai preferiti</string>
+    <string name="simple_contact_unfavorite" formatted="false">Rimuovi dai preferiti</string>
+    <string name="simple_contacts_search" formatted="false">Cerca contatti</string>
+    <string name="simple_contacts_favorites" formatted="false">Preferiti</string>
 </resources>
