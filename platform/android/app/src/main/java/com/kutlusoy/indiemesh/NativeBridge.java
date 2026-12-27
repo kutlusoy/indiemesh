@@ -17,5 +17,12 @@ final class NativeBridge {
     static native int simpleTick(int millis);
     static native int simpleClose();
 
+    /** Direct links without a router: BLE connections as frame queues, Wi-Fi Aware streams as descriptors. */
+    static native int bleOpen(int mtu);
+    static native int blePush(int id, byte[] frame, int length);
+    static native int blePull(int id, byte[] output);
+    static native int bleClose(int id);
+    static native int directAttach(int fd, boolean initiator);
+
     private NativeBridge() {}
 }

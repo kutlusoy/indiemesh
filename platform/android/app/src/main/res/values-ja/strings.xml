@@ -313,4 +313,14 @@
     <string name="simple_caps_internet" formatted="false">インターネットを使わせる</string>
     <string name="simple_caps_internet_hint" formatted="false">インターネットへの通信は、この連絡先を通して外に出られます。</string>
     <string name="expert_owner_tapcopy" formatted="false">シークレットをタップするとコピーします。</string>
+    <string name="expert_nearby_title" formatted="false">Direct links</string>
+    <string name="expert_nearby_hint" formatted="false">Find people next to you without a router or internet, over Wi-Fi Aware and Bluetooth. Needs permission to find nearby devices. Costs battery.</string>
+    <string name="expert_nearby_switch" formatted="false">Connect to people nearby</string>
+    <string name="expert_nearby_ready" formatted="false">ready</string>
+    <string name="expert_nearby_idle" formatted="false">waiting</string>
+    <string name="expert_nearby_unsupported" formatted="false">not supported by this phone</string>
+    <string name="expert_nearby_off" formatted="false">switched off in the phone</string>
+    <string name="expert_nearby_permission" formatted="false">permission missing</string>
+    <string name="expert_nearby_failed" formatted="false">did not start</string>
+    <string name="expert_nearby_advertise" formatted="false">cannot be found by others</string>
 </resources>

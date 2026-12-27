@@ -308,5 +308,15 @@
   "simple.caps.relay.hint": "Сообщения далёким людям могут идти через этот контакт.",
   "simple.caps.internet": "Открыть мне доступ в интернет",
   "simple.caps.internet.hint": "Мой трафик в интернет может выходить через этот контакт.",
-  "expert.owner.tapcopy": "Нажмите на секрет, чтобы скопировать."
+  "expert.owner.tapcopy": "Нажмите на секрет, чтобы скопировать.",
+  "expert.nearby.title": "Direct links",
+  "expert.nearby.hint": "Find people next to you without a router or internet, over Wi-Fi Aware and Bluetooth. Needs permission to find nearby devices. Costs battery.",
+  "expert.nearby.switch": "Connect to people nearby",
+  "expert.nearby.ready": "ready",
+  "expert.nearby.idle": "waiting",
+  "expert.nearby.unsupported": "not supported by this phone",
+  "expert.nearby.off": "switched off in the phone",
+  "expert.nearby.permission": "permission missing",
+  "expert.nearby.failed": "did not start",
+  "expert.nearby.advertise": "cannot be found by others"
 }

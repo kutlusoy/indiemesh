@@ -38,7 +38,26 @@ The 1.0 tag and the publishing of releases are Ali's decision. Nothing below cha
 - Android: more screens in the screenshot run (Add, Backup, Settings); the battery savers of some makers still stop the service, so the hint and shortcut need a device test.
 - Qt: no connections page; the neighbour list in expert mode is plain text.
 
-## 2. Notes for the owner
+## 2. Direct links without a router (plan of 27.12.2026, branch 0.1.1)
+
+Two phones without a router, internet or dongle find each other and talk; a third device with a router joins both populations in both directions. Nothing new in the protocol: one stable PeerId per device, no second network, no new routing algorithm, no new cryptography, no central registration. Discovery is a hint only; the IndieMesh handshake and the PeerId binding always decide. No operating system IP routing, no NAT, no contact rights from a link, no automatic relays from foreign BLE devices.
+
+**Link choice (binding, per peer).** A reachable link in the shared LAN or WLAN first, then an own IP link (Wi-Fi Aware, optional Wi-Fi Direct), then BLE, then a radio dongle. One active session per peer; the other candidates are kept (bounded, with backoff) as backups. A better link replaces a worse one only after it is built and authenticated; the node never switches back and forth. A broken link of one kind never disturbs the others.
+
+| Phase | Content | State |
+| --- | --- | --- |
+| P0.1 | Link classes and priority in the node, several radios at once, adapter hooks (direct streams and BLE channels), host tests | done on the host |
+| P0.2 | Android: Wi-Fi Aware (NAN) and BLE GATT, lifecycle, permissions, status in the expert page | written, never run on a device; first compile is the CI run |
+| P0.3 | Hybrid and multi hop, both directions, failover on devices; "Only on Wi-Fi" that spares direct links; a better way to avoid two GATT connections between the same pair | open |
+| P1 | Desktop BLE (Windows WinRT, Linux BlueZ, macOS Core Bluetooth); L2CAP and Wi-Fi Direct only when needed | open |
+
+Described in [IM-Radio](IM-Radio.md#10-direct-links-without-a-router). Without a device nothing here is called supported: a phone or board counts only after the checklist in [IM-Devicetest](IM-Devicetest.md#8d-direct-links-without-a-router) passed on it.
+
+**Acceptance on real devices** (an emulator is no proof): A/B in one WLAN (LAN wins, one contact); A/B without router and internet with Aware (discovery, authenticated session, contact request, chat); A/B without router with BLE only (also with a small ATT MTU); A/B in the LAN and C only next to B (A and C reach each other through B both ways); a far population behind B; LAN gone with a direct fallback (reconnect, no rights widening); B with BLE and Aware to different peers (no duplicate PeerIds, no loops); permission denied, radio off or app paused (only that transport stops, clean resume); Desktop and Android, Desktop and Desktop over BLE GATT; faults, overload, parallel dialling and an MTU change (bounded resources, no deadlock, the old LAN link stays stable). The test setup needs WLAN association and mobile data switched off, or isolated networks or distance; no direct A to C link may exist in the multi hop test.
+
+**Not part of this plan:** parallel striped multipath, new cryptography, an own IP router, an operating system or a cloud, Bluetooth Classic, proprietary nearby SDKs, 802.11s, access point management, virtual network adapters.
+
+## 3. Notes for the owner
 
 - Mesh admission is open, contacts are not: a plain session with a contact that holds a secret is a neighbour session and serves no protected service. Replacing or removing a secret ends open protected channels.
 - The contact request exchanges a secret after accept (`GRANT`), confirmed only after durable saving; a held different secret answers `CONFLICT` and keeps the own secret.

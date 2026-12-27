@@ -313,4 +313,14 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_caps_internet" formatted="false">Das Internet für mich öffnen</string>
     <string name="simple_caps_internet_hint" formatted="false">Mein Verkehr ins Internet darf über diesen Kontakt hinaus.</string>
     <string name="expert_owner_tapcopy" formatted="false">Tippe auf das Secret, um es zu kopieren.</string>
+    <string name="expert_nearby_title" formatted="false">Direkte Verbindungen</string>
+    <string name="expert_nearby_hint" formatted="false">Findet Menschen in deiner Nähe ohne Router und Internet, über Wi-Fi Aware und Bluetooth. Braucht die Erlaubnis, Geräte in der Nähe zu finden. Kostet Akku.</string>
+    <string name="expert_nearby_switch" formatted="false">Mit Menschen in der Nähe verbinden</string>
+    <string name="expert_nearby_ready" formatted="false">bereit</string>
+    <string name="expert_nearby_idle" formatted="false">wartet</string>
+    <string name="expert_nearby_unsupported" formatted="false">vom Telefon nicht unterstützt</string>
+    <string name="expert_nearby_off" formatted="false">im Telefon ausgeschaltet</string>
+    <string name="expert_nearby_permission" formatted="false">Erlaubnis fehlt</string>
+    <string name="expert_nearby_failed" formatted="false">nicht gestartet</string>
+    <string name="expert_nearby_advertise" formatted="false">für andere nicht auffindbar</string>
 </resources>

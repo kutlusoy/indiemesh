@@ -1,12 +1,12 @@
 //! Two nodes join over radio dongles (software dongles on one medium): the
 //! compact handshake opens the link and routes form across it.
 
-use im_app::{radio::RadioLink, Config, RouterConfig};
+use im_app::{radio::RadioLink, Config, LinkKind, RouterConfig};
 use im_core::identity::{IdentityKey, PeerId};
 use im_radio::{
     frame::Region,
     soft::{Medium, Soft},
-    Dongle, Info, RadioPort, LORA,
+    Dongle, Info, RadioPort, BLE, LORA,
 };
 use im_session::EntropyError;
 use std::{thread, time::Duration};
@@ -63,6 +63,20 @@ fn nodes_join_over_a_radio_with_tiny_frames() {
     join_with(Info { mtu: 51, ..INFO });
 }
 
+/// BLE with the smallest ATT payload (20 octets) works through the pieces layer, with no frame
+/// size assumed, and shows as its own kind of link.
+#[test]
+fn nodes_join_over_ble_with_a_small_att_payload() {
+    for mtu in [185, 23, 20] {
+        join_with(Info {
+            class: BLE,
+            mtu,
+            cost: 300,
+            ..INFO
+        });
+    }
+}
+
 fn join_with(info: Info) {
     let air = Medium::default();
     let (ka, kb) = (key(1), key(2));
@@ -85,6 +99,12 @@ fn join_with(info: Info) {
         a.poll(Duration::from_millis(1));
         b.poll(Duration::from_millis(1));
         if a.has_route(&idb) && b.has_route(&ida) {
+            let want = if info.class == BLE {
+                LinkKind::Ble
+            } else {
+                LinkKind::Radio
+            };
+            assert_eq!(a.link_kind(a.peers().next().unwrap()), Some(want));
             return;
         }
     }

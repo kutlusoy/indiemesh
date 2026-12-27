@@ -222,6 +222,97 @@ pub extern "C" fn im_simple_tick(millis: u32) -> i32 {
     .unwrap_or(INTERNAL)
 }
 
+/// A BLE GATT connection came up with `mtu` octets of payload. Its number (above 0), -2 when the
+/// node is not open, -3 when too many connections are open.
+#[no_mangle]
+pub extern "C" fn im_ble_open(mtu: u32) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        match crate::simple::ble_open(u16::try_from(mtu).unwrap_or(u16::MAX)) {
+            Ok(id) => i32::try_from(id).unwrap_or(-3),
+            Err(crate::simple::Error::NotOpen) => -2,
+            Err(_) => -3,
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// A frame arrived on connection `id`: 0, or -5 when it was dropped.
+///
+/// # Safety
+/// `frame` points to `len` readable octets.
+#[no_mangle]
+pub unsafe extern "C" fn im_ble_push(id: i32, frame: *const u8, len: usize) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if frame.is_null() || len == 0 || len > 512 || id < 1 {
+            return INVALID;
+        }
+        let frame = unsafe { std::slice::from_raw_parts(frame, len) };
+        if crate::simple::ble_push(id as u32, frame) {
+            0
+        } else {
+            -5
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// The next frame to send on connection `id`: its length, 0 when none waits, -2 when the
+/// connection is unknown.
+///
+/// # Safety
+/// `output` points to `output_len` writable octets.
+#[no_mangle]
+pub unsafe extern "C" fn im_ble_pull(id: i32, output: *mut u8, output_len: usize) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if output.is_null() || output_len == 0 || id < 1 {
+            return INVALID;
+        }
+        match crate::simple::ble_pull(id as u32) {
+            None => -2,
+            Some(frame) if frame.len() > output_len => -4,
+            Some(frame) => {
+                let output = unsafe { std::slice::from_raw_parts_mut(output, output_len) };
+                output[..frame.len()].copy_from_slice(&frame);
+                frame.len() as i32
+            }
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+#[no_mangle]
+pub extern "C" fn im_ble_close(id: i32) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        if id >= 1 {
+            crate::simple::ble_close(id as u32);
+        }
+        0
+    }))
+    .unwrap_or(INTERNAL)
+}
+
+/// A stream of a direct IP carrier. The node owns `fd` from here on. 0, -2 when the node is not
+/// open, -3 when the handshake failed.
+#[no_mangle]
+pub extern "C" fn im_direct_attach(fd: i32, initiator: u8) -> i32 {
+    catch_unwind(AssertUnwindSafe(|| {
+        #[cfg(unix)]
+        {
+            match crate::simple::direct_attach(fd, initiator != 0) {
+                Ok(()) => 0,
+                Err(crate::simple::Error::NotOpen) => -2,
+                Err(_) => -3,
+            }
+        }
+        #[cfg(not(unix))]
+        {
+            let _ = (fd, initiator);
+            -3
+        }
+    }))
+    .unwrap_or(INTERNAL)
+}
+
 #[no_mangle]
 pub extern "C" fn im_simple_close() -> i32 {
     catch_unwind(AssertUnwindSafe(|| {
@@ -270,6 +361,10 @@ mod tests {
                 -2
             );
             assert_eq!(im_simple_tick(1), -2);
+            assert_eq!(im_ble_open(20), -2);
+            assert_eq!(im_ble_push(0, out.as_ptr(), 1), INVALID);
+            assert_eq!(im_ble_pull(9, out.as_mut_ptr(), 8), -2);
+            assert_eq!(im_direct_attach(-1, 1), -3);
             let dir = std::env::temp_dir().join(format!("im-ffi-simple-{}", std::process::id()));
             let _ = std::fs::remove_dir_all(&dir);
             std::fs::create_dir_all(&dir).unwrap();
@@ -287,6 +382,24 @@ mod tests {
                 INVALID
             );
             assert_eq!(im_simple_tick(2), 0);
+            let id = im_ble_open(23);
+            assert!(id > 0);
+            assert_eq!(im_ble_push(id, b"x".as_ptr(), 1), 0);
+            assert_eq!(im_ble_push(id, [0u8; 40].as_ptr(), 40), -5);
+            // The node sends its first beacon on the next turns.
+            let mut frame = [0u8; 64];
+            let mut got = 0;
+            for _ in 0..40 {
+                assert_eq!(im_simple_tick(10), 0);
+                got = im_ble_pull(id, frame.as_mut_ptr(), frame.len());
+                if got > 0 {
+                    break;
+                }
+            }
+            assert!((1..=23).contains(&got), "{got}");
+            assert_eq!(im_ble_close(id), 0);
+            assert_eq!(im_ble_pull(id, frame.as_mut_ptr(), 8), -2);
+            assert_eq!(im_direct_attach(-1, 1), -3);
             let bad = b"not a code";
             assert_eq!(
                 im_simple_restore(

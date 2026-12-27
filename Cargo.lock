@@ -442,8 +442,10 @@ dependencies = [
 name = "im-mobile"
 version = "0.1.1"
 dependencies = [
+ "im-app",
  "im-core",
  "im-desktop",
+ "im-radio",
  "im-simple",
  "zeroize",
 ]

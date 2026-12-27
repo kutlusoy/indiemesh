@@ -462,6 +462,160 @@ fn three_nodes_on_one_radio_medium_link_with_each_other() {
     assert_eq!(counts, vec![2, 2, 2]);
 }
 
+/// A dongle and a BLE adapter at once: the neighbour found on both ends up with one session,
+/// and the better link (BLE over the dongle) takes it over without a second contact.
+#[test]
+fn two_radios_at_once_keep_one_session_and_the_better_link_wins() {
+    use im_radio::{
+        frame::Region,
+        soft::{Medium, Soft},
+        Dongle, Info, BLE, ESP_NOW,
+    };
+    let (usb, gatt) = (Medium::default(), Medium::default());
+    let port = |air: &Medium, class: u8, mtu: u16| {
+        let mut d = Dongle::open(Soft::new(
+            air,
+            Info {
+                class,
+                mtu,
+                budget: u32::MAX,
+                cost: 300,
+            },
+        ))
+        .unwrap();
+        d.set_region(Region::Open).unwrap();
+        d
+    };
+    let ports: Vec<_> = (0..2)
+        .map(|_| (port(&usb, ESP_NOW, 250), port(&gatt, BLE, 20)))
+        .collect();
+    let handles: Vec<_> = ports
+        .into_iter()
+        .enumerate()
+        .map(|(i, (dongle, ble))| {
+            thread::spawn(move || {
+                let d = dir(["two-radios-a", "two-radios-b"][i]);
+                let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+                let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+                let (mut dongle, mut ble) = (Some(dongle), Some(ble));
+                net.set_radio_finder(Box::new(move || {
+                    dongle.take().map(|d| Box::new(d) as radio::Port)
+                }));
+                net.add_radio_finder(
+                    LinkKind::Ble,
+                    Box::new(move || ble.take().map(|d| Box::new(d) as radio::Port)),
+                );
+                let end = Instant::now() + Duration::from_secs(40);
+                let mut settled = None;
+                while Instant::now() < end {
+                    app.tick(Duration::from_millis(5));
+                    net.step(&mut app);
+                    let node = app.easy().node();
+                    let ble_up = node
+                        .peers()
+                        .all(|p| node.link_kind(p) == Some(LinkKind::Ble));
+                    if node.peers().count() == 1 && ble_up && settled.is_none() {
+                        settled = Some(Instant::now() + Duration::from_secs(5));
+                    }
+                    if settled.is_some_and(|t| Instant::now() > t) {
+                        break;
+                    }
+                }
+                let node = app.easy().node();
+                let result: Vec<_> = node.peers().map(|p| node.link_kind(p)).collect();
+                let _ = fs::remove_dir_all(d);
+                result
+            })
+        })
+        .collect();
+    for handle in handles {
+        assert_eq!(handle.join().unwrap(), vec![Some(LinkKind::Ble)]);
+    }
+}
+
+/// A connection of a platform carrier (a GATT connection with the smallest ATT payload) becomes a
+/// BLE link with the same peers rules; when the connection ends, the link ends with it.
+#[test]
+fn a_platform_connection_becomes_a_ble_link_and_ends_with_the_connection() {
+    use im_radio::{channel, Info, BLE};
+    let info = Info {
+        class: BLE,
+        mtu: 20,
+        budget: u32::MAX,
+        cost: 300,
+    };
+    let (pa, ea) = channel::open(info);
+    let (pb, eb) = channel::open(info);
+    let (stop, done) = (
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+        std::sync::Arc::new(std::sync::atomic::AtomicBool::new(false)),
+    );
+    let pump = {
+        let (ea, eb, stop) = (ea.clone(), eb.clone(), stop.clone());
+        thread::spawn(move || {
+            while !stop.load(std::sync::atomic::Ordering::Relaxed) {
+                let mut moved = false;
+                while let Some(f) = ea.pull() {
+                    eb.push(&f);
+                    moved = true;
+                }
+                while let Some(f) = eb.pull() {
+                    ea.push(&f);
+                    moved = true;
+                }
+                if ea.is_closed() || eb.is_closed() {
+                    ea.close();
+                    eb.close();
+                }
+                if !moved {
+                    thread::sleep(Duration::from_millis(1));
+                }
+            }
+        })
+    };
+    let handles: Vec<_> = [(pa, ea), (pb, eb)]
+        .into_iter()
+        .enumerate()
+        .map(|(i, (port, ends))| {
+            let done = done.clone();
+            thread::spawn(move || {
+                let d = dir(["conn-a", "conn-b"][i]);
+                let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+                let mut net = Net::start(&d, &mut app, LOCAL, None).unwrap();
+                net.set_radio_finder(Box::new(|| None));
+                assert!(net.attach_connection(LinkKind::Ble, Box::new(port)));
+                let end = Instant::now() + Duration::from_secs(40);
+                let mut linked = false;
+                let mut gone = false;
+                while Instant::now() < end && !gone {
+                    app.tick(Duration::from_millis(5));
+                    net.step(&mut app);
+                    let node = app.easy().node();
+                    if !linked {
+                        linked = node.peers().count() == 1
+                            && node
+                                .peers()
+                                .all(|p| node.link_kind(p) == Some(LinkKind::Ble));
+                        if linked && i == 0 {
+                            ends.close();
+                        }
+                    } else {
+                        gone = node.peers().count() == 0;
+                    }
+                }
+                done.store(true, std::sync::atomic::Ordering::Relaxed);
+                let _ = fs::remove_dir_all(d);
+                (linked, gone)
+            })
+        })
+        .collect();
+    for handle in handles {
+        assert_eq!(handle.join().unwrap(), (true, true));
+    }
+    stop.store(true, std::sync::atomic::Ordering::Relaxed);
+    pump.join().unwrap();
+}
+
 #[test]
 fn a_protected_contact_is_reached_only_under_its_secret() {
     let (dl, dc) = (dir("psk-listener"), dir("psk-client"));

@@ -139,3 +139,48 @@ JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_simpleRestore(
     clear_bytes(code, sizeof(code));
     return result;
 }
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_bleOpen(
+        JNIEnv *env, jclass type, jint mtu) {
+    (void)env;
+    (void)type;
+    if (mtu < 1) return -1;
+    return im_ble_open((uint32_t)mtu);
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_blePush(
+        JNIEnv *env, jclass type, jint id, jbyteArray frame_array, jint length) {
+    (void)type;
+    if (frame_array == NULL || length < 1 || length > 512) return -1;
+    if ((*env)->GetArrayLength(env, frame_array) < length) return -1;
+    uint8_t frame[512];
+    (*env)->GetByteArrayRegion(env, frame_array, 0, length, (jbyte *)frame);
+    if ((*env)->ExceptionCheck(env)) return -7;
+    return im_ble_push((int32_t)id, frame, (size_t)length);
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_blePull(
+        JNIEnv *env, jclass type, jint id, jbyteArray output_array) {
+    (void)type;
+    if (output_array == NULL) return -1;
+    jsize capacity = (*env)->GetArrayLength(env, output_array);
+    if (capacity < 1 || capacity > 512) return -1;
+    uint8_t output[512];
+    jint result = im_ble_pull((int32_t)id, output, (size_t)capacity);
+    if (result > 0) (*env)->SetByteArrayRegion(env, output_array, 0, result, (jbyte *)output);
+    return result;
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_bleClose(
+        JNIEnv *env, jclass type, jint id) {
+    (void)env;
+    (void)type;
+    return im_ble_close((int32_t)id);
+}
+
+JNIEXPORT jint JNICALL Java_com_kutlusoy_indiemesh_NativeBridge_directAttach(
+        JNIEnv *env, jclass type, jint fd, jboolean initiator) {
+    (void)env;
+    (void)type;
+    return im_direct_attach((int32_t)fd, initiator ? 1 : 0);
+}

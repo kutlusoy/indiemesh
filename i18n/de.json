@@ -308,5 +308,15 @@
   "simple.caps.relay.hint": "Nachrichten an weit entfernte Personen dürfen über diesen Kontakt laufen.",
   "simple.caps.internet": "Das Internet für mich öffnen",
   "simple.caps.internet.hint": "Mein Verkehr ins Internet darf über diesen Kontakt hinaus.",
-  "expert.owner.tapcopy": "Tippe auf das Secret, um es zu kopieren."
+  "expert.owner.tapcopy": "Tippe auf das Secret, um es zu kopieren.",
+  "expert.nearby.title": "Direkte Verbindungen",
+  "expert.nearby.hint": "Findet Menschen in deiner Nähe ohne Router und Internet, über Wi-Fi Aware und Bluetooth. Braucht die Erlaubnis, Geräte in der Nähe zu finden. Kostet Akku.",
+  "expert.nearby.switch": "Mit Menschen in der Nähe verbinden",
+  "expert.nearby.ready": "bereit",
+  "expert.nearby.idle": "wartet",
+  "expert.nearby.unsupported": "vom Telefon nicht unterstützt",
+  "expert.nearby.off": "im Telefon ausgeschaltet",
+  "expert.nearby.permission": "Erlaubnis fehlt",
+  "expert.nearby.failed": "nicht gestartet",
+  "expert.nearby.advertise": "für andere nicht auffindbar"
 }

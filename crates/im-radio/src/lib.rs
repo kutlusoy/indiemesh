@@ -15,6 +15,8 @@
 
 extern crate alloc;
 
+#[cfg(feature = "std")]
+pub mod channel;
 pub mod frame;
 pub mod pieces;
 pub mod region;
@@ -70,6 +72,8 @@ pub struct Info {
 
 pub const LORA: u8 = 1;
 pub const ESP_NOW: u8 = 2;
+/// A BLE GATT connection (IM-Radio: direct links without a router).
+pub const BLE: u8 = 3;
 
 /// A frame that arrived and how well it was heard.
 #[derive(Debug, Eq, PartialEq)]

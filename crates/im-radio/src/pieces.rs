@@ -6,7 +6,7 @@ use alloc::vec::Vec;
 
 /// A radio with a smaller MTU gets the layer.
 pub const BELOW: usize = 128;
-pub const MAX_PIECES: usize = 8;
+pub const MAX_PIECES: usize = 15;
 /// Octets before the payload of a piece: the message number, then the index and the count.
 pub const HEADER: usize = 2;
 /// Messages being put together at once; the oldest is dropped for a new one.

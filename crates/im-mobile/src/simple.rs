@@ -109,6 +109,90 @@ pub(crate) static TEST_LOCK: Mutex<()> = Mutex::new(());
 
 pub fn close() {
     *lock() = None;
+    for (_, ends) in channels().drain(..) {
+        ends.close();
+    }
+}
+
+/// Connections of a carrier the platform runs, by number (IM-Radio: direct links without a
+/// router). The platform pushes and pulls frames; the node sees one radio port for each.
+static CHANNELS: Mutex<Vec<(u32, im_radio::channel::Ends)>> = Mutex::new(Vec::new());
+static NEXT_CHANNEL: std::sync::atomic::AtomicU32 = std::sync::atomic::AtomicU32::new(1);
+
+fn channels() -> std::sync::MutexGuard<'static, Vec<(u32, im_radio::channel::Ends)>> {
+    CHANNELS.lock().unwrap_or_else(|e| e.into_inner())
+}
+
+fn channel(id: u32) -> Option<im_radio::channel::Ends> {
+    channels()
+        .iter()
+        .find(|(i, _)| *i == id)
+        .map(|(_, e)| e.clone())
+}
+
+/// Smallest and largest frame of a BLE connection: the default ATT payload, and what a
+/// negotiated MTU can carry.
+pub const BLE_MIN_MTU: u16 = 20;
+pub const BLE_MAX_MTU: u16 = 244;
+
+/// A BLE GATT connection came up with `mtu` octets of payload per write or notification.
+/// Answers its number. After an MTU change the platform closes the connection and opens it again.
+pub fn ble_open(mtu: u16) -> Result<u32, Error> {
+    let mut state = lock();
+    let State { net, .. } = state.as_mut().ok_or(Error::NotOpen)?;
+    let mut all = channels();
+    all.retain(|(_, e)| !e.is_closed());
+    let info = im_radio::Info {
+        class: im_radio::BLE,
+        mtu: mtu.clamp(BLE_MIN_MTU, BLE_MAX_MTU),
+        budget: u32::MAX,
+        cost: BLE_COST,
+    };
+    let (port, ends) = im_radio::channel::open(info);
+    if !net.attach_connection(im_app::LinkKind::Ble, Box::new(port)) {
+        return Err(Error::Failed);
+    }
+    let id = NEXT_CHANNEL.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
+    all.push((id, ends));
+    Ok(id)
+}
+
+/// A hop over BLE costs more than over IP and about as much as ESP-NOW.
+const BLE_COST: u16 = 300;
+
+/// A frame that arrived on connection `id`. `false` when it was dropped.
+pub fn ble_push(id: u32, frame: &[u8]) -> bool {
+    channel(id).is_some_and(|e| e.push(frame))
+}
+
+/// The next frame to send on connection `id`, empty when none waits.
+pub fn ble_pull(id: u32) -> Option<Vec<u8>> {
+    channel(id).map(|e| e.pull().unwrap_or_default())
+}
+
+/// The connection `id` ended.
+pub fn ble_close(id: u32) {
+    let mut all = channels();
+    if let Some(at) = all.iter().position(|(i, _)| *i == id) {
+        all.remove(at).1.close();
+    }
+}
+
+/// A stream of a direct IP carrier (Wi-Fi Aware). The node owns the descriptor from here on, also
+/// when the handshake fails; the platform must have detached it from its own object.
+#[cfg(unix)]
+pub fn direct_attach(fd: i32, initiator: bool) -> Result<(), Error> {
+    use std::os::fd::FromRawFd;
+    if fd < 0 {
+        return Err(Error::Failed);
+    }
+    // SAFETY: the caller hands over a descriptor it no longer owns.
+    let stream = unsafe { std::net::TcpStream::from_raw_fd(fd) };
+    let mut state = lock();
+    let State { app, net } = state.as_mut().ok_or(Error::NotOpen)?;
+    net.attach_direct(app, stream, initiator)
+        .map(|_| ())
+        .map_err(|_| Error::Failed)
 }
 
 #[cfg(test)]

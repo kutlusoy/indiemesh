@@ -76,6 +76,7 @@ final class SimpleHost {
     private boolean batteryPaused;
     private Runnable listener;
     private WifiManager.MulticastLock multicast;
+    private Context appContext;
 
     private SimpleHost() {
         thread.start();
@@ -115,6 +116,7 @@ final class SimpleHost {
         // -2 also means: already open in this process.
         open = result == 0 || result == -2;
         if (open) {
+            appContext = context.getApplicationContext();
             WifiManager wifi = (WifiManager) context.getApplicationContext()
                     .getSystemService(Context.WIFI_SERVICE);
             if (wifi != null) {
@@ -199,6 +201,7 @@ final class SimpleHost {
             handler.removeCallbacks(tick);
             if (multicast != null && multicast.isHeld()) multicast.release();
         }
+        if (appContext != null) Nearby.get(appContext).apply(ticking);
         if (listener != null) listener.run();
     }
 

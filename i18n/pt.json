@@ -308,5 +308,15 @@
   "simple.caps.relay.hint": "As mensagens para pessoas distantes podem passar por este contacto.",
   "simple.caps.internet": "Abrir-me o acesso à internet",
   "simple.caps.internet.hint": "O meu tráfego para a internet pode sair por este contacto.",
-  "expert.owner.tapcopy": "Toca no segredo para o copiar."
+  "expert.owner.tapcopy": "Toca no segredo para o copiar.",
+  "expert.nearby.title": "Direct links",
+  "expert.nearby.hint": "Find people next to you without a router or internet, over Wi-Fi Aware and Bluetooth. Needs permission to find nearby devices. Costs battery.",
+  "expert.nearby.switch": "Connect to people nearby",
+  "expert.nearby.ready": "ready",
+  "expert.nearby.idle": "waiting",
+  "expert.nearby.unsupported": "not supported by this phone",
+  "expert.nearby.off": "switched off in the phone",
+  "expert.nearby.permission": "permission missing",
+  "expert.nearby.failed": "did not start",
+  "expert.nearby.advertise": "cannot be found by others"
 }

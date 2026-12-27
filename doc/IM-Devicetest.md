@@ -121,6 +121,22 @@ The board of the seller "Ulegqin" (ESP32 V3 LoRa, OLED, battery connector, CP210
 
 **Report.** Chip and flash size shown, the text on the board, the CP2102 driver needed or not, LED blinking or not, linked with the partner or not, boot problems. Do not try LoRa: the firmware does not send on it, and nothing here lets it.
 
+## 8d. Direct links without a router
+
+Needs two Android phones (Wi-Fi Aware needs a phone that has it), a third device that is in a network, and a place where no direct A to C link exists (distance or walls). Switch off Wi-Fi association and mobile data for the off-grid parts, and switch the Wi-Fi and Bluetooth modules on on purpose. An emulator proves nothing.
+
+1. A and B in the same Wi-Fi: the neighbour list shows `tcp` or `udp`, one contact only, never a second one over `ble` or `direct`.
+2. A and B without router and internet, "Connect to people nearby" on both: within a minute a `direct` link (Aware) or a `ble` link appears; send a contact request and a chat message. Note which carrier and the phones.
+3. The same with Wi-Fi Aware not available (or an older phone): BLE only, including a phone with the default 20 octet payload. Send a short and a long message and a small file.
+4. A and B in the Wi-Fi, C only next to B (no Wi-Fi): A and C reach each other through B both ways, with no setting on B.
+5. A far group behind B, C near B: routes both ways, contact request and chat; files as far as speed allows.
+6. Switch the Wi-Fi off on A and B: the link falls back to `direct` or `ble`, comes back, no new rights appear.
+7. B has BLE to one phone and Aware to another: multi hop works, no phone shows twice, no loop.
+8. Refuse the permission, switch Bluetooth off, pause the app: only that carrier stops, the others and the Wi-Fi links stay; resume starts it again.
+9. Windows and Linux with a BLE adapter: not yet implemented (P1).
+
+**Report.** Phones and Android versions, which carrier came up, the status line text, time to the first link, what failed.
+
 ## 9. Report
 
 For every failed line write: device and Android version, app version (Settings), what you did, what you saw, and whether it repeats. Screenshots help. Crashes: note the time, so the log can be found. Open the results in [todo](todo.md).

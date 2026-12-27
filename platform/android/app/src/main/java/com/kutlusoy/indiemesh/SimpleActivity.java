@@ -2417,6 +2417,8 @@ public final class SimpleActivity extends Activity {
         network.setTypeface(android.graphics.Typeface.MONOSPACE);
         network.setTextSize(12);
 
+        nearbySection(tile(page, "expert.nearby.title", "expert.nearby.hint"));
+
         LinearLayout by = tile(page, "expert.connect.title", "expert.connect.hint");
         EditText connect = field(by, t("expert.connect"), false);
         style(button(by, t("expert.run"), v -> {
@@ -2529,6 +2531,35 @@ public final class SimpleActivity extends Activity {
             }
             network.setText(out.toString());
         });
+    }
+
+    /** Direct links without a router: one switch, and why a carrier is not running. */
+    private void nearbySection(LinearLayout tile) {
+        android.widget.Switch on = check(tile, t("expert.nearby.switch"));
+        on.setChecked(Nearby.enabled(this));
+        TextView status = text(tile, "");
+        status.setTextSize(12);
+        Runnable refresh = () -> {
+            Nearby nearby = Nearby.get(this);
+            status.setText("Wi-Fi Aware: " + t("expert.nearby." + nearby.awareStatus())
+                    + "\nBluetooth: " + t("expert.nearby." + nearby.bleStatus()));
+        };
+        refresh.run();
+        on.setOnCheckedChangeListener((b, enabled) -> {
+            if (enabled && android.os.Build.VERSION.SDK_INT >= 23) {
+                String[] missing = Nearby.missing(this);
+                if (missing.length > 0) requestPermissions(missing, 8);
+            }
+            Nearby.setEnabled(this, enabled);
+            status.postDelayed(refresh, 1500);
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        // The carriers start again with the permissions they now have.
+        if (code == 8) Nearby.get(this).apply(SimpleHost.get().running());
     }
 
     /** True while the tiles of the expert page are built: their headings are smaller. */
