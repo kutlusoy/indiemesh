@@ -100,6 +100,25 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] Spreading: with two boards, only the first one in reach of the PC, the second one gets the update from the first one a few minutes after the first one restarted on the new image (it announces every 5 minutes and when a neighbour appears).
 - [ ] Measure and write down: free heap with 4 and with 8 neighbours, the time of one update tag check, the current of a board that only listens (the numbers decide the default neighbour limit).
 
+## 8c. First flash of the ESP32-S3 board (Heltec V3 class, SX1262)
+
+The board of the seller "Ulegqin" (ESP32 V3 LoRa, OLED, battery connector, CP2102 USB) copies the Heltec WiFi LoRa 32 V3. This first test uses ESP-NOW only: LoRa is dormant and sends nothing.
+
+**Before.** Use the USB-C port with a data cable. Windows may need the CP210x driver (Silicon Labs "CP210x VCP"); Linux and macOS have it. Put the antenna on the LoRa connector before any later radio test; for ESP-NOW it is not needed. A C3 or C6 board with the standalone firmware serves as the partner.
+
+**Images.** Until a release has them: `firmware/relay/build.sh` (C chips, normal toolchain) and `firmware/relay/build-s3.sh` (Espressif toolchain from `espup`), each with `ESPFLASH=<espflash 4.7.0> OUT=<folder>`, put `relay-<chip>.bin` in `<folder>`. Build the flasher with `cargo build --release --manifest-path tools/flasher/Cargo.toml` and start it from the folder that holds `<folder>` as `images/` beside it (or copy the program into `<folder>`).
+
+**Steps.**
+1. Plug the board in. If the flasher does not see it: hold PRG, tap RST, release PRG (boot mode), then "Search again".
+2. The flasher shows `esp32s3`, the flash size (8 MB expected) and the port. Write down chip, flash size and the text on the board (V3.2?). If it shows something else, stop: it is not this board.
+3. Choose "Heltec WiFi LoRa 32 V3 or compatible". It is the board only if you know it is; otherwise choose "Another ESP32-S3" (no status light).
+4. Standalone node, keep the address (first flash: nothing to keep), tick "It is the board I want to use", "Flash the board". Do not unplug while it writes. Press RST afterwards if it does not restart by itself.
+5. The white LED (GPIO 35) should blink briefly every 2 s alone. No blink does not mean broken: the pin is from the seller's chart, so note it.
+6. Switch on a C3 or C6 standalone board nearby: both LEDs change to a steady 1 Hz blink within a few seconds (neighbour linked). With the desktop program and an antenna dongle the S3 appears in the connection list with version `v0.1.1`.
+7. Pull the power and plug it in again: it comes back with the same address.
+
+**Report.** Chip and flash size shown, the text on the board, the CP2102 driver needed or not, LED blinking or not, linked with the partner or not, boot problems. Do not try LoRa: the firmware does not send on it, and nothing here lets it.
+
 ## 9. Report
 
 For every failed line write: device and Android version, app version (Settings), what you did, what you saw, and whether it repeats. Screenshots help. Crashes: note the time, so the log can be found. Open the results in [todo](todo.md).
