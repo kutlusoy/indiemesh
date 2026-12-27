@@ -739,7 +739,8 @@ public final class SimpleActivity extends Activity {
     private void welcome() {
         LinearLayout page = page();
         title(page, t("simple.welcome.title"));
-        text(page, t("simple.welcome.body"));
+        LinearLayout about = section(page);
+        text(about, t("simple.welcome.body"));
         style(button(page, t("simple.welcome.start"), v -> openAndShowHome()), true);
         button(page, t("simple.welcome.restore"), v -> show(Screen.RESTORE));
         setScreen(scroll(page));
@@ -748,15 +749,16 @@ public final class SimpleActivity extends Activity {
     private void restore() {
         LinearLayout page = page();
         title(page, t("simple.restore.title"));
-        EditText code = field(page, t("simple.restore.code"), true);
+        LinearLayout form = section(page);
+        EditText code = field(form, t("simple.restore.code"), true);
         restoreCode = code;
-        button(page, t("simple.restore.file"), v -> {
+        button(form, t("simple.restore.file"), v -> {
             Intent open = new Intent(Intent.ACTION_OPEN_DOCUMENT);
             open.addCategory(Intent.CATEGORY_OPENABLE);
             open.setType("*/*");
             startActivityForResult(open, OPEN_FILE);
         });
-        EditText password = field(page, t("simple.restore.password"), false);
+        EditText password = field(form, t("simple.restore.password"), false);
         password.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
         TextView message = text(page, "");
         // The first press says which address the code opens; the second press with it restores.
@@ -1371,12 +1373,13 @@ public final class SimpleActivity extends Activity {
         address.setTextSize(13);
         address.setTextColor(muted());
         address.setGravity(Gravity.CENTER_HORIZONTAL);
-        style(button(page, t("simple.chat.open"), v -> {
+        LinearLayout actions = section(page);
+        style(button(actions, t("simple.chat.open"), v -> {
             chatRoom = false;
             fromList = false;
             show(Screen.CHAT);
         }), true);
-        button(page, t("simple.contact.rename"), v -> {
+        button(actions, t("simple.contact.rename"), v -> {
             EditText rename = new EditText(this);
             rename.setSingleLine(true);
             rename.setText(contactName);
@@ -1394,9 +1397,9 @@ public final class SimpleActivity extends Activity {
                     })
                     .setNegativeButton(t("simple.expert.cancel"), null).show();
         });
-        Button toggle = button(page, "", v -> { });
-        Button mute = button(page, "", v -> { });
-        Button remove = button(page, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
+        Button toggle = button(actions, "", v -> { });
+        Button mute = button(actions, "", v -> { });
+        Button remove = button(actions, t("simple.contact.remove"), v -> new AlertDialog.Builder(this)
                 .setMessage(t("simple.contact.remove") + ": " + contactName)
                 .setPositiveButton(t("simple.contact.remove"), (d, w) ->
                         ask(() -> SimpleHost.get().ask("remove", contactAddress), a -> show(Screen.HOME)))

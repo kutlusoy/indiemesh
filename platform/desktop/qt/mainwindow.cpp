@@ -42,6 +42,7 @@
 #include <QHBoxLayout>
 #include <QPainter>
 #include <QFrame>
+#include <QGridLayout>
 #include <QVBoxLayout>
 
 namespace {
@@ -57,25 +58,38 @@ QLabel *label(bool title = false) {
     return l;
 }
 
+// Every field has a small heading, so a value in it is never a riddle.
+void addItem(QVBoxLayout *layout, QWidget *item) {
+    if (qobject_cast<QLineEdit *>(item)) {
+        auto *caption = new QLabel;
+        QFont f = caption->font();
+        f.setBold(true);
+        f.setPointSizeF(f.pointSizeF() * 0.9);
+        caption->setFont(f);
+        caption->setEnabled(false);
+        item->setProperty("caption", QVariant::fromValue(caption));
+        layout->addWidget(caption);
+    }
+    layout->addWidget(item);
+}
+
+// A rounded card that groups what belongs together.
+QFrame *tile(std::initializer_list<QWidget *> items) {
+    auto *frame = new QFrame;
+    frame->setProperty("tile", true);
+    auto *layout = new QVBoxLayout(frame);
+    layout->setContentsMargins(16, 12, 16, 14);
+    layout->setSpacing(8);
+    for (QWidget *item : items) addItem(layout, item);
+    return frame;
+}
+
 QWidget *column(std::initializer_list<QWidget *> items) {
     auto *w = new QWidget;
     auto *layout = new QVBoxLayout(w);
     layout->setContentsMargins(24, 24, 24, 24);
     layout->setSpacing(12);
-    for (QWidget *item : items) {
-        // Every field has a small heading, so a value in it is never a riddle.
-        if (qobject_cast<QLineEdit *>(item)) {
-            auto *caption = new QLabel;
-            QFont f = caption->font();
-            f.setBold(true);
-            f.setPointSizeF(f.pointSizeF() * 0.9);
-            caption->setFont(f);
-            caption->setEnabled(false);
-            item->setProperty("caption", QVariant::fromValue(caption));
-            layout->addWidget(caption);
-        }
-        layout->addWidget(item);
-    }
+    for (QWidget *item : items) addItem(layout, item);
     layout->addStretch();
     return w;
 }
@@ -111,6 +125,8 @@ QString sheet(bool night) {
         "QListWidget::item:selected, QListWidget::item:hover { background: %5; color: %3; }"
         "QPushButton[ghost=true] { background: transparent; border: none; color: %4; }"
         "QPushButton[ghost=true]:hover { color: %6; }"
+        "QFrame[tile=true] { background: %2; border: 1px solid %5; border-radius: 14px; }"
+        "QFrame[tile=true] QLabel, QFrame[tile=true] QWidget#plain { background: transparent; border: none; }"
         "QFrame[bar=true] { background: %2; border-top: 1px solid %5; }")
         .arg(bg, card, text, muted, line, accent, onAccent);
 }
@@ -360,15 +376,23 @@ QWidget *MainWindow::buildHome() {
     addressValue_->setAlignment(Qt::AlignCenter);
     myName_->setAlignment(Qt::AlignCenter);
     addressLabel_->setAlignment(Qt::AlignCenter);
-    ml->addWidget(qr_);
-    ml->addWidget(pairHint_);
-    ml->addWidget(addressLabel_);
-    ml->addWidget(addressValue_);
-    ml->addWidget(myName_);
-    auto *share = new QHBoxLayout;
+    auto *stats = new QGridLayout;
+    stats->setSpacing(10);
+    for (int i = 0; i < 4; ++i) {
+        statNames_[i] = label();
+        statNames_[i]->setProperty("muted", true);
+        statValues_[i] = label(true);
+        statValues_[i]->setText(QStringLiteral("0"));
+        stats->addWidget(tile({statNames_[i], statValues_[i]}), i / 2, i % 2);
+    }
+    ml->addLayout(stats);
+    auto *shareRow = new QWidget;
+    shareRow->setObjectName(QStringLiteral("plain"));
+    auto *share = new QHBoxLayout(shareRow);
+    share->setContentsMargins(0, 0, 0, 0);
     share->addWidget(copy_);
     share->addWidget(pair_);
-    ml->addLayout(share);
+    ml->addWidget(tile({qr_, pairHint_, addressLabel_, addressValue_, myName_, shareRow}));
     ml->addStretch();
     ml->addWidget(settings_);
     tabs_ = new QStackedWidget;
@@ -484,7 +508,7 @@ QWidget *MainWindow::buildAdd() {
     });
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     addTitle_ = label(true);
-    return column({addTitle_, nearbyTitle_, nearbyList_, addAddress_, addName_, addMessage_, addIpHint_, addError_, addConfirm_, addBack_});
+    return column({addTitle_, tile({nearbyTitle_, nearbyList_}), tile({addAddress_, addName_, addMessage_, addIpHint_}), addError_, addConfirm_, addBack_});
 }
 
 QWidget *MainWindow::buildRooms() {
@@ -497,6 +521,8 @@ QWidget *MainWindow::buildRooms() {
     roomsList_->setMaximumHeight(140);
     roomName_ = new QLineEdit;
     roomHours_ = new QLineEdit(QStringLiteral("24"));
+    roomHoursHint_ = label();
+    roomHoursHint_->setProperty("muted", true);
     roomInvite_ = new QLineEdit;
     roomCreate_ = new QPushButton;
     roomJoin_ = new QPushButton;
@@ -544,8 +570,8 @@ QWidget *MainWindow::buildRooms() {
         refreshRooms();
     });
     connect(roomsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({roomsTitle_, roomsList_, roomsOpen_, roomsNewTitle_, roomName_, roomHours_, roomCreate_, roomInfo_,
-                   roomsJoinTitle_, roomInvite_, roomJoin_, roomsBack_});
+    return column({roomsTitle_, tile({roomsList_, roomsOpen_}), tile({roomsNewTitle_, roomName_, roomHours_, roomHoursHint_, roomCreate_, roomInfo_}),
+                   tile({roomsJoinTitle_, roomInvite_, roomJoin_}), roomsBack_});
 }
 
 // The provider learns this device's public address from the request itself, so a plain GET is enough.
@@ -657,7 +683,7 @@ QWidget *MainWindow::buildContact() {
         openChat(c.address, c.name);
     });
     connect(contactBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({contactName_, contactAddress_, contactState_, contactChat_, contactRename_, contactBlock_, contactRemove_, contactBack_});
+    return column({tile({contactName_, contactAddress_, contactState_}), tile({contactChat_, contactRename_, contactBlock_, contactRemove_}), contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -745,7 +771,7 @@ QWidget *MainWindow::buildBackup() {
         showPage(HomePage);
         refresh();
     });
-    return column({backupTitle_, backupBody_, backupCode_, backupCopy_, backupFileHint_, backupPassword_, backupFile_, sharesNeeded_, sharesTotal_, sharesButton_, backupDone_, backupLater_});
+    return column({backupTitle_, tile({backupBody_, backupCode_, backupCopy_}), tile({backupFileHint_, backupPassword_, backupFile_}), tile({sharesNeeded_, sharesTotal_, sharesButton_}), backupDone_, backupLater_});
 }
 
 QWidget *MainWindow::buildRestore() {
@@ -765,7 +791,7 @@ QWidget *MainWindow::buildRestore() {
     });
     connect(restoreConfirm_, &QPushButton::clicked, this, [this] { restoreAccount(); });
     connect(restoreBack_, &QPushButton::clicked, this, [this] { showPage(Welcome); });
-    return column({restoreTitle_, restoreCode_, restoreFile_, restorePassword_, restoreError_, restoreConfirm_, restoreBack_});
+    return column({restoreTitle_, tile({restoreCode_, restoreFile_, restorePassword_}), restoreError_, restoreConfirm_, restoreBack_});
 }
 
 QWidget *MainWindow::buildSettings() {
@@ -1069,7 +1095,8 @@ QWidget *MainWindow::buildSettings() {
         backupCode_->setPlainText(client_.recoveryCode());
         showPage(BackupPage);
     });
-    return column({settingsTitle_, languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_, offersButton_, bridge_, background_, backgroundHint_, expert_, expertHint_, expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, limitsReset_, svcPanel_, unlinkEdit_, unlinkButton_, nickLabel_, nickEdit_, nickHint_, nickSave_, settingsBackup_, versionLabel_, settingsBack_});
+    expertTile_ = tile({expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, limitsReset_, svcPanel_, unlinkEdit_, unlinkButton_});
+    return column({settingsTitle_, tile({languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_}), tile({offersButton_, bridge_, background_, backgroundHint_}), tile({expert_, expertHint_}), expertTile_, tile({nickLabel_, nickEdit_, nickHint_, nickSave_}), settingsBackup_, versionLabel_, settingsBack_});
 }
 
 void MainWindow::applyTexts() {
@@ -1081,6 +1108,8 @@ void MainWindow::applyTexts() {
     addressLabel_->setText(t("simple.home.my_address"));
     navChats_->setText(t("simple.nav.chats"));
     navPeople_->setText(t("simple.tile.contacts"));
+    const char *statKeys[4] = {"simple.tile.contacts", "simple.tile.unread", "simple.tile.direct", "simple.tile.reachable"};
+    for (int i = 0; i < 4; ++i) statNames_[i]->setText(t(statKeys[i]));
     navMe_->setText(t("simple.nav.me"));
     copy_->setText(t("simple.home.copy"));
     pair_->setText(t(pairing_ ? "simple.pair.hide" : "simple.pair.show"));
@@ -1103,7 +1132,7 @@ void MainWindow::applyTexts() {
     roomName_->setPlaceholderText(t("simple.room.name"));
     roomHours_->setPlaceholderText(t("simple.room.hours"));
     roomInvite_->setPlaceholderText(t("simple.room.invite"));
-    roomHours_->setToolTip(t("simple.room.hours.hint"));
+    roomHoursHint_->setText(t("simple.room.hours.hint"));
     roomCreate_->setText(t("simple.room.new"));
     roomJoin_->setText(t("simple.room.join"));
     roomsOpen_->setText(t("simple.chat.open"));
@@ -1328,6 +1357,22 @@ void MainWindow::refresh() {
                                           : QStringLiteral("IndieMesh"));
     }
     last_ = home;
+    statValues_[0]->setText(QString::number(home.contacts.size()));
+    statValues_[1]->setText(QString::number(home.unread));
+    {
+        QString network;
+        int direct = 0;
+        QString reachable = QStringLiteral("0");
+        if (client_.request({QStringLiteral("network")}, &network)) {
+            for (const QString &line : network.split(QLatin1Char('\n'))) {
+                const QStringList f = line.split(QLatin1Char('\t'));
+                if (f.size() >= 2 && f.at(0) == QLatin1String("neighbour") && !(f.size() >= 4 && f.at(3) == QLatin1String("routed"))) ++direct;
+                if (f.size() == 2 && f.at(0) == QLatin1String("routes") && !f.at(1).isEmpty()) reachable = f.at(1);
+            }
+        }
+        statValues_[2]->setText(QString::number(direct));
+        statValues_[3]->setText(reachable);
+    }
     if (!asking_) {
         for (const QStringList &r : home.requests) {
             if (askedRequests_.contains(r.at(0))) continue;
@@ -1364,6 +1409,7 @@ void MainWindow::refresh() {
                        static_cast<QWidget *>(unlinkEdit_), static_cast<QWidget *>(unlinkButton_)})
         w->setVisible(home.expert);
     expertInfo_->setVisible(home.expert);
+    expertTile_->setVisible(home.expert);
     svcPanel_->setVisible(home.expert);
     if (home.expert && current() == SettingsPage) {
         refreshServices();
@@ -1735,7 +1781,7 @@ QWidget *MainWindow::buildOffers() {
     programsLayout->addWidget(programsTitle_);
     programsLayout->addWidget(programsHint_);
     programsLayout->addWidget(programsRows_);
-    return column({offersTitle_, offersIntro_, relay_, relayHint_, internetTile_, proxyTile_, programsTile_, offersNote_, offersBack_});
+    return column({offersTitle_, offersIntro_, tile({relay_, relayHint_}), tile({internetTile_}), tile({proxyTile_}), tile({programsTile_}), offersNote_, offersBack_});
 }
 
 // What this device can offer is asked each time the page opens; a phone offers only to relay.

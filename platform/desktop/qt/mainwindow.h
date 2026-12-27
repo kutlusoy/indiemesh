@@ -99,6 +99,8 @@ private:
     QListWidget *list_;
     QListWidget *convs_;
     QLineEdit *addAddress_, *addName_, *addMessage_, *restoreCode_;
+    QWidget *expertTile_ = nullptr;
+    QLabel *statNames_[4], *statValues_[4];
     QSet<QString> askedRequests_;
     bool asking_ = false;
     QLabel *addError_, *addIpHint_, *restoreTitle_, *restoreError_;
@@ -142,7 +144,7 @@ private:
     bool dynOk_ = false;
     void updateDynDns();
     void showDynResult();
-    QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_;
+    QLabel *relayHint_, *backgroundHint_, *expertHint_, *myName_, *nobody_, *roomHoursHint_;
     QCheckBox *bridge_, *background_;
     SwitchButton *relay_, *internet_, *proxy_;
     QLabel *proxyHint_;
