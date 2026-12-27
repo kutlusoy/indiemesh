@@ -346,9 +346,11 @@ impl<B: Bus> Sx126x<B> {
     /// Back to receiving after a fault: a reset and the full set-up if the chip does not take the
     /// simple way. The node does not restart for it.
     fn recover(&mut self) {
-        self.stats.restarts += 1;
-        if self.start_receiving().is_err() && self.init().is_err() {
-            self.mode = Mode::Receiving;
+        if self.start_receiving().is_err() {
+            self.stats.restarts += 1;
+            if self.init().is_err() {
+                self.mode = Mode::Receiving;
+            }
         }
     }
 

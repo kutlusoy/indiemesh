@@ -12,6 +12,7 @@ extern crate alloc;
 
 pub mod config;
 pub mod kept;
+pub mod lora;
 pub mod split;
 pub mod store;
 pub mod trial;
@@ -168,6 +169,12 @@ impl<R: Radio> Relay<R> {
 
     pub fn peer_id(&self) -> PeerId {
         self.me
+    }
+
+    /// The radio, for what the board does with it besides the relay (a LoRa chip is looked at
+    /// by the board's loop).
+    pub fn radio_mut(&mut self) -> &mut R {
+        &mut self.radio
     }
 
     /// The identities of the linked neighbours.

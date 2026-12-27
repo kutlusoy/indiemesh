@@ -7,6 +7,9 @@
 extern crate alloc;
 
 mod config;
+#[cfg(feature = "lora")]
+#[allow(dead_code)]
+mod lora_board;
 
 use alloc::vec::Vec;
 use esp_bootloader_esp_idf::{

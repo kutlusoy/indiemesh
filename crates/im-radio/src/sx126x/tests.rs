@@ -216,7 +216,7 @@ fn a_transmission_that_never_reports_ends_at_its_deadline() {
     assert_eq!(chip.stats().send_failed, 0);
     assert!(chip.poll(500, &mut out).is_none());
     assert_eq!(chip.stats().send_failed, 1);
-    assert_eq!(chip.stats().restarts, 1);
+    assert_eq!(chip.stats().restarts, 0);
     assert_eq!(chip.bus().log.last().unwrap()[0], 0x82);
     chip.send(b"next", 600).unwrap();
 }

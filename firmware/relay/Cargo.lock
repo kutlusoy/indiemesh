@@ -1285,6 +1285,7 @@ dependencies = [
  "esp-radio",
  "esp-rtos",
  "im-core",
+ "im-radio",
  "im-relay",
  "im-session",
  "im-update",
