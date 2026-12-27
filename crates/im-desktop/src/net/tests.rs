@@ -454,21 +454,32 @@ fn a_protected_contact_is_reached_only_under_its_secret() {
     });
     let mut net = Net::start(&dc, &mut client, LOCAL, None).unwrap();
     let target = format!("127.0.0.1:{}", ports.0);
-    // An endpoint that names no key is answered plain, and the contact refuses that.
-    assert_eq!(
-        net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
-        Err(())
-    );
-    assert!(!client.easy().node().peers().any(|p| p == sp));
-    // Once the endpoint is known as the contact's, the dial runs under the secret, and a
-    // failure of that dial is final (no plain retry).
-    net.remember_answer(&target, sp);
+    // An endpoint that names no key is answered plain first; the contact is then redialled under
+    // its secret, and that session is the one that stays.
     assert_eq!(
         net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
         Ok(sp)
     );
     assert!(client.easy().node().peers().any(|p| p == sp));
-    // The session that stayed is the one under the secret: it renewed it.
+    assert!(!client.easy().node().limited(sp));
+    client.easy_mut().node_mut().close_peer(sp).unwrap();
+    thread::sleep(Duration::from_millis(300));
+    // A secret that does not match: the dial under it fails, and the next one is a neighbour link
+    // (no protected service), never a protected session.
+    client.easy_mut().node_mut().set_psk(sp, [6; 32]);
+    assert_eq!(
+        net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
+        Err(())
+    );
+    assert!(!client.easy().node().peers().any(|p| p == sp));
+    assert_eq!(
+        net.dial_endpoint(&mut client, &target, Duration::from_secs(5)),
+        Ok(sp)
+    );
+    assert!(client.easy().node().limited(sp));
+    client.easy_mut().node_mut().close_peer(sp).unwrap();
+    client.easy_mut().node_mut().set_psk(sp, secret);
+    // The secret is as it was.
     assert_eq!(client.easy().node().psk_state()[0].1, secret);
     stop.store(true, Ordering::Relaxed);
     handle.join().unwrap();
