@@ -5,6 +5,7 @@
 
 mod conf;
 mod flash;
+mod profile;
 mod secret;
 
 use eframe::egui;
@@ -40,6 +41,8 @@ struct App {
     replacing: bool,
     ack: bool,
     note: String,
+    /// The board the person says it is, for a chip that can be many boards (`profile`).
+    profile: Option<usize>,
 }
 
 fn settings_file() -> Option<std::path::PathBuf> {
@@ -78,6 +81,7 @@ impl App {
             replacing: false,
             ack: false,
             note: String::new(),
+            profile: None,
         };
         app.look();
         app
@@ -95,6 +99,7 @@ impl App {
             }
             s.looking = true;
             s.board = None;
+            self.profile = None;
             s.message = if ports.is_empty() {
                 "No board found. Plug it in with a data cable.".into()
             } else {
@@ -233,15 +238,16 @@ impl App {
         let kind_antenna = self.antenna;
         let keep = self.keep && !kind_antenna;
         let path = self.images.path(kind_antenna, &board.chip);
+        let named = matches!(&self.settings, Some(Ok(p)) if p.led_named);
         let settings = match (&self.settings, kind_antenna) {
-            (Some(Ok(p)), false) => Some(self.record(&p.record).encode().to_vec()),
-            (None, false) => Some(
-                self.record(&im_relay::config::Record::default())
-                    .encode()
-                    .to_vec(),
-            ),
+            (Some(Ok(p)), false) => Some(self.record(&p.record)),
+            (None, false) => Some(self.record(&im_relay::config::Record::default())),
             _ => None,
-        };
+        }
+        .and_then(|mut record| {
+            profile::apply(&board.chip, self.profile, named, &mut record)
+                .then(|| record.encode().to_vec())
+        });
         let shared = self.shared.clone();
         {
             let mut s = shared.lock().unwrap();
@@ -346,12 +352,24 @@ impl eframe::App for App {
                 self.secret_ui(ui);
             }
             ui.add_space(10.0);
+            if let Some(b) = &board {
+                let list = profile::choices(&b.chip);
+                if !self.antenna && !list.is_empty() {
+                    ui.add_space(6.0);
+                    ui.label("Which board is this? The chip alone does not tell.");
+                    for (n, p) in list.iter().enumerate() {
+                        ui.radio_value(&mut self.profile, Some(n), p.name);
+                    }
+                }
+            }
             let problem = board.as_ref().and_then(|b| {
                 let have = self.images.available(self.antenna);
                 if !have.contains(&b.chip) {
                     Some(format!("There is no firmware for {} yet. Available: {}.", b.chip, have.join(", ")))
                 } else if !self.antenna && b.flash_mb < 4 {
                     Some(format!("This board has {} MB of flash. A standalone node needs 4 MB: use it as an antenna.", b.flash_mb))
+                } else if !self.antenna && !profile::choices(&b.chip).is_empty() && self.profile.is_none() {
+                    Some("Choose which board this is.".into())
                 } else if !self.antenna && matches!(&self.settings, Some(Err(_))) {
                     Some("Fix relay.conf first.".into())
                 } else {

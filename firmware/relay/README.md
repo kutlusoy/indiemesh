@@ -39,7 +39,7 @@ firmware/relay/build.sh             # every RISC-V chip
 firmware/relay/build-s3.sh          # ESP32-S3 (Xtensa), needs the Espressif toolchain from espup
 ```
 
-The S3 build has no status light (`IM_LED_PIN` 255): the pins of a board are only set once its pin map is confirmed.
+The S3 build has no status light by default (`IM_LED_PIN` 255); the flasher writes the pin of the board profile you choose (Heltec V3 compatible: GPIO 35). `ESPFLASH=<espflash> OUT=<folder> build-s3.sh` also writes the images `relay-esp32s3.bin` and `.app.bin`.
 
 One chip by hand (`cd firmware/relay`): `IM_LED_PIN=2 cargo build --release` for the C3, or for example `cargo build --release --target riscv32imac-unknown-none-elf --no-default-features --features esp32c6`. Boards and chips are the same as for the [dongle](../dongle/README.md); the C6 DevKit light is an addressable LED and needs another pin or a plain LED. The partition table must hold an NVS partition of at least 8 KiB (the default one does).
 

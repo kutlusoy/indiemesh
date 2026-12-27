@@ -6,6 +6,8 @@ use im_relay::config::Record;
 pub struct Parsed {
     pub antenna: Option<bool>,
     pub record: Record,
+    /// The file names the status light itself (a board profile then leaves it alone).
+    pub led_named: bool,
 }
 
 const NAMES: [&str; 9] = [
@@ -93,9 +95,13 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
         },
         secret: None,
     };
+    let led_named = v
+        .iter()
+        .any(|(n, _)| *n == "led_pin" || *n == "led_active_low");
     Ok(Parsed {
         antenna: Some(antenna),
         record,
+        led_named,
     })
 }
 

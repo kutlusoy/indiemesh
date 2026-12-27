@@ -24,8 +24,10 @@ verify_per_second = 5
 
 # The status light: its GPIO number, and yes if it is on when the pin is low.
 # (blink every 2 s: alone, 1 Hz: neighbour linked, fast: forwarding)
-led_pin = 8
-led_active_low = yes
+# Left out, the default is GPIO 8 on the C chips; on an ESP32-S3 the board you pick in the flasher
+# decides (a wrong pin could drive the radio chip), so name a pin only for a board you know.
+# led_pin = 8
+# led_active_low = yes
 
 # Install a newer image by itself, when the owner authorized it with the update secret. no (the
 # default): the board only reports it. The secret is not set here: the flasher keeps it in

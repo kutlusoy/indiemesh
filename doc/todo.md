@@ -30,7 +30,7 @@ The 1.0 tag and the publishing of releases are Ali's decision. Nothing below cha
 - Compact radio handshake (K2): pinned vectors and outside review before the freeze.
 - Radio side of the address book sends no payload yet (endpoints on the air travel in the service record).
 - Cleanup: the handshake still derives a next secret that the node ignores (vectors keep it); removing the derivation is optional.
-- ESP32-S3: the relay builds (`firmware/relay/build-s3.sh`, CI job "Core (ESP32-S3 firmware)", no status light, no image or flasher support yet). Open: dongle, flasher board profile, SX1262, country table (see v0.1.1 order of work).
+- ESP32-S3: the relay builds (`firmware/relay/build-s3.sh`, CI job "Core (ESP32-S3 firmware)", image `relay-esp32s3.bin` in the release, board choice in the flasher, status light only from the profile). Open: first run on the Ulegqin/Heltec V3 board (flash, boot, ESP-NOW with a C3; confirm GPIO 35), dongle, SX1262 driver, country and airtime table.
 - Expert view: a look at all of it on a device; manual trust editor, log and state export exist as commands, the screens are minimal.
 - Chat: default history length and room lifetime are open decisions; files of a room as the newest entry of the room; mute and alert for rooms and in Qt; a sound for an offered file.
 - Files: a lossy link test belongs to the radio and datagram links; the limits (16 MiB per file, 4 MiB for automatic pictures, 256 MiB kept) and shrinking pictures by default are open decisions; room files after 1.0.

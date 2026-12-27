@@ -31,7 +31,7 @@ A node is one program, so it runs almost anywhere. *Works* has been run, *builds
 | Android phone | Endpoint and relay while on, background service | works |
 | Windows or Linux PC | Endpoint or stationary relay | works |
 | Raspberry Pi, ARM Linux board, OpenWrt router (ARM) | Always-on relay, no screen: `indiemesh run` | builds |
-| ESP32 | Standalone battery or solar relay over ESP-NOW, updates over the air ([boards](firmware/relay/README.md)) | builds |
+| ESP32 (C2, C3, C5, C6, C61, S3) | Standalone battery or solar relay over ESP-NOW, updates over the air ([boards](firmware/relay/README.md)); the S3 is new and not run on a board yet | builds |
 | USB radio dongle (ESP32-C2, C3, C5, C6, C61) | Adds radio to a PC ([dongle](firmware/dongle/README.md)) | builds |
 | LoRa board | Links of kilometres, very slow | planned |
 
