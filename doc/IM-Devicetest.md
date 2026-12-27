@@ -54,6 +54,8 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] Split among friends with 2 of 3: restore on a spare phone with two shares in any order, then with one share (refused) and with a wrong share (refused).
 - [ ] Restore on a spare phone with the code, the file with the right password and with a wrong password (refused). The address after the restore is the old one, the app says the account is back.
 - [ ] After a restore, the old phone must not run at the same time; check that the text says so.
+- [ ] Address preview: pressing *Restore* once shows "This code opens the account ..." with the address and changes nothing; pressing it again with the same code restores. Compare the address with the old phone. Try shares from two different splits: the shown address is not yours, so you stop. Change one character of the code after the preview: the preview is shown again. Command line: `indiemesh restore-address CODE` prints the address.
+- [ ] Contact secrets in the secret store: pair two phones (QR code), chat, restart both apps and the phones; they still connect under the pairing without "pair again". Check on a PC that `state.bin` contains no pairing secret (it is in the keychain, Secret Service or DPAPI file); after a restore the contacts are gone together with their secrets.
 
 ## 7. Desktop
 
@@ -78,6 +80,9 @@ Contents: [1 Set-up](#1-set-up); [2 First start](#2-first-start); [3 Meeting](#3
 - [ ] Recent events: connect to a node, then see "connected to ..." at the top of the list; close the link on the other side and see "link closed".
 - [ ] Updates (PC with an owner secret): the state shows `idle` with the version; with automatic updates off and an announcement in reach it shows the newer version and a button to fetch; Windows, macOS and Android show only the reminder, without the switch.
 - [ ] Owner secret: on Android and a PC, choose an image with "Choose file" and authorize it; restart the program and the secret is still there (Android: sealed under the device key, Windows: DPAPI, Linux: Secret Service, macOS: Keychain; the file `update.secret` of the flasher: on Windows only your account in its security tab).
+- [ ] Owner secret replace: with a secret stored, paste another into *Import secret* and press *Import*: a warning appears and nothing changes (the fingerprint stays); press *Import* again with the same text: the fingerprint changes. Change the text between the presses: the warning appears again.
+- [ ] Pairing never locks out: pair two devices (PC and phone, and two phones over mobile data), then break the link at random moments (airplane mode during connecting, kill the app during a chat, power off one device, restore a backup of one side from before the last sessions). Within a few connection attempts (up to four, over a routed path each failed attempt takes 20 seconds) the pair connects again, never with "pair again". Note how many attempts it took. A side that missed more than three sessions in a row pairing again in person is expected.
+- [ ] Failed update offers: a device announcing an update that never delivers (a board with a bad image) is tried a few times, then ignored for an hour; the PC does not stay busy asking.
 - [ ] Versions: the connection list shows the version behind each neighbour (`v0.1.0`), also for a standalone board once it has linked.
 
 ## 8b. ESP32 boards and the flasher
