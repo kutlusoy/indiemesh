@@ -117,4 +117,4 @@ Decisions: anonymity cell layer is designed and prototyped now and shipped only 
 
 ## 10. Documents
 
-One document per area: [IM-Architecture](IM-Architecture.md) (this one), [IM-Identity](IM-Identity.md), [IM-Links](IM-Links.md), [IM-Routing](IM-Routing.md), [IM-Applications](IM-Applications.md), [IM-Anonymity](IM-Anonymity.md), [IM-Radio](IM-Radio.md), [IM-Clients](IM-Clients.md), [IM-Releases](IM-Releases.md), plus [IM-Vectors](IM-Vectors.md), [todo](todo.md) and the security reviews. A document describes what exists and what is planned and is updated in the same commit as the code it describes.
+One document per area: [IM-Architecture](IM-Architecture.md) (this one), [IM-Identity](IM-Identity.md), [IM-Links](IM-Links.md), [IM-Routing](IM-Routing.md), [IM-Applications](IM-Applications.md), [IM-Anonymity](IM-Anonymity.md), [IM-Radio](IM-Radio.md), [IM-Clients](IM-Clients.md), [IM-Releases](IM-Releases.md), plus [IM-Vectors](IM-Vectors.md), [todo](todo.md). A document describes what exists and what is planned and is updated in the same commit as the code it describes.
