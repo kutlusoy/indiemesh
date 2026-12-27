@@ -426,6 +426,26 @@ fn a_pairing_link_makes_a_paired_contact_that_survives_a_restart() {
 }
 
 #[test]
+fn the_older_secrets_of_a_contact_survive_a_restart_and_a_split_record() {
+    let peer = identity(2).peer_id().unwrap();
+    let mut e = easy(1);
+    e.add_contact(&address_of(2), "B").unwrap();
+    e.node_mut()
+        .restore_psk(peer, [1; 32], vec![[2; 32], [3; 32], [4; 32]]);
+    let expected = e.node().psk_state();
+    let again = Easy::restore(identity(1), &e.save()).unwrap();
+    assert_eq!(again.node().psk_state(), expected);
+    // Kept apart: the state has none, the record gives them back.
+    let apart = e.save_without_secrets();
+    assert!(!apart.windows(32).any(|w| w == [1; 32]));
+    let mut other = Easy::restore(identity(1), &apart).unwrap();
+    assert!(!other.node().has_psk(peer));
+    other.load_secrets(&e.secrets()).unwrap();
+    assert_eq!(other.node().psk_state(), expected);
+    assert!(other.load_secrets(&[0, 1, 9]).is_err());
+}
+
+#[test]
 fn a_file_goes_to_a_contact_and_the_list_survives_a_restart() {
     let base = std::env::temp_dir().join(format!("im-easy-files-{}", std::process::id()));
     let _ = std::fs::remove_dir_all(&base);

@@ -19,7 +19,9 @@ const NICK: u8 = 32;
 const CHAT: u8 = 64;
 const ROOMS: u8 = 128;
 /// Marks the optional last section: shared secrets of paired contacts.
+/// The shared secrets with one previous secret each (read only), and with up to three.
 const PSKS: u8 = b'P';
+const PSKS_OLDER: u8 = b'Q';
 /// Marks the optional section after it: the list of file transfers.
 const FILES: u8 = b'F';
 /// Marks the optional section after it: muted contacts.
@@ -87,8 +89,8 @@ impl Easy {
         self.save_with(false)
     }
 
-    /// The shared secrets of paired contacts as one record: count, then contact, current secret,
-    /// a flag and the previous one. Empty when there is none.
+    /// The shared secrets of paired contacts as one record: count, then per contact the id, the
+    /// current secret, the number of older ones and room for three of them. Empty when none.
     pub fn secrets(&self) -> Vec<u8> {
         let psks = self.node.psk_state();
         let mut out = Vec::new();
@@ -96,34 +98,47 @@ impl Easy {
             return out;
         }
         out.extend_from_slice(&(psks.len() as u16).to_be_bytes());
-        for (peer, current, previous) in psks {
+        for (peer, current, older) in psks {
             out.extend_from_slice(peer.as_bytes());
             out.extend_from_slice(&current);
-            out.push(u8::from(previous.is_some()));
-            out.extend_from_slice(&previous.unwrap_or([0; 32]));
+            out.push(older.len() as u8);
+            for slot in 0..crate::node::OLDER_SECRETS {
+                out.extend_from_slice(older.get(slot).unwrap_or(&[0; 32]));
+            }
         }
         out
     }
 
     /// Takes the record that `secrets` made (an empty one is nothing).
     pub fn load_secrets(&mut self, bytes: &[u8]) -> Result<(), EasyError> {
-        let mut r = Reader(bytes);
         if bytes.is_empty() {
             return Ok(());
         }
-        let s = |e| EasyError::State(e);
-        let count = usize::from(r.u16().map_err(s)?);
+        self.read_secrets(&mut Reader(bytes))
+            .map_err(EasyError::State)
+    }
+
+    fn read_secrets(&mut self, r: &mut Reader) -> Result<(), StateError> {
+        let count = usize::from(r.u16()?);
         if count > MAX_CONTACTS {
-            return Err(s(StateError::Contact));
+            return Err(StateError::Contact);
         }
         for _ in 0..count {
-            let id = r.take(PEER_ID_LEN).map_err(s)?;
-            let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
-            let current: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
-            let has_previous = r.u8().map_err(s)? == 1;
-            let previous: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
-            self.node
-                .restore_psk(peer, current, has_previous.then_some(previous));
+            let id = r.take(PEER_ID_LEN)?;
+            let peer = PeerId::decode(id).map_err(|_| StateError::Contact)?;
+            let current: [u8; 32] = r.take(32)?.try_into().expect("32");
+            let count = usize::from(r.u8()?);
+            if count > crate::node::OLDER_SECRETS {
+                return Err(StateError::Contact);
+            }
+            let mut older = Vec::new();
+            for slot in 0..crate::node::OLDER_SECRETS {
+                let secret: [u8; 32] = r.take(32)?.try_into().expect("32");
+                if slot < count {
+                    older.push(secret);
+                }
+            }
+            self.node.restore_psk(peer, current, older);
         }
         Ok(())
     }
@@ -187,15 +202,14 @@ impl Easy {
             out.extend_from_slice(&(rooms.len() as u32).to_be_bytes());
             out.extend_from_slice(&rooms);
         }
-        // Shared secrets of paired contacts (post-quantum draft): count, then
-        // contact, current secret, and the previous one when there is one.
+        // Shared secrets of paired contacts (post-quantum draft), as `secrets` writes them.
         let record = if with_secrets {
             self.secrets()
         } else {
             Vec::new()
         };
         if !record.is_empty() {
-            out.push(PSKS);
+            out.push(PSKS_OLDER);
             out.extend_from_slice(&record);
         }
         let list = match &self.files {
@@ -353,9 +367,20 @@ impl Easy {
                 let current: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
                 let has_previous = r.u8().map_err(s)? == 1;
                 let previous: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
-                easy.node
-                    .restore_psk(peer, current, has_previous.then_some(previous));
+                easy.node.restore_psk(
+                    peer,
+                    current,
+                    if has_previous {
+                        vec![previous]
+                    } else {
+                        Vec::new()
+                    },
+                );
             }
+        }
+        if r.0.first() == Some(&PSKS_OLDER) {
+            r.take(1).map_err(s)?;
+            easy.read_secrets(&mut r).map_err(s)?;
         }
         if r.0.first() == Some(&FILES) {
             r.take(1).map_err(s)?;

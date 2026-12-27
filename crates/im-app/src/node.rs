@@ -114,21 +114,24 @@ impl From<LinkFailure> for Error {
 fn rules_of(psks: &HashMap<PeerId, PskPair>, pairing: Option<Psk>, strict: bool) -> PskRules {
     let mut rules = PskRules::new(pairing);
     for (peer, pair) in psks {
-        let keys = [Some(pair.current), pair.previous]
-            .into_iter()
-            .flatten()
+        let keys = std::iter::once(pair.current)
+            .chain(pair.older.iter().copied())
             .collect();
         rules.bind(*peer, keys, strict);
     }
     rules
 }
 
-/// The secret shared with one contact. The previous one stays valid for a
-/// session in case the last renewal reached only one side.
-#[derive(Clone, Copy)]
+/// How many replaced secrets of a contact stay valid: renewals that one side did not save
+/// (a crash, an old backup) are caught up by the older secrets, so a pair is never locked out
+/// by losing up to this many renewals.
+pub const OLDER_SECRETS: usize = 3;
+
+/// The secret shared with one contact, and the replaced ones, newest first.
+#[derive(Clone)]
 struct PskPair {
     current: Psk,
-    previous: Option<Psk>,
+    older: Vec<Psk>,
 }
 
 fn entropy(out: &mut [u8]) -> Result<(), EntropyError> {
@@ -351,9 +354,9 @@ pub struct Node {
     psk_changed: bool,
     /// Contacts with a secret that last met this node in a plain session.
     unpaired: HashSet<PeerId>,
-    /// Contacts whose next dial uses the previous secret: the last one with the current secret
-    /// failed, and the answerer may have lost the renewal.
-    try_previous: HashSet<PeerId>,
+    /// Contacts whose next dial uses an older secret (the position in the list, from 1): the
+    /// last dial failed, and the answerer may have lost a renewal.
+    try_older: HashMap<PeerId, usize>,
     /// Secrets of radio sessions to renew once the peer has proved the session.
     unconfirmed: HashMap<PeerId, (Option<Psk>, Option<Psk>)>,
 }
@@ -419,7 +422,7 @@ impl Node {
             strict_psk: true,
             psk_changed: false,
             unpaired: HashSet::new(),
-            try_previous: HashSet::new(),
+            try_older: HashMap::new(),
             unconfirmed: HashMap::new(),
         })
     }
@@ -598,8 +601,8 @@ impl Node {
     fn secret_of(&self, peer: Option<PeerId>) -> Option<Psk> {
         let peer = peer?;
         let pair = self.psks.get(&peer)?;
-        match pair.previous {
-            Some(previous) if self.try_previous.contains(&peer) => Some(previous),
+        match self.try_older.get(&peer) {
+            Some(&n) if n >= 1 && n <= pair.older.len() => Some(pair.older[n - 1]),
             _ => Some(pair.current),
         }
     }
@@ -613,7 +616,7 @@ impl Node {
             peer,
             PskPair {
                 current: psk,
-                previous: None,
+                older: Vec::new(),
             },
         );
     }
@@ -639,16 +642,17 @@ impl Node {
         std::mem::take(&mut self.psk_changed)
     }
 
-    /// The secrets to keep across restarts: contact, current, previous.
-    pub fn psk_state(&self) -> Vec<(PeerId, Psk, Option<Psk>)> {
+    /// The secrets to keep across restarts: contact, current, older ones (newest first).
+    pub fn psk_state(&self) -> Vec<(PeerId, Psk, Vec<Psk>)> {
         self.psks
             .iter()
-            .map(|(peer, p)| (*peer, p.current, p.previous))
+            .map(|(peer, p)| (*peer, p.current, p.older.clone()))
             .collect()
     }
 
-    pub fn restore_psk(&mut self, peer: PeerId, current: Psk, previous: Option<Psk>) {
-        self.psks.insert(peer, PskPair { current, previous });
+    pub fn restore_psk(&mut self, peer: PeerId, current: Psk, mut older: Vec<Psk>) {
+        older.truncate(OLDER_SECRETS);
+        self.psks.insert(peer, PskPair { current, older });
     }
 
     /// A pairing code that nobody has used yet: the secret in it is accepted
@@ -670,17 +674,21 @@ impl Node {
         self.strict_psk = strict;
     }
 
-    /// Notes how a dial under a shared secret ended. After a failure the next dial uses the other
-    /// of the two secrets (the previous one, and the current one again after that), so a
-    /// renewal that only one side kept does not lock the pair out.
+    /// Notes how a dial under a shared secret ended. After a failure the next dial uses the next
+    /// older secret, and the current one again after the oldest, so renewals that only one side
+    /// kept do not lock the pair out.
     fn dialed<T, E>(&mut self, peer: Option<PeerId>, result: Result<T, E>) -> Result<T, E> {
         let Some(peer) = peer else { return result };
         if result.is_ok() {
-            self.try_previous.remove(&peer);
-        } else if self.psks.get(&peer).is_some_and(|p| p.previous.is_some())
-            && !self.try_previous.remove(&peer)
-        {
-            self.try_previous.insert(peer);
+            self.try_older.remove(&peer);
+        } else if let Some(pair) = self.psks.get(&peer).filter(|p| !p.older.is_empty()) {
+            let next =
+                (self.try_older.get(&peer).copied().unwrap_or(0) + 1) % (pair.older.len() + 1);
+            if next == 0 {
+                self.try_older.remove(&peer);
+            } else {
+                self.try_older.insert(peer, next);
+            }
         }
         result
     }
@@ -704,7 +712,7 @@ impl Node {
                 peer,
                 PskPair {
                     current: next,
-                    previous: None,
+                    older: Vec::new(),
                 },
             );
         } else {
@@ -722,7 +730,8 @@ impl Node {
         self.psk_changed = true;
         self.unpaired.remove(&peer);
         if let Some(pair) = self.psks.get_mut(&peer) {
-            pair.previous = Some(pair.current);
+            pair.older.insert(0, pair.current);
+            pair.older.truncate(OLDER_SECRETS);
             pair.current = next;
         }
     }
