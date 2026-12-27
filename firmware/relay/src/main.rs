@@ -375,8 +375,10 @@ fn main() -> ! {
     let mut confirm_retry = 0;
 
     // The pin is the board's; a wrong number panics here rather than driving something else.
-    let pin = unsafe { AnyPin::steal(record.led_pin) };
-    let mut led = Output::new(pin, off(record.led_active_low), OutputConfig::default());
+    let mut led = (record.led_pin != config::NO_LED).then(|| {
+        let pin = unsafe { AnyPin::steal(record.led_pin) };
+        Output::new(pin, off(record.led_active_low), OutputConfig::default())
+    });
     loop {
         let now = Now::ms();
         relay.poll(now);
@@ -407,11 +409,13 @@ fn main() -> ! {
             State::Neighbour => now % 1_000 < 500,
             State::Relaying => now % 200 < 100,
         };
-        led.set_level(if on != record.led_active_low {
-            Level::High
-        } else {
-            Level::Low
-        });
+        if let Some(led) = led.as_mut() {
+            led.set_level(if on != record.led_active_low {
+                Level::High
+            } else {
+                Level::Low
+            });
+        }
         let until = Instant::now() + esp_hal::time::Duration::from_millis(1);
         while Instant::now() < until {}
     }

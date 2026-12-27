@@ -36,6 +36,7 @@ pub const ESP32C3: u8 = 2;
 pub const ESP32C5: u8 = 3;
 pub const ESP32C6: u8 = 4;
 pub const ESP32C61: u8 = 5;
+pub const ESP32S3: u8 = 6;
 /// Programs of the desktop and the phone: the same manifest, tag and chunk checks.
 pub const LINUX_X86_64: u8 = 16;
 pub const LINUX_AARCH64: u8 = 17;

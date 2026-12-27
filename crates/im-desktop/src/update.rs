@@ -146,7 +146,7 @@ pub fn autonomous(target: u8) -> bool {
     matches!(
         target,
         im_update::ESP32C2
-            ..=im_update::ESP32C61 | im_update::LINUX_X86_64 | im_update::LINUX_AARCH64
+            ..=im_update::ESP32S3 | im_update::LINUX_X86_64 | im_update::LINUX_AARCH64
     )
 }
 
@@ -158,6 +158,7 @@ pub fn target_name(target: u8) -> &'static str {
         im_update::ESP32C5 => "esp32-c5",
         im_update::ESP32C6 => "esp32-c6",
         im_update::ESP32C61 => "esp32-c61",
+        im_update::ESP32S3 => "esp32-s3",
         im_update::LINUX_X86_64 => "linux-x86_64",
         im_update::LINUX_AARCH64 => "linux-aarch64",
         im_update::WINDOWS_X86_64 => "windows-x86_64",
