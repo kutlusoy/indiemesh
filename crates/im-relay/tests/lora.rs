@@ -149,13 +149,11 @@ fn two_relays_link_over_lora_and_a_closed_gate_keeps_a_chip_silent() {
     .unwrap();
     for now in 0..20_000u64 {
         // The chips are half duplex: two that beacon in the same millisecond never hear each
-        // other, so the second one starts a little later, as two real boards do.
+        // other; the random beacon interval keeps boards that start together apart.
         a.radio_mut().tick(now);
         a.poll(now);
-        if now >= 37 {
-            b.radio_mut().tick(now);
-            b.poll(now - 37);
-        }
+        b.radio_mut().tick(now);
+        b.poll(now);
         if a.neighbours() == 1 && b.neighbours() == 1 {
             break;
         }
@@ -191,6 +189,6 @@ fn two_relays_link_over_lora_and_a_closed_gate_keeps_a_chip_silent() {
     }
     assert_eq!(listener.neighbours(), 0);
     let sent_by_listener = quiet.borrow().transmissions;
-    // every transmission came from the talker: its beacons, 25 in 5 seconds at most
-    assert!(sent_by_listener > 0 && sent_by_listener <= 26);
+    // every transmission came from the talker: its beacons, 34 in 5 seconds at most (interval 150 to 250 ms)
+    assert!(sent_by_listener > 0 && sent_by_listener <= 34);
 }
