@@ -289,5 +289,12 @@
   "simple.offers.proxy": "Programma’s op deze computer het netwerk laten gebruiken",
   "simple.offers.proxy.hint": "Een programma dat een SOCKS5-proxy kan gebruiken (browser, databasetool) bereikt hier mensen en programma’s via 127.0.0.1 poort 1080. Alleen deze computer kan hem gebruiken.",
   "expert.owner.exists": "Er is al een geheim opgeslagen. Importeren vervangt het, en relays die al zijn geflasht houden het oude. Druk nogmaals op Importeren om te vervangen.",
-  "simple.restore.preview": "Deze code opent het account {address}. Is dat jouw account? Druk nogmaals op Herstellen om door te gaan."
+  "simple.restore.preview": "Deze code opent het account {address}. Is dat jouw account? Druk nogmaals op Herstellen om door te gaan.",
+  "simple.add.message": "Persoonlijk bericht (zodat ze weten wie je bent)",
+  "simple.error.request": "Het bericht is leeg of te lang.",
+  "simple.error.no_request": "Dit verzoek bestaat niet meer.",
+  "simple.request.title": "Wil je toevoegen",
+  "simple.request.accept": "Accepteren",
+  "simple.request.decline": "Weigeren",
+  "simple.room.hours.hint": "De ruimte sluit na deze tijd vanzelf."
 }

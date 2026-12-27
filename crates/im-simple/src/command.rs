@@ -221,6 +221,9 @@ pub fn run(
             note(&net.connect(app, address.trim()))
         }
         ("add", [address, name]) => note(&app.add_contact(address, name)),
+        ("request", [address, name, message]) => note(&app.request_send(address, name, message)),
+        ("request-accept", [address, name]) => note(&app.request_accept(address, name)),
+        ("request-decline", [address]) => note(&app.request_decline(address)),
         ("rename", [address, name]) => note(&app.rename_contact(address, name)),
         ("nick", [name]) => note(&app.set_nick(name)),
         ("block", [address]) => note(&app.block(address)),
@@ -777,6 +780,14 @@ fn home(app: &App) -> String {
         u8::from(app.easy().settings().expert)
     );
     out.push_str(&format!("offers\t{}\n", app.easy().file_offers()));
+    for (address, nick, message) in app.easy().requests() {
+        out.push_str(&format!(
+            "request\t{}\t{}\t{}\n",
+            address_text(&address),
+            nick.replace(['\t', '\n', '\r'], " "),
+            message.replace(['\t', '\n', '\r'], " ")
+        ));
+    }
     for (address, count) in app.easy().unread() {
         out.push_str(&format!(
             "unread\t{}\t{count}\t{}\n",

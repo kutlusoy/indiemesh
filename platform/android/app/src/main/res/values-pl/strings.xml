@@ -294,4 +294,11 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_offers_proxy_hint" formatted="false">Program, który obsługuje proxy SOCKS5 (przeglądarka, narzędzie bazodanowe), dociera tu do ludzi i programów przez 127.0.0.1 port 1080. Korzystać może tylko ten komputer.</string>
     <string name="expert_owner_exists" formatted="false">Sekret jest już zapisany. Import go zastąpi, a już wgrane przekaźniki zachowają stary. Naciśnij Importuj jeszcze raz, aby go zastąpić.</string>
     <string name="simple_restore_preview" formatted="false">Ten kod otwiera konto {address}. Czy to Twoje konto? Naciśnij Przywróć jeszcze raz, aby kontynuować.</string>
+    <string name="simple_add_message" formatted="false">Wiadomość osobista (aby wiedzieli, kim jesteś)</string>
+    <string name="simple_error_request" formatted="false">Wiadomość jest pusta lub za długa.</string>
+    <string name="simple_error_no_request" formatted="false">Tej prośby już nie ma.</string>
+    <string name="simple_request_title" formatted="false">Chce cię dodać</string>
+    <string name="simple_request_accept" formatted="false">Przyjmij</string>
+    <string name="simple_request_decline" formatted="false">Odrzuć</string>
+    <string name="simple_room_hours_hint" formatted="false">Pokój zamyka się sam po tym czasie.</string>
 </resources>

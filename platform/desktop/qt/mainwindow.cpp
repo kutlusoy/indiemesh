@@ -62,7 +62,20 @@ QWidget *column(std::initializer_list<QWidget *> items) {
     auto *layout = new QVBoxLayout(w);
     layout->setContentsMargins(24, 24, 24, 24);
     layout->setSpacing(12);
-    for (QWidget *item : items) layout->addWidget(item);
+    for (QWidget *item : items) {
+        // Every field has a small heading, so a value in it is never a riddle.
+        if (qobject_cast<QLineEdit *>(item)) {
+            auto *caption = new QLabel;
+            QFont f = caption->font();
+            f.setBold(true);
+            f.setPointSizeF(f.pointSizeF() * 0.9);
+            caption->setFont(f);
+            caption->setEnabled(false);
+            item->setProperty("caption", QVariant::fromValue(caption));
+            layout->addWidget(caption);
+        }
+        layout->addWidget(item);
+    }
     layout->addStretch();
     return w;
 }
@@ -261,6 +274,7 @@ QWidget *MainWindow::buildHome() {
     connect(add_, &QPushButton::clicked, this, [this] {
         addAddress_->clear();
         addName_->clear();
+        addMessage_->clear();
         addError_->clear();
         nearbyList_->clear();
         for (const QString &entry : client_.nearby()) {
@@ -423,6 +437,8 @@ void MainWindow::selectTab(int index) {
 QWidget *MainWindow::buildAdd() {
     addAddress_ = new QLineEdit;
     addName_ = new QLineEdit;
+    addMessage_ = new QLineEdit;
+    addMessage_->setMaxLength(280);
     addError_ = label();
     addIpHint_ = label();
     nearbyTitle_ = label();
@@ -455,7 +471,10 @@ QWidget *MainWindow::buildAdd() {
         }
         const QString who = strings_.format(QStringLiteral("simple.add.confirm"), {{QStringLiteral("name"), given.isEmpty() ? address : given}, {QStringLiteral("address"), address}});
         if (QMessageBox::question(this, QString(), who) != QMessageBox::Yes) return;
-        const Note note = client_.add(address, given);
+        const QString message = addMessage_->text().trimmed().replace(QLatin1Char('\t'), QLatin1Char(' '));
+        QString answer;
+        const Note note = message.isEmpty() ? client_.add(address, given)
+            : (client_.request({QStringLiteral("request"), address, given, message}, &answer) ? ControlClient::parseNote(answer) : Note{false, QStringLiteral("simple.error.retry"), {}});
         if (note.ok) {
             showPage(HomePage);
             refresh();
@@ -465,7 +484,7 @@ QWidget *MainWindow::buildAdd() {
     });
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     addTitle_ = label(true);
-    return column({addTitle_, nearbyTitle_, nearbyList_, addAddress_, addName_, addIpHint_, addError_, addConfirm_, addBack_});
+    return column({addTitle_, nearbyTitle_, nearbyList_, addAddress_, addName_, addMessage_, addIpHint_, addError_, addConfirm_, addBack_});
 }
 
 QWidget *MainWindow::buildRooms() {
@@ -1003,7 +1022,11 @@ QWidget *MainWindow::buildSettings() {
         connect(bridge_, &QCheckBox::clicked, this, [this](bool on) { client_.setSettings(on, expertOn_); });
     connect(background_, &QCheckBox::clicked, this, [this](bool on) { toggleBackground(on); });
     connect(expert_, &QPushButton::clicked, this, [this] {
-        const bool on = !expertOn_;
+        if (expertOn_) {
+            showPage(HomePage);
+            return;
+        }
+        const bool on = true;
         if (on) {
             QMessageBox box(this);
             box.setText(strings_.get(QStringLiteral("simple.expert.confirm")));
@@ -1070,6 +1093,7 @@ void MainWindow::applyTexts() {
     roomsButton_->setText(t("simple.room.rooms"));
     addAddress_->setPlaceholderText(t("simple.add.paste"));
     addName_->setPlaceholderText(t("simple.add.name"));
+    addMessage_->setPlaceholderText(t("simple.add.message"));
     addConfirm_->setText(t("simple.home.add"));
     addIpHint_->setText(t("simple.add.ip.hint"));
     addBack_->setText(t("simple.dialog.back"));
@@ -1079,6 +1103,7 @@ void MainWindow::applyTexts() {
     roomName_->setPlaceholderText(t("simple.room.name"));
     roomHours_->setPlaceholderText(t("simple.room.hours"));
     roomInvite_->setPlaceholderText(t("simple.room.invite"));
+    roomHours_->setToolTip(t("simple.room.hours.hint"));
     roomCreate_->setText(t("simple.room.new"));
     roomJoin_->setText(t("simple.room.join"));
     roomsOpen_->setText(t("simple.chat.open"));
@@ -1223,6 +1248,13 @@ void MainWindow::applyTexts() {
     nickEdit_->setPlaceholderText(t("simple.settings.nick"));
     nickHint_->setText(t("simple.settings.nick.hint"));
     nickSave_->setText(t("simple.dialog.save"));
+    for (QLineEdit *edit : findChildren<QLineEdit *>()) {
+        auto *caption = edit->property("caption").value<QLabel *>();
+        if (!caption) continue;
+        const QString text = edit->placeholderText();
+        caption->setText(text);
+        caption->setVisible(!text.isEmpty() && text.at(0).isLetter());
+    }
     refresh();
 }
 
@@ -1296,6 +1328,25 @@ void MainWindow::refresh() {
                                           : QStringLiteral("IndieMesh"));
     }
     last_ = home;
+    if (!asking_) {
+        for (const QStringList &r : home.requests) {
+            if (askedRequests_.contains(r.at(0))) continue;
+            askedRequests_.insert(r.at(0));
+            asking_ = true;
+            QMessageBox box(this);
+            box.setWindowTitle(strings_.get(QStringLiteral("simple.request.title")));
+            box.setText((r.at(1).isEmpty() ? r.at(0) : r.at(1)) + QStringLiteral(": ") + strings_.get(QStringLiteral("simple.request.title")));
+            box.setInformativeText(r.at(2));
+            QPushButton *accept = box.addButton(strings_.get(QStringLiteral("simple.request.accept")), QMessageBox::AcceptRole);
+            box.addButton(strings_.get(QStringLiteral("simple.request.decline")), QMessageBox::RejectRole);
+            box.exec();
+            QString ignored;
+            if (box.clickedButton() == accept) client_.request({QStringLiteral("request-accept"), r.at(0), r.at(1)}, &ignored);
+            else client_.request({QStringLiteral("request-decline"), r.at(0)}, &ignored);
+            asking_ = false;
+            break;
+        }
+    }
     myName_->setText(home.shortName.isEmpty() ? QString() : strings_.get(QStringLiteral("simple.home.my_name")) + QStringLiteral(": ") + home.shortName);
     myName_->setVisible(!home.shortName.isEmpty());
     status_->setText(strings_.get(home.statusKey));

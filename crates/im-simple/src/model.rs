@@ -72,6 +72,8 @@ fn error_note(error: &EasyError) -> Note {
         EasyError::Short => "simple.error.short",
         EasyError::NotContact => "simple.error.not_contact",
         EasyError::Chat(_) => "simple.error.chat",
+        EasyError::Request(_) => "simple.error.request",
+        EasyError::NoRequest => "simple.error.no_request",
         EasyError::File(_) => "simple.error.file",
         EasyError::Room(im_app::room::RoomError::Invite) => "simple.error.invite",
         EasyError::Room(im_app::room::RoomError::Ended) => "simple.error.room_ended",
@@ -428,6 +430,37 @@ impl App {
             Ok(_) => {
                 self.persist();
                 Note::ok("simple.add.done").with("name", name.trim())
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    /// Adds a person and asks them with a first personal message to add this user back.
+    pub fn request_send(&mut self, address: &str, name: &str, message: &str) -> Note {
+        match self.easy.request_send(address, name, message) {
+            Ok(_) => {
+                self.persist();
+                Note::ok("simple.add.done").with("name", name.trim())
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn request_accept(&mut self, address: &str, name: &str) -> Note {
+        match self.easy.request_accept(address, name) {
+            Ok(_) => {
+                self.persist();
+                Note::ok("simple.done")
+            }
+            Err(error) => error_note(&error),
+        }
+    }
+
+    pub fn request_decline(&mut self, address: &str) -> Note {
+        match self.easy.request_decline(address) {
+            Ok(_) => {
+                self.persist();
+                Note::ok("simple.done")
             }
             Err(error) => error_note(&error),
         }

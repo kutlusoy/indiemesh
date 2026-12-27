@@ -294,4 +294,11 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_offers_proxy_hint" formatted="false">Een programma dat een SOCKS5-proxy kan gebruiken (browser, databasetool) bereikt hier mensen en programma’s via 127.0.0.1 poort 1080. Alleen deze computer kan hem gebruiken.</string>
     <string name="expert_owner_exists" formatted="false">Er is al een geheim opgeslagen. Importeren vervangt het, en relays die al zijn geflasht houden het oude. Druk nogmaals op Importeren om te vervangen.</string>
     <string name="simple_restore_preview" formatted="false">Deze code opent het account {address}. Is dat jouw account? Druk nogmaals op Herstellen om door te gaan.</string>
+    <string name="simple_add_message" formatted="false">Persoonlijk bericht (zodat ze weten wie je bent)</string>
+    <string name="simple_error_request" formatted="false">Het bericht is leeg of te lang.</string>
+    <string name="simple_error_no_request" formatted="false">Dit verzoek bestaat niet meer.</string>
+    <string name="simple_request_title" formatted="false">Wil je toevoegen</string>
+    <string name="simple_request_accept" formatted="false">Accepteren</string>
+    <string name="simple_request_decline" formatted="false">Weigeren</string>
+    <string name="simple_room_hours_hint" formatted="false">De ruimte sluit na deze tijd vanzelf.</string>
 </resources>

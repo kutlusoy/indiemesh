@@ -84,6 +84,7 @@ Home ControlClient::parseHome(const QString &answer) {
         else if (f.size() == 2 && f[0] == QLatin1String("relay")) home.relay = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("bridge")) home.bridge = f[1] == QLatin1String("1");
         else if (f.size() == 2 && f[0] == QLatin1String("expert")) home.expert = f[1] == QLatin1String("1");
+        else if (f.size() >= 4 && f[0] == QLatin1String("request")) home.requests.append({f[1], f[2], f[3]});
         else if (f.size() >= 3 && f[0] == QLatin1String("unread")) news.insert(f[1], f[2].toInt());
         else if (f.size() >= 4 && f[0] == QLatin1String("contact")) {
             const int flags = f[3].toInt();

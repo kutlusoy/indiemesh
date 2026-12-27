@@ -289,5 +289,12 @@
   "simple.offers.proxy": "允许本电脑上的程序使用网络",
   "simple.offers.proxy.hint": "能使用 SOCKS5 代理的程序（浏览器、数据库工具）可通过 127.0.0.1 端口 1080 在此访问他人和程序。只有本电脑能使用。",
   "expert.owner.exists": "已保存一个密钥。导入会替换它，已刷写的中继仍使用旧密钥。再按一次“导入”即可替换。",
-  "simple.restore.preview": "此代码打开账户 {address}。这是你的账户吗？再按一次“恢复”继续。"
+  "simple.restore.preview": "此代码打开账户 {address}。这是你的账户吗？再按一次“恢复”继续。",
+  "simple.add.message": "个人留言（让对方知道你是谁）",
+  "simple.error.request": "留言为空或太长。",
+  "simple.error.no_request": "该请求已不存在。",
+  "simple.request.title": "想添加你",
+  "simple.request.accept": "接受",
+  "simple.request.decline": "拒绝",
+  "simple.room.hours.hint": "房间会在此时间后自动关闭。"
 }

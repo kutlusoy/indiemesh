@@ -603,3 +603,123 @@ fn a_contact_shows_when_it_was_last_connected_and_the_time_is_kept() {
     assert_eq!(berit.last_seen, Some(seen));
     assert_eq!(unal.last_seen, None);
 }
+
+#[test]
+fn a_contact_request_carries_the_first_words_and_a_stranger_can_answer_it() {
+    let mut a = easy(1);
+    let mut b = easy(2);
+    a.set_nick("Anna").unwrap();
+    a.request_send(&address_of(2), "Berit", "Hi, we met at the market")
+        .unwrap();
+    assert_eq!(a.contacts().len(), 1);
+    assert_eq!(
+        a.chat_log(&address_of(2), 0).unwrap()[0].text,
+        "Hi, we met at the market"
+    );
+    assert!(b.requests().is_empty() && b.contacts().is_empty());
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    let (address, nick, message) = b.requests().remove(0);
+    assert_eq!(host_text(&address), address_of(1));
+    assert_eq!(
+        (nick.as_str(), message.as_str()),
+        ("Anna", "Hi, we met at the market")
+    );
+    // Nothing is granted: no contact, no chat from the stranger, until it is accepted.
+    assert!(b.contacts().is_empty());
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .chat_log(&address_of(2), 0)
+        .unwrap()[0]
+        .delivered));
+    b.request_accept(&address_of(1), "").unwrap();
+    assert!(b.requests().is_empty());
+    let contacts = b.contacts();
+    assert_eq!(contacts[0].label, "Anna");
+    let log = b.chat_log(&address_of(1), 0).unwrap();
+    assert_eq!(
+        (log[0].text.as_str(), log[0].outgoing),
+        ("Hi, we met at the market", false)
+    );
+    // Now both are contacts: chat works in both directions.
+    b.chat_send(&address_of(1), "Hello Anna").unwrap();
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .chat_log(&address_of(2), 0)
+        .unwrap()
+        .len()
+        == 2));
+}
+
+#[test]
+fn a_declined_or_blocked_sender_is_not_heard_and_a_contact_needs_no_request() {
+    let mut a = easy(1);
+    let mut b = easy(2);
+    a.request_send(&address_of(2), "B", "first").unwrap();
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    assert!(b.request_decline(&address_of(1)).unwrap());
+    assert!(b.requests().is_empty() && b.contacts().is_empty());
+    // A second request of the declined sender is acknowledged and dropped.
+    a.request_send(&address_of(2), "B", "second").unwrap();
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .chat_log(&address_of(2), 0)
+        .unwrap()
+        .iter()
+        .all(|e| e.delivered)));
+    assert!(b.requests().is_empty());
+    // The decision survives a restart.
+    let mut again = Easy::restore(identity(2), &b.save()).unwrap();
+    assert!(again.request_decline(&address_of(1)).is_ok());
+    // A blocked sender is refused at the door.
+    let mut c = easy(3);
+    b.block(&address_of(3)).unwrap();
+    c.request_send(&address_of(2), "B", "hello").unwrap();
+    connect(&mut c, &mut b);
+    assert!(!settle(&mut [&mut c, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    // A contact has no need for a request: it is ignored.
+    let mut d = easy(4);
+    b.add_contact(&address_of(4), "D").unwrap();
+    d.request_send(&address_of(2), "B", "hi again").unwrap();
+    connect(&mut d, &mut b);
+    assert!(!settle(&mut [&mut d, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+}
+
+#[test]
+fn requests_are_bounded_and_kept_across_a_restart() {
+    let mut a = easy(1);
+    assert!(matches!(
+        a.request_send(&address_of(2), "B", "  "),
+        Err(EasyError::Request(request::RequestError::InvalidMessage))
+    ));
+    let long = "x".repeat(request::MAX_MESSAGE + 1);
+    assert!(a.request_send(&address_of(2), "B", &long).is_err());
+    assert!(
+        a.contacts().is_empty(),
+        "nothing is added by a refused request"
+    );
+    a.request_send(&address_of(2), "B", &"x".repeat(request::MAX_MESSAGE))
+        .unwrap();
+    let mut b = easy(2);
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    let state = b.save();
+    let mut again = Easy::restore(identity(2), &state).unwrap();
+    assert_eq!(again.requests().len(), 1);
+    assert!(matches!(
+        again.request_accept(&address_of(9), ""),
+        Err(EasyError::NoRequest)
+    ));
+    let mut damaged = state.clone();
+    let last = damaged.len() - 1;
+    damaged[last] ^= 0xff;
+    let _ = Easy::restore(identity(2), &damaged);
+}

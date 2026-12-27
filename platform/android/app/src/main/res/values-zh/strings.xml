@@ -294,4 +294,11 @@
     <string name="simple_offers_proxy_hint" formatted="false">能使用 SOCKS5 代理的程序（浏览器、数据库工具）可通过 127.0.0.1 端口 1080 在此访问他人和程序。只有本电脑能使用。</string>
     <string name="expert_owner_exists" formatted="false">已保存一个密钥。导入会替换它，已刷写的中继仍使用旧密钥。再按一次“导入”即可替换。</string>
     <string name="simple_restore_preview" formatted="false">此代码打开账户 {address}。这是你的账户吗？再按一次“恢复”继续。</string>
+    <string name="simple_add_message" formatted="false">个人留言（让对方知道你是谁）</string>
+    <string name="simple_error_request" formatted="false">留言为空或太长。</string>
+    <string name="simple_error_no_request" formatted="false">该请求已不存在。</string>
+    <string name="simple_request_title" formatted="false">想添加你</string>
+    <string name="simple_request_accept" formatted="false">接受</string>
+    <string name="simple_request_decline" formatted="false">拒绝</string>
+    <string name="simple_room_hours_hint" formatted="false">房间会在此时间后自动关闭。</string>
 </resources>

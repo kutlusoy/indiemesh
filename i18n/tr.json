@@ -289,5 +289,12 @@
   "simple.offers.proxy": "Bu bilgisayardaki programların ağı kullanmasına izin ver",
   "simple.offers.proxy.hint": "SOCKS5 proxy kullanabilen bir program (tarayıcı, veritabanı aracı) burada insanlara ve programlara 127.0.0.1 port 1080 üzerinden ulaşır. Yalnızca bu bilgisayar kullanabilir.",
   "expert.owner.exists": "Zaten kayıtlı bir gizli anahtar var. İçe aktarmak onu değiştirir, daha önce yazılmış röleler eskisini korur. Değiştirmek için İçe aktar'a bir kez daha basın.",
-  "simple.restore.preview": "Bu kod {address} hesabını açar. Bu sizin hesabınız mı? Devam etmek için Geri yükle'ye bir kez daha basın."
+  "simple.restore.preview": "Bu kod {address} hesabını açar. Bu sizin hesabınız mı? Devam etmek için Geri yükle'ye bir kez daha basın.",
+  "simple.add.message": "Kişisel mesaj (kim olduğunu bilsinler)",
+  "simple.error.request": "Mesaj boş veya çok uzun.",
+  "simple.error.no_request": "Bu istek artık yok.",
+  "simple.request.title": "Seni eklemek istiyor",
+  "simple.request.accept": "Kabul et",
+  "simple.request.decline": "Reddet",
+  "simple.room.hours.hint": "Oda bu süre sonunda kendiliğinden kapanır."
 }

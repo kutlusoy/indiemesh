@@ -2,6 +2,7 @@
 #include <QMainWindow>
 #include "switchbutton.h"
 #include <QMap>
+#include <QSet>
 #include <QProcess>
 #include <QTimer>
 class QNetworkAccessManager;
@@ -97,7 +98,9 @@ private:
     QLabel *contactsTitle_;
     QListWidget *list_;
     QListWidget *convs_;
-    QLineEdit *addAddress_, *addName_, *restoreCode_;
+    QLineEdit *addAddress_, *addName_, *addMessage_, *restoreCode_;
+    QSet<QString> askedRequests_;
+    bool asking_ = false;
     QLabel *addError_, *addIpHint_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
     QLabel *contactName_, *contactAddress_, *contactState_;

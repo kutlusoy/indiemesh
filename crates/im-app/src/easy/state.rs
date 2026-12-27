@@ -27,6 +27,8 @@ const PSKS_SINGLE: u8 = b'R';
 const SECRETS_VERSION: u8 = 2;
 /// Marks the optional section after it: the list of file transfers.
 const FILES: u8 = b'F';
+/// Marks the optional section after it: contact requests.
+const REQUESTS: u8 = b'I';
 /// Marks the optional section after it: muted contacts.
 const MUTED: u8 = b'M';
 /// Marks the optional section after it: what a contact may do beyond messages (relay, gateway).
@@ -223,6 +225,12 @@ impl Easy {
             out.extend_from_slice(&(list.len() as u32).to_be_bytes());
             out.extend_from_slice(&list);
         }
+        if self.requests.worth_saving() {
+            let requests = self.requests.save();
+            out.push(REQUESTS);
+            out.extend_from_slice(&(requests.len() as u32).to_be_bytes());
+            out.extend_from_slice(&requests);
+        }
         if !self.muted.is_empty() {
             out.push(MUTED);
             out.extend_from_slice(&(self.muted.len() as u16).to_be_bytes());
@@ -375,6 +383,12 @@ impl Easy {
             r.take(1).map_err(s)?;
             let length = r.u32().map_err(s)? as usize;
             easy.saved_files = r.take(length).map_err(s)?.to_vec();
+        }
+        if r.0.first() == Some(&REQUESTS) {
+            r.take(1).map_err(s)?;
+            let length = r.u32().map_err(s)? as usize;
+            easy.requests = super::Requests::restore(r.take(length).map_err(s)?)
+                .map_err(|_| s(StateError::Contact))?;
         }
         if r.0.first() == Some(&MUTED) {
             r.take(1).map_err(s)?;

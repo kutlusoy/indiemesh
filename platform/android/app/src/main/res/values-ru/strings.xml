@@ -294,4 +294,11 @@
     <string name="simple_offers_proxy_hint" formatted="false">Программа, умеющая работать через прокси SOCKS5 (браузер, инструмент для баз данных), попадёт к людям и программам здесь через 127.0.0.1, порт 1080. Пользоваться им может только этот компьютер.</string>
     <string name="expert_owner_exists" formatted="false">Секрет уже сохранён. Импорт заменит его, а уже прошитые ретрансляторы сохранят старый. Нажмите «Импорт» ещё раз, чтобы заменить.</string>
     <string name="simple_restore_preview" formatted="false">Этот код открывает аккаунт {address}. Это ваш аккаунт? Нажмите «Восстановить» ещё раз, чтобы продолжить.</string>
+    <string name="simple_add_message" formatted="false">Личное сообщение (чтобы знали, кто вы)</string>
+    <string name="simple_error_request" formatted="false">Сообщение пустое или слишком длинное.</string>
+    <string name="simple_error_no_request" formatted="false">Этого запроса больше нет.</string>
+    <string name="simple_request_title" formatted="false">Хочет добавить вас</string>
+    <string name="simple_request_accept" formatted="false">Принять</string>
+    <string name="simple_request_decline" formatted="false">Отклонить</string>
+    <string name="simple_room_hours_hint" formatted="false">Комната закроется сама по истечении этого времени.</string>
 </resources>

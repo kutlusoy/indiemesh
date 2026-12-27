@@ -128,7 +128,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_room_rooms" formatted="false">Rooms</string>
     <string name="simple_room_new" formatted="false">New room</string>
     <string name="simple_room_name" formatted="false">Room name</string>
-    <string name="simple_room_hours" formatted="false">Lasts hours</string>
+    <string name="simple_room_hours" formatted="false">Lifetime in hours</string>
     <string name="simple_room_join" formatted="false">Join with an invite</string>
     <string name="simple_room_invite" formatted="false">Paste an invite</string>
     <string name="simple_room_share" formatted="false">Share invite</string>
@@ -294,4 +294,11 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_offers_proxy_hint" formatted="false">A program that can use a SOCKS5 proxy (a browser, a database tool) reaches people and programs here through 127.0.0.1 port 1080. Only this computer can use it.</string>
     <string name="expert_owner_exists" formatted="false">A secret is already stored. Importing replaces it, and relays that were flashed keep the old one. Press Import again to replace it.</string>
     <string name="simple_restore_preview" formatted="false">This code opens the account {address}. Is that your account? Press Restore again to continue.</string>
+    <string name="simple_add_message" formatted="false">Personal message (so they know who you are)</string>
+    <string name="simple_error_request" formatted="false">The message is empty or too long.</string>
+    <string name="simple_error_no_request" formatted="false">This request is gone.</string>
+    <string name="simple_request_title" formatted="false">Wants to add you</string>
+    <string name="simple_request_accept" formatted="false">Accept</string>
+    <string name="simple_request_decline" formatted="false">Decline</string>
+    <string name="simple_room_hours_hint" formatted="false">The room closes by itself after this time.</string>
 </resources>

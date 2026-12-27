@@ -556,6 +556,14 @@ public final class SimpleActivity extends Activity {
         return view;
     }
 
+    /** The heading of a tile. */
+    private TextView tileTitle(LinearLayout card, String text) {
+        TextView view = text(card, text);
+        view.setTextSize(18);
+        view.setTypeface(null, android.graphics.Typeface.BOLD);
+        return view;
+    }
+
     private TextView title(LinearLayout page, String text) {
         TextView view = text(page, text);
         view.setTextSize(compact ? 18 : 24);
@@ -594,7 +602,19 @@ public final class SimpleActivity extends Activity {
         button.setStateListAnimator(null);
     }
 
+    /** A small heading above a field, so that a filled-in value is never a riddle. */
+    private void fieldHeading(LinearLayout page, String heading) {
+        TextView view = new TextView(this);
+        view.setText(heading);
+        view.setTextSize(13);
+        view.setTypeface(null, android.graphics.Typeface.BOLD);
+        view.setTextColor(muted());
+        view.setPadding(dp(4), dp(10), 0, dp(2));
+        page.addView(view);
+    }
+
     private EditText field(LinearLayout page, String hint, boolean multiline) {
+        if (!hint.isEmpty() && Character.isLetter(hint.charAt(0))) fieldHeading(page, hint);
         EditText edit = new EditText(this);
         edit.setHint(hint);
         edit.setSingleLine(!multiline);
@@ -1023,6 +1043,20 @@ public final class SimpleActivity extends Activity {
             for (String[] line : answer.lines) {
                 if (line.length >= 3 && line[0].equals("unread")) unread.put(line[1], parse(line[2]));
             }
+            for (String[] line : answer.lines) {
+                if (line.length < 4 || !line[0].equals("request")) continue;
+                String who = line[1];
+                String nick = line[2];
+                text(contacts, t("simple.request.title") + ": " + (nick.isEmpty() ? who : nick));
+                text(contacts, line[3]);
+                style(button(contacts, t("simple.request.accept"), v ->
+                        ask(() -> SimpleHost.get().ask("request-accept", who, nick), done -> {
+                            note(done);
+                            show(Screen.HOME);
+                        })), true);
+                button(contacts, t("simple.request.decline"), v ->
+                        ask(() -> SimpleHost.get().ask("request-decline", who), done -> show(Screen.HOME)));
+            }
             int count = 0;
             for (String[] line : answer.lines) {
                 if (line.length < 4 || !line[0].equals("contact")) continue;
@@ -1260,22 +1294,24 @@ public final class SimpleActivity extends Activity {
     private void add() {
         LinearLayout page = page();
         title(page, t("simple.home.add"));
-        button(page, t("simple.add.scan"), v -> startActivityForResult(
+        LinearLayout form = section(page);
+        tileTitle(form, t("simple.home.add"));
+        button(form, t("simple.add.scan"), v -> startActivityForResult(
                 new Intent(this, ScanActivity.class), SCAN));
-        EditText address = field(page, t("simple.add.paste"), false);
+        EditText address = field(form, t("simple.add.paste"), false);
         if (pendingLink != null) {
             address.setText(pendingLink);
             pendingLink = null;
         }
-        EditText name = field(page, t("simple.add.name"), false);
-        hint(page, t("simple.add.ip.hint"));
-        LinearLayout nearby = new LinearLayout(this);
-        nearby.setOrientation(LinearLayout.VERTICAL);
-        text(page, t("simple.add.nearby"));
-        page.addView(nearby);
+        EditText name = field(form, t("simple.add.name"), false);
+        EditText message = field(form, t("simple.add.message"), true);
+        hint(form, t("simple.add.ip.hint"));
+        LinearLayout nearby = section(page);
+        tileTitle(nearby, t("simple.add.nearby"));
         style(button(page, t("simple.home.add"), v -> {
             String a = address.getText().toString().trim();
             String n = name.getText().toString().trim();
+            String m = message.getText().toString().trim().replace("\t", " ");
             if (a.contains("\t") || n.contains("\t") || a.isEmpty()) return;
             ask(() -> SimpleHost.get().ask("endpoint", a), kind -> {
                 if (kind != null && "1".equals(kind.field("endpoint"))) {
@@ -1290,7 +1326,8 @@ public final class SimpleActivity extends Activity {
                 who.put("address", a);
                 new AlertDialog.Builder(this).setMessage(SimpleText.get(this, "simple.add.confirm", who))
                     .setPositiveButton(t("simple.home.add"), (d, w) ->
-                        ask(() -> SimpleHost.get().ask("add", a, n), answer -> {
+                        ask(() -> m.isEmpty() ? SimpleHost.get().ask("add", a, n)
+                                : SimpleHost.get().ask("request", a, n, m), answer -> {
                             note(answer);
                             if (answer != null && answer.ok) show(Screen.HOME);
                         }))
@@ -1855,12 +1892,14 @@ public final class SimpleActivity extends Activity {
         LinearLayout list = new LinearLayout(this);
         list.setOrientation(LinearLayout.VERTICAL);
         page.addView(list);
-        text(page, t("simple.room.new"));
-        EditText name = field(page, t("simple.room.name"), false);
-        EditText hours = field(page, t("simple.room.hours"), false);
+        LinearLayout fresh = section(page);
+        tileTitle(fresh, t("simple.room.new"));
+        EditText name = field(fresh, t("simple.room.name"), false);
+        EditText hours = field(fresh, t("simple.room.hours"), false);
         hours.setInputType(InputType.TYPE_CLASS_NUMBER);
         hours.setText("24");
-        button(page, t("simple.room.new"), v -> ask(
+        hint(fresh, t("simple.room.hours.hint"));
+        button(fresh, t("simple.room.new"), v -> ask(
                 () -> SimpleHost.get().ask("room-new", name.getText().toString().trim(),
                         hours.getText().toString().trim()), answer -> {
                     if (answer != null && answer.ok) {
@@ -1870,15 +1909,16 @@ public final class SimpleActivity extends Activity {
                         note(answer);
                     }
                 }));
-        text(page, t("simple.room.join"));
-        EditText invite = field(page, t("simple.room.invite"), false);
+        LinearLayout join = section(page);
+        tileTitle(join, t("simple.room.join"));
+        EditText invite = field(join, t("simple.room.invite"), false);
         if (pendingInvite != null) {
             invite.setText(pendingInvite);
             pendingInvite = null;
         }
-        button(page, t("simple.add.scan"), v -> startActivityForResult(
+        button(join, t("simple.add.scan"), v -> startActivityForResult(
                 new Intent(this, ScanActivity.class), SCAN));
-        style(button(page, t("simple.room.join"), v -> ask(
+        style(button(join, t("simple.room.join"), v -> ask(
                 () -> SimpleHost.get().ask("room-join", invite.getText().toString().trim()), answer -> {
                     if (answer != null && answer.ok) show(Screen.ROOMS); else note(answer);
                 })), true);
@@ -2211,11 +2251,7 @@ public final class SimpleActivity extends Activity {
 
         logSection(tile(page));
         compact = false;
-        button(page, t("simple.expert.off"), v -> ask(() -> {
-            SimpleHost.Answer home = SimpleHost.get().ask("home");
-            String bridge = home != null && "1".equals(home.field("bridge")) ? "1" : "0";
-            return SimpleHost.get().ask("settings", bridge, "0");
-        }, a -> show(Screen.SETTINGS)));
+        button(page, t("simple.expert.off"), v -> show(Screen.SETTINGS));
         setScreen(scroll(page));
         ask(() -> SimpleHost.get().ask("home"), answer -> {
             if (answer == null || screen != Screen.EXPERT) return;

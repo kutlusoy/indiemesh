@@ -289,5 +289,12 @@
   "simple.offers.proxy": "Laisser les programmes de cet ordinateur utiliser le réseau",
   "simple.offers.proxy.hint": "Un programme qui sait utiliser un proxy SOCKS5 (navigateur, outil de base de données) joint ici des personnes et des programmes via 127.0.0.1 port 1080. Seul cet ordinateur peut l’utiliser.",
   "expert.owner.exists": "Un secret est déjà enregistré. L'importer le remplace, et les relais déjà flashés gardent l'ancien. Appuyez encore sur Importer pour le remplacer.",
-  "simple.restore.preview": "Ce code ouvre le compte {address}. Est-ce votre compte ? Appuyez encore sur Restaurer pour continuer."
+  "simple.restore.preview": "Ce code ouvre le compte {address}. Est-ce votre compte ? Appuyez encore sur Restaurer pour continuer.",
+  "simple.add.message": "Message personnel (pour qu'on sache qui vous êtes)",
+  "simple.error.request": "Le message est vide ou trop long.",
+  "simple.error.no_request": "Cette demande n'existe plus.",
+  "simple.request.title": "Souhaite vous ajouter",
+  "simple.request.accept": "Accepter",
+  "simple.request.decline": "Refuser",
+  "simple.room.hours.hint": "Le salon se ferme tout seul après ce délai."
 }

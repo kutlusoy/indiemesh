@@ -294,4 +294,11 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_offers_proxy_hint" formatted="false">Un programme qui sait utiliser un proxy SOCKS5 (navigateur, outil de base de données) joint ici des personnes et des programmes via 127.0.0.1 port 1080. Seul cet ordinateur peut l’utiliser.</string>
     <string name="expert_owner_exists" formatted="false">Un secret est déjà enregistré. L\'importer le remplace, et les relais déjà flashés gardent l\'ancien. Appuyez encore sur Importer pour le remplacer.</string>
     <string name="simple_restore_preview" formatted="false">Ce code ouvre le compte {address}. Est-ce votre compte ? Appuyez encore sur Restaurer pour continuer.</string>
+    <string name="simple_add_message" formatted="false">Message personnel (pour qu\'on sache qui vous êtes)</string>
+    <string name="simple_error_request" formatted="false">Le message est vide ou trop long.</string>
+    <string name="simple_error_no_request" formatted="false">Cette demande n\'existe plus.</string>
+    <string name="simple_request_title" formatted="false">Souhaite vous ajouter</string>
+    <string name="simple_request_accept" formatted="false">Accepter</string>
+    <string name="simple_request_decline" formatted="false">Refuser</string>
+    <string name="simple_room_hours_hint" formatted="false">Le salon se ferme tout seul après ce délai.</string>
 </resources>

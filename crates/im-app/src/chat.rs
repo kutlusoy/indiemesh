@@ -255,6 +255,26 @@ impl Chat {
         self.counter
     }
 
+    /// Puts a message that did not travel over chat (the first words of a contact request) at the
+    /// top of a conversation. `delivered` marks an outgoing one as arrived.
+    pub fn note(&mut self, peer: PeerId, id: [u8; 8], time_ms: u64, outgoing: bool, text: &str) {
+        if valid(text) {
+            self.record(peer, id, time_ms, outgoing, text, false);
+        }
+    }
+
+    /// Marks the outgoing message `id` as delivered.
+    pub fn mark_delivered(&mut self, peer: &PeerId, id: [u8; 8]) {
+        if let Some(entry) = self
+            .history
+            .get_mut(peer)
+            .and_then(|l| l.iter_mut().find(|e| e.outgoing && e.id == id))
+        {
+            entry.delivered = true;
+            self.dirty = true;
+        }
+    }
+
     /// The messages with a counter above `since` (0 for all), oldest first.
     pub fn log(&self, peer: &PeerId, since: u64) -> Vec<&Entry> {
         self.history

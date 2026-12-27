@@ -294,4 +294,11 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="simple_offers_proxy_hint" formatted="false">Un programma che sa usare un proxy SOCKS5 (browser, strumento database) raggiunge qui persone e programmi tramite 127.0.0.1 porta 1080. Solo questo computer può usarlo.</string>
     <string name="expert_owner_exists" formatted="false">Un segreto è già salvato. Importarlo lo sostituisce e i relay già flashati mantengono il vecchio. Premi di nuovo Importa per sostituirlo.</string>
     <string name="simple_restore_preview" formatted="false">Questo codice apre l\'account {address}. È il tuo account? Premi di nuovo Ripristina per continuare.</string>
+    <string name="simple_add_message" formatted="false">Messaggio personale (così sanno chi sei)</string>
+    <string name="simple_error_request" formatted="false">Il messaggio è vuoto o troppo lungo.</string>
+    <string name="simple_error_no_request" formatted="false">Questa richiesta non esiste più.</string>
+    <string name="simple_request_title" formatted="false">Vuole aggiungerti</string>
+    <string name="simple_request_accept" formatted="false">Accetta</string>
+    <string name="simple_request_decline" formatted="false">Rifiuta</string>
+    <string name="simple_room_hours_hint" formatted="false">La stanza si chiude da sola dopo questo tempo.</string>
 </resources>

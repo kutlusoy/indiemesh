@@ -289,5 +289,12 @@
   "simple.offers.proxy": "Pozwól programom na tym komputerze korzystać z sieci",
   "simple.offers.proxy.hint": "Program, który obsługuje proxy SOCKS5 (przeglądarka, narzędzie bazodanowe), dociera tu do ludzi i programów przez 127.0.0.1 port 1080. Korzystać może tylko ten komputer.",
   "expert.owner.exists": "Sekret jest już zapisany. Import go zastąpi, a już wgrane przekaźniki zachowają stary. Naciśnij Importuj jeszcze raz, aby go zastąpić.",
-  "simple.restore.preview": "Ten kod otwiera konto {address}. Czy to Twoje konto? Naciśnij Przywróć jeszcze raz, aby kontynuować."
+  "simple.restore.preview": "Ten kod otwiera konto {address}. Czy to Twoje konto? Naciśnij Przywróć jeszcze raz, aby kontynuować.",
+  "simple.add.message": "Wiadomość osobista (aby wiedzieli, kim jesteś)",
+  "simple.error.request": "Wiadomość jest pusta lub za długa.",
+  "simple.error.no_request": "Tej prośby już nie ma.",
+  "simple.request.title": "Chce cię dodać",
+  "simple.request.accept": "Przyjmij",
+  "simple.request.decline": "Odrzuć",
+  "simple.room.hours.hint": "Pokój zamyka się sam po tym czasie."
 }

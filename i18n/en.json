@@ -124,7 +124,7 @@
   "simple.room.rooms": "Rooms",
   "simple.room.new": "New room",
   "simple.room.name": "Room name",
-  "simple.room.hours": "Lasts hours",
+  "simple.room.hours": "Lifetime in hours",
   "simple.room.join": "Join with an invite",
   "simple.room.invite": "Paste an invite",
   "simple.room.share": "Share invite",
@@ -289,5 +289,12 @@
   "simple.offers.proxy": "Let programs on this computer use the network",
   "simple.offers.proxy.hint": "A program that can use a SOCKS5 proxy (a browser, a database tool) reaches people and programs here through 127.0.0.1 port 1080. Only this computer can use it.",
   "expert.owner.exists": "A secret is already stored. Importing replaces it, and relays that were flashed keep the old one. Press Import again to replace it.",
-  "simple.restore.preview": "This code opens the account {address}. Is that your account? Press Restore again to continue."
+  "simple.restore.preview": "This code opens the account {address}. Is that your account? Press Restore again to continue.",
+  "simple.add.message": "Personal message (so they know who you are)",
+  "simple.error.request": "The message is empty or too long.",
+  "simple.error.no_request": "This request is gone.",
+  "simple.request.title": "Wants to add you",
+  "simple.request.accept": "Accept",
+  "simple.request.decline": "Decline",
+  "simple.room.hours.hint": "The room closes by itself after this time."
 }

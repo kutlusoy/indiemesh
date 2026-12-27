@@ -47,6 +47,8 @@ struct Home {
     bool bridge = false;
     bool expert = false;
     QList<Contact> contacts;
+    // Contact requests: address, the name they suggest, their message.
+    QList<QStringList> requests;
     int unread = 0;
 };
 

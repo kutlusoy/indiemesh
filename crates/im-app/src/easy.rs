@@ -8,6 +8,7 @@ use crate::{
     chat::{self, Chat},
     file::{self, Files},
     names::{self, NameQuery, NameServer, Suggestions},
+    request::{self, Requests},
     room::{self, Rooms},
     Config, Error, Event, LinkKind, Node, RouterConfig,
 };
@@ -82,6 +83,10 @@ pub enum EasyError {
     NotContact,
     /// The text cannot be sent (empty, too long, outbox full).
     Chat(chat::ChatError),
+    /// A contact request cannot be sent (message empty or too long, too many waiting).
+    Request(request::RequestError),
+    /// There is no such request waiting.
+    NoRequest,
     File(file::FileError),
     /// A room cannot be made, joined or written to.
     Room(room::RoomError),
@@ -238,6 +243,7 @@ pub struct Easy {
     seen: Vec<PeerId>,
     chat: Chat,
     rooms: Rooms,
+    requests: Requests,
     files: Option<Files>,
     muted: HashSet<PeerId>,
     last_online: HashMap<PeerId, u64>,
@@ -273,6 +279,7 @@ impl Easy {
             ..Config::default()
         };
         let mut node = Node::new(identity, config)?;
+        node.listen(request::service())?;
         let mut router = if settings.relaying {
             RouterConfig::host()
         } else {
@@ -295,6 +302,7 @@ impl Easy {
             seen: Vec::new(),
             chat: Chat::new(),
             rooms: Rooms::new(),
+            requests: Requests::new(),
             files: None,
             muted: HashSet::new(),
             last_online: HashMap::new(),
@@ -306,9 +314,11 @@ impl Easy {
     /// themselves (the C interface of the expert mode).
     pub fn bare(identity: IdentityKey) -> Result<Self, Error> {
         let local = identity.peer_id().map_err(|_| Error::InvalidConfig)?;
+        let mut node = Node::new(identity, Config::default())?;
+        node.listen(request::service())?;
         Ok(Self {
             limits: Limits::default(),
-            node: Node::new(identity, Config::default())?,
+            node,
             trust: TrustStore::new(local),
             labels: HashMap::new(),
             settings: Settings::default(),
@@ -321,6 +331,7 @@ impl Easy {
             seen: Vec::new(),
             chat: Chat::new(),
             rooms: Rooms::new(),
+            requests: Requests::new(),
             files: None,
             muted: HashSet::new(),
             last_online: HashMap::new(),
@@ -506,12 +517,14 @@ impl Easy {
         let nick = nick.trim();
         if nick.is_empty() {
             self.nick = None;
+            self.requests.set_nick("");
             self.server.set_claim(None);
             return Ok(());
         }
         let claim = self.node.name_claim(nick).map_err(|_| EasyError::Label)?;
         self.server.set_claim(Some(claim));
         self.nick = Some(nick.to_owned());
+        self.requests.set_nick(nick);
         Ok(())
     }
 
@@ -521,6 +534,7 @@ impl Easy {
             .and_then(|a| a.to_peer_id())
             .map_err(EasyError::Address)?;
         self.trust.block(peer)?;
+        self.requests.forget(&peer);
         let _ = self.node.close_peer(peer);
         self.node.apply_trust(&self.trust, seconds());
         Ok(())
@@ -709,6 +723,85 @@ impl Easy {
             .map_err(EasyError::Chat)
     }
 
+    /// Asks somebody who is not a contact yet to become one, with a first personal message (see
+    /// `request`). The person is added as a contact here, since the user chose the address; the
+    /// message appears at the top of the conversation and is sent as soon as the person can be
+    /// reached, over any link or a route over the air. Nothing is granted to the other side.
+    pub fn request_send(
+        &mut self,
+        text: &str,
+        label: &str,
+        message: &str,
+    ) -> Result<Address, EasyError> {
+        let now_ms = seconds().saturating_mul(1000);
+        let probe = message.trim();
+        if probe.is_empty() || probe.len() > request::MAX_MESSAGE {
+            return Err(EasyError::Request(request::RequestError::InvalidMessage));
+        }
+        let address = self.add_contact(text, label)?;
+        let peer = address.to_peer_id().map_err(EasyError::Address)?;
+        let id = self
+            .requests
+            .send(peer, message, now_ms)
+            .map_err(EasyError::Request)?;
+        self.chat.note(peer, id, now_ms, true, message.trim());
+        Ok(address)
+    }
+
+    /// Requests that wait for an answer: who, the name they suggest, their words.
+    pub fn requests(&self) -> Vec<(Address, String, String)> {
+        self.requests
+            .pending()
+            .iter()
+            .map(|r| {
+                (
+                    Address::from_peer_id(&r.peer),
+                    r.nick.clone(),
+                    r.message.clone(),
+                )
+            })
+            .collect()
+    }
+
+    /// Accepts a request: the sender becomes a contact (named `label`, else what they suggested)
+    /// and their words open the conversation.
+    pub fn request_accept(&mut self, text: &str, label: &str) -> Result<Address, EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        let request = self
+            .requests
+            .pending()
+            .iter()
+            .find(|r| r.peer == peer)
+            .cloned()
+            .ok_or(EasyError::NoRequest)?;
+        let fallback = if request.nick.is_empty() {
+            names::short_name(None, &Address::from_peer_id(&peer))
+        } else {
+            request.nick.clone()
+        };
+        let label = if label.trim().is_empty() {
+            fallback.as_str()
+        } else {
+            label
+        };
+        let address = self.add_contact(&host_text(&Address::from_peer_id(&peer)), label)?;
+        self.requests.take(&peer);
+        self.chat
+            .note(peer, request.id, request.time_ms, false, &request.message);
+        Ok(address)
+    }
+
+    /// Declines a request; that sender is not heard again for a week.
+    pub fn request_decline(&mut self, text: &str) -> Result<bool, EasyError> {
+        let peer = parse_address(text)
+            .and_then(|a| a.to_peer_id())
+            .map_err(EasyError::Address)?;
+        let now_ms = seconds().saturating_mul(1000);
+        Ok(self.requests.decline(&peer, now_ms))
+    }
+
     /// Pings a contact: a signal that asks for attention (see `chat`).
     pub fn chat_ping(&mut self, text: &str) -> Result<(), EasyError> {
         let peer = parse_address(text)
@@ -810,7 +903,7 @@ impl Easy {
 
     /// True once after the chats changed, so that the caller saves the state.
     pub fn chat_changed(&mut self) -> bool {
-        let rooms = self.rooms.take_changed();
+        let rooms = self.rooms.take_changed() | self.requests.take_changed();
         let files = self.files.as_mut().is_some_and(Files::take_changed);
         self.chat.take_changed() || rooms || files
     }
@@ -1046,6 +1139,12 @@ impl Easy {
         self.meet(&events);
         let now_ms = seconds().saturating_mul(1000);
         self.chat.poll(&mut self.node, &self.trust, &events, now_ms);
+        for (peer, id) in self
+            .requests
+            .poll(&mut self.node, &self.trust, &events, now_ms)
+        {
+            self.chat.mark_delivered(&peer, id);
+        }
         self.rooms.poll(&mut self.node, &events, now_ms);
         if let Some(files) = &mut self.files {
             files.set_room_keys(self.rooms.keys());
