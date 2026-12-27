@@ -913,12 +913,6 @@ mod routing {
             n[2].set_psk(a, [9; 32]);
             n[2].offer_pairing().ok()
         }));
-        // A plain caller is refused when C holds a secret for it (strict).
-        assert!(routed_refused(|n| {
-            let a = n[0].peer_id();
-            n[2].set_psk(a, [9; 32]);
-            None
-        }));
         // Controls: its own secret works, and so does the pairing code for a newcomer.
         assert!(!routed_refused(|n| {
             let a = n[0].peer_id();
@@ -948,6 +942,50 @@ mod routing {
         // The links of the line stay up and carry the routes as before.
         assert!(nodes[0].peers().any(|p| p == b) && nodes[1].peers().any(|p| p == c));
         assert!(nodes[1].has_route(&dest_c) && nodes[2].has_route(&dest_b));
+    }
+
+    /// A plain routed caller whose contact secret C holds is a neighbour only: the session opens,
+    /// no protected service is served over it, and C shows it as to pair again.
+    #[test]
+    fn a_plain_routed_caller_is_a_neighbour_without_protected_services() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].peer_id(), nodes[2].peer_id());
+        nodes[2].set_psk(a, [9; 32]);
+        nodes[2].accept_routed(|_| true);
+        let dest = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&dest)));
+        nodes[0].connect_routed(dest, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(events[0].contains(&Event::Connected(c)));
+        assert!(nodes[2].limited(a) && nodes[2].needs_repair(a));
+        assert!(matches!(
+            nodes[2].open(a, ServiceId::from_name("chat/1"), Mode::Message),
+            Err(Error::Unprotected)
+        ));
+    }
+
+    /// A holds a secret that C lost. The protected routed dial fails (after its timeout, which is
+    /// not waited for here) and the next dial is the neighbour session.
+    #[test]
+    fn a_routed_dial_under_a_lost_secret_is_followed_by_a_neighbour_session() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].peer_id(), nodes[2].peer_id());
+        nodes[0].set_psk(c, [9; 32]);
+        nodes[2].accept_routed(|_| true);
+        let dest = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&dest)));
+        nodes[0].connect_routed(dest, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(!events[0].contains(&Event::Connected(c)));
+        nodes[0].handshakes.remove(&dest);
+        nodes[0].routed_dial_ended(dest, false);
+        nodes[0].connect_routed(dest, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(events[0].contains(&Event::Connected(c)));
+        assert!(nodes[0].limited(c) && !nodes[2].limited(a));
+        assert_eq!(nodes[0].psk_state(), vec![(c, [9; 32])]);
     }
 
     #[test]
@@ -2140,33 +2178,6 @@ fn a_shared_secret_works_over_udp_direct_and_served() {
     assert_eq!(server.psk_state()[0].1, secret);
 }
 
-#[test]
-fn a_plain_session_with_a_contact_that_has_a_secret_asks_to_pair_again() {
-    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
-    let mut a = Node::new(key(1), Config::default()).unwrap();
-    let mut b = Node::new(key(2), Config::default()).unwrap();
-    // A lost its secret (a restored backup); B still holds it.
-    b.set_psk(ida, [4; 32]);
-    let (left, right) = sockets();
-    thread::scope(|scope| {
-        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
-        let _ = a.connect_tcp(left, Some(idb), WAIT);
-        assert!(accepted.join().unwrap().is_err());
-    });
-    assert!(b.needs_repair(ida));
-    assert!(!a.needs_repair(idb));
-    // Pairing again in person renews the secret and clears the hint.
-    let secret = a.offer_pairing().unwrap();
-    b.set_psk(ida, secret);
-    let (left, right) = sockets();
-    thread::scope(|scope| {
-        let accepted = scope.spawn(|| a.accept_tcp(right, |_| true, WAIT));
-        b.connect_tcp(left, Some(ida), WAIT).unwrap();
-        accepted.join().unwrap().unwrap();
-    });
-    assert!(!b.needs_repair(ida));
-}
-
 fn refused_by(b: &mut Node, caller: &mut Node, expected: PeerId) {
     let (left, right) = sockets();
     thread::scope(|scope| {
@@ -2408,35 +2419,6 @@ fn dials_in_both_directions_and_restarts_use_the_same_secret() {
     assert!(cut_dial(&mut b, &mut a, ida, None, None));
 }
 
-/// A wrong or missing secret on either side is refused every time: no plain session follows, the
-/// stored secret stays as it is, and the contact is shown as to be paired again.
-#[test]
-fn a_wrong_or_lost_secret_is_refused_without_a_plain_fallback() {
-    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
-    // The dialer holds another secret than the answerer.
-    let (mut a, mut b, _, _) = paired();
-    a.restore_psk(idb, [4; 32]);
-    for _ in 0..3 {
-        assert!(!cut_dial(&mut a, &mut b, idb, None, None));
-        assert_eq!(a.peers().count() + b.peers().count(), 0, "no session");
-        assert_eq!(secret_of_pair(&a), [4; 32]);
-        assert_eq!(secret_of_pair(&b), [3; 32]);
-    }
-    // The answerer lost its secret and serves only protected sessions: the dialer, which holds
-    // one, does not fall back to a plain session either.
-    let (mut a, mut b, _, _) = paired();
-    b.remove_psk(ida);
-    let _ = b.take_psk_changed();
-    assert!(cut_dial(&mut a, &mut b, idb, None, None) || a.peers().count() == 0);
-    a.close_peer(idb).ok();
-    // The dialer lost its secret and the answerer holds one (strict): refused, to pair again.
-    let (mut a, mut b, _, _) = paired();
-    a.remove_psk(idb);
-    assert!(!cut_dial(&mut a, &mut b, idb, None, None));
-    assert!(b.needs_repair(ida));
-    assert_eq!(secret_of_pair(&b), [3; 32]);
-}
-
 /// Unknown nodes meet without any secret: the link is made, and the secret of a contact is never
 /// made up for them.
 #[test]
@@ -2449,4 +2431,181 @@ fn unknown_nodes_connect_without_a_secret_and_get_none() {
     b.close_peer(ida).unwrap();
     assert!(a.psk_state().is_empty() && b.psk_state().is_empty());
     assert!(!a.take_psk_changed() && !b.take_psk_changed());
+}
+
+/// A direct TCP link `from` to `to` that stays up; the results of both sides.
+fn link_up(
+    from: &mut Node,
+    to: &mut Node,
+    to_id: PeerId,
+) -> (Result<PeerId, Error>, Result<PeerId, Error>) {
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| to.accept_tcp(right, |_| true, WAIT));
+        let connected = from.connect_tcp(left, Some(to_id), WAIT);
+        (connected, accepted.join().unwrap())
+    })
+}
+
+fn chat_service() -> ServiceId {
+    ServiceId::from_name("chat/1")
+}
+
+/// A contact whose secret was lost on one side stays a neighbour: the link is made without any
+/// protected service, the stored secret stays, the contact is shown as to pair again, and pairing
+/// again restores the protected services.
+#[test]
+fn a_contact_without_the_secret_is_a_neighbour_and_pairing_again_makes_it_a_contact() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    // A lost its secret (a restored backup); B still holds it.
+    b.set_psk(ida, [4; 32]);
+    b.listen(chat_service()).unwrap();
+    b.listen(crate::names::service()).unwrap();
+    let (up_a, up_b) = link_up(&mut a, &mut b, idb);
+    up_a.unwrap();
+    up_b.unwrap();
+    assert!(b.limited(ida) && b.needs_repair(ida));
+    assert_eq!(b.psk_state(), vec![(ida, [4; 32])], "the secret stays");
+    // The side that holds the secret serves no protected service, and asks none.
+    assert!(matches!(
+        b.open(ida, chat_service(), Mode::Message),
+        Err(Error::Unprotected)
+    ));
+    let chat = a.open(idb, chat_service(), Mode::Message).unwrap();
+    let (events_a, events_b) = settle(&mut a, &mut b);
+    assert!(events_a.contains(&Event::Rejected(chat, Reason::NoService)));
+    assert!(!events_b.iter().any(|e| matches!(e, Event::Incoming { .. })));
+    // The name query is open to every neighbour.
+    a.open(idb, crate::names::service(), Mode::Stream).unwrap();
+    let (_, events_b) = settle(&mut a, &mut b);
+    assert!(events_b.iter().any(|e| matches!(e, Event::Incoming { .. })));
+    a.close_peer(idb).unwrap();
+    b.close_peer(ida).unwrap();
+    // Pairing again in person: the protected services are back.
+    let secret = a.offer_pairing().unwrap();
+    b.set_psk(ida, secret);
+    let (up_b, up_a) = link_up(&mut b, &mut a, ida);
+    up_b.unwrap();
+    up_a.unwrap();
+    assert!(!b.limited(ida) && !b.needs_repair(ida));
+    a.listen(chat_service()).unwrap();
+    b.open(ida, chat_service(), Mode::Message).unwrap();
+    let (events_a, _) = settle(&mut a, &mut b);
+    assert!(events_a.iter().any(|e| matches!(e, Event::Incoming { .. })));
+}
+
+/// A wrong secret on either side: the protected dial fails, nothing is stored or changed, the next
+/// dial is a plain neighbour link (never a protected session), and a matching secret later
+/// restores the contact without a restart. Dials in both directions follow the same rule.
+#[test]
+fn a_secret_that_does_not_match_leaves_a_neighbour_link_and_no_plain_contact() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    for a_dials in [true, false] {
+        let (mut a, mut b, _, _) = paired();
+        a.restore_psk(idb, [4; 32]);
+        for node in [&mut a, &mut b] {
+            node.listen(chat_service()).unwrap();
+        }
+        let (first, second, to, other) = if a_dials {
+            (&mut a, &mut b, idb, ida)
+        } else {
+            (&mut b, &mut a, ida, idb)
+        };
+        // The protected dial fails: no session, no change.
+        let (up_first, up_second) = link_up(first, second, to);
+        assert!(up_first.is_err() && up_second.is_err());
+        assert_eq!(first.peers().count() + second.peers().count(), 0);
+        // The next dial is the neighbour link.
+        let (up_first, up_second) = link_up(first, second, to);
+        up_first.unwrap();
+        up_second.unwrap();
+        assert!(first.limited(to) && second.limited(other));
+        assert!(matches!(
+            first.open(to, chat_service(), Mode::Message),
+            Err(Error::Unprotected)
+        ));
+        assert!(matches!(
+            second.open(other, chat_service(), Mode::Message),
+            Err(Error::Unprotected)
+        ));
+        let (a_secret, b_secret) = if a_dials {
+            (secret_of_pair(first), secret_of_pair(second))
+        } else {
+            (secret_of_pair(second), secret_of_pair(first))
+        };
+        assert_eq!((a_secret, b_secret), ([4; 32], [3; 32]));
+        // The secrets agree again (paired again): the dial after the neighbour link is protected.
+        first.close_peer(to).unwrap();
+        second.close_peer(other).unwrap();
+        a.restore_psk(idb, [3; 32]);
+        let (first, second) = if a_dials {
+            (&mut a, &mut b)
+        } else {
+            (&mut b, &mut a)
+        };
+        let (up_first, up_second) = link_up(first, second, to);
+        up_first.unwrap();
+        up_second.unwrap();
+        assert!(!first.limited(to) && !second.limited(other));
+        first.open(to, chat_service(), Mode::Message).unwrap();
+    }
+}
+
+/// Explicit blocks and the resource limits apply to a neighbour link as to any other.
+#[test]
+fn a_neighbour_link_is_still_subject_to_blocks_and_limits() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    // Blocked by the policy of the answerer.
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    b.set_psk(ida, [4; 32]);
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| false, WAIT));
+        let _ = a.connect_tcp(left, Some(idb), WAIT);
+        assert!(accepted.join().unwrap().is_err());
+    });
+    assert_eq!(b.peers().count(), 0);
+    // The peer limit holds: a second neighbour is refused.
+    let config = Config {
+        max_peers: 1,
+        ..Config::default()
+    };
+    let mut b = Node::new(key(2), config).unwrap();
+    b.set_psk(ida, [4; 32]);
+    let mut c = Node::new(key(3), Config::default()).unwrap();
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    link_up(&mut a, &mut b, idb).1.unwrap();
+    let (left, right) = sockets();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
+        let _ = c.connect_tcp(left, Some(idb), WAIT);
+        assert!(matches!(accepted.join().unwrap(), Err(Error::PeerLimit)));
+    });
+}
+
+/// The same rule over UDP: a plain caller of a contact that has a secret is a neighbour only.
+#[test]
+fn a_plain_udp_caller_is_a_neighbour_without_protected_services() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    b.set_psk(ida, [4; 32]);
+    let left = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    let right = UdpSocket::bind((Ipv4Addr::LOCALHOST, 0)).unwrap();
+    left.connect(right.local_addr().unwrap()).unwrap();
+    right.connect(left.local_addr().unwrap()).unwrap();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.accept_udp(right, |_| true, 1200, WAIT));
+        a.connect_udp(left, Some(idb), 1200, WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+    assert!(b.limited(ida) && b.needs_repair(ida));
+    assert!(matches!(
+        b.open(ida, chat_service(), Mode::Message),
+        Err(Error::Unprotected)
+    ));
+    assert_eq!(b.psk_state(), vec![(ida, [4; 32])]);
 }

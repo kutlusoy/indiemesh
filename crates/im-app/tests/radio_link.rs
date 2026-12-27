@@ -203,7 +203,7 @@ fn a_public_address_travels_over_the_radio_in_the_service_record() {
 /// A's call came through, and the secret B holds for A afterwards, once both sides had time to talk.
 fn radio_session(
     setup: impl Fn(&mut im_app::Node, PeerId) -> Option<[u8; 32]>,
-) -> (bool, Option<[u8; 32]>) {
+) -> (bool, Option<[u8; 32]>, bool) {
     let air = Medium::default();
     let (ka, kb) = (key(1), key(2));
     let (pa, pb) = (dongle(&air), dongle(&air));
@@ -231,40 +231,42 @@ fn radio_session(
         .into_iter()
         .find(|(p, _)| *p == ida)
         .map(|(_, current)| current);
-    (called.is_ok(), held)
+    (called.is_ok(), held, b.limited(ida))
 }
 
 #[test]
 fn a_radio_session_needs_the_secret_of_the_contact_that_calls() {
     // B holds a secret for A; A names that of somebody else, the pairing code, or nothing.
     // Whatever B did with the call, its secret for A stays what it was.
-    let (up, held) = radio_session(|b, a| {
+    let (up, held, _) = radio_session(|b, a| {
         b.set_psk(a, [9; 32]);
         b.set_psk(key(7).peer_id().unwrap(), [8; 32]);
         Some([8; 32])
     });
     assert!(!up);
     assert_eq!(held, Some([9; 32]));
-    let (up, held) = radio_session(|b, a| {
+    let (up, held, _) = radio_session(|b, a| {
         b.set_psk(a, [9; 32]);
         b.offer_pairing().ok()
     });
     assert!(!up);
     assert_eq!(held, Some([9; 32]));
-    let (up, held) = radio_session(|b, a| {
+    // A plain caller is a neighbour only: the link comes up, B keeps its secret and serves no
+    // protected service over it.
+    let (up, held, limited) = radio_session(|b, a| {
         b.set_psk(a, [9; 32]);
         None
     });
-    assert!(!up);
+    assert!(up && limited);
     assert_eq!(held, Some([9; 32]));
     // Controls: the own secret works and stays; the pairing code of a newcomer binds it.
-    let (up, held) = radio_session(|b, a| {
+    let (up, held, limited) = radio_session(|b, a| {
         b.set_psk(a, [9; 32]);
         Some([9; 32])
     });
-    assert!(up);
+    assert!(up && !limited);
     assert_eq!(held, Some([9; 32]));
-    let (up, held) = radio_session(|b, _| b.offer_pairing().ok());
+    let (up, held, _) = radio_session(|b, _| b.offer_pairing().ok());
     assert!(up);
     assert!(held.is_some());
 }

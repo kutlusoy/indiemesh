@@ -111,7 +111,7 @@ fn code(error: &Error) -> i32 {
         Error::NoPeer | Error::NoRoute => ERR_NO_PEER,
         Error::NoChannel => ERR_NO_CHANNEL,
         Error::PeerLimit | Error::ChannelLimit | Error::ListenerLimit => ERR_LIMIT,
-        Error::WrongState | Error::Unreliable | Error::RoutingOff => ERR_STATE,
+        Error::WrongState | Error::Unreliable | Error::RoutingOff | Error::Unprotected => ERR_STATE,
         Error::TooLarge | Error::BufferTooSmall | Error::EmptyMessage => ERR_TOO_LARGE,
         Error::InvalidConfig | Error::DuplicatePeer | Error::SelfConnection => ERR_ARGUMENT,
         Error::NotSent => ERR_WOULD_BLOCK,
