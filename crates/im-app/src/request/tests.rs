@@ -146,3 +146,30 @@ fn senders_are_limited_and_the_inbox_is_bounded() {
     assert!(Requests::restore(&bytes).is_err());
     assert!(Requests::restore(&bytes[..5]).is_err());
 }
+
+#[test]
+fn a_secret_nobody_asked_for_is_refused_and_a_held_secret_is_kept() {
+    let mut sides = line();
+    let (a, c) = (sides[0].node.peer_id(), sides[2].node.peer_id());
+    // C sends a secret to A without a request of A: refused, nothing is stored.
+    sides[2].trust.trust_verified(a, Caps::MESSAGE).unwrap();
+    sides[2].requests.grant(&mut sides[2].node, a, [7; 8], 0);
+    assert!(sides[2].node.has_psk(a));
+    run(&mut sides, 0, 300, |_| false);
+    assert!(!sides[0].node.has_psk(c));
+    // A asked C but already holds a secret for C: the held one stays, the answer is confirmed.
+    sides[0].node.set_psk(c, [1; 32]);
+    let id = sides[0].requests.send(c, "hello", 100_000).unwrap();
+    sides[2].requests.grant(&mut sides[2].node, a, id, 100_000);
+    sides[2].requests.owed.clear();
+    sides[2].requests.grant(&mut sides[2].node, a, id, 100_000);
+    run(&mut sides, 100_000, 300, |_| false);
+    assert_eq!(sides[0].node.psk_state(), vec![(c, [1; 32])]);
+    // The state keeps the debt, and an old state file without it still reads.
+    let saved = sides[2].requests.save();
+    assert!(Requests::restore(&saved).is_ok());
+    let mut old = b"IMRQ".to_vec();
+    old.push(1);
+    old.extend_from_slice(&[0; 6]);
+    assert!(Requests::restore(&old).unwrap().owed.is_empty());
+}

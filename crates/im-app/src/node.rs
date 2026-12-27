@@ -582,6 +582,12 @@ impl Node {
     pub fn set_psk(&mut self, peer: PeerId, psk: Psk) {
         self.psk_changed = true;
         self.psks.insert(peer, psk);
+        // A stored secret is no proof: a session that is up now was not made under it.
+        if self.peers.iter().any(|p| p.id == peer) {
+            self.unpaired.insert(peer);
+        } else {
+            self.unpaired.remove(&peer);
+        }
     }
 
     pub fn has_psk(&self, peer: PeerId) -> bool {
@@ -645,6 +651,7 @@ impl Node {
     fn denied(&self, peer: PeerId, service: ServiceId) -> bool {
         self.limited(peer)
             && service != crate::names::service()
+            && service != crate::request::service()
             && !self.offered_services().contains(&service)
     }
 

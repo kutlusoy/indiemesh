@@ -642,7 +642,15 @@ fn a_contact_request_carries_the_first_words_and_a_stranger_can_answer_it() {
         (log[0].text.as_str(), log[0].outgoing),
         ("Hi, we met at the market", false)
     );
-    // Now both are contacts: chat works in both directions.
+    // Now both are contacts and hold a secret: the session ends and the next one is protected.
+    let pb = identity(2).peer_id().unwrap();
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0].node().has_psk(pb)
+        && !n[0].node().peers().any(|p| p == pb)));
+    connect_to(&mut a, &mut b, 2);
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .node()
+        .peers()
+        .any(|p| p == pb)));
     b.chat_send(&address_of(1), "Hello Anna").unwrap();
     assert!(settle(&mut [&mut a, &mut b], |n| n[0]
         .chat_log(&address_of(2), 0)
@@ -722,4 +730,65 @@ fn requests_are_bounded_and_kept_across_a_restart() {
     let last = damaged.len() - 1;
     damaged[last] ^= 0xff;
     let _ = Easy::restore(identity(2), &damaged);
+}
+
+fn connect_to(a: &mut Easy, b: &mut Easy, expected: u8) {
+    let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+    let addr = listener.local_addr().unwrap();
+    let left = TcpStream::connect(addr).unwrap();
+    let (right, _) = listener.accept().unwrap();
+    let peer = identity(expected).peer_id().unwrap();
+    thread::scope(|scope| {
+        let accepted = scope.spawn(|| b.node_mut().accept_tcp(right, |_| true, WAIT));
+        a.node_mut().connect_tcp(left, Some(peer), WAIT).unwrap();
+        accepted.join().unwrap().unwrap();
+    });
+}
+
+#[test]
+fn accepting_a_request_gives_both_sides_the_secret_over_the_session() {
+    let (pa, pb) = (
+        identity(1).peer_id().unwrap(),
+        identity(2).peer_id().unwrap(),
+    );
+    let mut a = easy(1);
+    let mut b = easy(2);
+    a.request_send(&address_of(2), "B", "We met at the pass")
+        .unwrap();
+    connect(&mut a, &mut b);
+    assert!(settle(&mut [&mut a, &mut b], |n| !n[1]
+        .requests()
+        .is_empty()));
+    // Before the answer nobody holds a secret.
+    assert!(!a.node().has_psk(pb) && !b.node().has_psk(pa));
+    b.request_accept(&address_of(1), "").unwrap();
+    // The secret goes back over the session; B ends that session once A confirmed.
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0].node().has_psk(pb)
+        && !n[0].node().peers().any(|p| p == pb)));
+    assert_eq!(
+        a.node().psk_state(),
+        b.node()
+            .psk_state()
+            .iter()
+            .map(|(_, s)| (pb, *s))
+            .collect::<Vec<_>>()
+    );
+    // A new session runs under the secret: both are protected contacts, and chat works.
+    connect_to(&mut a, &mut b, 2);
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .node()
+        .peers()
+        .any(|p| p == pb)));
+    assert!(!a.node().limited(pb) && !b.node().limited(pa));
+    assert!(!a.node().needs_repair(pb) && !b.node().needs_repair(pa));
+    b.chat_send(&address_of(1), "Hello Anna").unwrap();
+    assert!(settle(&mut [&mut a, &mut b], |n| n[0]
+        .chat_log(&address_of(2), 0)
+        .unwrap()
+        .len()
+        == 2));
+    // The secret is permanent: a second request does not change it.
+    let secret = a.node().psk_state();
+    a.request_send(&address_of(2), "B", "again").unwrap();
+    assert_eq!(a.node().psk_state(), secret);
 }

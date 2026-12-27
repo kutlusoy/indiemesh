@@ -6,6 +6,11 @@
 //! conversation; declining or ignoring leaves everything as it was. Everything is bounded: one
 //! waiting request per sender, a short message, a small inbox, a pause between requests of one
 //! sender, and a memory of declined senders.
+//!
+//! Once a request is accepted the accepting side makes a contact secret and sends it back over the
+//! same authenticated, end-to-end encrypted session (`GRANT`), so that the two become protected
+//! contacts without meeting. The secret is as safe as that session: it does not give the protection
+//! against a later quantum computer that a secret exchanged in person gives.
 
 use crate::{ChannelId, DestId, Event, Mode, Node, Reason, ServiceId};
 use im_core::{
@@ -32,7 +37,10 @@ const RETRY_MS: u64 = 15_000;
 const VERSION: u8 = 1;
 const ASK: u8 = 1;
 const ACK: u8 = 2;
+const GRANT: u8 = 3;
 const MAGIC: [u8; 4] = *b"IMRQ";
+/// Older state files have no list of secrets still owed.
+const STATE_VERSION: u8 = 2;
 
 pub fn service() -> ServiceId {
     ServiceId::from_name(SERVICE_NAME)
@@ -83,7 +91,17 @@ pub struct Requests {
     declined: HashMap<PeerId, u64>,
     retry_at: HashMap<PeerId, u64>,
     sent_on: HashMap<[u8; 8], ChannelId>,
+    owed: Vec<Owed>,
     dirty: bool,
+}
+
+/// A secret made for a contact that accepted: it is kept in the node (secret store); this only
+/// remembers that the other side has not confirmed it yet.
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+struct Owed {
+    peer: PeerId,
+    id: [u8; 8],
+    time_ms: u64,
 }
 
 fn valid(text: &str, max: usize, allow_empty: bool) -> bool {
@@ -130,6 +148,22 @@ fn decode(bytes: &[u8]) -> Option<([u8; 8], String, String)> {
     let message = std::str::from_utf8(rest.get(2..)?).ok()?;
     (message.len() == len && valid(nick, MAX_NICK, true) && valid(message, MAX_MESSAGE, false))
         .then(|| (id, nick.to_owned(), message.to_owned()))
+}
+
+fn encode_grant(id: [u8; 8], secret: &[u8; 32]) -> Vec<u8> {
+    let mut out = vec![VERSION, GRANT];
+    out.extend_from_slice(&id);
+    out.extend_from_slice(secret);
+    out
+}
+
+fn decode_grant(bytes: &[u8]) -> Option<([u8; 8], [u8; 32])> {
+    match bytes {
+        [VERSION, GRANT, rest @ ..] if rest.len() == 40 => {
+            Some((rest[..8].try_into().ok()?, rest[8..].try_into().ok()?))
+        }
+        _ => None,
+    }
 }
 
 fn decode_ack(bytes: &[u8]) -> Option<[u8; 8]> {
@@ -211,6 +245,23 @@ impl Requests {
         Some(self.inbox.remove(i))
     }
 
+    /// The accepting side: makes the contact secret for `peer`, keeps it in the node and sends it
+    /// back over the session (see the head of this file). Does nothing when a secret is held.
+    pub fn grant(&mut self, node: &mut Node, peer: PeerId, request_id: [u8; 8], now_ms: u64) {
+        if node.has_psk(peer) || self.owed.iter().any(|o| o.peer == peer) {
+            return;
+        }
+        let mut secret = [0u8; 32];
+        getrandom::fill(&mut secret).expect("the system provides randomness");
+        node.set_psk(peer, secret);
+        self.owed.push(Owed {
+            peer,
+            id: request_id,
+            time_ms: now_ms,
+        });
+        self.dirty = true;
+    }
+
     /// Drops a request and does not listen to that sender again for a week.
     pub fn decline(&mut self, peer: &PeerId, now_ms: u64) -> bool {
         let was = self.take(peer).is_some();
@@ -231,7 +282,10 @@ impl Requests {
 
     /// True when there is something to keep.
     pub fn worth_saving(&self) -> bool {
-        !(self.inbox.is_empty() && self.sent.is_empty() && self.declined.is_empty())
+        !(self.inbox.is_empty()
+            && self.sent.is_empty()
+            && self.declined.is_empty()
+            && self.owed.is_empty())
     }
 
     /// True once after something worth saving changed.
@@ -243,6 +297,7 @@ impl Requests {
     pub fn forget(&mut self, peer: &PeerId) {
         self.inbox.retain(|r| r.peer != *peer);
         self.sent.retain(|s| s.peer != *peer);
+        self.owed.retain(|o| o.peer != *peer);
         self.dirty = true;
     }
 
@@ -264,7 +319,10 @@ impl Requests {
             .retain(|r| now_ms.saturating_sub(r.time_ms) < LIFETIME_MS);
         self.sent
             .retain(|s| now_ms.saturating_sub(s.time_ms) < LIFETIME_MS);
-        if before != (self.inbox.len(), self.sent.len()) {
+        let owed = self.owed.len();
+        self.owed
+            .retain(|o| now_ms.saturating_sub(o.time_ms) < LIFETIME_MS);
+        if before != (self.inbox.len(), self.sent.len()) || owed != self.owed.len() {
             self.dirty = true;
         }
         for event in events {
@@ -329,6 +387,20 @@ impl Requests {
                         break;
                     }
                     Ok(n) => {
+                        if let Some((id, secret)) = decode_grant(&buffer[..n]) {
+                            // Only the one that was asked may answer, and a secret held stays.
+                            if !self.sent.iter().any(|s| s.peer == peer && s.id == id) {
+                                let _ = node.reset(channel);
+                                self.inbound.retain(|c| *c != channel);
+                                break;
+                            }
+                            if !node.has_psk(peer) && !is_blocked(trust, &peer) {
+                                node.set_psk(peer, secret);
+                                self.dirty = true;
+                            }
+                            let _ = node.send(channel, &ack(id));
+                            continue;
+                        }
                         let Some((id, nick, message)) = decode(&buffer[..n]) else {
                             let _ = node.reset(channel);
                             self.inbound.retain(|c| *c != channel);
@@ -394,6 +466,15 @@ impl Requests {
                     }
                     Ok(n) => {
                         if let Some(id) = decode_ack(&buffer[..n]) {
+                            if let Some(i) =
+                                self.owed.iter().position(|o| o.peer == peer && o.id == id)
+                            {
+                                // The other side holds the secret: start over under it.
+                                self.owed.remove(i);
+                                self.dirty = true;
+                                let _ = node.close_peer(peer);
+                                break;
+                            }
                             if let Some(s) = self
                                 .sent
                                 .iter_mut()
@@ -414,12 +495,15 @@ impl Requests {
 
     fn transmit<const N: usize>(&mut self, node: &mut Node, trust: &TrustStore<N>, now_ms: u64) {
         let connected: Vec<PeerId> = node.peers().collect();
-        let waiting: Vec<PeerId> = self
+        let mut waiting: Vec<PeerId> = self
             .sent
             .iter()
             .filter(|s| !s.delivered)
             .map(|s| s.peer)
+            .chain(self.owed.iter().map(|o| o.peer))
             .collect();
+        waiting.sort_by_key(|p| *p.as_bytes());
+        waiting.dedup();
         for peer in waiting {
             if is_blocked(trust, &peer) || self.retry_at.get(&peer).is_some_and(|t| *t > now_ms) {
                 continue;
@@ -441,15 +525,30 @@ impl Requests {
                 Some(Out::Opening(_)) => {}
                 Some(Out::Open(channel)) => {
                     let channel = *channel;
-                    for s in self.sent.iter().filter(|s| s.peer == peer && !s.delivered) {
-                        if self.sent_on.get(&s.id) == Some(&channel) {
+                    let mut records: Vec<([u8; 8], Vec<u8>)> = self
+                        .sent
+                        .iter()
+                        .filter(|s| s.peer == peer && !s.delivered)
+                        .map(|s| (s.id, encode(s.id, &self.nick, &s.message)))
+                        .collect();
+                    if let Some(secret) = node
+                        .psk_state()
+                        .into_iter()
+                        .find_map(|(p, secret)| (p == peer).then_some(secret))
+                    {
+                        records.extend(
+                            self.owed
+                                .iter()
+                                .filter(|o| o.peer == peer)
+                                .map(|o| (o.id, encode_grant(o.id, &secret))),
+                        );
+                    }
+                    for (id, record) in records {
+                        if self.sent_on.get(&id) == Some(&channel) {
                             continue;
                         }
-                        if node
-                            .send(channel, &encode(s.id, &self.nick, &s.message))
-                            .is_ok()
-                        {
-                            self.sent_on.insert(s.id, channel);
+                        if node.send(channel, &record).is_ok() {
+                            self.sent_on.insert(id, channel);
                         } else {
                             break;
                         }
@@ -462,7 +561,7 @@ impl Requests {
     /// The requests and the senders that were declined, to keep between runs.
     pub fn save(&self) -> Vec<u8> {
         let mut out = MAGIC.to_vec();
-        out.push(VERSION);
+        out.push(STATE_VERSION);
         out.extend_from_slice(&(self.inbox.len() as u16).to_be_bytes());
         for r in &self.inbox {
             out.extend_from_slice(r.peer.as_bytes());
@@ -486,6 +585,12 @@ impl Requests {
         for (peer, at) in &self.declined {
             out.extend_from_slice(peer.as_bytes());
             out.extend_from_slice(&at.to_be_bytes());
+        }
+        out.extend_from_slice(&(self.owed.len() as u16).to_be_bytes());
+        for o in &self.owed {
+            out.extend_from_slice(o.peer.as_bytes());
+            out.extend_from_slice(&o.id);
+            out.extend_from_slice(&o.time_ms.to_be_bytes());
         }
         out
     }
@@ -531,7 +636,11 @@ impl Requests {
             }
         }
         let mut r = Reader(bytes);
-        if r.take(4)? != MAGIC || r.take(1)? != [VERSION] {
+        if r.take(4)? != MAGIC {
+            return Err(RequestError::Damaged);
+        }
+        let version = r.take(1)?[0];
+        if version != VERSION && version != STATE_VERSION {
             return Err(RequestError::Damaged);
         }
         let mut requests = Self::new();
@@ -581,6 +690,16 @@ impl Requests {
         for _ in 0..count {
             let (peer, at) = (r.peer()?, r.u64()?);
             requests.declined.insert(peer, at);
+        }
+        if version == STATE_VERSION {
+            let count = r.u16()?;
+            if count > MAX_OUTBOX {
+                return Err(RequestError::Damaged);
+            }
+            for _ in 0..count {
+                let (peer, id, time_ms) = (r.peer()?, r.id()?, r.u64()?);
+                requests.owed.push(Owed { peer, id, time_ms });
+            }
         }
         if !r.0.is_empty() {
             return Err(RequestError::Damaged);

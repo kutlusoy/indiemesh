@@ -788,6 +788,9 @@ impl Easy {
         };
         let address = self.add_contact(&host_text(&Address::from_peer_id(&peer)), label)?;
         self.requests.take(&peer);
+        let now_ms = seconds().saturating_mul(1000);
+        self.requests
+            .grant(&mut self.node, peer, request.id, now_ms);
         self.chat
             .note(peer, request.id, request.time_ms, false, &request.message);
         Ok(address)
