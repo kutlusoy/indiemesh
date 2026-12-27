@@ -469,7 +469,7 @@ fn a_protected_contact_is_reached_only_under_its_secret() {
     );
     assert!(client.easy().node().peers().any(|p| p == sp));
     // The session that stayed is the one under the secret: it renewed it.
-    assert_ne!(client.easy().node().psk_state()[0].1, secret);
+    assert_eq!(client.easy().node().psk_state()[0].1, secret);
     stop.store(true, Ordering::Relaxed);
     handle.join().unwrap();
     let _ = fs::remove_dir_all(dc);

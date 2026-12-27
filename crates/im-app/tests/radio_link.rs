@@ -229,8 +229,8 @@ fn radio_session(
     let held = b
         .psk_state()
         .into_iter()
-        .find(|(p, _, _)| *p == ida)
-        .map(|(_, current, _)| current);
+        .find(|(p, _)| *p == ida)
+        .map(|(_, current)| current);
     (called.is_ok(), held)
 }
 
@@ -257,14 +257,13 @@ fn a_radio_session_needs_the_secret_of_the_contact_that_calls() {
     });
     assert!(!up);
     assert_eq!(held, Some([9; 32]));
-    // Controls: the own secret works and moves on once the session is proved; the pairing code
-    // of a newcomer binds it.
+    // Controls: the own secret works and stays; the pairing code of a newcomer binds it.
     let (up, held) = radio_session(|b, a| {
         b.set_psk(a, [9; 32]);
         Some([9; 32])
     });
     assert!(up);
-    assert!(held.is_some_and(|h| h != [9; 32]));
+    assert_eq!(held, Some([9; 32]));
     let (up, held) = radio_session(|b, _| b.offer_pairing().ok());
     assert!(up);
     assert!(held.is_some());

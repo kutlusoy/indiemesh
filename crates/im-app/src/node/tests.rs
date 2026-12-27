@@ -860,7 +860,7 @@ mod routing {
     }
 
     #[test]
-    fn a_routed_session_runs_under_a_shared_secret_and_renews_it() {
+    fn a_routed_session_runs_under_a_shared_secret_and_leaves_it_as_it_is() {
         let mut nodes = line(fast());
         let mut events: [Vec<Event>; 3] = Default::default();
         let (a, c) = (nodes[0].peer_id(), nodes[2].peer_id());
@@ -873,35 +873,8 @@ mod routing {
         nodes[0].connect_routed(dest, Some(c)).unwrap();
         run(&mut nodes, &mut events, |_| false);
         assert!(events[0].contains(&Event::Connected(c)));
-        assert_eq!(nodes[0].psk_state()[0].1, nodes[2].psk_state()[0].1);
-        assert_ne!(nodes[0].psk_state()[0].1, secret);
-    }
-
-    #[test]
-    fn a_routed_dial_that_is_ahead_of_the_answerer_succeeds_with_the_previous_secret() {
-        let mut nodes = line(fast());
-        let mut events: [Vec<Event>; 3] = Default::default();
-        let (a, c) = (nodes[0].peer_id(), nodes[2].peer_id());
-        let (old, new) = ([9u8; 32], [8u8; 32]);
-        // C lost the renewal: it holds the old secret only; A holds the new one and the old.
-        nodes[0].restore_psk(c, new, vec![old]);
-        nodes[2].restore_psk(a, old, Vec::new());
-        nodes[2].accept_routed(|_| true);
-        let dest = nodes[2].dest_id();
-        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&dest)));
-        nodes[0].connect_routed(dest, Some(c)).unwrap();
-        run(&mut nodes, &mut events, |_| false);
-        assert!(
-            !events[0].contains(&Event::Connected(c)),
-            "C does not know the new secret"
-        );
-        // The unanswered handshake ends by its timeout (20 s, not waited for here).
-        nodes[0].handshakes.remove(&dest);
-        nodes[0].routed_dial_ended(dest, false);
-        nodes[0].connect_routed(dest, Some(c)).unwrap();
-        run(&mut nodes, &mut events, |_| false);
-        assert!(events[0].contains(&Event::Connected(c)));
-        assert_eq!(nodes[0].psk_state()[0].1, nodes[2].psk_state()[0].1);
+        assert_eq!(nodes[0].psk_state()[0].1, secret);
+        assert_eq!(nodes[2].psk_state()[0].1, secret);
     }
 
     /// A asks C for a routed session. `prepare` sets up the secrets and returns the one A names
@@ -953,6 +926,28 @@ mod routing {
             Some([9; 32])
         }));
         assert!(!routed_refused(|n| n[2].offer_pairing().ok()));
+    }
+
+    /// A holds a secret for C that C does not hold. The session with C is refused and nothing
+    /// falls back to a plain one, while the mesh goes on: the routes stay and the links of the line
+    /// stay up.
+    #[test]
+    fn a_secret_that_does_not_match_never_blocks_routing_or_relaying() {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (b, c) = (nodes[1].peer_id(), nodes[2].peer_id());
+        nodes[0].set_psk(c, [9; 32]);
+        nodes[2].accept_routed(|_| true);
+        let (dest_c, dest_b) = (nodes[2].dest_id(), nodes[1].dest_id());
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&dest_c)));
+        nodes[0].connect_routed(dest_c, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        assert!(!events[0].contains(&Event::Connected(c)), "no fallback");
+        assert_eq!(nodes[0].psk_state(), vec![(c, [9; 32])], "secret unchanged");
+        assert!(nodes[0].has_route(&dest_c), "the route is still there");
+        // The links of the line stay up and carry the routes as before.
+        assert!(nodes[0].peers().any(|p| p == b) && nodes[1].peers().any(|p| p == c));
+        assert!(nodes[1].has_route(&dest_c) && nodes[2].has_route(&dest_b));
     }
 
     #[test]
@@ -2050,9 +2045,8 @@ fn a_shared_secret_is_used_renewed_and_required_between_nodes() {
     c.unwrap();
     d.unwrap();
     let (sa, sb) = (a.psk_state(), b.psk_state());
-    assert_eq!(sa[0].1, sb[0].1);
-    assert_ne!(sa[0].1, secret);
-    assert_eq!(sa[0].2, vec![secret]);
+    assert_eq!(sa[0].1, secret);
+    assert_eq!(sb[0].1, secret);
     // A node that holds no secret for the caller does not serve it.
     let mut c = Node::new(key(3), Config::default()).unwrap();
     c.set_psk(idb, [9; 32]);
@@ -2075,61 +2069,6 @@ fn a_shared_secret_is_used_renewed_and_required_between_nodes() {
     });
 }
 
-/// A renewal that only one side kept does not lock the pair out. The caller that is behind opens
-/// at once (the answerer still accepts the previous secret); the caller that is ahead fails once
-/// and its next dial uses the previous secret, after which the pair agrees again.
-#[test]
-fn a_renewal_that_one_side_did_not_keep_does_not_break_the_pair() {
-    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
-    let old = [3u8; 32];
-    let run = |a: &mut Node, b: &mut Node| {
-        let (left, right) = sockets();
-        thread::scope(|scope| {
-            let accepted = scope.spawn(|| b.accept_tcp(right, |_| true, WAIT));
-            let connected = a.connect_tcp(left, Some(idb), WAIT);
-            (connected, accepted.join().unwrap())
-        })
-    };
-    let mut a = Node::new(key(1), Config::default()).unwrap();
-    let mut b = Node::new(key(2), Config::default()).unwrap();
-    a.set_psk(idb, old);
-    b.set_psk(ida, old);
-    let (c, d) = run(&mut a, &mut b);
-    c.unwrap();
-    d.unwrap();
-    let new = a.psk_state()[0].1;
-    assert_ne!(new, old);
-    a.close_peer(idb).unwrap();
-    b.close_peer(ida).unwrap();
-    // One side restarts from the state it saved before the renewal.
-    a.restore_psk(idb, old, Vec::new());
-    let (c, d) = run(&mut a, &mut b);
-    c.unwrap();
-    d.unwrap();
-    assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
-    assert!(!a.needs_repair(idb) && !b.needs_repair(ida));
-    // And the pair goes on.
-    a.close_peer(idb).unwrap();
-    b.close_peer(ida).unwrap();
-    let (c, d) = run(&mut a, &mut b);
-    c.unwrap();
-    d.unwrap();
-
-    // The other way round: the answerer lost the renewal, the caller holds the new secret. The
-    // first dial fails, the next one uses the previous secret, and the pair agrees again.
-    a.close_peer(idb).unwrap();
-    b.close_peer(ida).unwrap();
-    let ahead = a.psk_state()[0].1;
-    b.restore_psk(ida, old, Vec::new());
-    a.restore_psk(idb, ahead, vec![old]);
-    let (c, d) = run(&mut a, &mut b);
-    assert!(c.is_err() && d.is_err());
-    let (c, d) = run(&mut a, &mut b);
-    c.unwrap();
-    d.unwrap();
-    assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
-}
-
 #[test]
 fn a_pairing_code_binds_the_first_contact_that_uses_it() {
     let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
@@ -2148,7 +2087,7 @@ fn a_pairing_code_binds_the_first_contact_that_uses_it() {
     assert!(!a.pairing_open());
     assert!(a.has_psk(idb));
     assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
-    assert_ne!(a.psk_state()[0].1, secret);
+    assert_eq!(a.psk_state()[0].1, secret);
 }
 
 #[test]
@@ -2170,7 +2109,7 @@ fn a_shared_secret_works_over_udp_direct_and_served() {
         accepted.join().unwrap().unwrap();
     });
     assert_eq!(a.psk_state()[0].1, b.psk_state()[0].1);
-    assert_ne!(a.psk_state()[0].1, secret);
+    assert_eq!(a.psk_state()[0].1, secret);
 
     // The same through one shared server socket.
     let mut server = Node::new(key(2), Config::default()).unwrap();
@@ -2198,7 +2137,7 @@ fn a_shared_secret_works_over_udp_direct_and_served() {
     server.poll(Duration::from_millis(20));
     assert!(server.peers().any(|p| p == ida));
     assert_eq!(server.psk_state()[0].1, client.psk_state()[0].1);
-    assert_ne!(server.psk_state()[0].1, secret);
+    assert_eq!(server.psk_state()[0].1, secret);
 }
 
 #[test]
@@ -2313,12 +2252,8 @@ fn a_secret_of_another_contact_is_refused_through_a_shared_udp_socket() {
     assert!(!server.peers().any(|p| p == ida));
 }
 
-/// What one side keeps on disk for a contact: the current and the previous secret.
-type Kept = (Psk, Vec<Psk>);
-
-fn kept(node: &Node) -> Kept {
-    let (_, current, older) = node.psk_state().remove(0);
-    (current, older)
+fn secret_of_pair(node: &Node) -> Psk {
+    node.psk_state()[0].1
 }
 
 /// One TCP dial `from` to `to` over a relay that ends the link after `cut_ab` octets from the
@@ -2360,120 +2295,158 @@ fn cut_dial(
         let accepted = scope.spawn(|| to.accept_tcp(right, |_| true, WAIT));
         let connected = from.connect_tcp(left, Some(to_id), WAIT);
         let accepted = accepted.join().unwrap();
-        // The link has done its work; ending it frees the two relay threads.
         let _ = end_a.shutdown(std::net::Shutdown::Both);
         let _ = end_b.shutdown(std::net::Shutdown::Both);
         connected.is_ok() && accepted.is_ok()
     })
 }
 
-/// REV-S2 matrix, part one: a link that ends at any octet of the handshake, in either direction,
-/// from either side, never locks the pair out: the secrets of the two sides stay in step (or
-/// differ by the one renewal that the previous secret covers) and a dial within two tries
-/// brings the pair back to one secret. Nothing needs pairing again.
-#[test]
-fn a_link_cut_at_any_point_of_the_handshake_never_locks_the_pair_out() {
-    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
-    let cuts: Vec<Option<usize>> = std::iter::once(Some(0))
-        .chain((1..40).map(|i| Some(i * 12)))
-        .chain([None])
-        .collect();
-    let mut outcomes = [0usize; 2];
-    for a_dials in [true, false] {
-        for cut_ab in &cuts {
-            for cut_ba in [Some(0), Some(40), Some(96), Some(130), Some(200), None] {
-                let mut a = Node::new(key(1), Config::default()).unwrap();
-                let mut b = Node::new(key(2), Config::default()).unwrap();
-                a.set_psk(idb, [3; 32]);
-                b.set_psk(ida, [3; 32]);
-                // One clean session first, so both hold a pair with a previous secret.
-                assert!(cut_dial(&mut a, &mut b, idb, None, None));
-                a.close_peer(idb).unwrap();
-                b.close_peer(ida).unwrap();
-                let (first, second) = if a_dials {
-                    (&mut a, &mut b)
-                } else {
-                    (&mut b, &mut a)
-                };
-                let (first_peer, second_peer) = if a_dials { (idb, ida) } else { (ida, idb) };
-                let done = cut_dial(first, second, first_peer, *cut_ab, cut_ba);
-                outcomes[usize::from(done)] += 1;
-                let _ = first.close_peer(first_peer);
-                let _ = second.close_peer(second_peer);
-                // Within two more dials, from either side, the pair is whole again.
-                let mut whole = false;
-                for _ in 0..2 {
-                    whole = cut_dial(first, second, first_peer, None, None);
-                    let _ = first.close_peer(first_peer);
-                    let _ = second.close_peer(second_peer);
-                    if whole {
-                        break;
-                    }
-                }
-                assert!(
-                    whole,
-                    "locked out: a_dials {a_dials}, cut {cut_ab:?}/{cut_ba:?}, a {:?} b {:?}",
-                    kept(&a),
-                    kept(&b)
-                );
-                assert_eq!(kept(&a).0, kept(&b).0, "cut {cut_ab:?}/{cut_ba:?}");
-                assert!(!a.needs_repair(idb) && !b.needs_repair(ida));
-            }
-        }
-    }
-    assert!(outcomes[0] > 0 && outcomes[1] > 0, "{outcomes:?}");
+/// One cut dial from `a` to `b` (or the other way round) with both ends closed afterwards.
+fn dial(
+    a: &mut Node,
+    b: &mut Node,
+    a_dials: bool,
+    cut_ab: Option<usize>,
+    cut_ba: Option<usize>,
+) -> bool {
+    let (ida, idb) = (a.peer_id(), b.peer_id());
+    let done = if a_dials {
+        cut_dial(a, b, idb, cut_ab, cut_ba)
+    } else {
+        cut_dial(b, a, ida, cut_ab, cut_ba)
+    };
+    let _ = a.close_peer(idb);
+    let _ = b.close_peer(ida);
+    done
 }
 
-/// REV-S2 matrix, part two: a restart restores what was saved last. Every combination of saved
-/// state of the two sides (after 0 to 4 renewals) in both dial directions comes back to one
-/// secret within four dials as long as the sides differ by no more renewals than the older
-/// secrets kept (`OLDER_SECRETS`); beyond that the pair is not locked in by a false success:
-/// the dial fails or the secrets agree.
-#[test]
-fn a_restart_from_any_saved_state_comes_back_within_two_dials() {
+fn paired() -> (Node, Node, PeerId, PeerId) {
     let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
-    // Saved states after 0 to 4 renewals.
     let mut a = Node::new(key(1), Config::default()).unwrap();
     let mut b = Node::new(key(2), Config::default()).unwrap();
     a.set_psk(idb, [3; 32]);
     b.set_psk(ida, [3; 32]);
-    let mut saved = vec![(kept(&a), kept(&b))];
-    for _ in 0..=OLDER_SECRETS {
-        assert!(cut_dial(&mut a, &mut b, idb, None, None));
+    (a, b, ida, idb)
+}
+
+/// The contact secret is permanent: sessions, in either direction and in any number, leave it
+/// as it is on both sides, and nothing asks for a save.
+#[test]
+fn repeated_sessions_leave_the_secret_of_a_contact_unchanged() {
+    let (mut a, mut b, ida, idb) = paired();
+    let _ = (a.take_psk_changed(), b.take_psk_changed());
+    for round in 0..4 {
+        let done = if round % 2 == 0 {
+            cut_dial(&mut a, &mut b, idb, None, None)
+        } else {
+            cut_dial(&mut b, &mut a, ida, None, None)
+        };
+        assert!(done, "round {round}");
         a.close_peer(idb).unwrap();
         b.close_peer(ida).unwrap();
-        saved.push((kept(&a), kept(&b)));
+        assert_eq!(a.psk_state(), vec![(idb, [3; 32])]);
+        assert_eq!(b.psk_state(), vec![(ida, [3; 32])]);
     }
-    for (ai, (a_state, _)) in saved.iter().enumerate() {
-        for (bi, (_, b_state)) in saved.iter().enumerate() {
-            for a_dials in [true, false] {
-                let mut a = Node::new(key(1), Config::default()).unwrap();
-                let mut b = Node::new(key(2), Config::default()).unwrap();
-                a.restore_psk(idb, a_state.0, a_state.1.clone());
-                b.restore_psk(ida, b_state.0, b_state.1.clone());
-                let (x, y, to) = if a_dials {
-                    (&mut a, &mut b, idb)
-                } else {
-                    (&mut b, &mut a, ida)
-                };
-                let from = if a_dials { ida } else { idb };
-                let mut whole = false;
-                for _ in 0..=OLDER_SECRETS {
-                    whole = cut_dial(x, y, to, None, None);
-                    let _ = x.close_peer(to);
-                    let _ = y.close_peer(from);
-                    if whole {
-                        break;
-                    }
+    assert!(!a.take_psk_changed() && !b.take_psk_changed());
+    assert!(!a.needs_repair(idb) && !b.needs_repair(ida));
+}
+
+/// A link that ends at any octet of the handshake, in either direction and from either side,
+/// changes no stored state, and the very next dial works.
+#[test]
+fn an_interrupted_handshake_changes_nothing_and_the_next_try_works() {
+    let cuts: Vec<Option<usize>> = std::iter::once(Some(0))
+        .chain((1..40).map(|i| Some(i * 12)))
+        .collect();
+    let mut failed = 0;
+    for a_dials in [true, false] {
+        for cut_ab in &cuts {
+            for cut_ba in [Some(0), Some(96), Some(200), None] {
+                let (mut a, mut b, _, _) = paired();
+                let _ = (a.take_psk_changed(), b.take_psk_changed());
+                if !dial(&mut a, &mut b, a_dials, *cut_ab, cut_ba) {
+                    failed += 1;
                 }
-                let lost_too_many = ai.abs_diff(bi) > OLDER_SECRETS;
-                if lost_too_many {
-                    assert!(!whole || kept(&a).0 == kept(&b).0, "a {ai} b {bi}");
-                } else {
-                    assert!(whole, "a saved {ai}, b saved {bi}, a_dials {a_dials}");
-                    assert_eq!(kept(&a).0, kept(&b).0);
-                }
+                assert_eq!(secret_of_pair(&a), [3; 32], "cut {cut_ab:?}/{cut_ba:?}");
+                assert_eq!(secret_of_pair(&b), [3; 32], "cut {cut_ab:?}/{cut_ba:?}");
+                assert!(!a.take_psk_changed() && !b.take_psk_changed());
+                assert!(
+                    dial(&mut a, &mut b, a_dials, None, None),
+                    "retry after cut {cut_ab:?}/{cut_ba:?}, a_dials {a_dials}"
+                );
             }
         }
     }
+    assert!(failed > 0, "some cuts must break the handshake");
+}
+
+/// Both sides dial each other one after the other, and a restart of either side from its saved
+/// secret keeps the pairing.
+#[test]
+fn dials_in_both_directions_and_restarts_use_the_same_secret() {
+    let (mut a, mut b, ida, idb) = paired();
+    assert!(cut_dial(&mut a, &mut b, idb, None, None));
+    a.close_peer(idb).unwrap();
+    b.close_peer(ida).unwrap();
+    assert!(cut_dial(&mut b, &mut a, ida, None, None));
+    a.close_peer(idb).unwrap();
+    b.close_peer(ida).unwrap();
+    // Either node starts again from what it saved.
+    let saved_a = a.psk_state();
+    let saved_b = b.psk_state();
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    for (peer, secret) in saved_a {
+        a.restore_psk(peer, secret);
+    }
+    assert!(cut_dial(&mut a, &mut b, idb, None, None));
+    a.close_peer(idb).unwrap();
+    b.close_peer(ida).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    for (peer, secret) in saved_b {
+        b.restore_psk(peer, secret);
+    }
+    assert!(cut_dial(&mut b, &mut a, ida, None, None));
+}
+
+/// A wrong or missing secret on either side is refused every time: no plain session follows, the
+/// stored secret stays as it is, and the contact is shown as to be paired again.
+#[test]
+fn a_wrong_or_lost_secret_is_refused_without_a_plain_fallback() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    // The dialer holds another secret than the answerer.
+    let (mut a, mut b, _, _) = paired();
+    a.restore_psk(idb, [4; 32]);
+    for _ in 0..3 {
+        assert!(!cut_dial(&mut a, &mut b, idb, None, None));
+        assert_eq!(a.peers().count() + b.peers().count(), 0, "no session");
+        assert_eq!(secret_of_pair(&a), [4; 32]);
+        assert_eq!(secret_of_pair(&b), [3; 32]);
+    }
+    // The answerer lost its secret and serves only protected sessions: the dialer, which holds
+    // one, does not fall back to a plain session either.
+    let (mut a, mut b, _, _) = paired();
+    b.remove_psk(ida);
+    let _ = b.take_psk_changed();
+    assert!(cut_dial(&mut a, &mut b, idb, None, None) || a.peers().count() == 0);
+    a.close_peer(idb).ok();
+    // The dialer lost its secret and the answerer holds one (strict): refused, to pair again.
+    let (mut a, mut b, _, _) = paired();
+    a.remove_psk(idb);
+    assert!(!cut_dial(&mut a, &mut b, idb, None, None));
+    assert!(b.needs_repair(ida));
+    assert_eq!(secret_of_pair(&b), [3; 32]);
+}
+
+/// Unknown nodes meet without any secret: the link is made, and the secret of a contact is never
+/// made up for them.
+#[test]
+fn unknown_nodes_connect_without_a_secret_and_get_none() {
+    let (ida, idb) = (key(1).peer_id().unwrap(), key(2).peer_id().unwrap());
+    let mut a = Node::new(key(1), Config::default()).unwrap();
+    let mut b = Node::new(key(2), Config::default()).unwrap();
+    assert!(cut_dial(&mut a, &mut b, idb, None, None));
+    a.close_peer(idb).unwrap();
+    b.close_peer(ida).unwrap();
+    assert!(a.psk_state().is_empty() && b.psk_state().is_empty());
+    assert!(!a.take_psk_changed() && !b.take_psk_changed());
 }

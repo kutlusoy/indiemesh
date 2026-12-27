@@ -426,12 +426,11 @@ fn a_pairing_link_makes_a_paired_contact_that_survives_a_restart() {
 }
 
 #[test]
-fn the_older_secrets_of_a_contact_survive_a_restart_and_a_split_record() {
+fn the_secret_of_a_contact_survives_a_restart_and_a_split_record() {
     let peer = identity(2).peer_id().unwrap();
     let mut e = easy(1);
     e.add_contact(&address_of(2), "B").unwrap();
-    e.node_mut()
-        .restore_psk(peer, [1; 32], vec![[2; 32], [3; 32], [4; 32]]);
+    e.node_mut().restore_psk(peer, [1; 32]);
     let expected = e.node().psk_state();
     let again = Easy::restore(identity(1), &e.save()).unwrap();
     assert_eq!(again.node().psk_state(), expected);
@@ -442,7 +441,37 @@ fn the_older_secrets_of_a_contact_survive_a_restart_and_a_split_record() {
     assert!(!other.node().has_psk(peer));
     other.load_secrets(&e.secrets()).unwrap();
     assert_eq!(other.node().psk_state(), expected);
-    assert!(other.load_secrets(&[0, 1, 9]).is_err());
+    assert!(other.load_secrets(&[2, 0, 1, 9]).is_err());
+}
+
+/// Builds from before kept older secrets as well; only the current one is taken over.
+#[test]
+fn the_secrets_of_builds_that_renewed_them_are_read_as_their_current_secret() {
+    let peer = identity(2).peer_id().unwrap();
+    let mut e = easy(1);
+    e.add_contact(&address_of(2), "B").unwrap();
+    let base = e.save_without_secrets();
+    for (tag, slots) in [(b'P', 1usize), (b'Q', 3)] {
+        let mut old = base.clone();
+        old.push(tag);
+        old.extend_from_slice(&1u16.to_be_bytes());
+        old.extend_from_slice(peer.as_bytes());
+        old.extend_from_slice(&[7; 32]);
+        old.push(1);
+        old.extend(std::iter::repeat_n(5u8, 32 * slots));
+        let read = Easy::restore(identity(1), &old).unwrap();
+        assert_eq!(read.node().psk_state(), vec![(peer, [7; 32])], "{tag}");
+        assert!(read.save().windows(32).all(|w| w != [5; 32]), "older gone");
+    }
+    // The record of the secret store, three slots and no version octet.
+    let mut record = 1u16.to_be_bytes().to_vec();
+    record.extend_from_slice(peer.as_bytes());
+    record.extend_from_slice(&[7; 32]);
+    record.push(2);
+    record.extend(std::iter::repeat_n(5u8, 96));
+    let mut read = Easy::restore(identity(1), &base).unwrap();
+    read.load_secrets(&record).unwrap();
+    assert_eq!(read.node().psk_state(), vec![(peer, [7; 32])]);
 }
 
 #[test]

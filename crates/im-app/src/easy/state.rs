@@ -18,10 +18,13 @@ const REMINDER_SHOWN: u8 = 16;
 const NICK: u8 = 32;
 const CHAT: u8 = 64;
 const ROOMS: u8 = 128;
-/// Marks the optional last section: shared secrets of paired contacts.
-/// The shared secrets with one previous secret each (read only), and with up to three.
+/// Marks the optional last section: shared secrets of paired contacts. `P` (one previous secret
+/// each) and `Q` (up to three) are only read, from builds that renewed the secrets.
 const PSKS: u8 = b'P';
 const PSKS_OLDER: u8 = b'Q';
+/// The shared secrets, one per contact, followed by the version octet of `secrets`.
+const PSKS_SINGLE: u8 = b'R';
+const SECRETS_VERSION: u8 = 2;
 /// Marks the optional section after it: the list of file transfers.
 const FILES: u8 = b'F';
 /// Marks the optional section after it: muted contacts.
@@ -89,36 +92,42 @@ impl Easy {
         self.save_with(false)
     }
 
-    /// The shared secrets of paired contacts as one record: count, then per contact the id, the
-    /// current secret, the number of older ones and room for three of them. Empty when none.
+    /// The shared secrets of paired contacts as one record: the version octet 2, the count, then
+    /// per contact the id and the secret. Empty when there is none.
     pub fn secrets(&self) -> Vec<u8> {
         let psks = self.node.psk_state();
         let mut out = Vec::new();
         if psks.is_empty() {
             return out;
         }
+        out.push(SECRETS_VERSION);
         out.extend_from_slice(&(psks.len() as u16).to_be_bytes());
-        for (peer, current, older) in psks {
+        for (peer, secret) in psks {
             out.extend_from_slice(peer.as_bytes());
-            out.extend_from_slice(&current);
-            out.push(older.len() as u8);
-            for slot in 0..crate::node::OLDER_SECRETS {
-                out.extend_from_slice(older.get(slot).unwrap_or(&[0; 32]));
-            }
+            out.extend_from_slice(&secret);
         }
         out
     }
 
-    /// Takes the record that `secrets` made (an empty one is nothing).
+    /// Takes the record that `secrets` made (an empty one is nothing). A record of the builds with
+    /// older secrets (no version octet, three slots) gives its current secrets.
     pub fn load_secrets(&mut self, bytes: &[u8]) -> Result<(), EasyError> {
-        if bytes.is_empty() {
-            return Ok(());
-        }
-        self.read_secrets(&mut Reader(bytes))
-            .map_err(EasyError::State)
+        let mut r = Reader(bytes);
+        let read = match bytes.first() {
+            None => return Ok(()),
+            Some(&SECRETS_VERSION) => {
+                r.take(1).map_err(EasyError::State)?;
+                self.read_secrets(&mut r, 0)
+            }
+            Some(_) => self.read_secrets(&mut r, 3),
+        };
+        read.map_err(EasyError::State)
     }
 
-    fn read_secrets(&mut self, r: &mut Reader) -> Result<(), StateError> {
+    /// Reads the contacts of a record. `slots` is 0 for the current layout (id, secret); for the
+    /// layouts with older secrets it is their room: id, secret, a count octet, that many slots
+    /// (only the current secret is kept).
+    fn read_secrets(&mut self, r: &mut Reader, slots: usize) -> Result<(), StateError> {
         let count = usize::from(r.u16()?);
         if count > MAX_CONTACTS {
             return Err(StateError::Contact);
@@ -126,19 +135,12 @@ impl Easy {
         for _ in 0..count {
             let id = r.take(PEER_ID_LEN)?;
             let peer = PeerId::decode(id).map_err(|_| StateError::Contact)?;
-            let current: [u8; 32] = r.take(32)?.try_into().expect("32");
-            let count = usize::from(r.u8()?);
-            if count > crate::node::OLDER_SECRETS {
-                return Err(StateError::Contact);
+            let secret: [u8; 32] = r.take(32)?.try_into().expect("32");
+            if slots > 0 {
+                r.take(1)?;
+                r.take(32 * slots)?;
             }
-            let mut older = Vec::new();
-            for slot in 0..crate::node::OLDER_SECRETS {
-                let secret: [u8; 32] = r.take(32)?.try_into().expect("32");
-                if slot < count {
-                    older.push(secret);
-                }
-            }
-            self.node.restore_psk(peer, current, older);
+            self.node.restore_psk(peer, secret);
         }
         Ok(())
     }
@@ -209,7 +211,7 @@ impl Easy {
             Vec::new()
         };
         if !record.is_empty() {
-            out.push(PSKS_OLDER);
+            out.push(PSKS_SINGLE);
             out.extend_from_slice(&record);
         }
         let list = match &self.files {
@@ -355,33 +357,20 @@ impl Easy {
             easy.rooms = super::Rooms::restore(r.take(length).map_err(s)?, now_ms)
                 .map_err(|_| s(StateError::Contact))?;
         }
-        if r.0.first() == Some(&PSKS) {
+        // Older builds wrote the secrets with one previous one (`P`) or three (`Q`).
+        if let Some(&tag @ (PSKS | PSKS_OLDER | PSKS_SINGLE)) = r.0.first() {
             r.take(1).map_err(s)?;
-            let count = usize::from(r.u16().map_err(s)?);
-            if count > MAX_CONTACTS {
-                return Err(s(StateError::Contact));
+            if tag == PSKS_SINGLE {
+                r.take(1).map_err(s)?;
             }
-            for _ in 0..count {
-                let id = r.take(PEER_ID_LEN).map_err(s)?;
-                let peer = PeerId::decode(id).map_err(|_| s(StateError::Contact))?;
-                let current: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
-                let has_previous = r.u8().map_err(s)? == 1;
-                let previous: [u8; 32] = r.take(32).map_err(s)?.try_into().expect("32");
-                easy.node.restore_psk(
-                    peer,
-                    current,
-                    if has_previous {
-                        vec![previous]
-                    } else {
-                        Vec::new()
-                    },
-                );
-            }
+            let slots = match tag {
+                PSKS => 1,
+                PSKS_OLDER => 3,
+                _ => 0,
+            };
+            easy.read_secrets(&mut r, slots).map_err(s)?;
         }
-        if r.0.first() == Some(&PSKS_OLDER) {
-            r.take(1).map_err(s)?;
-            easy.read_secrets(&mut r).map_err(s)?;
-        }
+
         if r.0.first() == Some(&FILES) {
             r.take(1).map_err(s)?;
             let length = r.u32().map_err(s)? as usize;
