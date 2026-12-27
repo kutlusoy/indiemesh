@@ -34,6 +34,8 @@ pub const SENDER_GAP_MS: u64 = 3_600_000;
 pub const DECLINED_MS: u64 = 24 * 3_600_000;
 const MAX_DECLINED: usize = 64;
 const RETRY_MS: u64 = 15_000;
+/// How far ahead of the clock a kept time may lie before it is taken as a clock that went back.
+const CLOCK_SLACK_MS: u64 = 24 * 3_600_000;
 const VERSION: u8 = 1;
 const ASK: u8 = 1;
 const ACK: u8 = 2;
@@ -351,6 +353,39 @@ impl Requests {
         self.dirty = true;
     }
 
+    /// The clock of a device without a time source can jump back (a reset to an earlier date):
+    /// times kept from before would then lie in the future and a request, a retry or a decline
+    /// would not end for as long as the jump. Times more than a day ahead of now are taken as
+    /// made now.
+    fn pull_back_times(&mut self, now_ms: u64) {
+        let limit = now_ms.saturating_add(CLOCK_SLACK_MS);
+        for t in self
+            .declined
+            .values_mut()
+            .chain(self.last_heard.values_mut())
+        {
+            if *t > limit {
+                *t = now_ms;
+            }
+        }
+        for t in self.retry_at.values_mut() {
+            if *t > now_ms.saturating_add(RETRY_MS) {
+                *t = now_ms.saturating_add(RETRY_MS);
+            }
+        }
+        for t in self
+            .inbox
+            .iter_mut()
+            .map(|r| &mut r.time_ms)
+            .chain(self.sent.iter_mut().map(|s| &mut s.time_ms))
+            .chain(self.owed.iter_mut().map(|o| &mut o.time_ms))
+        {
+            if *t > limit {
+                *t = now_ms;
+            }
+        }
+    }
+
     /// Call it after every `Node::poll` with that poll's events. Returns the ids of requests that
     /// were delivered now.
     pub fn poll<const N: usize>(
@@ -361,6 +396,7 @@ impl Requests {
         now_ms: u64,
     ) -> Vec<(PeerId, [u8; 8])> {
         let _ = node.listen(service());
+        self.pull_back_times(now_ms);
         self.retry_at.retain(|_, t| *t > now_ms);
         self.declined
             .retain(|_, t| now_ms.saturating_sub(*t) < DECLINED_MS);

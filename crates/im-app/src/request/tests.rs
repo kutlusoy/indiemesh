@@ -371,3 +371,32 @@ fn an_ignored_sender_is_not_heard_for_a_day_and_nobody_else_is_affected() {
     });
     assert!(sides[2].requests.pending().is_empty());
 }
+
+/// A clock that jumped back (a device without a time source) does not make a request, a decline
+/// or a retry last for as long as the jump.
+#[test]
+fn a_clock_that_went_back_does_not_keep_old_times_alive() {
+    let mut sides = triangle();
+    let (a, c) = (sides[0].node.peer_id(), sides[2].node.peer_id());
+    let year = 365 * 24 * 3_600_000u64;
+    // everything was noted in the year 2 ...
+    let future = 2 * year;
+    sides[2].requests.decline(&a, future);
+    sides[0].requests.send(c, "hello", future).unwrap();
+    // ... and the clock now says the year 0
+    let now = 1_000;
+    let [side_a, _, side_c] = &mut sides;
+    side_c
+        .requests
+        .poll(&mut side_c.node, &side_c.trust, &[], now);
+    side_a
+        .requests
+        .poll(&mut side_a.node, &side_a.trust, &[], now);
+    assert_eq!(side_c.requests.declined[&a], now);
+    assert_eq!(side_a.requests.sent()[0].time_ms, now);
+    // so the ignore ends a day from now, not a year from the old time
+    side_c
+        .requests
+        .poll(&mut side_c.node, &side_c.trust, &[], now + 24 * 3_600_000);
+    assert!(!side_c.requests.declined.contains_key(&a));
+}

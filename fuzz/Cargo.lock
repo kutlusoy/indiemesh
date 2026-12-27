@@ -311,7 +311,7 @@ dependencies = [
 
 [[package]]
 name = "im-app"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "getrandom",
  "im-core",
@@ -325,7 +325,7 @@ dependencies = [
 
 [[package]]
 name = "im-backup"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "argon2",
  "chacha20poly1305",
@@ -337,7 +337,7 @@ dependencies = [
 
 [[package]]
 name = "im-core"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "ed25519-dalek",
  "sha2 0.10.9",
@@ -345,7 +345,7 @@ dependencies = [
 
 [[package]]
 name = "im-discovery"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "if-addrs",
  "im-core",
@@ -353,7 +353,7 @@ dependencies = [
 
 [[package]]
 name = "im-link"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "getrandom",
  "im-core",
@@ -362,11 +362,11 @@ dependencies = [
 
 [[package]]
 name = "im-radio"
-version = "0.1.0"
+version = "0.1.1"
 
 [[package]]
 name = "im-relay"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "im-core",
  "im-radio",
@@ -378,7 +378,7 @@ dependencies = [
 
 [[package]]
 name = "im-route"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "im-core",
  "sha2 0.10.9",
@@ -386,7 +386,7 @@ dependencies = [
 
 [[package]]
 name = "im-session"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "im-core",
  "sha2 0.10.9",
@@ -397,7 +397,7 @@ dependencies = [
 
 [[package]]
 name = "im-update"
-version = "0.1.0"
+version = "0.1.1"
 dependencies = [
  "im-core",
  "sha2 0.10.9",

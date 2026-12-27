@@ -160,9 +160,12 @@ fn a_damaged_or_unknown_state_is_refused_whole() {
     let mut a = easy(1);
     a.add_contact(&address_of(2), "Berit").unwrap();
     let saved = a.save();
-    for n in 0..saved.len() {
+    // The last section (the announcement mark) is optional, so a state may end before it.
+    let without_mark = saved.len() - 5;
+    for n in (0..saved.len()).filter(|n| *n != without_mark) {
         assert!(Easy::restore(identity(1), &saved[..n]).is_err(), "{n}");
     }
+    assert!(Easy::restore(identity(1), &saved[..without_mark]).is_ok());
     let mut longer = saved.clone();
     longer.push(0);
     assert!(matches!(
@@ -185,7 +188,7 @@ fn a_damaged_or_unknown_state_is_refused_whole() {
     flags[5] |= 0x80;
     assert!(Easy::restore(identity(1), &flags).is_err());
     let mut nonsense = saved;
-    let at = nonsense.len() - 1 - "Berit".len() - 1;
+    let at = nonsense.len() - 5 - 1 - "Berit".len() - 1;
     nonsense[at] = 7;
     assert!(Easy::restore(identity(1), &nonsense).is_err());
 }
@@ -841,4 +844,22 @@ fn blocking_or_ignoring_a_sender_removes_the_request() {
         .is_empty()));
     assert!(b.request_decline(&address_of(3)).unwrap());
     assert!(b.requests().is_empty());
+}
+
+/// The announcement number of a restart never falls below what the state kept: a clock that
+/// went back (no time source) must not make the node's announcements look old to its neighbours.
+#[test]
+fn a_restart_numbers_its_announcements_above_the_kept_mark() {
+    let mut easy = easy(1);
+    easy.node.raise_sequence(4_000_000_000);
+    let mark = easy.node.sequence_mark().unwrap();
+    assert!(mark >= 4_000_000_000);
+    let bytes = easy.save();
+    let back = Easy::restore(identity(1), &bytes).unwrap();
+    assert!(back.node.sequence_mark().unwrap() >= mark);
+    // a state from before this section is still read
+    let mut old = bytes.clone();
+    let at = old.iter().position(|b| *b == b'N').unwrap();
+    old.drain(at..at + 5);
+    assert!(Easy::restore(identity(1), &old).is_ok());
 }

@@ -35,6 +35,8 @@ const MUTED: u8 = b'M';
 const CAPS: u8 = b'C';
 /// Marks the optional last section: when each contact was last connected.
 const SEEN: u8 = b'S';
+/// Marks the optional section after the rooms: the announcement number a restart must exceed.
+const SEQUENCE: u8 = b'N';
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum StateError {
@@ -206,6 +208,10 @@ impl Easy {
             out.extend_from_slice(&(rooms.len() as u32).to_be_bytes());
             out.extend_from_slice(&rooms);
         }
+        if let Some(mark) = self.node.sequence_mark() {
+            out.push(SEQUENCE);
+            out.extend_from_slice(&mark.to_be_bytes());
+        }
         // Shared secrets of paired contacts (post-quantum draft), as `secrets` writes them.
         let record = if with_secrets {
             self.secrets()
@@ -364,6 +370,11 @@ impl Easy {
             let now_ms = super::seconds().saturating_mul(1000);
             easy.rooms = super::Rooms::restore(r.take(length).map_err(s)?, now_ms)
                 .map_err(|_| s(StateError::Contact))?;
+        }
+        if r.0.first() == Some(&SEQUENCE) {
+            r.take(1).map_err(s)?;
+            let mark = r.u32().map_err(s)?;
+            easy.node.raise_sequence(mark);
         }
         // Older builds wrote the secrets with one previous one (`P`) or three (`Q`).
         if let Some(&tag @ (PSKS | PSKS_OLDER | PSKS_SINGLE)) = r.0.first() {
