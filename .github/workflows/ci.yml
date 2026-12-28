@@ -337,8 +337,10 @@ jobs:
           build-qt\Release\indiemesh-gui.exe --selftest
           if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
 
+  # Only by hand (Actions, CI, Run workflow): the macOS Arm64 runners of GitHub are often short of
+  # capacity and a job that never starts would turn every push red.
   qt-macos:
-    if: ${{ !cancelled() }}
+    if: ${{ !cancelled() && github.event_name == 'workflow_dispatch' }}
     name: Desktop (Qt window, macOS)
     runs-on: macos-15
     timeout-minutes: 45
