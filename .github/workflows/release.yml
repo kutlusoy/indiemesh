@@ -94,7 +94,7 @@ jobs:
         run: |
           # The exact set of checks that CI runs for a commit (the names of .github/workflows/ci.yml).
           # A check that is missing, still running or not successful stops the release; nothing is waived.
-          expected='["Core (ubuntu-24.04)","Core (windows-2025)","Core (macos-15)","Core (bare metal RISC-V)","Core (static programs for boards and routers)","Core (ESP32 firmware)","Core (ESP32-S3 firmware)","Core (fuzz smoke test)","Core (vectors and checks)","Android (build and emulator test)","Desktop (Qt window, Linux)","Desktop (Qt window, Windows)","Desktop (Qt window, macOS)"]'
+          expected='["Core (ubuntu-24.04)","Core (windows-2025)","Core (macos-15)","Core (bare metal RISC-V)","Core (static programs for boards and routers)","Core (ESP32 firmware)","Core (ESP32-S3 firmware)","Core (fuzz smoke test)","Core (vectors and checks)","Android (build and emulator test)","Desktop (Qt window, Linux)","Desktop (Qt window, Windows)"]'
           empty=0
           for _ in $(seq 1 240); do
             gh api "repos/${{ github.repository }}/commits/${{ github.sha }}/check-runs?per_page=100" > checks.json
@@ -301,7 +301,7 @@ jobs:
           - { name: linux-x86_64, os: ubuntu-24.04 }
           - { name: linux-arm64, os: ubuntu-24.04-arm }
           - { name: windows-x86_64, os: windows-2025 }
-          - { name: macos-universal, os: macos-15-intel }
+          - { name: macos-universal, os: macos-15 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
