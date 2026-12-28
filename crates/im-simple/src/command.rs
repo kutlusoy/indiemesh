@@ -357,6 +357,10 @@ pub fn run(
             }
             out
         }
+        ("local-only", [on]) => {
+            app.easy_mut().node_mut().set_local_only(*on == "1");
+            "ok\tsimple.done\n".to_owned()
+        }
         ("link-enable", [target, on]) => {
             if net.link_enable(target, *on == "1") {
                 "ok\tsimple.done\n".to_owned()

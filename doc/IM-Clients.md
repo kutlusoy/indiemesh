@@ -77,6 +77,7 @@ One program **`indiemesh`** (Rust, `im-desktop`) is the daemon, the command line
 | `contacts` | List; `add <address> <name>`, `block`, `unblock`, `remove <address>` |
 | `nearby` | Direct neighbours that are not contacts yet |
 | `qr` | Your contact link as a QR code in the terminal |
+| `local-only 0\|1` | `1` closes the sessions over public addresses and refuses new ones (not switched on by the person but by the Android guard: "Only on Wi-Fi" on mobile data with direct links on); `0` lifts it. Not saved, the host sets it again. |
 | `connect <host:port> ...`, `connect udp:<host:port>` | Connect to nodes (expert); several addresses may be given, separated by blanks or commas. An address that does not answer goes on the waiting list (`waiting.txt`, up to 8, shown by `links`) and is tried every 20 seconds until it answers; then it is remembered like any other link and the neighbours exchange addresses as usual. `links` lists the remembered and the waiting addresses as `link`, address, 1 or 0 (0: switched off); `link-enable ADDRESS 1|0` switches one off (it stays on the list, in `paused.txt`, and is not dialled) or on again, `unlink ADDRESS` forgets it, and typing an address in again switches it on. Android and Qt show the list with a switch and a Remove button per address |
 | `expose NAME HOST:PORT`, `dial ADDRESS NAME PORT` | Offer a local program on the mesh; show a remote one on a local port ([IM-Applications](IM-Applications.md#3-programs-on-the-mesh)) |
 | `backup` | Print the recovery code; `backup done` marks it made |

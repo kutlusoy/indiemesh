@@ -203,7 +203,7 @@
   "simple.service.paused_wifi": "Pausiert: kein WLAN",
   "simple.service.paused_heat": "Pausiert: das Handy ist zu heiß",
   "simple.settings.wifi": "Nur im WLAN",
-  "simple.settings.wifi.hint": "Pausiert bei mobilen Daten, damit nichts kostet. Ein Netz ohne Internet, etwa ein Dorf-Hotspot, zählt weiter als WLAN.",
+  "simple.settings.wifi.hint": "Pausiert bei mobilen Daten, damit nichts kostet. Mit direkten Verbindungen pausieren nur die Verbindungen ins Internet, Menschen in der Nähe bleiben erreichbar. Ein Netz ohne Internet, etwa ein Dorf-Hotspot, zählt weiterhin als WLAN.",
   "simple.settings.awake": "Handy als Relay wachhalten",
   "simple.settings.awake.hint": "Andere erreichen dich über dieses Handy nur, solange sein Prozessor läuft. Das kostet Akku. Nur wenn Weiterleiten an ist.",
   "expert.dyndns.title": "Dynamisches DNS",

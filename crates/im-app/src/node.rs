@@ -62,6 +62,8 @@ pub enum Error {
     InvalidConfig,
     PeerLimit,
     DuplicatePeer,
+    /// Internet links are switched off (`set_local_only`) and the link comes from a public address.
+    InternetOff,
     SelfConnection,
     NoPeer,
     NoChannel,
@@ -382,6 +384,7 @@ pub struct Node {
     remotes: HashMap<PeerId, SocketAddr>,
     /// The next link added comes from a direct carrier (`connect_direct`, `accept_direct`).
     direct_next: bool,
+    local_only: bool,
     /// The secret shared with each contact: permanent until replaced by hand.
     psks: HashMap<PeerId, Psk>,
     /// A secret offered in a pairing code that nobody has used yet.
@@ -456,6 +459,7 @@ impl Node {
             udp_server: None,
             remotes: HashMap::new(),
             direct_next: false,
+            local_only: false,
             psks: HashMap::new(),
             pairing: None,
             strict_psk: true,
@@ -1043,6 +1047,9 @@ impl Node {
     ) -> Result<PeerId, Error> {
         let id = link.peer();
         let direct = std::mem::take(&mut self.direct_next);
+        if self.local_only && remote.is_some_and(|r| crate::book::is_public(r.ip())) {
+            return Err(Error::InternetOff);
+        }
         if id == self.local {
             return Err(Error::SelfConnection);
         }
@@ -1421,6 +1428,33 @@ impl Node {
             return Err(Error::TooLarge);
         }
         self.transmit(index, &Frame::Datagram { service, data })
+    }
+
+    /// Switches internet links off or on: while off, links from or to a public address are
+    /// refused and the ones that run are closed; networks of the own site, direct links and radios
+    /// go on. Sessions over the mesh are not touched.
+    pub fn set_local_only(&mut self, on: bool) {
+        self.local_only = on;
+        if !on {
+            return;
+        }
+        let public: Vec<PeerId> = self
+            .peers
+            .iter()
+            .filter(|p| {
+                self.remotes
+                    .get(&p.id)
+                    .is_some_and(|r| crate::book::is_public(r.ip()))
+            })
+            .map(|p| p.id)
+            .collect();
+        for peer in public {
+            let _ = self.close_peer(peer);
+        }
+    }
+
+    pub fn local_only(&self) -> bool {
+        self.local_only
     }
 
     pub fn close_peer(&mut self, peer: PeerId) -> Result<(), Error> {

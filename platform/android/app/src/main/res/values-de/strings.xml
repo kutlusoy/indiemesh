@@ -207,7 +207,7 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="simple_service_paused_wifi" formatted="false">Pausiert: kein WLAN</string>
     <string name="simple_service_paused_heat" formatted="false">Pausiert: das Handy ist zu heiß</string>
     <string name="simple_settings_wifi" formatted="false">Nur im WLAN</string>
-    <string name="simple_settings_wifi_hint" formatted="false">Pausiert bei mobilen Daten, damit nichts kostet. Ein Netz ohne Internet, etwa ein Dorf-Hotspot, zählt weiter als WLAN.</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Pausiert bei mobilen Daten, damit nichts kostet. Mit direkten Verbindungen pausieren nur die Verbindungen ins Internet, Menschen in der Nähe bleiben erreichbar. Ein Netz ohne Internet, etwa ein Dorf-Hotspot, zählt weiterhin als WLAN.</string>
     <string name="simple_settings_awake" formatted="false">Handy als Relay wachhalten</string>
     <string name="simple_settings_awake_hint" formatted="false">Andere erreichen dich über dieses Handy nur, solange sein Prozessor läuft. Das kostet Akku. Nur wenn Weiterleiten an ist.</string>
     <string name="expert_dyndns_title" formatted="false">Dynamisches DNS</string>

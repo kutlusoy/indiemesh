@@ -203,7 +203,7 @@
   "simple.service.paused_wifi": "Paused: no Wi-Fi",
   "simple.service.paused_heat": "Paused: the phone is too hot",
   "simple.settings.wifi": "Only on Wi-Fi",
-  "simple.settings.wifi.hint": "Pauses on mobile data so that it costs nothing. A network without internet, such as a village hotspot, still counts as Wi-Fi.",
+  "simple.settings.wifi.hint": "Pauses on mobile data so that it costs nothing. With direct links on, only the links to the internet pause and people nearby stay reachable. A network without internet, such as a village hotspot, still counts as Wi-Fi.",
   "simple.settings.awake": "Keep the phone awake as a relay",
   "simple.settings.awake.hint": "Others can only reach you through this phone while its processor runs. Costs battery. Only while relaying is on.",
   "expert.dyndns.title": "Dynamic DNS",

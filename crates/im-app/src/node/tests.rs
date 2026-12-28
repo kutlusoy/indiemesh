@@ -353,6 +353,34 @@ fn link_kinds_are_ranked_lan_direct_ble_radio() {
 }
 
 #[test]
+fn local_only_refuses_and_closes_internet_links_and_keeps_the_rest() {
+    let (mut a, b) = pair();
+    let peer = b.peer_id();
+    let public: SocketAddr = "93.184.216.34:47474".parse().unwrap();
+    let local: SocketAddr = "192.168.1.7:47474".parse().unwrap();
+    // A session from the own site stays.
+    a.remotes.insert(peer, local);
+    a.set_local_only(true);
+    assert!(a.local_only());
+    assert_eq!(a.peers().count(), 1);
+    // One that runs over a public address is closed.
+    a.remotes.insert(peer, public);
+    a.set_local_only(true);
+    assert_eq!(a.peers().count(), 0);
+    // A new link from a public address is refused, one without an address or from the site is not.
+    let link = Link::Tcp(Box::new(second_link()));
+    assert!(matches!(
+        a.add_from(link, None, Some(public)),
+        Err(Error::InternetOff)
+    ));
+    let link = Link::Tcp(Box::new(second_link()));
+    assert_eq!(a.add_from(link, None, Some(local)).unwrap(), peer);
+    a.set_local_only(false);
+    assert!(!a.local_only());
+    drop(b);
+}
+
+#[test]
 fn a_local_link_replaces_one_over_a_public_address() {
     let (mut a, b) = pair();
     let peer = b.peer_id();

@@ -207,7 +207,7 @@ Check that the address is the one your friend told you.</string>
     <string name="simple_service_paused_wifi" formatted="false">Paused: no Wi-Fi</string>
     <string name="simple_service_paused_heat" formatted="false">Paused: the phone is too hot</string>
     <string name="simple_settings_wifi" formatted="false">Only on Wi-Fi</string>
-    <string name="simple_settings_wifi_hint" formatted="false">Pauses on mobile data so that it costs nothing. A network without internet, such as a village hotspot, still counts as Wi-Fi.</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Pauses on mobile data so that it costs nothing. With direct links on, only the links to the internet pause and people nearby stay reachable. A network without internet, such as a village hotspot, still counts as Wi-Fi.</string>
     <string name="simple_settings_awake" formatted="false">Keep the phone awake as a relay</string>
     <string name="simple_settings_awake_hint" formatted="false">Others can only reach you through this phone while its processor runs. Costs battery. Only while relaying is on.</string>
     <string name="expert_dyndns_title" formatted="false">Dynamic DNS</string>

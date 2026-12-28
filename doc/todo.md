@@ -48,7 +48,7 @@ Two phones without a router, internet or dongle find each other and talk; a thir
 | --- | --- | --- |
 | P0.1 | Link classes and priority in the node, several radios at once, adapter hooks (direct streams and BLE channels), host tests | done on the host |
 | P0.2 | Android: Wi-Fi Aware (NAN) and BLE GATT, lifecycle, permissions, status in the expert page | written, never run on a device; first compile is the CI run |
-| P0.3 | Hybrid and multi hop, both directions, failover on devices; "Only on Wi-Fi" that spares direct links; a better way to avoid two GATT connections between the same pair | open |
+| P0.3 | Hybrid and multi hop, both directions, failover on devices; a better way to avoid two GATT connections between the same pair | open |
 | P1 | Desktop BLE (Windows WinRT, Linux BlueZ, macOS Core Bluetooth); L2CAP and Wi-Fi Direct only when needed | open |
 
 Described in [IM-Radio](IM-Radio.md#10-direct-links-without-a-router). Without a device nothing here is called supported: a phone or board counts only after the checklist in [IM-Devicetest](IM-Devicetest.md#8d-direct-links-without-a-router) passed on it.
