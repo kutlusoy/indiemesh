@@ -2,7 +2,7 @@
 
 How versions are numbered, how releases are built and what is frozen when.
 
-Contents: [1 Versions](#1-versions); [2 Release](#2-release); [3 Workflows](#3-workflows); [4 Wire format freeze](#4-wire-format-freeze).
+Contents: [1 Versions](#1-versions); [2 Release](#2-release); [3 Workflows](#3-workflows); [4 Wire format freeze](#4-wire-format-freeze); [5 Release 0.1.1](#5-release-011).
 
 ## 1. Versions
 
@@ -19,7 +19,7 @@ The two move independently. The protocol version ([section 4](#4-wire-format-fre
 
 Pushing a tag `v<version>` (for example `v0.0.3`) starts `release.yml`; it can also be started by hand with the version as input. **The tag is the version**: the number is written into the build on the runner, so nothing is committed for a release. The workflow:
 
-1. checks the tag (`MAJOR.MINOR.PATCH` with an optional `-suffix`), that no release of it exists, and waits up to four hours until every one of the eleven expected `CI` checks of the commit (the exact names are listed in the workflow) has passed: a missing, running or failed check stops it, macOS included, nothing is waived (it stops after ten minutes if the commit has no CI run at all); the workflow files themselves are checked with `actionlint` in CI;
+1. checks the tag (`MAJOR.MINOR.PATCH` with an optional `-suffix`), that no release of it exists, and waits up to four hours until every one of the twelve expected `CI` checks of the commit (the exact names are listed in the workflow) has passed: a missing, running or failed check stops it, macOS included, nothing is waived (it stops after ten minutes if the commit has no CI run at all); the workflow files themselves are checked with `actionlint` in CI;
 2. creates a draft release and builds one job after the other:
    - the program alone, `indiemesh` with `VERSION`, `README.md` and `LICENSE`: Linux arm64 and armv7 (static musl builds for Raspberry Pi class boards and routers with OpenWrt or DD-WRT that have an ARM CPU, cross built with `rust-lld`) and macOS arm64 and x86_64. Routers with a MIPS CPU are not covered (no stable Rust target); the C library is not released (build it from source, `crates/im-capi`, CI tests it);
    - desktop apps with the Qt window: Linux x86_64 and arm64 (a folder with the Qt libraries beside the program, no Qt needed on the machine), Windows x86_64 (`windeployqt`), with `licenses/` (LGPL-3.0, GPL-3.0, Qt notice). They contain the `indiemesh` program too. macOS has no desktop archive yet (needs signing and notarisation);
@@ -132,3 +132,22 @@ Decided on 2026-12-22 (the address book frame on 2026-12-23); each can be reopen
 3. Write the strict decoding rule into [IM-Routing](IM-Routing.md#1-decision-and-model) and [IM-Applications](IM-Applications.md#1-interface-and-addresses).
 4. Request the review (todo E3).
 5. Tag protocol version 1.0 with the state ("reviewed" or "unreviewed") in the tag message and the README.
+
+## 5. Release 0.1.1
+
+A release candidate, not audited, and no wire freeze: the format may still change before 1.0. The tag and the publishing are the maintainer's decision.
+
+**Files** (one release, `SHA256SUMS` over all):
+
+| Platform | File | Notes |
+| --- | --- | --- |
+| Android 15 and later | signed APK (and the app bundle with the release key) | With the test key the release is a pre-release and not for distribution. |
+| Windows x86_64, Linux x86_64 and arm64 | desktop archive with the Qt window and `indiemesh` | |
+| Linux arm64 and armv7 (Raspberry Pi, OpenWrt, DD-WRT with an ARM CPU), macOS arm64 and x86_64 | `indiemesh` program alone | The Raspberry Pi and router builds have not run on a board. |
+| ESP32 C2, C3, C5, C6, C61, S3 | `indiemesh-esp32-<version>.zip` with the flasher for Windows, Linux and macOS | The boards have not run on hardware; the S3 is new. LoRa is built in but dormant and never transmits. |
+
+**Not in this release:** a macOS desktop app (needs signing and notarisation; the program alone runs there), iOS (no wrapper), routers with a MIPS CPU, Bluetooth or Wi-Fi Aware links on desktops. Direct links between phones without a router (Wi-Fi Aware, Bluetooth LE) are in the Android app, default off, and have not run on a device: nothing about them is promised.
+
+**What is new since 0.1.0:** direct links on Android (off by default), the "Only on Wi-Fi" guard that keeps local links alive, a radio layer for several carriers at once, contacts that are reached over the mesh by themselves, the people behind a neighbour offered in the Add screen, switches for every on/off setting, a desktop window laid out like a desktop program, the ESP32-S3 board, and LoRa prepared but off.
+
+**Before the tag:** CI green on the commit (all twelve checks), the [device test](IM-Devicetest.md) on two phones and a PC (whatever was not run stays written as not run), the Android release key set or the release published as a pre-release, the [todo](todo.md) read once more for anything that should block.

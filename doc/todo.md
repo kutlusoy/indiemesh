@@ -6,7 +6,7 @@ Only what is open; what is done is in the code, its tests and the documents, the
 
 ## 1. Before 1.0 (all open points in one place)
 
-The 1.0 tag and the publishing of releases are Ali's decision. Nothing below changes the protocol; the wire format is frozen only when this list is closed ([IM-Releases](IM-Releases.md)).
+The release 0.1.1 (a candidate without a wire freeze) is described in [IM-Releases](IM-Releases.md#5-release-011); everything below that needs a device or a decision stays open for it and is named there as not run. The 1.0 tag and the publishing of releases are Ali's decision. Nothing below changes the protocol; the wire format is frozen only when this list is closed ([IM-Releases](IM-Releases.md)).
 
 **Needs real devices (Ali, helpers)**
 - Run the [device test](IM-Devicetest.md) on two phones and a PC: chat, contact request, phone book, pairing, files, rooms, offers, background service, update. The Android screens and the Qt window have only been seen in CI screenshots and compile checks.

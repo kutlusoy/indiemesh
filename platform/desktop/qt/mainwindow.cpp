@@ -172,6 +172,7 @@ QString sheet(bool night) {
         "QPushButton[nav=true]:checked { color: %6; font-weight: 600; background: %5; }"
         "QLineEdit, QPlainTextEdit, QTextEdit { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
         "QComboBox { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
+        "QComboBox::drop-down { border: none; width: 24px; }"
         "QComboBox QAbstractItemView { background: %2; color: %3; border: 1px solid %5; selection-background-color: %5; selection-color: %3; outline: 0; }"
         "QListWidget { background: %2; border: 1px solid %5; border-radius: 12px; padding: 4px; outline: 0; }"
         "QListWidget::item { padding: 8px; border-radius: 8px; }"
@@ -255,7 +256,7 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildSettings());
     stack_->addWidget(buildRooms());
     stack_->addWidget(buildOffers());
-    for (QLabel *l : {relayHint_, offersIntro_, internetHint_, programsHint_, offersNote_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, nickLabel_, languageLabel_, themeLabel_, styleLabel_})
+    for (QLabel *l : {relayHint_, offersIntro_, internetHint_, programsHint_, offersNote_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, svcHint_, dynHint_, pubHint_, updHint_, ownHint_, nickLabel_, languageLabel_, themeLabel_, styleLabel_})
         l->setProperty("muted", true);
     // One main action per page, back and later are quiet.
     for (QPushButton *b : {start_, addConfirm_, restoreConfirm_, backupDone_, nickSave_, roomCreate_, roomJoin_, contactChat_, limitsSave_})

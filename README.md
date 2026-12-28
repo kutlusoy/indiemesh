@@ -4,7 +4,7 @@
 
 Phones, laptops, small boards and radios find each other and talk directly: over Wi-Fi, cable or radio. No provider, no account, no server in the middle. Every device that joins makes the network bigger and stronger. Where one node has internet, it can share it with the rest.
 
-> **Status: release candidate, not audited.** It has not been reviewed by outsiders and has not run on real radio hardware yet. Do not use it for anything that must stay secret or safe.
+> **Status: release candidate, not audited.** It has not been reviewed by outsiders and has not run on real radio hardware or on direct phone-to-phone links yet. Do not use it for anything that must stay secret or safe.
 
 ## Why you will like it
 
@@ -28,7 +28,7 @@ A node is one program, so it runs almost anywhere. *Works* has been run, *builds
 
 | Device | Role | Status |
 | --- | --- | --- |
-| Android phone | Endpoint and relay while on, background service | works |
+| Android phone | Endpoint and relay while on, background service; direct links without a router are off by default and not run on a device | works |
 | Windows or Linux PC | Endpoint or stationary relay | works |
 | Raspberry Pi, ARM Linux board, OpenWrt router (ARM) | Always-on relay, no screen: `indiemesh run` | builds |
 | ESP32 (C2, C3, C5, C6, C61, S3) | Standalone battery or solar relay over ESP-NOW, updates over the air ([boards](firmware/relay/README.md)); the S3 is new and not run on a board yet | builds |
@@ -61,6 +61,7 @@ Android: [instructions](platform/android/README.md). Desktop window: `platform/d
 | [IM-Radio](doc/IM-Radio.md) | LoRa, ESP-NOW and other carriers without IP |
 | [IM-Clients](doc/IM-Clients.md) | The apps: simple and expert mode |
 | [IM-Devicetest](doc/IM-Devicetest.md) | Checklist for real devices |
+| [IM-Join](doc/IM-Join.md) | Bring a new platform or implementation into the network |
 | [IM-Releases](doc/IM-Releases.md) | Versions, releases, wire format freeze |
 | [IM-PostQuantum](doc/IM-PostQuantum.md) | Draft: protection against quantum computers |
 | [IM-Vectors](doc/IM-Vectors.md) | Test vectors for other implementations |
