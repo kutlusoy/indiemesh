@@ -207,7 +207,7 @@
     <string name="simple_service_paused_wifi" formatted="false">已暂停：没有 Wi-Fi</string>
     <string name="simple_service_paused_heat" formatted="false">已暂停：手机过热</string>
     <string name="simple_settings_wifi" formatted="false">仅在 Wi-Fi 下</string>
-    <string name="simple_settings_wifi_hint" formatted="false">使用移动数据时暂停，不会产生费用。没有互联网的网络（如村里的热点）仍算作 Wi-Fi。</string>
+    <string name="simple_settings_wifi_hint" formatted="false">在移动数据下暂停，以免产生费用。开启直接连接后，只暂停通往互联网的连接，附近的人仍可联系。没有互联网的网络（如乡村热点）仍算作 Wi-Fi。</string>
     <string name="simple_settings_awake" formatted="false">作为中继让手机保持唤醒</string>
     <string name="simple_settings_awake_hint" formatted="false">只有在处理器运行时，其他人才能通过这部手机联系到你。会消耗电量。仅在转发开启时有效。</string>
     <string name="expert_dyndns_title" formatted="false">动态 DNS</string>
@@ -313,14 +313,14 @@
     <string name="simple_caps_internet" formatted="false">为我开放互联网</string>
     <string name="simple_caps_internet_hint" formatted="false">我访问互联网的流量可以通过这位联系人出去。</string>
     <string name="expert_owner_tapcopy" formatted="false">点按密钥即可复制。</string>
-    <string name="expert_nearby_title" formatted="false">Direct links</string>
-    <string name="expert_nearby_hint" formatted="false">Find people next to you without a router or internet, over Wi-Fi Aware and Bluetooth. Needs permission to find nearby devices. Costs battery.</string>
-    <string name="expert_nearby_switch" formatted="false">Connect to people nearby</string>
-    <string name="expert_nearby_ready" formatted="false">ready</string>
-    <string name="expert_nearby_idle" formatted="false">waiting</string>
-    <string name="expert_nearby_unsupported" formatted="false">not supported by this phone</string>
-    <string name="expert_nearby_off" formatted="false">switched off in the phone</string>
-    <string name="expert_nearby_permission" formatted="false">permission missing</string>
-    <string name="expert_nearby_failed" formatted="false">did not start</string>
-    <string name="expert_nearby_advertise" formatted="false">cannot be found by others</string>
+    <string name="expert_nearby_title" formatted="false">直接连接</string>
+    <string name="expert_nearby_hint" formatted="false">无需路由器和互联网，通过 Wi-Fi Aware 和蓝牙找到附近的人。需要查找附近设备的权限。会消耗电量。</string>
+    <string name="expert_nearby_switch" formatted="false">连接附近的人</string>
+    <string name="expert_nearby_ready" formatted="false">就绪</string>
+    <string name="expert_nearby_idle" formatted="false">等待中</string>
+    <string name="expert_nearby_unsupported" formatted="false">此手机不支持</string>
+    <string name="expert_nearby_off" formatted="false">已在手机中关闭</string>
+    <string name="expert_nearby_permission" formatted="false">缺少权限</string>
+    <string name="expert_nearby_failed" formatted="false">未能启动</string>
+    <string name="expert_nearby_advertise" formatted="false">其他人无法找到你</string>
 </resources>

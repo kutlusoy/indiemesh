@@ -207,7 +207,7 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_service_paused_wifi" formatted="false">En pausa: sin Wi-Fi</string>
     <string name="simple_service_paused_heat" formatted="false">En pausa: el móvil está demasiado caliente</string>
     <string name="simple_settings_wifi" formatted="false">Solo con Wi-Fi</string>
-    <string name="simple_settings_wifi_hint" formatted="false">Se pausa con datos móviles para no gastar. Una red sin internet, como un punto de acceso del pueblo, sigue contando como Wi-Fi.</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Se pausa con datos móviles para que no cueste nada. Con las conexiones directas activadas solo se pausan las conexiones a internet y las personas cercanas siguen accesibles. Una red sin internet, como un hotspot de pueblo, cuenta como Wi-Fi.</string>
     <string name="simple_settings_awake" formatted="false">Mantener el móvil despierto como relé</string>
     <string name="simple_settings_awake_hint" formatted="false">Otros solo pueden llegar a ti a través de este móvil mientras su procesador funciona. Gasta batería. Solo con el reenvío activado.</string>
     <string name="expert_dyndns_title" formatted="false">DNS dinámico</string>
@@ -313,14 +313,14 @@ Comprueba que es la dirección que te dio tu amigo.</string>
     <string name="simple_caps_internet" formatted="false">Abrirme el acceso a internet</string>
     <string name="simple_caps_internet_hint" formatted="false">Mi tráfico hacia internet puede salir por este contacto.</string>
     <string name="expert_owner_tapcopy" formatted="false">Toca el secreto para copiarlo.</string>
-    <string name="expert_nearby_title" formatted="false">Direct links</string>
-    <string name="expert_nearby_hint" formatted="false">Find people next to you without a router or internet, over Wi-Fi Aware and Bluetooth. Needs permission to find nearby devices. Costs battery.</string>
-    <string name="expert_nearby_switch" formatted="false">Connect to people nearby</string>
-    <string name="expert_nearby_ready" formatted="false">ready</string>
-    <string name="expert_nearby_idle" formatted="false">waiting</string>
-    <string name="expert_nearby_unsupported" formatted="false">not supported by this phone</string>
-    <string name="expert_nearby_off" formatted="false">switched off in the phone</string>
-    <string name="expert_nearby_permission" formatted="false">permission missing</string>
-    <string name="expert_nearby_failed" formatted="false">did not start</string>
-    <string name="expert_nearby_advertise" formatted="false">cannot be found by others</string>
+    <string name="expert_nearby_title" formatted="false">Conexiones directas</string>
+    <string name="expert_nearby_hint" formatted="false">Encuentra personas cerca sin router ni internet, con Wi-Fi Aware y Bluetooth. Necesita permiso para encontrar dispositivos cercanos. Gasta batería.</string>
+    <string name="expert_nearby_switch" formatted="false">Conectar con personas cercanas</string>
+    <string name="expert_nearby_ready" formatted="false">listo</string>
+    <string name="expert_nearby_idle" formatted="false">esperando</string>
+    <string name="expert_nearby_unsupported" formatted="false">no compatible con este teléfono</string>
+    <string name="expert_nearby_off" formatted="false">desactivado en el teléfono</string>
+    <string name="expert_nearby_permission" formatted="false">falta el permiso</string>
+    <string name="expert_nearby_failed" formatted="false">no se pudo iniciar</string>
+    <string name="expert_nearby_advertise" formatted="false">otros no pueden encontrarte</string>
 </resources>

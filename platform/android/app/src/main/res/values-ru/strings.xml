@@ -207,7 +207,7 @@
     <string name="simple_service_paused_wifi" formatted="false">Пауза: нет Wi-Fi</string>
     <string name="simple_service_paused_heat" formatted="false">Пауза: телефон слишком горячий</string>
     <string name="simple_settings_wifi" formatted="false">Только по Wi-Fi</string>
-    <string name="simple_settings_wifi_hint" formatted="false">Ставится на паузу при мобильных данных, чтобы не тратить деньги. Сеть без интернета, например точка доступа в деревне, по-прежнему считается Wi-Fi.</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Ставится на паузу в мобильной сети, чтобы ничего не стоило. При включённых прямых соединениях на паузу уходят только соединения с интернетом, люди рядом остаются доступны. Сеть без интернета, например деревенский хотспот, считается Wi-Fi.</string>
     <string name="simple_settings_awake" formatted="false">Не давать телефону засыпать как ретранслятору</string>
     <string name="simple_settings_awake_hint" formatted="false">Другие могут связаться с вами через этот телефон, только пока работает его процессор. Тратит заряд. Только при включённой ретрансляции.</string>
     <string name="expert_dyndns_title" formatted="false">Динамический DNS</string>
@@ -313,14 +313,14 @@
     <string name="simple_caps_internet" formatted="false">Открыть мне доступ в интернет</string>
     <string name="simple_caps_internet_hint" formatted="false">Мой трафик в интернет может выходить через этот контакт.</string>
     <string name="expert_owner_tapcopy" formatted="false">Нажмите на секрет, чтобы скопировать.</string>
-    <string name="expert_nearby_title" formatted="false">Direct links</string>
-    <string name="expert_nearby_hint" formatted="false">Find people next to you without a router or internet, over Wi-Fi Aware and Bluetooth. Needs permission to find nearby devices. Costs battery.</string>
-    <string name="expert_nearby_switch" formatted="false">Connect to people nearby</string>
-    <string name="expert_nearby_ready" formatted="false">ready</string>
-    <string name="expert_nearby_idle" formatted="false">waiting</string>
-    <string name="expert_nearby_unsupported" formatted="false">not supported by this phone</string>
-    <string name="expert_nearby_off" formatted="false">switched off in the phone</string>
-    <string name="expert_nearby_permission" formatted="false">permission missing</string>
-    <string name="expert_nearby_failed" formatted="false">did not start</string>
-    <string name="expert_nearby_advertise" formatted="false">cannot be found by others</string>
+    <string name="expert_nearby_title" formatted="false">Прямые соединения</string>
+    <string name="expert_nearby_hint" formatted="false">Находит людей рядом без роутера и интернета через Wi-Fi Aware и Bluetooth. Нужно разрешение на поиск устройств поблизости. Расходует батарею.</string>
+    <string name="expert_nearby_switch" formatted="false">Соединяться с людьми рядом</string>
+    <string name="expert_nearby_ready" formatted="false">готово</string>
+    <string name="expert_nearby_idle" formatted="false">ожидание</string>
+    <string name="expert_nearby_unsupported" formatted="false">не поддерживается этим телефоном</string>
+    <string name="expert_nearby_off" formatted="false">выключено в телефоне</string>
+    <string name="expert_nearby_permission" formatted="false">нет разрешения</string>
+    <string name="expert_nearby_failed" formatted="false">не запустилось</string>
+    <string name="expert_nearby_advertise" formatted="false">другие не могут вас найти</string>
 </resources>
