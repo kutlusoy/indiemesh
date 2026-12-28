@@ -20,7 +20,7 @@ Phones, laptops, small boards and radios find each other and talk directly: over
 
 **Android:** download the app from the [releases](https://github.com/kutlusoy/indiemesh/releases), open it, press *Start*, add a friend by QR code, link or nearby.
 
-**Windows and Linux:** install the desktop app from the same page. It runs a small background service and a window; `indiemesh` does the same in a terminal.
+**Windows, Linux and macOS:** install the desktop app from the same page (on a Mac the first start is a right click and *Open*, the app is not notarised yet). It runs a small background service and a window; `indiemesh` does the same in a terminal.
 
 ## Devices
 
@@ -30,6 +30,7 @@ A node is one program, so it runs almost anywhere. *Works* has been run, *builds
 | --- | --- | --- |
 | Android phone | Endpoint and relay while on, background service; direct links without a router are off by default and not run on a device | works |
 | Windows or Linux PC | Endpoint or stationary relay | works |
+| Mac | Desktop app (unsigned: right click, Open) or `indiemesh` | builds |
 | Raspberry Pi, ARM Linux board, OpenWrt router (ARM) | Always-on relay, no screen: `indiemesh run` | builds |
 | ESP32 (C2, C3, C5, C6, C61, S3) | Standalone battery or solar relay over ESP-NOW, updates over the air ([boards](firmware/relay/README.md)); the S3 is new and not run on a board yet | builds |
 | USB radio dongle (ESP32-C2, C3, C5, C6, C61) | Adds radio to a PC ([dongle](firmware/dongle/README.md)) | builds |
