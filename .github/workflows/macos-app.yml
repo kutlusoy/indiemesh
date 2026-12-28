@@ -34,8 +34,9 @@ jobs:
         run: |
           case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "The tag must look like v0.1.1" >&2; exit 1;; esac
           gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null
-          echo "VERSION_BASE=$(echo "${TAG#v}" | sed 's/-.*//')" >> "$GITHUB_ENV"
-          echo "VERSION_FULL=${TAG#v}" >> "$GITHUB_ENV"
+          full="${TAG#v}"
+          echo "VERSION_BASE=${full%%-*}" >> "$GITHUB_ENV"
+          echo "VERSION_FULL=$full" >> "$GITHUB_ENV"
       - name: Install Rust
         run: |
           rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
