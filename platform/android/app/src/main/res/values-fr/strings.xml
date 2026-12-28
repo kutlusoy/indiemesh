@@ -207,7 +207,7 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_service_paused_wifi" formatted="false">En pause : pas de Wi-Fi</string>
     <string name="simple_service_paused_heat" formatted="false">En pause : le téléphone est trop chaud</string>
     <string name="simple_settings_wifi" formatted="false">Seulement en Wi-Fi</string>
-    <string name="simple_settings_wifi_hint" formatted="false">Se met en pause sur les données mobiles pour ne rien coûter. Un réseau sans internet, comme le point d\'accès d\'un village, compte toujours comme Wi-Fi.</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Se met en pause sur les données mobiles pour ne rien coûter. Avec les connexions directes activées, seules les connexions vers internet sont suspendues et les personnes proches restent joignables. Un réseau sans internet, comme un hotspot de village, compte comme Wi-Fi.</string>
     <string name="simple_settings_awake" formatted="false">Garder le téléphone éveillé comme relais</string>
     <string name="simple_settings_awake_hint" formatted="false">Les autres ne peuvent vous joindre par ce téléphone que tant que son processeur tourne. Cela consomme de la batterie. Seulement si le relais est activé.</string>
     <string name="expert_dyndns_title" formatted="false">DNS dynamique</string>
@@ -313,4 +313,15 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="simple_caps_internet" formatted="false">M\'ouvrir l\'accès à internet</string>
     <string name="simple_caps_internet_hint" formatted="false">Mon trafic vers internet peut sortir par ce contact.</string>
     <string name="expert_owner_tapcopy" formatted="false">Touchez le secret pour le copier.</string>
+    <string name="expert_nearby_title" formatted="false">Connexions directes</string>
+    <string name="expert_nearby_hint" formatted="false">Trouve les personnes proches sans routeur ni internet, par Wi-Fi Aware et Bluetooth. Demande l\'autorisation de trouver les appareils proches. Consomme de la batterie.</string>
+    <string name="expert_nearby_switch" formatted="false">Se connecter aux personnes proches</string>
+    <string name="expert_nearby_ready" formatted="false">prêt</string>
+    <string name="expert_nearby_idle" formatted="false">en attente</string>
+    <string name="expert_nearby_unsupported" formatted="false">non pris en charge par ce téléphone</string>
+    <string name="expert_nearby_off" formatted="false">désactivé dans le téléphone</string>
+    <string name="expert_nearby_permission" formatted="false">autorisation manquante</string>
+    <string name="expert_nearby_failed" formatted="false">n\'a pas démarré</string>
+    <string name="expert_nearby_advertise" formatted="false">les autres ne peuvent pas vous trouver</string>
+    <string name="simple_contact_population" formatted="false">Personnes derrière ce contact</string>
 </resources>

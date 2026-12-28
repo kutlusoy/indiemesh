@@ -318,3 +318,20 @@ fn a_refused_write_to_the_secret_store_is_no_save_and_is_tried_again() {
     assert_eq!(app.easy().node().psk_state()[0].1, [8; 32]);
     let _ = std::fs::remove_dir_all(d);
 }
+
+#[test]
+fn the_announcement_mark_is_saved_when_it_moves_and_survives_a_restart() {
+    let d = dir("mark");
+    let mut app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    app.tick(Duration::from_millis(1));
+    let before = app.easy().node().sequence_mark().unwrap();
+    // The clock of a restart can be far behind: a high number is lifted into the mark.
+    app.easy_mut().node_mut().raise_sequence(before + 100_000);
+    let moved = app.easy().node().sequence_mark().unwrap();
+    assert!(moved > before);
+    app.tick(Duration::from_millis(1));
+    drop(app);
+    let app = App::open(Store::open(&d).unwrap(), Lang::En).unwrap();
+    assert!(app.easy().node().sequence_mark().unwrap() >= moved);
+    let _ = std::fs::remove_dir_all(d);
+}

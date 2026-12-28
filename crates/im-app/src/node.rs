@@ -62,6 +62,8 @@ pub enum Error {
     InvalidConfig,
     PeerLimit,
     DuplicatePeer,
+    /// Internet links are switched off (`set_local_only`) and the link comes from a public address.
+    InternetOff,
     SelfConnection,
     NoPeer,
     NoChannel,
@@ -253,16 +255,36 @@ impl Chan {
 pub enum LinkKind {
     Tcp,
     Udp,
+    /// An IP link made by a direct carrier without a router (Wi-Fi Aware).
+    Direct,
+    /// A BLE GATT connection.
+    Ble,
+    /// Another radio (LoRa, ESP-NOW).
     Radio,
     /// Through other nodes, not a link of its own.
     Routed,
 }
 
 impl LinkKind {
+    /// How much a link is preferred to another one to the same peer, smaller is better: a link
+    /// in the shared network, then a direct IP link, then BLE, then another radio. A session over
+    /// the mesh is no link and never replaces one.
+    pub fn rank(self) -> u8 {
+        match self {
+            Self::Tcp | Self::Udp => 0,
+            Self::Direct => 1,
+            Self::Ble => 2,
+            Self::Radio => 3,
+            Self::Routed => 4,
+        }
+    }
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Tcp => "tcp",
             Self::Udp => "udp",
+            Self::Direct => "direct",
+            Self::Ble => "ble",
             Self::Radio => "radio",
             Self::Routed => "routed",
         }
@@ -284,9 +306,27 @@ struct Peer {
     /// This session ran without the secret although one is held for the contact: it is a
     /// neighbour session, whatever is stored. Set when the session is added, never by a refused one.
     plain: bool,
+    direct: bool,
 }
 
 impl Peer {
+    fn kind(&self) -> LinkKind {
+        Self::kind_of(&self.link, self.direct)
+    }
+
+    fn kind_of(link: &Link, direct: bool) -> LinkKind {
+        match link {
+            Link::Tcp(_) | Link::UdpStream(_) | Link::Udp(_) | Link::Served(_) if direct => {
+                LinkKind::Direct
+            }
+            Link::Tcp(_) => LinkKind::Tcp,
+            Link::Udp(_) | Link::UdpStream(_) | Link::Served(_) => LinkKind::Udp,
+            Link::Radio(link) if link.class() == im_radio::BLE => LinkKind::Ble,
+            Link::Radio(_) => LinkKind::Radio,
+            Link::Routed(_) => LinkKind::Routed,
+        }
+    }
+
     /// The side with the smaller identifier uses odd channel numbers, so that
     /// both sides can open channels without coordination.
     fn parity(local: PeerId, remote: PeerId) -> u32 {
@@ -342,6 +382,9 @@ pub struct Node {
     udp_server: Option<UdpServer>,
     /// Where each direct peer was reached from or to (IM-Routing: address book).
     remotes: HashMap<PeerId, SocketAddr>,
+    /// The next link added comes from a direct carrier (`connect_direct`, `accept_direct`).
+    direct_next: bool,
+    local_only: bool,
     /// The secret shared with each contact: permanent until replaced by hand.
     psks: HashMap<PeerId, Psk>,
     /// A secret offered in a pairing code that nobody has used yet.
@@ -415,6 +458,8 @@ impl Node {
             dial_backoff: HashMap::new(),
             udp_server: None,
             remotes: HashMap::new(),
+            direct_next: false,
+            local_only: false,
             psks: HashMap::new(),
             pairing: None,
             strict_psk: true,
@@ -448,15 +493,7 @@ impl Node {
 
     /// What carries the session with `peer`.
     pub fn link_kind(&self, peer: PeerId) -> Option<LinkKind> {
-        self.peers
-            .iter()
-            .find(|p| p.id == peer)
-            .map(|p| match p.link {
-                Link::Tcp(_) => LinkKind::Tcp,
-                Link::Udp(_) | Link::UdpStream(_) | Link::Served(_) => LinkKind::Udp,
-                Link::Radio(_) => LinkKind::Radio,
-                Link::Routed(_) => LinkKind::Routed,
-            })
+        self.peers.iter().find(|p| p.id == peer).map(Peer::kind)
     }
 
     /// The network address a direct peer is connected to, if it has one.
@@ -521,6 +558,36 @@ impl Node {
         self.note_session(id, None, next);
         self.note_remote(id, remote);
         Ok(id)
+    }
+
+    /// Like `connect_tcp` for a stream of a direct carrier (Wi-Fi Aware): the session is of
+    /// kind `Direct`, which a link in the shared network replaces and which replaces BLE.
+    pub fn connect_direct(
+        &mut self,
+        stream: TcpStream,
+        expected: Option<PeerId>,
+        timeout: Duration,
+    ) -> Result<PeerId, Error> {
+        self.direct_next = true;
+        let result = self.connect_tcp(stream, expected, timeout);
+        self.direct_next = false;
+        result
+    }
+
+    /// Like `accept_tcp` for a stream of a direct carrier.
+    pub fn accept_direct<F>(
+        &mut self,
+        stream: TcpStream,
+        policy: F,
+        timeout: Duration,
+    ) -> Result<PeerId, Error>
+    where
+        F: FnOnce(PeerId) -> bool,
+    {
+        self.direct_next = true;
+        let result = self.accept_tcp(stream, policy, timeout);
+        self.direct_next = false;
+        result
     }
 
     /// Accepts an unknown initiator; `policy` decides on its identity.
@@ -979,6 +1046,10 @@ impl Node {
         remote: Option<SocketAddr>,
     ) -> Result<PeerId, Error> {
         let id = link.peer();
+        let direct = std::mem::take(&mut self.direct_next);
+        if self.local_only && remote.is_some_and(|r| crate::book::is_public(r.ip())) {
+            return Err(Error::InternetOff);
+        }
         if id == self.local {
             return Err(Error::SelfConnection);
         }
@@ -1004,7 +1075,10 @@ impl Node {
                         .get(&id)
                         .is_some_and(|old| crate::book::is_public(old.ip()))
             });
-            let replace = (crossed || nearer)
+            // A link that is built and authenticated replaces one of a worse kind; one of the
+            // same kind only by the rules above. Never the other way, so nothing switches back.
+            let better = Peer::kind_of(&link, direct).rank() < old.kind().rank();
+            let replace = (crossed || nearer || better)
                 && !matches!(link, Link::Routed(_))
                 && !matches!(old.link, Link::Routed(_));
             if !replace {
@@ -1040,6 +1114,7 @@ impl Node {
             neighbour,
             outbound,
             plain: false,
+            direct,
         });
         Ok(id)
     }
@@ -1353,6 +1428,33 @@ impl Node {
             return Err(Error::TooLarge);
         }
         self.transmit(index, &Frame::Datagram { service, data })
+    }
+
+    /// Switches internet links off or on: while off, links from or to a public address are
+    /// refused and the ones that run are closed; networks of the own site, direct links and radios
+    /// go on. Sessions over the mesh are not touched.
+    pub fn set_local_only(&mut self, on: bool) {
+        self.local_only = on;
+        if !on {
+            return;
+        }
+        let public: Vec<PeerId> = self
+            .peers
+            .iter()
+            .filter(|p| {
+                self.remotes
+                    .get(&p.id)
+                    .is_some_and(|r| crate::book::is_public(r.ip()))
+            })
+            .map(|p| p.id)
+            .collect();
+        for peer in public {
+            let _ = self.close_peer(peer);
+        }
+    }
+
+    pub fn local_only(&self) -> bool {
+        self.local_only
     }
 
     pub fn close_peer(&mut self, peer: PeerId) -> Result<(), Error> {

@@ -13,7 +13,7 @@ use im_app::{
     bridge::{Config as BridgeConfig, Dial},
     gateway::{client::Client as GatewayClient, Config as GatewayConfig, Gateway},
     socks::{Config as SocksConfig, Proxy},
-    Event, Node,
+    Event, LinkKind, Node,
 };
 use im_core::{
     address::{parse_host, Address},
@@ -68,6 +68,11 @@ const BEACON_RETRY: Duration = Duration::from_secs(120);
 const BEACON_YIELD: Duration = Duration::from_secs(20);
 /// Neighbours the node makes by itself from beacons; more come by hand or by the mesh.
 const MAX_AUTO_PEERS: usize = 8;
+/// Radios that find neighbours at once: a USB dongle, BLE, and room for one more.
+const MAX_RADIOS: usize = 3;
+/// Connections of a platform carrier (BLE) at once.
+const MAX_CONNECTIONS: usize = 8;
+const DIRECT_HANDSHAKE: Duration = Duration::from_secs(4);
 const QUIET_AT: usize = 4;
 /// With fewer neighbours than this the node dials from its address book.
 const WANT_PEERS: usize = 4;
@@ -89,6 +94,15 @@ const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const REDIAL_EVERY: Duration = Duration::from_secs(30);
 const BRIDGE_REDIAL: Duration = Duration::from_secs(5);
+/// A contact that has a route but no session is asked for one this often.
+const CONTACT_ROUTE_EVERY: Duration = Duration::from_secs(60);
+/// The first call comes this long after the route was seen.
+const CONTACT_ROUTE_FIRST: Duration = Duration::from_secs(10);
+/// The contact with the higher identifier waits this long for the other side to ask first.
+const CONTACT_ROUTE_YIELD: Duration = Duration::from_secs(30);
+/// Sessions over the mesh asked for in one turn, and kept in the list.
+const CONTACT_ROUTES_PER_STEP: usize = 2;
+const CONTACT_ROUTES_KEPT: usize = 64;
 const MAX_SERVICE_NAME: usize = 64;
 const MAX_EXPOSED: usize = 4;
 
@@ -134,9 +148,13 @@ pub struct Net {
     /// Who answered at an endpoint last time, so a contact with a shared secret is dialled under it.
     answered: Vec<(String, PeerId)>,
     beacons: Option<Beacons>,
-    radio: Radio,
+    /// The radios that find neighbours: the first is the USB dongle, more can be added (BLE).
+    radios: Vec<Radio>,
     /// Endpoint, last attempt, first heard, and whether this node dials first.
     heard: Vec<(SocketAddr, Instant, Instant, bool)>,
+    /// Contacts reached over the mesh: when a session was last asked for, and when a route to the
+    /// contact was first seen without a session.
+    contact_routes: Vec<(PeerId, Instant, Instant)>,
     last_beacon_dial: Instant,
     services: Services,
     socks: Option<Proxy>,
@@ -218,6 +236,9 @@ impl Net {
             .serve_udp(udp, MTU, MAX_UDP_SESSIONS, |_| true)
             .map_err(|e| io::Error::other(format!("{e:?}")))?;
         let udp_port = udp_addr.port();
+        // The open mesh admits anybody as a neighbour, over several hops too; what a session may
+        // do is decided by the contact rules, not by how it arrived.
+        app.easy_mut().node_mut().accept_routed(|_| true);
         fs::write(dir.join(CONF), format!("tcp={tcp_port}\nudp={udp_port}\n"))?;
         let known = fs::read_to_string(dir.join(KNOWN))
             .unwrap_or_default()
@@ -274,8 +295,11 @@ impl Net {
             reports: Vec::new(),
             answered: Vec::new(),
             beacons,
-            radio: Radio::new(Box::new(move || radio::find(want_radio.as_deref()))),
+            radios: vec![Radio::new(Box::new(move || {
+                radio::find(want_radio.as_deref())
+            }))],
             heard: Vec::new(),
+            contact_routes: Vec::new(),
             last_beacon_dial: Instant::now() - BEACON_DIAL_EVERY,
             services: Services::load(dir),
             socks: None,
@@ -345,6 +369,7 @@ impl Net {
                 .node_mut()
                 .accept_tcp(stream, |_| true, HANDSHAKE_TIMEOUT);
         }
+        self.contact_route_step(app);
         self.beacon_step(app);
         self.radio_step(app);
         self.book_step(app);
@@ -397,25 +422,121 @@ impl Net {
 
     /// Replaces the way a dongle is found (tests).
     pub fn set_radio_finder(&mut self, find: Box<dyn FnMut() -> Option<radio::Port> + Send>) {
-        self.radio = Radio::new(find);
+        self.radios[0] = Radio::new(find);
+    }
+
+    /// Adds a radio next to the others (a BLE adapter of the platform); links of different
+    /// radios to different neighbours work at the same time, and a neighbour that has a worse
+    /// link than `kind` is taken over by this one once it is up and authenticated.
+    pub fn add_radio_finder(
+        &mut self,
+        kind: LinkKind,
+        mut find: Box<dyn FnMut() -> Option<radio::Port> + Send>,
+    ) {
+        if self.radios.iter().filter(|r| !r.is_connection()).count() < MAX_RADIOS {
+            // A small frame (BLE with the default ATT payload) is cut into pieces.
+            let find = Box::new(move || find().map(im_radio::split::wrap));
+            self.radios.push(Radio::new(find).of_kind(kind));
+        }
+    }
+
+    /// Takes a connection of a carrier that the platform runs (a BLE GATT connection) as one more
+    /// radio. The node and the neighbour exchange beacons over it, then the handshake binds the
+    /// link to the neighbour that answered. `false` when too many connections are open.
+    pub fn attach_connection(&mut self, kind: LinkKind, port: radio::Port) -> bool {
+        let open = self.radios.iter().filter(|r| r.is_connection()).count();
+        if open >= MAX_CONNECTIONS {
+            return false;
+        }
+        self.radios
+            .push(Radio::connection(im_radio::split::wrap(port), kind));
+        true
+    }
+
+    /// Takes a stream of a direct IP carrier (Wi-Fi Aware) that the platform made on its own
+    /// network. The handshake runs here; the neighbour is whoever answers, as for any dial.
+    pub fn attach_direct(
+        &mut self,
+        app: &mut App,
+        stream: std::net::TcpStream,
+        initiator: bool,
+    ) -> Result<PeerId, im_app::Error> {
+        let node = app.easy_mut().node_mut();
+        if initiator {
+            node.connect_direct(stream, None, DIRECT_HANDSHAKE)
+        } else {
+            node.accept_direct(stream, |_| true, DIRECT_HANDSHAKE)
+        }
+    }
+
+    /// A contact that is not connected but has a route is asked for a session over the mesh, so
+    /// that it shows as online and chats reach it. The side with the lower identifier asks first,
+    /// the other one after a pause, so two calls do not cross.
+    fn contact_route_step(&mut self, app: &mut App) {
+        let known = app.easy().known_peers();
+        let node = app.easy_mut().node_mut();
+        let me = node.peer_id();
+        let connected: Vec<PeerId> = node.peers().collect();
+        self.contact_routes
+            .retain(|(p, ..)| known.contains(p) && !connected.contains(p));
+        let mut asked = 0;
+        for peer in known {
+            if connected.contains(&peer) || !node.has_route(&Node::dest_of(&peer)) {
+                self.contact_routes
+                    .retain(|(p, ..)| *p != peer || connected.contains(p));
+                continue;
+            }
+            let now = Instant::now();
+            let Some(entry) = self.contact_routes.iter_mut().find(|(p, ..)| *p == peer) else {
+                if self.contact_routes.len() < CONTACT_ROUTES_KEPT {
+                    // A route that just appeared is asked for after a few seconds.
+                    self.contact_routes.push((
+                        peer,
+                        now - CONTACT_ROUTE_EVERY + CONTACT_ROUTE_FIRST,
+                        now,
+                    ));
+                }
+                continue;
+            };
+            let waited = entry.2.elapsed() >= CONTACT_ROUTE_YIELD;
+            if asked >= CONTACT_ROUTES_PER_STEP
+                || entry.1.elapsed() < CONTACT_ROUTE_EVERY
+                || !(me.as_bytes() < peer.as_bytes() || waited)
+            {
+                continue;
+            }
+            entry.1 = now;
+            asked += 1;
+            let _ = node.connect_routed(Node::dest_of(&peer), Some(peer));
+        }
     }
 
     /// Announces this node on the radio and opens a link to a node heard there.
     fn radio_step(&mut self, app: &mut App) {
+        self.radios.retain(|r| !r.spent());
         let node = app.easy_mut().node_mut();
         let me = node.peer_id();
-        let peers: Vec<PeerId> = node.peers().collect();
-        let (result, peer) = match self.radio.step(me, |p| peers.contains(&p)) {
-            None => return,
-            Some(radio::Action::Connect(port, peer)) => {
-                (node.connect_radio(port, peer, radio::HANDSHAKE), peer)
+        let kinds: Vec<(PeerId, LinkKind)> = node
+            .peers()
+            .filter_map(|p| node.link_kind(p).map(|k| (p, k)))
+            .collect();
+        for radio in &mut self.radios {
+            let rank = radio.rank();
+            let action = radio.step(me, |p| {
+                kinds.iter().any(|(q, k)| *q == p && k.rank() <= rank)
+            });
+            let (result, peer) = match action {
+                None => continue,
+                Some(radio::Action::Connect(port, peer)) => {
+                    (node.connect_radio(port, peer, radio::HANDSHAKE), peer)
+                }
+                Some(radio::Action::Accept(port, peer)) => {
+                    (node.accept_radio(port, peer, radio::HANDSHAKE), peer)
+                }
+            };
+            if result.is_err() {
+                radio.failed(peer);
             }
-            Some(radio::Action::Accept(port, peer)) => {
-                (node.accept_radio(port, peer, radio::HANDSHAKE), peer)
-            }
-        };
-        if result.is_err() {
-            self.radio.failed(peer);
         }
     }
 

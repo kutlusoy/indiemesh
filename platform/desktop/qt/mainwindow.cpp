@@ -35,8 +35,10 @@
 #include <QDateTime>
 #include <QMenu>
 #include <QGuiApplication>
+#include <QScreen>
 #include <QStyleHints>
 #include <QShortcut>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QSystemTrayIcon>
 #include <QThread>
@@ -109,6 +111,18 @@ QFrame *tile(std::initializer_list<QWidget *> items) {
     return frame;
 }
 
+// The content in the middle of a wide window, no wider than a page of text is comfortable.
+QWidget *centered(QWidget *inner, int maxWidth) {
+    inner->setMaximumWidth(maxWidth);
+    auto *outer = new QWidget;
+    auto *layout = new QHBoxLayout(outer);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addStretch(1);
+    layout->addWidget(inner, 100);
+    layout->addStretch(1);
+    return outer;
+}
+
 QWidget *column(std::initializer_list<QWidget *> items) {
     auto *w = new QWidget;
     auto *layout = new QVBoxLayout(w);
@@ -116,7 +130,15 @@ QWidget *column(std::initializer_list<QWidget *> items) {
     layout->setSpacing(12);
     for (QWidget *item : items) addItem(layout, item);
     layout->addStretch();
-    return w;
+    // A page taller than the window scrolls; nothing is out of reach.
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    scroll->setWidget(centered(w, 640));
+    scroll->widget()->setAutoFillBackground(false);
+    return scroll;
 }
 
 bool dark(const QWidget *w) { return w->palette().window().color().lightness() < 128; }
@@ -134,16 +156,24 @@ QString sheet(bool night) {
                   onAccent = night ? "#1b1c1f" : "#ffffff";
     return QStringLiteral(
         "QMainWindow, QDialog, QStackedWidget, QWidget#page { background: %1; }"
+        "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }"
+        "QScrollBar:vertical { background: transparent; width: 12px; margin: 2px; }"
+        "QScrollBar::handle:vertical { background: %5; border-radius: 4px; min-height: 40px; }"
+        "QScrollBar::handle:vertical:hover { background: %4; }"
+        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
+        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
         "QWidget { color: %3; font-size: 14px; }"
         "QLabel[muted=true] { color: %4; }"
         "QLabel[pill=true] { background: %2; border: 1px solid %5; border-radius: 14px; padding: 6px 14px; }"
         "QPushButton { background: %2; border: 1px solid %5; border-radius: 10px; padding: 9px 14px; }"
         "QPushButton:hover { border-color: %6; }"
         "QPushButton[primary=true] { background: %6; border-color: %6; color: %7; font-weight: 600; }"
-        "QPushButton[nav=true] { background: transparent; border: none; border-radius: 0; padding: 12px; color: %4; }"
-        "QPushButton[nav=true]:checked { color: %6; font-weight: 600; border-top: 3px solid %6; }"
+        "QPushButton[nav=true] { background: transparent; border: none; border-radius: 10px; padding: 10px 14px; text-align: left; color: %4; }"
+        "QPushButton[nav=true]:hover { background: %5; }"
+        "QPushButton[nav=true]:checked { color: %6; font-weight: 600; background: %5; }"
         "QLineEdit, QPlainTextEdit, QTextEdit { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
         "QComboBox { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
+        "QComboBox::drop-down { border: none; width: 24px; }"
         "QComboBox QAbstractItemView { background: %2; color: %3; border: 1px solid %5; selection-background-color: %5; selection-color: %3; outline: 0; }"
         "QListWidget { background: %2; border: 1px solid %5; border-radius: 12px; padding: 4px; outline: 0; }"
         "QListWidget::item { padding: 8px; border-radius: 8px; }"
@@ -152,7 +182,7 @@ QString sheet(bool night) {
         "QPushButton[ghost=true]:hover { color: %6; }"
         "QFrame[tile=true] { background: %2; border: 1px solid %5; border-radius: 14px; }"
         "QFrame[tile=true] QLabel, QFrame[tile=true] QWidget#plain { background: transparent; border: none; }"
-        "QFrame[bar=true] { background: %2; border-top: 1px solid %5; }")
+        "QFrame[bar=true] { background: %2; border-right: 1px solid %5; }")
         .arg(bg, card, text, muted, line, accent, onAccent);
 }
 
@@ -209,7 +239,23 @@ QString svcUnescape(const QString &text) {
 MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     : client_(dataDir), strings_(lang) {
     setWindowTitle(QStringLiteral("IndieMesh"));
-    resize(460, 680);
+    setMinimumSize(640, 480);
+    // First start: 4:3 landscape, three quarters of the screen height and never wider than the
+    // screen allows; after that the window comes back as the user left it.
+    {
+        QSettings settings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh"));
+        const QByteArray saved = settings.value(QStringLiteral("window")).toByteArray();
+        if (saved.isEmpty() || !restoreGeometry(saved)) {
+            const QRect area = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry() : QRect(0, 0, 1280, 800);
+            int h = std::max(480, area.height() * 3 / 4);
+            int w = h * 4 / 3;
+            if (w > area.width() * 9 / 10) {
+                w = area.width() * 9 / 10;
+                h = std::min(h, std::max(480, w * 3 / 4));
+            }
+            resize(std::max(640, w), h);
+        }
+    }
     applyTheme();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     // With the choice "like the system" the look follows the system while the program runs.
@@ -226,14 +272,22 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildSettings());
     stack_->addWidget(buildRooms());
     stack_->addWidget(buildOffers());
-    for (QLabel *l : {relayHint_, offersIntro_, internetHint_, programsHint_, offersNote_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, nickLabel_, languageLabel_, themeLabel_, styleLabel_})
+    for (QLabel *l : {relayHint_, offersIntro_, internetHint_, programsHint_, offersNote_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, svcHint_, dynHint_, pubHint_, updHint_, ownHint_, nickLabel_, languageLabel_, themeLabel_, styleLabel_})
         l->setProperty("muted", true);
     // One main action per page, back and later are quiet.
     for (QPushButton *b : {start_, addConfirm_, restoreConfirm_, backupDone_, nickSave_, roomCreate_, roomJoin_, contactChat_, limitsSave_})
         b->setProperty("primary", true);
     for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, offersBack_, backupLater_})
         b->setProperty("ghost", true);
-    for (QLabel *l : {nearbyTitle_, contactAddress_, contactState_, roomInfo_, restoreError_, addError_})
+    // The way back sits at the top left of its page, where it is expected.
+    for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, offersBack_}) {
+        QFont f = b->font();
+        f.setBold(true);
+        b->setFont(f);
+        b->setCursor(Qt::PointingHandCursor);
+        if (auto *l = qobject_cast<QVBoxLayout *>(b->parentWidget()->layout())) l->setAlignment(b, Qt::AlignLeft);
+    }
+    for (QLabel *l : {nearbyTitle_, populationTitle_, contactAddress_, contactState_, roomInfo_, restoreError_, addError_})
         l->setProperty("muted", true);
     background_->setChecked(background::autostart());
     setupTray();
@@ -408,9 +462,15 @@ QWidget *MainWindow::buildHome() {
     actions->addWidget(roomsButton_, 1);
     pl2->addLayout(actions);
     auto *me = new QWidget;
-    auto *ml = new QVBoxLayout(me);
-    ml->setContentsMargins(20, 20, 20, 12);
+    auto *mine = new QHBoxLayout(me);
+    mine->setContentsMargins(20, 20, 20, 12);
+    mine->setSpacing(16);
+    auto *meLeft = new QVBoxLayout;
+    auto *ml = new QVBoxLayout;
     ml->setSpacing(10);
+    meLeft->setSpacing(10);
+    mine->addLayout(meLeft, 1);
+    mine->addLayout(ml, 1);
     qr_->setAlignment(Qt::AlignCenter);
     addressValue_->setAlignment(Qt::AlignCenter);
     myName_->setAlignment(Qt::AlignCenter);
@@ -425,43 +485,46 @@ QWidget *MainWindow::buildHome() {
         stats->addWidget(tile({statNames_[i], statValues_[i]}), i / 2, i % 2);
     }
     ml->addLayout(stats);
+    ml->addStretch();
+    ml->addWidget(settings_);
     auto *shareRow = new QWidget;
     shareRow->setObjectName(QStringLiteral("plain"));
     auto *share = new QHBoxLayout(shareRow);
     share->setContentsMargins(0, 0, 0, 0);
     share->addWidget(copy_);
     share->addWidget(pair_);
-    ml->addWidget(tile({qr_, pairHint_, addressLabel_, addressValue_, myName_, shareRow}));
-    ml->addStretch();
-    ml->addWidget(settings_);
+    meLeft->addWidget(tile({qr_, pairHint_, addressLabel_, addressValue_, myName_, shareRow}));
+    meLeft->addStretch();
     tabs_ = new QStackedWidget;
-    tabs_->addWidget(chats);
-    tabs_->addWidget(people);
-    tabs_->addWidget(me);
+    tabs_->addWidget(centered(chats, 820));
+    tabs_->addWidget(centered(people, 820));
+    tabs_->addWidget(centered(me, 900));
     navChats_ = new QPushButton;
     navPeople_ = new QPushButton;
     navMe_ = new QPushButton;
     auto *bar = new QFrame;
     bar->setProperty("bar", true);
-    auto *bl = new QHBoxLayout(bar);
-    bl->setContentsMargins(0, 0, 0, 0);
-    bl->setSpacing(0);
+    auto *bl = new QVBoxLayout(bar);
+    bl->setContentsMargins(12, 16, 12, 16);
+    bl->setSpacing(4);
+    bar->setFixedWidth(190);
     for (QPushButton *b : {navChats_, navPeople_, navMe_}) {
         b->setProperty("nav", true);
         b->setCheckable(true);
         b->setCursor(Qt::PointingHandCursor);
         bl->addWidget(b);
     }
+    bl->addStretch();
     connect(navChats_, &QPushButton::clicked, this, [this] { selectTab(0); });
     connect(navPeople_, &QPushButton::clicked, this, [this] { selectTab(1); });
     connect(navMe_, &QPushButton::clicked, this, [this] { selectTab(2); });
     auto *page = new QWidget;
     page->setObjectName(QStringLiteral("page"));
-    auto *pl = new QVBoxLayout(page);
+    auto *pl = new QHBoxLayout(page);
     pl->setContentsMargins(0, 0, 0, 0);
     pl->setSpacing(0);
-    pl->addWidget(tabs_, 1);
     pl->addWidget(bar);
+    pl->addWidget(tabs_, 1);
     selectTab(0);
     return page;
 }
@@ -547,7 +610,7 @@ QWidget *MainWindow::buildAdd() {
     });
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     addTitle_ = label(true);
-    return column({addTitle_, tile({nearbyTitle_, nearbyList_}), tile({addAddress_, addName_, addMessage_, addIpHint_}), addError_, addConfirm_, addBack_});
+    return column({addBack_, addTitle_, tile({nearbyTitle_, nearbyList_}), tile({addAddress_, addName_, addMessage_, addIpHint_}), addError_, addConfirm_});
 }
 
 QWidget *MainWindow::buildRooms() {
@@ -609,8 +672,8 @@ QWidget *MainWindow::buildRooms() {
         refreshRooms();
     });
     connect(roomsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({roomsTitle_, tile({roomsList_, roomsOpen_}), tile({roomsNewTitle_, roomName_, roomHours_, roomHoursHint_, roomCreate_, roomInfo_}),
-                   tile({roomsJoinTitle_, roomInvite_, roomJoin_}), roomsBack_});
+    return column({roomsBack_, roomsTitle_, tile({roomsList_, roomsOpen_}), tile({roomsNewTitle_, roomName_, roomHours_, roomHoursHint_, roomCreate_, roomInfo_}),
+                   tile({roomsJoinTitle_, roomInvite_, roomJoin_})});
 }
 
 // The provider learns this device's public address from the request itself, so a plain GET is enough.
@@ -679,6 +742,16 @@ QWidget *MainWindow::buildContact() {
     contactName_ = label(true);
     contactShort_ = label();
     contactShort_->setProperty("muted", true);
+    populationTitle_ = label();
+    populationList_ = new QListWidget;
+    populationList_->setMaximumHeight(120);
+    connect(populationList_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        if (!(item->flags() & Qt::ItemIsEnabled)) return;
+        add_->click();
+        addAddress_->setText(item->data(Qt::UserRole).toString());
+        const QString nick = item->data(Qt::UserRole + 1).toString();
+        if (!nick.contains(QLatin1String(".."))) addName_->setText(nick);
+    });
     contactAddress_ = label();
     contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     contactState_ = label();
@@ -766,7 +839,8 @@ QWidget *MainWindow::buildContact() {
         moreLayout->addWidget(w);
     contactMorePanel_->setVisible(false);
     connect(contactMore_, &QPushButton::clicked, this, [this] { contactMorePanel_->setVisible(!contactMorePanel_->isVisible()); });
-    return column({tile({contactName_, contactShort_, contactAddress_, contactState_}), tile({contactChat_, contactFavourite_, contactMore_, contactMorePanel_}), contactBack_});
+    populationTile_ = tile({populationTitle_, populationList_});
+    return column({contactBack_, tile({contactName_, contactShort_, contactAddress_, contactState_}), populationTile_, tile({contactChat_, contactFavourite_, contactMore_, contactMorePanel_})});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -874,7 +948,7 @@ QWidget *MainWindow::buildRestore() {
     });
     connect(restoreConfirm_, &QPushButton::clicked, this, [this] { restoreAccount(); });
     connect(restoreBack_, &QPushButton::clicked, this, [this] { showPage(Welcome); });
-    return column({restoreTitle_, tile({restoreCode_, restoreFile_, restorePassword_}), restoreError_, restoreConfirm_, restoreBack_});
+    return column({restoreBack_, restoreTitle_, tile({restoreCode_, restoreFile_, restorePassword_}), restoreError_, restoreConfirm_});
 }
 
 QWidget *MainWindow::buildSettings() {
@@ -1184,7 +1258,7 @@ QWidget *MainWindow::buildSettings() {
         showPage(BackupPage);
     });
     expertTile_ = tile({expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, limitsReset_, svcPanel_, connectEdit_, connectButton_, linksBox_});
-    return column({settingsTitle_, tile({languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_}), tile({offersButton_, bridge_, background_, backgroundHint_}), tile({expert_, expertHint_}), expertTile_, tile({nickLabel_, nickEdit_, nickHint_, nickSave_}), settingsBackup_, versionLabel_, settingsBack_});
+    return column({settingsBack_, settingsTitle_, tile({languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_}), tile({offersButton_, bridge_, background_, backgroundHint_}), tile({expert_, expertHint_}), expertTile_, tile({nickLabel_, nickEdit_, nickHint_, nickSave_}), settingsBackup_, versionLabel_});
 }
 
 void MainWindow::applyTexts() {
@@ -1222,7 +1296,7 @@ void MainWindow::applyTexts() {
     addMessage_->setPlaceholderText(t("simple.add.message"));
     addConfirm_->setText(t("simple.home.add"));
     addIpHint_->setText(t("simple.add.ip.hint"));
-    addBack_->setText(t("simple.dialog.back"));
+    addBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     roomsTitle_->setText(t("simple.room.rooms"));
     roomsNewTitle_->setText(t("simple.room.new"));
     roomsJoinTitle_->setText(t("simple.room.join"));
@@ -1233,14 +1307,14 @@ void MainWindow::applyTexts() {
     roomCreate_->setText(t("simple.room.new"));
     roomJoin_->setText(t("simple.room.join"));
     roomsOpen_->setText(t("simple.chat.open"));
-    roomsBack_->setText(t("simple.dialog.back"));
+    roomsBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     for (ChatWindow *w : roomWindows_) w->applyTexts();
     contactChat_->setText(t("simple.chat.open"));
     contactRename_->setText(t("simple.contact.rename"));
     for (ChatWindow *w : chats_) w->applyTexts();
     contactBlock_->setText(t("simple.contact.block"));
     contactRemove_->setText(t("simple.contact.remove"));
-    contactBack_->setText(t("simple.dialog.back"));
+    contactBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     backupTitle_->setText(t("simple.backup.title"));
     backupBody_->setText(t("simple.backup.body") + QStringLiteral("\n\n") + t("simple.backup.warn"));
     backupCopy_->setText(t("simple.home.copy"));
@@ -1257,7 +1331,7 @@ void MainWindow::applyTexts() {
     restoreTitle_->setText(t("simple.restore.title"));
     restoreCode_->setPlaceholderText(t("simple.restore.code"));
     restoreConfirm_->setText(t("simple.restore.start"));
-    restoreBack_->setText(t("simple.dialog.back"));
+    restoreBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     settingsTitle_->setText(t("simple.settings.title"));
     settingsBackup_->setText(t("simple.backup.title"));
     offersButton_->setText(t("simple.offers.title"));
@@ -1272,7 +1346,7 @@ void MainWindow::applyTexts() {
     programsTitle_->setText(t("simple.offers.programs"));
     programsHint_->setText(t("simple.offers.programs.hint"));
     offersNote_->setText(t("simple.offers.pc"));
-    offersBack_->setText(t("simple.dialog.back"));
+    offersBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
     background_->setToolTip(t("simple.settings.background.hint"));
@@ -1281,6 +1355,7 @@ void MainWindow::applyTexts() {
     if (trayOpen_) trayOpen_->setText(t("simple.tray.open"));
     if (trayQuit_) trayQuit_->setText(t("simple.tray.quit"));
     nearbyTitle_->setText(t("simple.add.nearby"));
+    populationTitle_->setText(t("simple.contact.population"));
     addTitle_->setText(t("simple.home.add"));
     languageLabel_->setText(t("simple.settings.language"));
     themeLabel_->setText(t("simple.settings.theme"));
@@ -1369,7 +1444,7 @@ void MainWindow::applyTexts() {
     linksSig_.clear();
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
-    settingsBack_->setText(t("simple.dialog.back"));
+    settingsBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     nickLabel_->setText(t("simple.settings.nick"));
     nickEdit_->setPlaceholderText(t("simple.settings.nick"));
     nickHint_->setText(t("simple.settings.nick.hint"));
@@ -1836,6 +1911,14 @@ void MainWindow::openContact(int row) {
         updBusy_ = false;
     }
     contactAddress_->setText(c.address);
+    populationList_->clear();
+    for (const QString &entry : client_.population(c.address)) {
+        auto *item = new QListWidgetItem(entry.section(QLatin1Char('\t'), 1));
+        item->setData(Qt::UserRole, entry.section(QLatin1Char('\t'), 0, 0));
+        item->setData(Qt::UserRole + 1, entry.section(QLatin1Char('\t'), 1).section(QLatin1Char('@'), 0, 0));
+        populationList_->addItem(item);
+    }
+    populationTile_->setVisible(populationList_->count() > 0);
     contactState_->setText(contactState(c));
     contactBlock_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.unblock") : QStringLiteral("simple.contact.block")));
     showPage(ContactPage);
@@ -1879,10 +1962,12 @@ bool MainWindow::hidesToTray() const {
 
 void MainWindow::closeEvent(QCloseEvent *event) {
     if (hidesToTray()) {
+        QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).setValue(QStringLiteral("window"), saveGeometry());
         hide();
         event->ignore();
         return;
     }
+    QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).setValue(QStringLiteral("window"), saveGeometry());
     event->accept();
     QApplication::quit();
 }
@@ -2014,7 +2099,7 @@ QWidget *MainWindow::buildOffers() {
     programsLayout->addWidget(programsTitle_);
     programsLayout->addWidget(programsHint_);
     programsLayout->addWidget(programsRows_);
-    return column({offersTitle_, offersIntro_, tile({relay_, relayHint_}), tile({internetTile_}), tile({proxyTile_}), tile({programsTile_}), offersNote_, offersBack_});
+    return column({offersBack_, offersTitle_, offersIntro_, tile({relay_, relayHint_}), tile({internetTile_}), tile({proxyTile_}), tile({programsTile_}), offersNote_});
 }
 
 // What this device can offer is asked each time the page opens; a phone offers only to relay.

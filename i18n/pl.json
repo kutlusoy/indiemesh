@@ -203,7 +203,7 @@
   "simple.service.paused_wifi": "Wstrzymano: brak Wi-Fi",
   "simple.service.paused_heat": "Wstrzymano: telefon jest zbyt gorący",
   "simple.settings.wifi": "Tylko przez Wi-Fi",
-  "simple.settings.wifi.hint": "Wstrzymuje przy danych komórkowych, żeby nic nie kosztowało. Sieć bez internetu, na przykład hotspot we wsi, nadal liczy się jako Wi-Fi.",
+  "simple.settings.wifi.hint": "Wstrzymuje się na danych mobilnych, żeby nic nie kosztowało. Przy włączonych połączeniach bezpośrednich wstrzymane są tylko połączenia z internetem, a osoby w pobliżu pozostają osiągalne. Sieć bez internetu, np. wiejski hotspot, liczy się jako Wi-Fi.",
   "simple.settings.awake": "Utrzymuj telefon w gotowości jako przekaźnik",
   "simple.settings.awake.hint": "Inni mogą dotrzeć do Ciebie przez ten telefon tylko wtedy, gdy działa jego procesor. Zużywa baterię. Tylko gdy przekazywanie jest włączone.",
   "expert.dyndns.title": "Dynamiczny DNS",
@@ -308,5 +308,16 @@
   "simple.caps.relay.hint": "Wiadomości do odległych osób mogą przechodzić przez ten kontakt.",
   "simple.caps.internet": "Udostępnić mi internet",
   "simple.caps.internet.hint": "Mój ruch do internetu może wychodzić przez ten kontakt.",
-  "expert.owner.tapcopy": "Dotknij sekretu, aby go skopiować."
+  "expert.owner.tapcopy": "Dotknij sekretu, aby go skopiować.",
+  "expert.nearby.title": "Połączenia bezpośrednie",
+  "expert.nearby.hint": "Znajduje osoby w pobliżu bez routera i internetu, przez Wi-Fi Aware i Bluetooth. Wymaga zgody na wyszukiwanie urządzeń w pobliżu. Zużywa baterię.",
+  "expert.nearby.switch": "Łącz z osobami w pobliżu",
+  "expert.nearby.ready": "gotowe",
+  "expert.nearby.idle": "czeka",
+  "expert.nearby.unsupported": "nieobsługiwane przez ten telefon",
+  "expert.nearby.off": "wyłączone w telefonie",
+  "expert.nearby.permission": "brak zgody",
+  "expert.nearby.failed": "nie uruchomiono",
+  "expert.nearby.advertise": "inni nie mogą cię znaleźć",
+  "simple.contact.population": "Osoby za tym kontaktem"
 }

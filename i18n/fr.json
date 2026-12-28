@@ -203,7 +203,7 @@
   "simple.service.paused_wifi": "En pause : pas de Wi-Fi",
   "simple.service.paused_heat": "En pause : le téléphone est trop chaud",
   "simple.settings.wifi": "Seulement en Wi-Fi",
-  "simple.settings.wifi.hint": "Se met en pause sur les données mobiles pour ne rien coûter. Un réseau sans internet, comme le point d'accès d'un village, compte toujours comme Wi-Fi.",
+  "simple.settings.wifi.hint": "Se met en pause sur les données mobiles pour ne rien coûter. Avec les connexions directes activées, seules les connexions vers internet sont suspendues et les personnes proches restent joignables. Un réseau sans internet, comme un hotspot de village, compte comme Wi-Fi.",
   "simple.settings.awake": "Garder le téléphone éveillé comme relais",
   "simple.settings.awake.hint": "Les autres ne peuvent vous joindre par ce téléphone que tant que son processeur tourne. Cela consomme de la batterie. Seulement si le relais est activé.",
   "expert.dyndns.title": "DNS dynamique",
@@ -308,5 +308,16 @@
   "simple.caps.relay.hint": "Les messages vers des personnes éloignées peuvent passer par ce contact.",
   "simple.caps.internet": "M'ouvrir l'accès à internet",
   "simple.caps.internet.hint": "Mon trafic vers internet peut sortir par ce contact.",
-  "expert.owner.tapcopy": "Touchez le secret pour le copier."
+  "expert.owner.tapcopy": "Touchez le secret pour le copier.",
+  "expert.nearby.title": "Connexions directes",
+  "expert.nearby.hint": "Trouve les personnes proches sans routeur ni internet, par Wi-Fi Aware et Bluetooth. Demande l'autorisation de trouver les appareils proches. Consomme de la batterie.",
+  "expert.nearby.switch": "Se connecter aux personnes proches",
+  "expert.nearby.ready": "prêt",
+  "expert.nearby.idle": "en attente",
+  "expert.nearby.unsupported": "non pris en charge par ce téléphone",
+  "expert.nearby.off": "désactivé dans le téléphone",
+  "expert.nearby.permission": "autorisation manquante",
+  "expert.nearby.failed": "n'a pas démarré",
+  "expert.nearby.advertise": "les autres ne peuvent pas vous trouver",
+  "simple.contact.population": "Personnes derrière ce contact"
 }

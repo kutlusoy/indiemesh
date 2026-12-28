@@ -201,9 +201,17 @@ Note ControlClient::setNick(const QString &nick) const {
 }
 
 QStringList ControlClient::nearby() const {
+    return listOf({QStringLiteral("nearby")});
+}
+
+QStringList ControlClient::population(const QString &address) const {
+    return listOf({QStringLiteral("population"), address});
+}
+
+QStringList ControlClient::listOf(const QStringList &command) const {
     QStringList out;
     QString answer;
-    if (!request({QStringLiteral("nearby")}, &answer)) return out;
+    if (!request(command, &answer)) return out;
     const QStringList lines = answer.split(QLatin1Char('\n'));
     for (const QString &line : lines) {
         const QStringList f = line.split(QLatin1Char('\t'));

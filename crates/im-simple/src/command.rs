@@ -347,6 +347,17 @@ pub fn run(
             }
             out
         }
+        ("population", [address]) => {
+            let mut out = String::from("ok\n");
+            for (person, name) in app.easy().population(address) {
+                let name = name.replace(['\t', '\n', '\r'], " ");
+                out.push_str(&format!(
+                    "nearby\t{}\t{name}\n",
+                    crate::model::address_text(&person)
+                ));
+            }
+            out
+        }
         ("links", []) => {
             let mut out = String::from("ok\n");
             for link in net.links() {
@@ -356,6 +367,10 @@ pub fn run(
                 ));
             }
             out
+        }
+        ("local-only", [on]) => {
+            app.easy_mut().node_mut().set_local_only(*on == "1");
+            "ok\tsimple.done\n".to_owned()
         }
         ("link-enable", [target, on]) => {
             if net.link_enable(target, *on == "1") {

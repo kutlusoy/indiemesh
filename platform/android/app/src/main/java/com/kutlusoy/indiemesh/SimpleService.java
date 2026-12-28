@@ -99,6 +99,7 @@ public final class SimpleService extends Service {
 
     private long lastDynDns;
     private boolean lowBattery;
+    private boolean localOnly;
     private boolean hot;
     private String why = "simple.service.paused_battery";
     private PowerManager.WakeLock awake;
@@ -108,7 +109,13 @@ public final class SimpleService extends Service {
         SimpleHost host = SimpleHost.get();
         android.content.SharedPreferences prefs = getSharedPreferences("simple", MODE_PRIVATE);
         boolean wifiOnly = prefs.getBoolean("wifi_only", false) && onMobileData();
-        if (wifiOnly) {
+        // With direct links on, only the links to the internet stop; people nearby stay reachable.
+        boolean spare = wifiOnly && prefs.getBoolean("nearby", false);
+        if (spare != localOnly && host.running()) {
+            SimpleHost.Answer done = host.ask("local-only", spare ? "1" : "0");
+            if (done != null && done.ok) localOnly = spare;
+        }
+        if (wifiOnly && !spare) {
             why = "simple.service.paused_wifi";
             host.setBatteryPaused(true);
             return;

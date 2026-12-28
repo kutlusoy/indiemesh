@@ -1558,6 +1558,32 @@ public final class SimpleActivity extends Activity {
         address.setTextSize(13);
         address.setTextColor(muted());
         address.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout behind = section(page);
+        behind.setVisibility(View.GONE);
+        ask(() -> SimpleHost.get().ask("population", contactAddress), answer -> {
+            if (answer == null || screen != Screen.CONTACT) return;
+            for (String[] line : answer.lines) {
+                if (line.length < 3 || !line[0].equals("nearby")) continue;
+                if (behind.getVisibility() == View.GONE) {
+                    behind.setVisibility(View.VISIBLE);
+                    tileTitle(behind, t("simple.contact.population"));
+                }
+                String who = line[1];
+                String nick = line[2].contains("@") ? line[2].substring(0, line[2].indexOf('@')) : who;
+                button(behind, line[2], v -> {
+                    java.util.Map<String, String> info = new java.util.HashMap<>();
+                    info.put("name", nick);
+                    info.put("address", who);
+                    new AlertDialog.Builder(this).setMessage(SimpleText.get(this, "simple.add.confirm", info))
+                        .setPositiveButton(t("simple.home.add"), (d, w) ->
+                            ask(() -> SimpleHost.get().ask("add", who, nick), added -> {
+                                note(added);
+                                if (added != null && added.ok) show(Screen.HOME);
+                            }))
+                        .setNegativeButton(t("simple.dialog.back"), null).show();
+                });
+            }
+        });
         LinearLayout actions = section(page);
         style(button(actions, t("simple.chat.open"), v -> {
             chatRoom = false;
@@ -2417,6 +2443,8 @@ public final class SimpleActivity extends Activity {
         network.setTypeface(android.graphics.Typeface.MONOSPACE);
         network.setTextSize(12);
 
+        nearbySection(tile(page, "expert.nearby.title", "expert.nearby.hint"));
+
         LinearLayout by = tile(page, "expert.connect.title", "expert.connect.hint");
         EditText connect = field(by, t("expert.connect"), false);
         style(button(by, t("expert.run"), v -> {
@@ -2529,6 +2557,35 @@ public final class SimpleActivity extends Activity {
             }
             network.setText(out.toString());
         });
+    }
+
+    /** Direct links without a router: one switch, and why a carrier is not running. */
+    private void nearbySection(LinearLayout tile) {
+        android.widget.Switch on = check(tile, t("expert.nearby.switch"));
+        on.setChecked(Nearby.enabled(this));
+        TextView status = text(tile, "");
+        status.setTextSize(12);
+        Runnable refresh = () -> {
+            Nearby nearby = Nearby.get(this);
+            status.setText("Wi-Fi Aware: " + t("expert.nearby." + nearby.awareStatus())
+                    + "\nBluetooth: " + t("expert.nearby." + nearby.bleStatus()));
+        };
+        refresh.run();
+        on.setOnCheckedChangeListener((b, enabled) -> {
+            if (enabled && android.os.Build.VERSION.SDK_INT >= 23) {
+                String[] missing = Nearby.missing(this);
+                if (missing.length > 0) requestPermissions(missing, 8);
+            }
+            Nearby.setEnabled(this, enabled);
+            status.postDelayed(refresh, 1500);
+        });
+    }
+
+    @Override
+    public void onRequestPermissionsResult(int code, String[] permissions, int[] results) {
+        super.onRequestPermissionsResult(code, permissions, results);
+        // The carriers start again with the permissions they now have.
+        if (code == 8) Nearby.get(this).apply(SimpleHost.get().running());
     }
 
     /** True while the tiles of the expert page are built: their headings are smaller. */

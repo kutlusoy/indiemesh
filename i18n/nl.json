@@ -203,7 +203,7 @@
   "simple.service.paused_wifi": "Gepauzeerd: geen wifi",
   "simple.service.paused_heat": "Gepauzeerd: de telefoon is te heet",
   "simple.settings.wifi": "Alleen via wifi",
-  "simple.settings.wifi.hint": "Pauzeert op mobiele data, zodat het niets kost. Een netwerk zonder internet, zoals een dorpshotspot, telt nog steeds als wifi.",
+  "simple.settings.wifi.hint": "Pauzeert op mobiele data zodat het niets kost. Met directe verbindingen aan pauzeren alleen de verbindingen met internet en blijven mensen in de buurt bereikbaar. Een netwerk zonder internet, zoals een dorpshotspot, telt als wifi.",
   "simple.settings.awake": "Telefoon wakker houden als relay",
   "simple.settings.awake.hint": "Anderen bereiken je via deze telefoon alleen zolang de processor draait. Kost batterij. Alleen als doorgeven aan staat.",
   "expert.dyndns.title": "Dynamische DNS",
@@ -308,5 +308,16 @@
   "simple.caps.relay.hint": "Berichten naar mensen ver weg mogen via dit contact lopen.",
   "simple.caps.internet": "Internet voor mij openen",
   "simple.caps.internet.hint": "Mijn verkeer naar internet mag via dit contact naar buiten.",
-  "expert.owner.tapcopy": "Tik op het geheim om het te kopiëren."
+  "expert.owner.tapcopy": "Tik op het geheim om het te kopiëren.",
+  "expert.nearby.title": "Directe verbindingen",
+  "expert.nearby.hint": "Vindt mensen in de buurt zonder router of internet, via Wi-Fi Aware en Bluetooth. Heeft toestemming nodig om apparaten in de buurt te vinden. Kost batterij.",
+  "expert.nearby.switch": "Verbinden met mensen in de buurt",
+  "expert.nearby.ready": "klaar",
+  "expert.nearby.idle": "wacht",
+  "expert.nearby.unsupported": "niet ondersteund door deze telefoon",
+  "expert.nearby.off": "uitgeschakeld in de telefoon",
+  "expert.nearby.permission": "toestemming ontbreekt",
+  "expert.nearby.failed": "niet gestart",
+  "expert.nearby.advertise": "anderen kunnen je niet vinden",
+  "simple.contact.population": "Mensen achter dit contact"
 }

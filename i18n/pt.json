@@ -203,7 +203,7 @@
   "simple.service.paused_wifi": "Em pausa: sem Wi-Fi",
   "simple.service.paused_heat": "Em pausa: o telemóvel está demasiado quente",
   "simple.settings.wifi": "Só com Wi-Fi",
-  "simple.settings.wifi.hint": "Fica em pausa com dados móveis para não custar nada. Uma rede sem internet, como o hotspot de uma aldeia, continua a contar como Wi-Fi.",
+  "simple.settings.wifi.hint": "Pausa com dados móveis para não custar nada. Com as ligações diretas ativas, só as ligações à internet ficam em pausa e as pessoas por perto continuam acessíveis. Uma rede sem internet, como um hotspot de aldeia, conta como Wi-Fi.",
   "simple.settings.awake": "Manter o telemóvel acordado como relay",
   "simple.settings.awake.hint": "Os outros só chegam a si através deste telemóvel enquanto o processador estiver a funcionar. Gasta bateria. Só com o reencaminhamento ligado.",
   "expert.dyndns.title": "DNS dinâmico",
@@ -308,5 +308,16 @@
   "simple.caps.relay.hint": "As mensagens para pessoas distantes podem passar por este contacto.",
   "simple.caps.internet": "Abrir-me o acesso à internet",
   "simple.caps.internet.hint": "O meu tráfego para a internet pode sair por este contacto.",
-  "expert.owner.tapcopy": "Toca no segredo para o copiar."
+  "expert.owner.tapcopy": "Toca no segredo para o copiar.",
+  "expert.nearby.title": "Ligações diretas",
+  "expert.nearby.hint": "Encontra pessoas por perto sem router nem internet, por Wi-Fi Aware e Bluetooth. Precisa de permissão para encontrar dispositivos próximos. Gasta bateria.",
+  "expert.nearby.switch": "Ligar a pessoas por perto",
+  "expert.nearby.ready": "pronto",
+  "expert.nearby.idle": "à espera",
+  "expert.nearby.unsupported": "não suportado por este telefone",
+  "expert.nearby.off": "desligado no telefone",
+  "expert.nearby.permission": "falta a permissão",
+  "expert.nearby.failed": "não iniciou",
+  "expert.nearby.advertise": "os outros não o conseguem encontrar",
+  "simple.contact.population": "Pessoas atrás deste contato"
 }

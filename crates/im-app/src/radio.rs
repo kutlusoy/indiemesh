@@ -30,6 +30,7 @@ pub struct RadioLink {
     session: Session,
     mtu: usize,
     cost: u16,
+    class: u8,
     /// Until the other side sent a record, a repeated first message is
     /// answered again: the reply may have been lost.
     repeat: Option<(Vec<u8>, [u8; SECOND_LEN])>,
@@ -51,6 +52,7 @@ impl RadioLink {
         }
         Ok(Self {
             cost: info.cost,
+            class: info.class,
             mtu,
             port,
             session,
@@ -188,6 +190,11 @@ impl RadioLink {
 
     pub fn cost(&self) -> u16 {
         self.cost
+    }
+
+    /// The class of the radio below (`im_radio::LORA`, `ESP_NOW`, `BLE`).
+    pub fn class(&self) -> u8 {
+        self.class
     }
 
     pub fn max_frame(&self) -> usize {

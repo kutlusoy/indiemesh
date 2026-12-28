@@ -207,7 +207,7 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_service_paused_wifi" formatted="false">Duraklatıldı: Wi-Fi yok</string>
     <string name="simple_service_paused_heat" formatted="false">Duraklatıldı: telefon çok sıcak</string>
     <string name="simple_settings_wifi" formatted="false">Yalnızca Wi-Fi\'de</string>
-    <string name="simple_settings_wifi_hint" formatted="false">Mobil veride duraklatılır, böylece ücret çıkmaz. Köy erişim noktası gibi internetsiz bir ağ yine de Wi-Fi sayılır.</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Hiçbir maliyeti olmasın diye mobil veride duraklar. Doğrudan bağlantılar açıkken yalnızca internet bağlantıları duraklar, yakındaki kişilere ulaşılabilir kalır. Köy hotspotu gibi internetsiz bir ağ Wi-Fi sayılır.</string>
     <string name="simple_settings_awake" formatted="false">Telefonu röle olarak uyanık tut</string>
     <string name="simple_settings_awake_hint" formatted="false">Başkaları size bu telefon üzerinden yalnızca işlemcisi çalışırken ulaşabilir. Pil harcar. Yalnızca aktarma açıkken.</string>
     <string name="expert_dyndns_title" formatted="false">Dinamik DNS</string>
@@ -313,4 +313,15 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="simple_caps_internet" formatted="false">İnterneti benim için aç</string>
     <string name="simple_caps_internet_hint" formatted="false">İnternete giden trafiğim bu kişi üzerinden çıkabilir.</string>
     <string name="expert_owner_tapcopy" formatted="false">Kopyalamak için sır üzerine dokunun.</string>
+    <string name="expert_nearby_title" formatted="false">Doğrudan bağlantılar</string>
+    <string name="expert_nearby_hint" formatted="false">Yönlendirici ve internet olmadan yakındaki kişileri Wi-Fi Aware ve Bluetooth ile bulur. Yakındaki cihazları bulma izni gerekir. Pil harcar.</string>
+    <string name="expert_nearby_switch" formatted="false">Yakındaki kişilere bağlan</string>
+    <string name="expert_nearby_ready" formatted="false">hazır</string>
+    <string name="expert_nearby_idle" formatted="false">bekliyor</string>
+    <string name="expert_nearby_unsupported" formatted="false">bu telefon desteklemiyor</string>
+    <string name="expert_nearby_off" formatted="false">telefonda kapalı</string>
+    <string name="expert_nearby_permission" formatted="false">izin eksik</string>
+    <string name="expert_nearby_failed" formatted="false">başlamadı</string>
+    <string name="expert_nearby_advertise" formatted="false">diğerleri sizi bulamaz</string>
+    <string name="simple_contact_population" formatted="false">Bu kişinin arkasındaki kişiler</string>
 </resources>

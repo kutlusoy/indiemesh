@@ -310,6 +310,77 @@ fn second_link() -> TcpLink {
 }
 
 #[test]
+fn a_direct_link_gives_way_to_the_shared_network_and_never_the_other_way() {
+    let (mut a, b) = pair();
+    let peer = b.peer_id();
+    assert_eq!(a.link_kind(peer), Some(LinkKind::Tcp));
+    // Nothing replaces a link of the same kind, and a worse one never replaces a better one.
+    a.direct_next = true;
+    let link = Link::Tcp(Box::new(second_link()));
+    assert!(matches!(
+        a.add_from(link, None, None),
+        Err(Error::DuplicatePeer)
+    ));
+    assert!(!a.direct_next);
+    assert_eq!(a.link_kind(peer), Some(LinkKind::Tcp));
+    // A session that started as direct is replaced by one in the shared network, once.
+    a.peers[0].direct = true;
+    assert_eq!(a.link_kind(peer), Some(LinkKind::Direct));
+    let link = Link::Tcp(Box::new(second_link()));
+    assert_eq!(a.add_from(link, None, None).unwrap(), peer);
+    assert_eq!(a.peers().count(), 1);
+    assert_eq!(a.link_kind(peer), Some(LinkKind::Tcp));
+    let link = Link::Tcp(Box::new(second_link()));
+    assert!(matches!(
+        a.add_from(link, None, None),
+        Err(Error::DuplicatePeer)
+    ));
+    drop(b);
+}
+
+#[test]
+fn link_kinds_are_ranked_lan_direct_ble_radio() {
+    let order = [
+        LinkKind::Tcp,
+        LinkKind::Direct,
+        LinkKind::Ble,
+        LinkKind::Radio,
+        LinkKind::Routed,
+    ];
+    assert!(order.windows(2).all(|w| w[0].rank() < w[1].rank()));
+    assert_eq!(LinkKind::Direct.as_str(), "direct");
+    assert_eq!(LinkKind::Ble.as_str(), "ble");
+}
+
+#[test]
+fn local_only_refuses_and_closes_internet_links_and_keeps_the_rest() {
+    let (mut a, b) = pair();
+    let peer = b.peer_id();
+    let public: SocketAddr = "93.184.216.34:47474".parse().unwrap();
+    let local: SocketAddr = "192.168.1.7:47474".parse().unwrap();
+    // A session from the own site stays.
+    a.remotes.insert(peer, local);
+    a.set_local_only(true);
+    assert!(a.local_only());
+    assert_eq!(a.peers().count(), 1);
+    // One that runs over a public address is closed.
+    a.remotes.insert(peer, public);
+    a.set_local_only(true);
+    assert_eq!(a.peers().count(), 0);
+    // A new link from a public address is refused, one without an address or from the site is not.
+    let link = Link::Tcp(Box::new(second_link()));
+    assert!(matches!(
+        a.add_from(link, None, Some(public)),
+        Err(Error::InternetOff)
+    ));
+    let link = Link::Tcp(Box::new(second_link()));
+    assert_eq!(a.add_from(link, None, Some(local)).unwrap(), peer);
+    a.set_local_only(false);
+    assert!(!a.local_only());
+    drop(b);
+}
+
+#[test]
 fn a_local_link_replaces_one_over_a_public_address() {
     let (mut a, b) = pair();
     let peer = b.peer_id();

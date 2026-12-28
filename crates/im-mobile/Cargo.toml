@@ -12,5 +12,7 @@ ffi = []
 [dependencies]
 im-core = { path = "../im-core" }
 im-simple = { path = "../im-simple" }
+im-app = { path = "../im-app" }
 im-desktop = { path = "../im-desktop" }
+im-radio = { path = "../im-radio" }
 zeroize = { version = "=1.9.2", default-features = false }

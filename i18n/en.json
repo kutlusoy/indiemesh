@@ -203,7 +203,7 @@
   "simple.service.paused_wifi": "Paused: no Wi-Fi",
   "simple.service.paused_heat": "Paused: the phone is too hot",
   "simple.settings.wifi": "Only on Wi-Fi",
-  "simple.settings.wifi.hint": "Pauses on mobile data so that it costs nothing. A network without internet, such as a village hotspot, still counts as Wi-Fi.",
+  "simple.settings.wifi.hint": "Pauses on mobile data so that it costs nothing. With direct links on, only the links to the internet pause and people nearby stay reachable. A network without internet, such as a village hotspot, still counts as Wi-Fi.",
   "simple.settings.awake": "Keep the phone awake as a relay",
   "simple.settings.awake.hint": "Others can only reach you through this phone while its processor runs. Costs battery. Only while relaying is on.",
   "expert.dyndns.title": "Dynamic DNS",
@@ -308,5 +308,16 @@
   "simple.caps.relay.hint": "Messages to people far away may travel through this contact.",
   "simple.caps.internet": "Open the internet for me",
   "simple.caps.internet.hint": "My traffic to the internet may leave through this contact.",
-  "expert.owner.tapcopy": "Tap the secret to copy it."
+  "expert.owner.tapcopy": "Tap the secret to copy it.",
+  "expert.nearby.title": "Direct links",
+  "expert.nearby.hint": "Find people next to you without a router or internet, over Wi-Fi Aware and Bluetooth. Needs permission to find nearby devices. Costs battery.",
+  "expert.nearby.switch": "Connect to people nearby",
+  "expert.nearby.ready": "ready",
+  "expert.nearby.idle": "waiting",
+  "expert.nearby.unsupported": "not supported by this phone",
+  "expert.nearby.off": "switched off in the phone",
+  "expert.nearby.permission": "permission missing",
+  "expert.nearby.failed": "did not start",
+  "expert.nearby.advertise": "cannot be found by others",
+  "simple.contact.population": "People behind this contact"
 }

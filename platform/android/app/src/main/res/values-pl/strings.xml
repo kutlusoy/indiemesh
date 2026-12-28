@@ -207,7 +207,7 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_service_paused_wifi" formatted="false">Wstrzymano: brak Wi-Fi</string>
     <string name="simple_service_paused_heat" formatted="false">Wstrzymano: telefon jest zbyt gorący</string>
     <string name="simple_settings_wifi" formatted="false">Tylko przez Wi-Fi</string>
-    <string name="simple_settings_wifi_hint" formatted="false">Wstrzymuje przy danych komórkowych, żeby nic nie kosztowało. Sieć bez internetu, na przykład hotspot we wsi, nadal liczy się jako Wi-Fi.</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Wstrzymuje się na danych mobilnych, żeby nic nie kosztowało. Przy włączonych połączeniach bezpośrednich wstrzymane są tylko połączenia z internetem, a osoby w pobliżu pozostają osiągalne. Sieć bez internetu, np. wiejski hotspot, liczy się jako Wi-Fi.</string>
     <string name="simple_settings_awake" formatted="false">Utrzymuj telefon w gotowości jako przekaźnik</string>
     <string name="simple_settings_awake_hint" formatted="false">Inni mogą dotrzeć do Ciebie przez ten telefon tylko wtedy, gdy działa jego procesor. Zużywa baterię. Tylko gdy przekazywanie jest włączone.</string>
     <string name="expert_dyndns_title" formatted="false">Dynamiczny DNS</string>
@@ -313,4 +313,15 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="simple_caps_internet" formatted="false">Udostępnić mi internet</string>
     <string name="simple_caps_internet_hint" formatted="false">Mój ruch do internetu może wychodzić przez ten kontakt.</string>
     <string name="expert_owner_tapcopy" formatted="false">Dotknij sekretu, aby go skopiować.</string>
+    <string name="expert_nearby_title" formatted="false">Połączenia bezpośrednie</string>
+    <string name="expert_nearby_hint" formatted="false">Znajduje osoby w pobliżu bez routera i internetu, przez Wi-Fi Aware i Bluetooth. Wymaga zgody na wyszukiwanie urządzeń w pobliżu. Zużywa baterię.</string>
+    <string name="expert_nearby_switch" formatted="false">Łącz z osobami w pobliżu</string>
+    <string name="expert_nearby_ready" formatted="false">gotowe</string>
+    <string name="expert_nearby_idle" formatted="false">czeka</string>
+    <string name="expert_nearby_unsupported" formatted="false">nieobsługiwane przez ten telefon</string>
+    <string name="expert_nearby_off" formatted="false">wyłączone w telefonie</string>
+    <string name="expert_nearby_permission" formatted="false">brak zgody</string>
+    <string name="expert_nearby_failed" formatted="false">nie uruchomiono</string>
+    <string name="expert_nearby_advertise" formatted="false">inni nie mogą cię znaleźć</string>
+    <string name="simple_contact_population" formatted="false">Osoby za tym kontaktem</string>
 </resources>

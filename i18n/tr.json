@@ -203,7 +203,7 @@
   "simple.service.paused_wifi": "Duraklatıldı: Wi-Fi yok",
   "simple.service.paused_heat": "Duraklatıldı: telefon çok sıcak",
   "simple.settings.wifi": "Yalnızca Wi-Fi'de",
-  "simple.settings.wifi.hint": "Mobil veride duraklatılır, böylece ücret çıkmaz. Köy erişim noktası gibi internetsiz bir ağ yine de Wi-Fi sayılır.",
+  "simple.settings.wifi.hint": "Hiçbir maliyeti olmasın diye mobil veride duraklar. Doğrudan bağlantılar açıkken yalnızca internet bağlantıları duraklar, yakındaki kişilere ulaşılabilir kalır. Köy hotspotu gibi internetsiz bir ağ Wi-Fi sayılır.",
   "simple.settings.awake": "Telefonu röle olarak uyanık tut",
   "simple.settings.awake.hint": "Başkaları size bu telefon üzerinden yalnızca işlemcisi çalışırken ulaşabilir. Pil harcar. Yalnızca aktarma açıkken.",
   "expert.dyndns.title": "Dinamik DNS",
@@ -308,5 +308,16 @@
   "simple.caps.relay.hint": "Uzaktaki kişilere giden mesajlar bu kişi üzerinden geçebilir.",
   "simple.caps.internet": "İnterneti benim için aç",
   "simple.caps.internet.hint": "İnternete giden trafiğim bu kişi üzerinden çıkabilir.",
-  "expert.owner.tapcopy": "Kopyalamak için sır üzerine dokunun."
+  "expert.owner.tapcopy": "Kopyalamak için sır üzerine dokunun.",
+  "expert.nearby.title": "Doğrudan bağlantılar",
+  "expert.nearby.hint": "Yönlendirici ve internet olmadan yakındaki kişileri Wi-Fi Aware ve Bluetooth ile bulur. Yakındaki cihazları bulma izni gerekir. Pil harcar.",
+  "expert.nearby.switch": "Yakındaki kişilere bağlan",
+  "expert.nearby.ready": "hazır",
+  "expert.nearby.idle": "bekliyor",
+  "expert.nearby.unsupported": "bu telefon desteklemiyor",
+  "expert.nearby.off": "telefonda kapalı",
+  "expert.nearby.permission": "izin eksik",
+  "expert.nearby.failed": "başlamadı",
+  "expert.nearby.advertise": "diğerleri sizi bulamaz",
+  "simple.contact.population": "Bu kişinin arkasındaki kişiler"
 }

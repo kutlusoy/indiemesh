@@ -114,7 +114,9 @@ private:
     QString requestsSignature_;
     QLabel *addError_, *addIpHint_, *restoreTitle_, *restoreError_;
     QPushButton *addConfirm_, *addBack_, *restoreConfirm_, *restoreBack_;
-    QLabel *contactName_, *contactShort_, *contactAddress_, *contactState_;
+    QLabel *contactName_, *contactShort_, *contactAddress_, *contactState_, *populationTitle_;
+    QListWidget *populationList_;
+    QWidget *populationTile_;
     QLineEdit *nickEdit_;
     QPushButton *contactRename_, *contactChat_, *contactBlock_, *contactRemove_, *contactBack_, *nickSave_;
     QLabel *nickLabel_, *nickHint_;

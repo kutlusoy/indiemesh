@@ -237,6 +237,7 @@ pub struct Easy {
     pub backup: BackupReminder,
     nick: Option<String>,
     names: Suggestions,
+    who: crate::who::Who,
     server: NameServer,
     queries: Vec<NameQuery>,
     asked: HashSet<PeerId>,
@@ -280,6 +281,8 @@ impl Easy {
         };
         let mut node = Node::new(identity, config)?;
         node.listen(request::service())?;
+        // Registered at the start, so that the first list of a new neighbour is not lost.
+        node.listen(crate::who::service())?;
         let mut router = if settings.relaying {
             RouterConfig::host()
         } else {
@@ -296,6 +299,7 @@ impl Easy {
             backup: BackupReminder::default(),
             nick: None,
             names: Suggestions::new(MAX_SEEN),
+            who: crate::who::Who::new(),
             server: NameServer::new(None),
             queries: Vec::new(),
             asked: HashSet::new(),
@@ -316,6 +320,8 @@ impl Easy {
         let local = identity.peer_id().map_err(|_| Error::InvalidConfig)?;
         let mut node = Node::new(identity, Config::default())?;
         node.listen(request::service())?;
+        // Registered at the start, so that the first list of a new neighbour is not lost.
+        node.listen(crate::who::service())?;
         Ok(Self {
             limits: Limits::default(),
             node,
@@ -325,6 +331,7 @@ impl Easy {
             backup: BackupReminder::default(),
             nick: None,
             names: Suggestions::new(MAX_SEEN),
+            who: crate::who::Who::new(),
             server: NameServer::new(None),
             queries: Vec::new(),
             asked: HashSet::new(),
@@ -633,12 +640,23 @@ impl Easy {
         Ok(removed)
     }
 
+    /// The people in the contact list (not the blocked ones): they may open a session over the
+    /// mesh and this node opens one to them when they are not connected.
+    pub fn known_peers(&self) -> Vec<PeerId> {
+        self.trust
+            .entries()
+            .filter(|entry| entry.level() == Level::Verified)
+            .map(|entry| entry.peer())
+            .collect()
+    }
+
     /// People in reach right now who are neither contacts nor blocked, with
     /// the name they suggested (`nick@abc12345.indie`, or `abc..xyz12`).
     /// Trusted with nothing; the Add screen offers them.
     pub fn nearby(&self) -> Vec<(Address, String)> {
         let known: Vec<Address> = self.contacts().into_iter().map(|c| c.address).collect();
-        self.node
+        let mut out: Vec<(Address, String)> = self
+            .node
             .peers()
             .map(|peer| Address::from_peer_id(&peer))
             .filter(|address| !known.contains(address))
@@ -647,6 +665,39 @@ impl Easy {
                 let name = names::short_name(self.names.name_of(&peer), &address);
                 (address, name)
             })
+            .collect();
+        // The people behind the neighbours (one hop, `who`), who are not contacts or blocked.
+        for (peer, nick, _) in self.who.everybody() {
+            let address = Address::from_peer_id(&peer);
+            if known.contains(&address) || out.iter().any(|(a, _)| *a == address) {
+                continue;
+            }
+            out.push((address, names::short_name(nick.as_deref(), &address)));
+        }
+        out
+    }
+
+    /// The people who are behind the neighbour `via` (a contact, say), who are not contacts and
+    /// not neighbours themselves: the population of a bridge. Their names are hints.
+    pub fn population(&self, via: &str) -> Vec<(Address, String)> {
+        let Some(via) = parse_address(via)
+            .ok()
+            .and_then(|address| address.to_peer_id().ok())
+        else {
+            return Vec::new();
+        };
+        let known: Vec<Address> = self.contacts().into_iter().map(|c| c.address).collect();
+        let direct: Vec<PeerId> = self.node.peers().collect();
+        self.who
+            .behind(via)
+            .into_iter()
+            .filter(|(peer, _)| !direct.contains(peer))
+            .map(|(peer, nick)| {
+                let address = Address::from_peer_id(&peer);
+                (address, nick)
+            })
+            .filter(|(address, _)| !known.contains(address))
+            .map(|(address, nick)| (address, names::short_name(nick.as_deref(), &address)))
             .collect()
     }
 
@@ -1164,6 +1215,12 @@ impl Easy {
             self.chat.mark_delivered(&peer, id);
         }
         self.rooms.poll(&mut self.node, &events, now_ms);
+        let trust = &self.trust;
+        self.who.poll(&mut self.node, &events, &self.names, |peer| {
+            trust
+                .get(&peer)
+                .is_some_and(|e| e.level() == Level::Blocked)
+        });
         if let Some(files) = &mut self.files {
             files.set_room_keys(self.rooms.keys());
             files.poll(&mut self.node, &self.trust, &events, now_ms);

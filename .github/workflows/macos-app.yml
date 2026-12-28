@@ -1,0 +1,71 @@
+name: macOS app (by hand)
+
+# The hosted macOS runners are often short of capacity, so the macOS desktop app is not part of
+# the release and of every push. Start it here when a Mac app is wanted: it builds the app for
+# the chosen release tag and attaches it to that release, which must already exist.
+on:
+  workflow_dispatch:
+    inputs:
+      tag:
+        description: "Release tag to attach the app to (for example v0.1.1); run this workflow from that tag"
+        required: true
+        type: string
+
+permissions:
+  contents: write
+
+env:
+  RUST_VERSION: "1.100.1"
+  QT_VERSION: "6.8.3"
+
+jobs:
+  app:
+    name: "macOS app"
+    runs-on: macos-15
+    timeout-minutes: 60
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
+        with:
+          persist-credentials: false
+      - name: Check the tag and that the release exists
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          case "$TAG" in v[0-9]*.[0-9]*.[0-9]*) ;; *) echo "The tag must look like v0.1.1" >&2; exit 1;; esac
+          gh release view "$TAG" --repo "${{ github.repository }}" >/dev/null
+          full="${TAG#v}"
+          echo "VERSION_BASE=${full%%-*}" >> "$GITHUB_ENV"
+          echo "VERSION_FULL=$full" >> "$GITHUB_ENV"
+      - name: Install Rust
+        run: |
+          rustup toolchain install ${{ env.RUST_VERSION }} --profile minimal
+          rustup default ${{ env.RUST_VERSION }}
+      - name: Set the version from the tag
+        run: |
+          python3 tools/version.py set core "$VERSION_BASE"
+          python3 tools/version.py set android "$VERSION_BASE"
+          python3 tools/version.py check
+      - name: Install Qt 6
+        run: |
+          python3 -m pip install --break-system-packages "aqtinstall>=3.1,<4"
+          python3 -m aqt install-qt mac desktop ${{ env.QT_VERSION }} clang_64 --outputdir "$RUNNER_TEMP/Qt"
+          echo "QT_DIR=$RUNNER_TEMP/Qt/${{ env.QT_VERSION }}/macos" >> "$GITHUB_ENV"
+      - name: Build the window (universal)
+        run: |
+          cmake -S platform/desktop/qt -B build-qt -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$QT_DIR" "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
+          cmake --build build-qt --parallel
+      - name: Make the app bundle
+        run: |
+          export PATH="$QT_DIR/bin:$PATH"
+          name="indiemesh-desktop-$VERSION_FULL-macos-universal"
+          sh platform/desktop/package-macos.sh build-qt/indiemesh-gui "dist/$name" "$VERSION_BASE"
+          (cd dist && ditto -c -k --keepParent "$name" "$name.zip")
+          echo "ASSET=dist/$name.zip" >> "$GITHUB_ENV"
+      - name: Attach to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ inputs.tag }}
+        run: |
+          (cd dist && shasum -a 256 "$(basename "$ASSET")" > "$(basename "$ASSET").sha256")
+          gh release upload "$TAG" "$ASSET" "$ASSET.sha256" --clobber --repo "${{ github.repository }}"

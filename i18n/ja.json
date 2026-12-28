@@ -203,7 +203,7 @@
   "simple.service.paused_wifi": "一時停止：Wi-Fi なし",
   "simple.service.paused_heat": "一時停止：端末が熱くなりすぎています",
   "simple.settings.wifi": "Wi-Fi のときだけ",
-  "simple.settings.wifi.hint": "モバイルデータでは一時停止し、料金がかかりません。村のホットスポットのようなインターネットのないネットワークは、引き続き Wi-Fi として扱われます。",
+  "simple.settings.wifi.hint": "モバイルデータでは一時停止し、費用がかかりません。直接接続がオンのときは、インターネットへの接続だけが停止し、近くの人には届き続けます。村のホットスポットのようなインターネットのないネットワークは Wi-Fi として扱われます。",
   "simple.settings.awake": "中継のため端末を起こしておく",
   "simple.settings.awake.hint": "このスマートフォンのプロセッサが動いている間だけ、他の人が経由できます。電池を消費します。中継がオンのときだけ働きます。",
   "expert.dyndns.title": "ダイナミック DNS",
@@ -308,5 +308,16 @@
   "simple.caps.relay.hint": "遠くの人へのメッセージは、この連絡先を経由できます。",
   "simple.caps.internet": "インターネットを使わせる",
   "simple.caps.internet.hint": "インターネットへの通信は、この連絡先を通して外に出られます。",
-  "expert.owner.tapcopy": "シークレットをタップするとコピーします。"
+  "expert.owner.tapcopy": "シークレットをタップするとコピーします。",
+  "expert.nearby.title": "直接接続",
+  "expert.nearby.hint": "ルーターやインターネットなしで、Wi-Fi Aware と Bluetooth で近くの人を見つけます。近くのデバイスを探す権限が必要です。電池を使います。",
+  "expert.nearby.switch": "近くの人と接続する",
+  "expert.nearby.ready": "準備完了",
+  "expert.nearby.idle": "待機中",
+  "expert.nearby.unsupported": "この端末は対応していません",
+  "expert.nearby.off": "端末でオフになっています",
+  "expert.nearby.permission": "権限がありません",
+  "expert.nearby.failed": "開始できませんでした",
+  "expert.nearby.advertise": "他の人から見つけられません",
+  "simple.contact.population": "この連絡先の先にいる人たち"
 }

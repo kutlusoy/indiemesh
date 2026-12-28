@@ -207,7 +207,7 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_service_paused_wifi" formatted="false">Gepauzeerd: geen wifi</string>
     <string name="simple_service_paused_heat" formatted="false">Gepauzeerd: de telefoon is te heet</string>
     <string name="simple_settings_wifi" formatted="false">Alleen via wifi</string>
-    <string name="simple_settings_wifi_hint" formatted="false">Pauzeert op mobiele data, zodat het niets kost. Een netwerk zonder internet, zoals een dorpshotspot, telt nog steeds als wifi.</string>
+    <string name="simple_settings_wifi_hint" formatted="false">Pauzeert op mobiele data zodat het niets kost. Met directe verbindingen aan pauzeren alleen de verbindingen met internet en blijven mensen in de buurt bereikbaar. Een netwerk zonder internet, zoals een dorpshotspot, telt als wifi.</string>
     <string name="simple_settings_awake" formatted="false">Telefoon wakker houden als relay</string>
     <string name="simple_settings_awake_hint" formatted="false">Anderen bereiken je via deze telefoon alleen zolang de processor draait. Kost batterij. Alleen als doorgeven aan staat.</string>
     <string name="expert_dyndns_title" formatted="false">Dynamische DNS</string>
@@ -313,4 +313,15 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="simple_caps_internet" formatted="false">Internet voor mij openen</string>
     <string name="simple_caps_internet_hint" formatted="false">Mijn verkeer naar internet mag via dit contact naar buiten.</string>
     <string name="expert_owner_tapcopy" formatted="false">Tik op het geheim om het te kopiëren.</string>
+    <string name="expert_nearby_title" formatted="false">Directe verbindingen</string>
+    <string name="expert_nearby_hint" formatted="false">Vindt mensen in de buurt zonder router of internet, via Wi-Fi Aware en Bluetooth. Heeft toestemming nodig om apparaten in de buurt te vinden. Kost batterij.</string>
+    <string name="expert_nearby_switch" formatted="false">Verbinden met mensen in de buurt</string>
+    <string name="expert_nearby_ready" formatted="false">klaar</string>
+    <string name="expert_nearby_idle" formatted="false">wacht</string>
+    <string name="expert_nearby_unsupported" formatted="false">niet ondersteund door deze telefoon</string>
+    <string name="expert_nearby_off" formatted="false">uitgeschakeld in de telefoon</string>
+    <string name="expert_nearby_permission" formatted="false">toestemming ontbreekt</string>
+    <string name="expert_nearby_failed" formatted="false">niet gestart</string>
+    <string name="expert_nearby_advertise" formatted="false">anderen kunnen je niet vinden</string>
+    <string name="simple_contact_population" formatted="false">Mensen achter dit contact</string>
 </resources>

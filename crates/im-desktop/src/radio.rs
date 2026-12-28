@@ -2,6 +2,7 @@
 //! a dongle, announces its identity on the radio and, when it hears another
 //! node, opens one link to it. Whoever has the smaller identity initiates.
 
+use im_app::LinkKind;
 use im_core::identity::PeerId;
 use im_radio::{frame::Region, Dongle, Error, Info, RadioPort, Received, Wire, ESP_NOW};
 use serialport::{SerialPort, SerialPortType};
@@ -148,6 +149,12 @@ pub struct Radio {
     last_beacon: Instant,
     /// The neighbours this radio has links to.
     linked: Vec<PeerId>,
+    /// `LinkKind::rank` of the links of this radio: a neighbour that has a link of this rank or
+    /// a better one is left alone, one with a worse link is tried.
+    rank: u8,
+    /// One connection (a BLE channel): once its port is gone the radio is spent.
+    single: bool,
+    started: bool,
 }
 
 pub enum Action {
@@ -164,14 +171,46 @@ impl Radio {
             last_scan: Instant::now() - SCAN_EVERY,
             last_beacon: Instant::now() - BEACON_EVERY,
             linked: Vec::new(),
+            rank: LinkKind::Radio.rank(),
+            single: false,
+            started: false,
         }
+    }
+
+    /// A radio that is one connection: `port` as it is, used once.
+    pub fn connection(port: Port, kind: LinkKind) -> Self {
+        let mut port = Some(port);
+        let mut radio = Self::new(Box::new(move || port.take())).of_kind(kind);
+        radio.single = true;
+        radio.last_scan = Instant::now() - SCAN_EVERY;
+        radio
+    }
+
+    pub fn is_connection(&self) -> bool {
+        self.single
+    }
+
+    /// A connection radio whose connection ended.
+    pub fn spent(&self) -> bool {
+        self.single && self.started && self.hub.is_none()
+    }
+
+    /// A radio whose links are of kind `kind` (BLE ranks above the other radios).
+    pub fn of_kind(mut self, kind: LinkKind) -> Self {
+        self.rank = kind.rank();
+        self
+    }
+
+    /// Neighbours with a link of this rank or a better one need no link of this radio.
+    pub fn rank(&self) -> u8 {
+        self.rank
     }
 
     pub fn has_dongle(&self) -> bool {
         self.hub.is_some()
     }
 
-    /// One turn. `alive` tells whether the node still has a link to a peer.
+    /// One turn. `alive` tells whether the node has a link to a peer that makes one of this radio needless (a link of `rank` or better).
     /// Returns a handshake to run when a node was heard that has no link yet.
     pub fn step(&mut self, me: PeerId, alive: impl Fn(PeerId) -> bool) -> Option<Action> {
         self.linked.retain(|p| alive(*p));
@@ -183,6 +222,7 @@ impl Radio {
             let hub = Shared::new((self.find)()?);
             self.own = Some(hub.handle());
             self.hub = Some(hub);
+            self.started = true;
         }
         let own = self.own.as_mut()?;
         let lost = if self.last_beacon.elapsed() >= BEACON_EVERY {
@@ -208,7 +248,8 @@ impl Radio {
                 return None;
             }
         };
-        let peer = beacon_of(&frame.data).filter(|p| *p != me && !self.linked.contains(p))?;
+        let peer = beacon_of(&frame.data)
+            .filter(|p| *p != me && !self.linked.contains(p) && !alive(*p))?;
         if self.linked.len() >= MAX_NEIGHBOURS {
             return None;
         }
