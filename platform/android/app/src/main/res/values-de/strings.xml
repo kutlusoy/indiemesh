@@ -323,4 +323,5 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_nearby_permission" formatted="false">Erlaubnis fehlt</string>
     <string name="expert_nearby_failed" formatted="false">nicht gestartet</string>
     <string name="expert_nearby_advertise" formatted="false">für andere nicht auffindbar</string>
+    <string name="simple_contact_population" formatted="false">Personen hinter diesem Kontakt</string>
 </resources>

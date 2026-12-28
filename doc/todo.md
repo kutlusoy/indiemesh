@@ -55,6 +55,8 @@ Described in [IM-Radio](IM-Radio.md#10-direct-links-without-a-router). Without a
 
 **Acceptance on real devices** (an emulator is no proof): A/B in one WLAN (LAN wins, one contact); A/B without router and internet with Aware (discovery, authenticated session, contact request, chat); A/B without router with BLE only (also with a small ATT MTU); A/B in the LAN and C only next to B (A and C reach each other through B both ways); a far population behind B; LAN gone with a direct fallback (reconnect, no rights widening); B with BLE and Aware to different peers (no duplicate PeerIds, no loops); permission denied, radio off or app paused (only that transport stops, clean resume); Desktop and Android, Desktop and Desktop over BLE GATT; faults, overload, parallel dialling and an MTU change (bounded resources, no deadlock, the old LAN link stays stable). The test setup needs WLAN association and mobile data switched off, or isolated networks or distance; no direct A to C link may exist in the multi hop test.
 
+**Populations and contacts over the mesh (host tests green, not run on devices):** the people behind a direct neighbour are offered in the Add screen and on its contact page; contacts behind other nodes get a session over the mesh by themselves and show online. See [IM-Routing](IM-Routing.md). Device check: PC and phone A next to each other, phone B far away only over the internet to A: B is offered on the PC, shows online after the add, chat works both ways.
+
 **Not part of this plan:** parallel striped multipath, new cryptography, an own IP router, an operating system or a cloud, Bluetooth Classic, proprietary nearby SDKs, 802.11s, access point management, virtual network adapters.
 
 ## 3. Notes for the owner

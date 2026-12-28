@@ -236,6 +236,9 @@ impl Net {
             .serve_udp(udp, MTU, MAX_UDP_SESSIONS, |_| true)
             .map_err(|e| io::Error::other(format!("{e:?}")))?;
         let udp_port = udp_addr.port();
+        // The open mesh admits anybody as a neighbour, over several hops too; what a session may
+        // do is decided by the contact rules, not by how it arrived.
+        app.easy_mut().node_mut().accept_routed(|_| true);
         fs::write(dir.join(CONF), format!("tcp={tcp_port}\nudp={udp_port}\n"))?;
         let known = fs::read_to_string(dir.join(KNOWN))
             .unwrap_or_default()
@@ -468,12 +471,10 @@ impl Net {
 
     /// A contact that is not connected but has a route is asked for a session over the mesh, so
     /// that it shows as online and chats reach it. The side with the lower identifier asks first,
-    /// the other one after a pause, so two calls do not cross. Contacts may call back through
-    /// `Node::set_route_contacts`; nobody else may.
+    /// the other one after a pause, so two calls do not cross.
     fn contact_route_step(&mut self, app: &mut App) {
         let known = app.easy().known_peers();
         let node = app.easy_mut().node_mut();
-        node.set_route_contacts(known.iter().copied());
         let me = node.peer_id();
         let connected: Vec<PeerId> = node.peers().collect();
         self.contact_routes

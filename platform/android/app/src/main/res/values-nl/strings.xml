@@ -323,4 +323,5 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_nearby_permission" formatted="false">toestemming ontbreekt</string>
     <string name="expert_nearby_failed" formatted="false">niet gestart</string>
     <string name="expert_nearby_advertise" formatted="false">anderen kunnen je niet vinden</string>
+    <string name="simple_contact_population" formatted="false">Mensen achter dit contact</string>
 </resources>

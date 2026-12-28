@@ -323,4 +323,5 @@
     <string name="expert_nearby_permission" formatted="false">нет разрешения</string>
     <string name="expert_nearby_failed" formatted="false">не запустилось</string>
     <string name="expert_nearby_advertise" formatted="false">другие не могут вас найти</string>
+    <string name="simple_contact_population" formatted="false">Люди за этим контактом</string>
 </resources>

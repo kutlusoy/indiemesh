@@ -318,5 +318,6 @@
   "expert.nearby.off": "已在手机中关闭",
   "expert.nearby.permission": "缺少权限",
   "expert.nearby.failed": "未能启动",
-  "expert.nearby.advertise": "其他人无法找到你"
+  "expert.nearby.advertise": "其他人无法找到你",
+  "simple.contact.population": "此联系人背后的人"
 }

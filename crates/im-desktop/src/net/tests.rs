@@ -685,6 +685,85 @@ fn contacts_behind_a_relay_get_a_session_over_the_mesh() {
     assert!(up.load(Ordering::Relaxed), "no session over the mesh");
 }
 
+/// A is linked to B and B to C: A is offered C on the contact page of B and in the nearby list,
+/// but C is not a neighbour of A and nobody behind C is offered.
+#[test]
+fn the_people_behind_a_contact_are_offered() {
+    let dirs: Vec<PathBuf> = ["pop-a", "pop-b", "pop-c"].iter().map(|n| dir(n)).collect();
+    let mut apps: Vec<App> = dirs
+        .iter()
+        .map(|d| App::open(Store::open(d).unwrap(), Lang::En).unwrap())
+        .collect();
+    let peers: Vec<PeerId> = apps.iter().map(|a| a.easy().node().peer_id()).collect();
+    let text = |p: &PeerId| crate::model::address_text(&im_core::address::Address::from_peer_id(p));
+    let (b_text, c_text) = (text(&peers[1]), text(&peers[2]));
+    assert!(apps[0].add_contact(&b_text, "b").ok);
+    let stop = Arc::new(AtomicBool::new(false));
+    let found = Arc::new(AtomicBool::new(false));
+    let mut nets: Vec<Net> = apps
+        .iter_mut()
+        .zip(&dirs)
+        .map(|(app, d)| Net::start(d, app, LOCAL, None).unwrap())
+        .collect();
+    let port_b = nets[1].ports().0;
+    assert!(
+        nets[0]
+            .connect(&mut apps[0], &format!("127.0.0.1:{port_b}"))
+            .ok
+    );
+    assert!(
+        nets[2]
+            .connect(&mut apps[2], &format!("127.0.0.1:{port_b}"))
+            .ok
+    );
+    let handles: Vec<_> = apps
+        .into_iter()
+        .zip(nets)
+        .enumerate()
+        .map(|(i, (mut app, mut net))| {
+            let (stop, found, b_text, c_text) =
+                (stop.clone(), found.clone(), b_text.clone(), c_text.clone());
+            thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    app.tick(Duration::from_millis(2));
+                    net.step(&mut app);
+                    if i == 0 {
+                        let behind: Vec<String> = app
+                            .easy()
+                            .population(&b_text)
+                            .iter()
+                            .map(|(a, _)| crate::model::address_text(a))
+                            .collect();
+                        let offered = app
+                            .easy()
+                            .nearby()
+                            .iter()
+                            .any(|(a, _)| crate::model::address_text(a) == c_text);
+                        if behind == [c_text.clone()] && offered {
+                            found.store(true, Ordering::Relaxed);
+                        }
+                    }
+                }
+            })
+        })
+        .collect();
+    let end = Instant::now() + Duration::from_secs(60);
+    while Instant::now() < end && !found.load(Ordering::Relaxed) {
+        thread::sleep(Duration::from_millis(50));
+    }
+    stop.store(true, Ordering::Relaxed);
+    for h in handles {
+        h.join().unwrap();
+    }
+    for d in dirs {
+        let _ = fs::remove_dir_all(d);
+    }
+    assert!(
+        found.load(Ordering::Relaxed),
+        "the population was not offered"
+    );
+}
+
 #[test]
 fn a_protected_contact_is_reached_only_under_its_secret() {
     let (dl, dc) = (dir("psk-listener"), dir("psk-client"));

@@ -1558,6 +1558,32 @@ public final class SimpleActivity extends Activity {
         address.setTextSize(13);
         address.setTextColor(muted());
         address.setGravity(Gravity.CENTER_HORIZONTAL);
+        LinearLayout behind = section(page);
+        behind.setVisibility(View.GONE);
+        ask(() -> SimpleHost.get().ask("population", contactAddress), answer -> {
+            if (answer == null || screen != Screen.CONTACT) return;
+            for (String[] line : answer.lines) {
+                if (line.length < 3 || !line[0].equals("nearby")) continue;
+                if (behind.getVisibility() == View.GONE) {
+                    behind.setVisibility(View.VISIBLE);
+                    tileTitle(behind, t("simple.contact.population"));
+                }
+                String who = line[1];
+                String nick = line[2].contains("@") ? line[2].substring(0, line[2].indexOf('@')) : who;
+                button(behind, line[2], v -> {
+                    java.util.Map<String, String> info = new java.util.HashMap<>();
+                    info.put("name", nick);
+                    info.put("address", who);
+                    new AlertDialog.Builder(this).setMessage(SimpleText.get(this, "simple.add.confirm", info))
+                        .setPositiveButton(t("simple.home.add"), (d, w) ->
+                            ask(() -> SimpleHost.get().ask("add", who, nick), added -> {
+                                note(added);
+                                if (added != null && added.ok) show(Screen.HOME);
+                            }))
+                        .setNegativeButton(t("simple.dialog.back"), null).show();
+                });
+            }
+        });
         LinearLayout actions = section(page);
         style(button(actions, t("simple.chat.open"), v -> {
             chatRoom = false;

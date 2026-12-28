@@ -318,5 +318,6 @@
   "expert.nearby.off": "telefonda kapalı",
   "expert.nearby.permission": "izin eksik",
   "expert.nearby.failed": "başlamadı",
-  "expert.nearby.advertise": "diğerleri sizi bulamaz"
+  "expert.nearby.advertise": "diğerleri sizi bulamaz",
+  "simple.contact.population": "Bu kişinin arkasındaki kişiler"
 }

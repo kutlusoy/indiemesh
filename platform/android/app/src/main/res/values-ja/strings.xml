@@ -323,4 +323,5 @@
     <string name="expert_nearby_permission" formatted="false">権限がありません</string>
     <string name="expert_nearby_failed" formatted="false">開始できませんでした</string>
     <string name="expert_nearby_advertise" formatted="false">他の人から見つけられません</string>
+    <string name="simple_contact_population" formatted="false">この連絡先の先にいる人たち</string>
 </resources>

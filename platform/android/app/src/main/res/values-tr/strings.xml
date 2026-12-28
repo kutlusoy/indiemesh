@@ -323,4 +323,5 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_nearby_permission" formatted="false">izin eksik</string>
     <string name="expert_nearby_failed" formatted="false">başlamadı</string>
     <string name="expert_nearby_advertise" formatted="false">diğerleri sizi bulamaz</string>
+    <string name="simple_contact_population" formatted="false">Bu kişinin arkasındaki kişiler</string>
 </resources>

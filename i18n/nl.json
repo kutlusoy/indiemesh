@@ -318,5 +318,6 @@
   "expert.nearby.off": "uitgeschakeld in de telefoon",
   "expert.nearby.permission": "toestemming ontbreekt",
   "expert.nearby.failed": "niet gestart",
-  "expert.nearby.advertise": "anderen kunnen je niet vinden"
+  "expert.nearby.advertise": "anderen kunnen je niet vinden",
+  "simple.contact.population": "Mensen achter dit contact"
 }

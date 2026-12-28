@@ -318,5 +318,6 @@
   "expert.nearby.off": "端末でオフになっています",
   "expert.nearby.permission": "権限がありません",
   "expert.nearby.failed": "開始できませんでした",
-  "expert.nearby.advertise": "他の人から見つけられません"
+  "expert.nearby.advertise": "他の人から見つけられません",
+  "simple.contact.population": "この連絡先の先にいる人たち"
 }

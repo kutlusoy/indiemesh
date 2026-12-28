@@ -356,8 +356,6 @@ pub struct Provider {
 /// block of announcements (one every 20 s on IP links: about two days), not at every save, and
 /// leaves that many announcements between two times the state is kept.
 const SEQUENCE_BLOCK: u32 = 8_192;
-/// Contacts that may open sessions over the mesh.
-pub const MAX_ROUTE_CONTACTS: usize = 1024;
 
 pub struct Node {
     identity: IdentityKey,
@@ -377,8 +375,6 @@ pub struct Node {
     routing: Option<Routing>,
     handshakes: BTreeMap<DestId, Handshake>,
     accept_policy: Option<Box<dyn Fn(PeerId) -> bool + Send>>,
-    /// Contacts that may open a session over the mesh (`set_route_contacts`), next to the policy.
-    route_contacts: HashSet<PeerId>,
     /// Identities the local trust store prefers as forwarders.
     relay_preferred: HashSet<PeerId>,
     /// Earliest next dial and failures so far, per discovered identity.
@@ -458,7 +454,6 @@ impl Node {
             sequence_floor: 0,
             handshakes: BTreeMap::new(),
             accept_policy: None,
-            route_contacts: HashSet::new(),
             relay_preferred: HashSet::new(),
             dial_backoff: HashMap::new(),
             udp_server: None,
@@ -2084,12 +2079,10 @@ impl Node {
         let mut out = Vec::new();
         let step = if let Some(handshake) = self.handshakes.get_mut(&source) {
             let policy = self.accept_policy.as_deref();
-            let contacts = &self.route_contacts;
             let rules = rules_of(&self.psks, self.pairing);
             let secrets = rules.secrets();
             let accept = |peer: PeerId, used: Option<Psk>| {
-                rules.admits(peer, used)
-                    && (contacts.contains(&peer) || policy.is_some_and(|accept| accept(peer)))
+                rules.admits(peer, used) && policy.is_some_and(|accept| accept(peer))
             };
             let initiated = handshake.initiated();
             let accept: &dyn Fn(PeerId, Option<Psk>) -> bool =
@@ -2103,7 +2096,7 @@ impl Node {
                 &mut out,
             )
         } else if kind == 1
-            && (self.accept_policy.is_some() || !self.route_contacts.is_empty())
+            && self.accept_policy.is_some()
             && self.handshakes.len() < routed::MAX_HANDSHAKES
             && self.peers.len() < self.config.max_peers
             && self
@@ -2333,13 +2326,6 @@ impl Node {
         F: Fn(PeerId) -> bool + Send + 'static,
     {
         self.accept_policy = Some(Box::new(policy));
-    }
-
-    /// The contacts that may open an end-to-end session over the mesh, whatever `accept_routed`
-    /// says: the open mesh admits anybody as a neighbour, a session over several hops is for
-    /// people the owner knows. At most `MAX_ROUTE_CONTACTS`; the shared secret rules still apply.
-    pub fn set_route_contacts(&mut self, peers: impl IntoIterator<Item = PeerId>) {
-        self.route_contacts = peers.into_iter().take(MAX_ROUTE_CONTACTS).collect();
     }
 
     pub fn refuse_routed(&mut self) {

@@ -323,4 +323,5 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_nearby_permission" formatted="false">brak zgody</string>
     <string name="expert_nearby_failed" formatted="false">nie uruchomiono</string>
     <string name="expert_nearby_advertise" formatted="false">inni nie mogą cię znaleźć</string>
+    <string name="simple_contact_population" formatted="false">Osoby za tym kontaktem</string>
 </resources>

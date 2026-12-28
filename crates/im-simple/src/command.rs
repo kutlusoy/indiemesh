@@ -347,6 +347,17 @@ pub fn run(
             }
             out
         }
+        ("population", [address]) => {
+            let mut out = String::from("ok\n");
+            for (person, name) in app.easy().population(address) {
+                let name = name.replace(['\t', '\n', '\r'], " ");
+                out.push_str(&format!(
+                    "nearby\t{}\t{name}\n",
+                    crate::model::address_text(&person)
+                ));
+            }
+            out
+        }
         ("links", []) => {
             let mut out = String::from("ok\n");
             for link in net.links() {

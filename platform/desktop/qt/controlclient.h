@@ -61,6 +61,7 @@ public:
 
     // One request; false when no node answers.
     bool request(const QStringList &fields, QString *answer) const;
+    QStringList listOf(const QStringList &command) const;
     bool running() const;
     Home home() const;
     QList<Conversation> chats() const;
@@ -74,6 +75,7 @@ public:
     Note setNick(const QString &nick) const;
     // People in reach who are no contacts: address, TAB, the name they suggest.
     QStringList nearby() const;
+    QStringList population(const QString &address) const;
     void quit() const;
 
     static Note parseNote(const QString &answer);

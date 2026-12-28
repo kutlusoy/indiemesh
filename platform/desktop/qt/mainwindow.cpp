@@ -262,7 +262,7 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
         b->setProperty("primary", true);
     for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, offersBack_, backupLater_})
         b->setProperty("ghost", true);
-    for (QLabel *l : {nearbyTitle_, contactAddress_, contactState_, roomInfo_, restoreError_, addError_})
+    for (QLabel *l : {nearbyTitle_, populationTitle_, contactAddress_, contactState_, roomInfo_, restoreError_, addError_})
         l->setProperty("muted", true);
     background_->setChecked(background::autostart());
     setupTray();
@@ -717,6 +717,16 @@ QWidget *MainWindow::buildContact() {
     contactName_ = label(true);
     contactShort_ = label();
     contactShort_->setProperty("muted", true);
+    populationTitle_ = label();
+    populationList_ = new QListWidget;
+    populationList_->setMaximumHeight(120);
+    connect(populationList_, &QListWidget::itemClicked, this, [this](QListWidgetItem *item) {
+        if (!(item->flags() & Qt::ItemIsEnabled)) return;
+        add_->click();
+        addAddress_->setText(item->data(Qt::UserRole).toString());
+        const QString nick = item->data(Qt::UserRole + 1).toString();
+        if (!nick.contains(QLatin1String(".."))) addName_->setText(nick);
+    });
     contactAddress_ = label();
     contactAddress_->setTextInteractionFlags(Qt::TextSelectableByMouse);
     contactState_ = label();
@@ -804,7 +814,8 @@ QWidget *MainWindow::buildContact() {
         moreLayout->addWidget(w);
     contactMorePanel_->setVisible(false);
     connect(contactMore_, &QPushButton::clicked, this, [this] { contactMorePanel_->setVisible(!contactMorePanel_->isVisible()); });
-    return column({tile({contactName_, contactShort_, contactAddress_, contactState_}), tile({contactChat_, contactFavourite_, contactMore_, contactMorePanel_}), contactBack_});
+    populationTile_ = tile({populationTitle_, populationList_});
+    return column({tile({contactName_, contactShort_, contactAddress_, contactState_}), populationTile_, tile({contactChat_, contactFavourite_, contactMore_, contactMorePanel_}), contactBack_});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -1319,6 +1330,7 @@ void MainWindow::applyTexts() {
     if (trayOpen_) trayOpen_->setText(t("simple.tray.open"));
     if (trayQuit_) trayQuit_->setText(t("simple.tray.quit"));
     nearbyTitle_->setText(t("simple.add.nearby"));
+    populationTitle_->setText(t("simple.contact.population"));
     addTitle_->setText(t("simple.home.add"));
     languageLabel_->setText(t("simple.settings.language"));
     themeLabel_->setText(t("simple.settings.theme"));
@@ -1874,6 +1886,14 @@ void MainWindow::openContact(int row) {
         updBusy_ = false;
     }
     contactAddress_->setText(c.address);
+    populationList_->clear();
+    for (const QString &entry : client_.population(c.address)) {
+        auto *item = new QListWidgetItem(entry.section(QLatin1Char('\t'), 1));
+        item->setData(Qt::UserRole, entry.section(QLatin1Char('\t'), 0, 0));
+        item->setData(Qt::UserRole + 1, entry.section(QLatin1Char('\t'), 1).section(QLatin1Char('@'), 0, 0));
+        populationList_->addItem(item);
+    }
+    populationTile_->setVisible(populationList_->count() > 0);
     contactState_->setText(contactState(c));
     contactBlock_->setText(strings_.get(c.blocked ? QStringLiteral("simple.contact.unblock") : QStringLiteral("simple.contact.block")));
     showPage(ContactPage);

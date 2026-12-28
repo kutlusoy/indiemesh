@@ -323,4 +323,5 @@
     <string name="expert_nearby_permission" formatted="false">缺少权限</string>
     <string name="expert_nearby_failed" formatted="false">未能启动</string>
     <string name="expert_nearby_advertise" formatted="false">其他人无法找到你</string>
+    <string name="simple_contact_population" formatted="false">此联系人背后的人</string>
 </resources>

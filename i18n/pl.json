@@ -318,5 +318,6 @@
   "expert.nearby.off": "wyłączone w telefonie",
   "expert.nearby.permission": "brak zgody",
   "expert.nearby.failed": "nie uruchomiono",
-  "expert.nearby.advertise": "inni nie mogą cię znaleźć"
+  "expert.nearby.advertise": "inni nie mogą cię znaleźć",
+  "simple.contact.population": "Osoby za tym kontaktem"
 }
