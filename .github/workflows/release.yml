@@ -301,7 +301,6 @@ jobs:
           - { name: linux-x86_64, os: ubuntu-24.04 }
           - { name: linux-arm64, os: ubuntu-24.04-arm }
           - { name: windows-x86_64, os: windows-2025 }
-          - { name: macos-universal, os: macos-15 }
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1
         with:
@@ -331,29 +330,9 @@ jobs:
           python -m pip install "aqtinstall>=3.1,<4"
           python -m aqt install-qt windows desktop ${{ env.QT_VERSION }} win64_msvc2022_64 --outputdir "$env:RUNNER_TEMP\Qt"
           "QT_DIR=$env:RUNNER_TEMP\Qt\${{ env.QT_VERSION }}\msvc2022_64" >> $env:GITHUB_ENV
-      - name: Install Qt (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          python3 -m pip install --break-system-packages "aqtinstall>=3.1,<4"
-          python3 -m aqt install-qt mac desktop ${{ env.QT_VERSION }} clang_64 --outputdir "$RUNNER_TEMP/Qt"
-          echo "QT_DIR=$RUNNER_TEMP/Qt/${{ env.QT_VERSION }}/macos" >> "$GITHUB_ENV"
       - name: Build the node program
-        if: runner.os != 'macOS'
         shell: bash
         run: cargo build -p im-desktop --release --locked
-      - name: Build the window (macOS, universal)
-        if: runner.os == 'macOS'
-        run: |
-          cmake -S platform/desktop/qt -B build-qt -DCMAKE_BUILD_TYPE=Release "-DCMAKE_PREFIX_PATH=$QT_DIR" "-DCMAKE_OSX_ARCHITECTURES=arm64;x86_64" -DCMAKE_OSX_DEPLOYMENT_TARGET=12.0
-          cmake --build build-qt --parallel
-      - name: Package (macOS)
-        if: runner.os == 'macOS'
-        run: |
-          export PATH="$QT_DIR/bin:$PATH"
-          name="indiemesh-desktop-${{ needs.prepare.outputs.version }}-${{ matrix.name }}"
-          sh platform/desktop/package-macos.sh build-qt/indiemesh-gui "dist/$name" "${{ needs.prepare.outputs.base }}"
-          (cd dist && ditto -c -k --keepParent "$name" "$name.zip")
-          echo "ASSET=dist/$name.zip" >> "$GITHUB_ENV"
       - name: Build the window (Linux)
         if: runner.os == 'Linux'
         run: |
