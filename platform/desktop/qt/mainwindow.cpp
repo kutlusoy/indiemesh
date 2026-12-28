@@ -35,6 +35,7 @@
 #include <QDateTime>
 #include <QMenu>
 #include <QGuiApplication>
+#include <QScreen>
 #include <QStyleHints>
 #include <QShortcut>
 #include <QScrollArea>
@@ -238,8 +239,23 @@ QString svcUnescape(const QString &text) {
 MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     : client_(dataDir), strings_(lang) {
     setWindowTitle(QStringLiteral("IndieMesh"));
-    resize(980, 700);
     setMinimumSize(640, 480);
+    // First start: 4:3 landscape, three quarters of the screen height and never wider than the
+    // screen allows; after that the window comes back as the user left it.
+    {
+        QSettings settings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh"));
+        const QByteArray saved = settings.value(QStringLiteral("window")).toByteArray();
+        if (saved.isEmpty() || !restoreGeometry(saved)) {
+            const QRect area = QGuiApplication::primaryScreen() ? QGuiApplication::primaryScreen()->availableGeometry() : QRect(0, 0, 1280, 800);
+            int h = std::max(480, area.height() * 3 / 4);
+            int w = h * 4 / 3;
+            if (w > area.width() * 9 / 10) {
+                w = area.width() * 9 / 10;
+                h = std::min(h, std::max(480, w * 3 / 4));
+            }
+            resize(std::max(640, w), h);
+        }
+    }
     applyTheme();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     // With the choice "like the system" the look follows the system while the program runs.
@@ -263,6 +279,14 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
         b->setProperty("primary", true);
     for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, offersBack_, backupLater_})
         b->setProperty("ghost", true);
+    // The way back sits at the top left of its page, where it is expected.
+    for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, offersBack_}) {
+        QFont f = b->font();
+        f.setBold(true);
+        b->setFont(f);
+        b->setCursor(Qt::PointingHandCursor);
+        if (auto *l = qobject_cast<QVBoxLayout *>(b->parentWidget()->layout())) l->setAlignment(b, Qt::AlignLeft);
+    }
     for (QLabel *l : {nearbyTitle_, populationTitle_, contactAddress_, contactState_, roomInfo_, restoreError_, addError_})
         l->setProperty("muted", true);
     background_->setChecked(background::autostart());
@@ -586,7 +610,7 @@ QWidget *MainWindow::buildAdd() {
     });
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     addTitle_ = label(true);
-    return column({addTitle_, tile({nearbyTitle_, nearbyList_}), tile({addAddress_, addName_, addMessage_, addIpHint_}), addError_, addConfirm_, addBack_});
+    return column({addBack_, addTitle_, tile({nearbyTitle_, nearbyList_}), tile({addAddress_, addName_, addMessage_, addIpHint_}), addError_, addConfirm_});
 }
 
 QWidget *MainWindow::buildRooms() {
@@ -648,8 +672,8 @@ QWidget *MainWindow::buildRooms() {
         refreshRooms();
     });
     connect(roomsBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
-    return column({roomsTitle_, tile({roomsList_, roomsOpen_}), tile({roomsNewTitle_, roomName_, roomHours_, roomHoursHint_, roomCreate_, roomInfo_}),
-                   tile({roomsJoinTitle_, roomInvite_, roomJoin_}), roomsBack_});
+    return column({roomsBack_, roomsTitle_, tile({roomsList_, roomsOpen_}), tile({roomsNewTitle_, roomName_, roomHours_, roomHoursHint_, roomCreate_, roomInfo_}),
+                   tile({roomsJoinTitle_, roomInvite_, roomJoin_})});
 }
 
 // The provider learns this device's public address from the request itself, so a plain GET is enough.
@@ -816,7 +840,7 @@ QWidget *MainWindow::buildContact() {
     contactMorePanel_->setVisible(false);
     connect(contactMore_, &QPushButton::clicked, this, [this] { contactMorePanel_->setVisible(!contactMorePanel_->isVisible()); });
     populationTile_ = tile({populationTitle_, populationList_});
-    return column({tile({contactName_, contactShort_, contactAddress_, contactState_}), populationTile_, tile({contactChat_, contactFavourite_, contactMore_, contactMorePanel_}), contactBack_});
+    return column({contactBack_, tile({contactName_, contactShort_, contactAddress_, contactState_}), populationTile_, tile({contactChat_, contactFavourite_, contactMore_, contactMorePanel_})});
 }
 
 QWidget *MainWindow::buildBackup() {
@@ -924,7 +948,7 @@ QWidget *MainWindow::buildRestore() {
     });
     connect(restoreConfirm_, &QPushButton::clicked, this, [this] { restoreAccount(); });
     connect(restoreBack_, &QPushButton::clicked, this, [this] { showPage(Welcome); });
-    return column({restoreTitle_, tile({restoreCode_, restoreFile_, restorePassword_}), restoreError_, restoreConfirm_, restoreBack_});
+    return column({restoreBack_, restoreTitle_, tile({restoreCode_, restoreFile_, restorePassword_}), restoreError_, restoreConfirm_});
 }
 
 QWidget *MainWindow::buildSettings() {
@@ -1234,7 +1258,7 @@ QWidget *MainWindow::buildSettings() {
         showPage(BackupPage);
     });
     expertTile_ = tile({expertInfo_, limitsInfo_, limitsEdit_, limitsSave_, limitsReset_, svcPanel_, connectEdit_, connectButton_, linksBox_});
-    return column({settingsTitle_, tile({languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_}), tile({offersButton_, bridge_, background_, backgroundHint_}), tile({expert_, expertHint_}), expertTile_, tile({nickLabel_, nickEdit_, nickHint_, nickSave_}), settingsBackup_, versionLabel_, settingsBack_});
+    return column({settingsBack_, settingsTitle_, tile({languageLabel_, language_, themeLabel_, theme_, styleLabel_, style_}), tile({offersButton_, bridge_, background_, backgroundHint_}), tile({expert_, expertHint_}), expertTile_, tile({nickLabel_, nickEdit_, nickHint_, nickSave_}), settingsBackup_, versionLabel_});
 }
 
 void MainWindow::applyTexts() {
@@ -1272,7 +1296,7 @@ void MainWindow::applyTexts() {
     addMessage_->setPlaceholderText(t("simple.add.message"));
     addConfirm_->setText(t("simple.home.add"));
     addIpHint_->setText(t("simple.add.ip.hint"));
-    addBack_->setText(t("simple.dialog.back"));
+    addBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     roomsTitle_->setText(t("simple.room.rooms"));
     roomsNewTitle_->setText(t("simple.room.new"));
     roomsJoinTitle_->setText(t("simple.room.join"));
@@ -1283,14 +1307,14 @@ void MainWindow::applyTexts() {
     roomCreate_->setText(t("simple.room.new"));
     roomJoin_->setText(t("simple.room.join"));
     roomsOpen_->setText(t("simple.chat.open"));
-    roomsBack_->setText(t("simple.dialog.back"));
+    roomsBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     for (ChatWindow *w : roomWindows_) w->applyTexts();
     contactChat_->setText(t("simple.chat.open"));
     contactRename_->setText(t("simple.contact.rename"));
     for (ChatWindow *w : chats_) w->applyTexts();
     contactBlock_->setText(t("simple.contact.block"));
     contactRemove_->setText(t("simple.contact.remove"));
-    contactBack_->setText(t("simple.dialog.back"));
+    contactBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     backupTitle_->setText(t("simple.backup.title"));
     backupBody_->setText(t("simple.backup.body") + QStringLiteral("\n\n") + t("simple.backup.warn"));
     backupCopy_->setText(t("simple.home.copy"));
@@ -1307,7 +1331,7 @@ void MainWindow::applyTexts() {
     restoreTitle_->setText(t("simple.restore.title"));
     restoreCode_->setPlaceholderText(t("simple.restore.code"));
     restoreConfirm_->setText(t("simple.restore.start"));
-    restoreBack_->setText(t("simple.dialog.back"));
+    restoreBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     settingsTitle_->setText(t("simple.settings.title"));
     settingsBackup_->setText(t("simple.backup.title"));
     offersButton_->setText(t("simple.offers.title"));
@@ -1322,7 +1346,7 @@ void MainWindow::applyTexts() {
     programsTitle_->setText(t("simple.offers.programs"));
     programsHint_->setText(t("simple.offers.programs.hint"));
     offersNote_->setText(t("simple.offers.pc"));
-    offersBack_->setText(t("simple.dialog.back"));
+    offersBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     bridge_->setText(t("simple.settings.bridge"));
     background_->setText(t("simple.settings.background"));
     background_->setToolTip(t("simple.settings.background.hint"));
@@ -1420,7 +1444,7 @@ void MainWindow::applyTexts() {
     linksSig_.clear();
     expertInfo_->setText(client_.dataDir());
     versionLabel_->setText(strings_.format(QStringLiteral("simple.version"), {{QStringLiteral("version"), QStringLiteral(INDIEMESH_VERSION)}}));
-    settingsBack_->setText(t("simple.dialog.back"));
+    settingsBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     nickLabel_->setText(t("simple.settings.nick"));
     nickEdit_->setPlaceholderText(t("simple.settings.nick"));
     nickHint_->setText(t("simple.settings.nick.hint"));
@@ -1938,10 +1962,12 @@ bool MainWindow::hidesToTray() const {
 
 void MainWindow::closeEvent(QCloseEvent *event) {
     if (hidesToTray()) {
+        QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).setValue(QStringLiteral("window"), saveGeometry());
         hide();
         event->ignore();
         return;
     }
+    QSettings(QStringLiteral("IndieMesh"), QStringLiteral("IndieMesh")).setValue(QStringLiteral("window"), saveGeometry());
     event->accept();
     QApplication::quit();
 }
@@ -2073,7 +2099,7 @@ QWidget *MainWindow::buildOffers() {
     programsLayout->addWidget(programsTitle_);
     programsLayout->addWidget(programsHint_);
     programsLayout->addWidget(programsRows_);
-    return column({offersTitle_, offersIntro_, tile({relay_, relayHint_}), tile({internetTile_}), tile({proxyTile_}), tile({programsTile_}), offersNote_, offersBack_});
+    return column({offersBack_, offersTitle_, offersIntro_, tile({relay_, relayHint_}), tile({internetTile_}), tile({proxyTile_}), tile({programsTile_}), offersNote_});
 }
 
 // What this device can offer is asked each time the page opens; a phone offers only to relay.
