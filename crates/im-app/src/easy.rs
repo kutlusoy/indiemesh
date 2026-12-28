@@ -633,6 +633,16 @@ impl Easy {
         Ok(removed)
     }
 
+    /// The people in the contact list (not the blocked ones): they may open a session over the
+    /// mesh and this node opens one to them when they are not connected.
+    pub fn known_peers(&self) -> Vec<PeerId> {
+        self.trust
+            .entries()
+            .filter(|entry| entry.level() == Level::Verified)
+            .map(|entry| entry.peer())
+            .collect()
+    }
+
     /// People in reach right now who are neither contacts nor blocked, with
     /// the name they suggested (`nick@abc12345.indie`, or `abc..xyz12`).
     /// Trusted with nothing; the Add screen offers them.

@@ -616,6 +616,75 @@ fn a_platform_connection_becomes_a_ble_link_and_ends_with_the_connection() {
     pump.join().unwrap();
 }
 
+/// A and C are contacts and meet only through B: they open a session over the mesh by
+/// themselves, so each shows the other as online.
+#[test]
+fn contacts_behind_a_relay_get_a_session_over_the_mesh() {
+    let dirs: Vec<PathBuf> = ["route-a", "route-b", "route-c"]
+        .iter()
+        .map(|n| dir(n))
+        .collect();
+    let mut apps: Vec<App> = dirs
+        .iter()
+        .map(|d| App::open(Store::open(d).unwrap(), Lang::En).unwrap())
+        .collect();
+    let peers: Vec<PeerId> = apps.iter().map(|a| a.easy().node().peer_id()).collect();
+    let text = |p: &PeerId| crate::model::address_text(&im_core::address::Address::from_peer_id(p));
+    assert!(apps[0].add_contact(&text(&peers[2]), "c").ok);
+    assert!(apps[2].add_contact(&text(&peers[0]), "a").ok);
+    let stop = Arc::new(AtomicBool::new(false));
+    let up = Arc::new(AtomicBool::new(false));
+    let mut nets: Vec<Net> = apps
+        .iter_mut()
+        .zip(&dirs)
+        .map(|(app, d)| Net::start(d, app, LOCAL, None).unwrap())
+        .collect();
+    let port_b = nets[1].ports().0;
+    assert!(
+        nets[0]
+            .connect(&mut apps[0], &format!("127.0.0.1:{port_b}"))
+            .ok
+    );
+    assert!(
+        nets[2]
+            .connect(&mut apps[2], &format!("127.0.0.1:{port_b}"))
+            .ok
+    );
+    let handles: Vec<_> = apps
+        .into_iter()
+        .zip(nets)
+        .enumerate()
+        .map(|(i, (mut app, mut net))| {
+            let (stop, up, peers) = (stop.clone(), up.clone(), peers.clone());
+            thread::spawn(move || {
+                while !stop.load(Ordering::Relaxed) {
+                    app.tick(Duration::from_millis(2));
+                    net.step(&mut app);
+                    if i == 0 {
+                        let node = app.easy().node();
+                        let online = app.easy().contacts().iter().any(|c| c.online);
+                        if online && node.peers().any(|p| p == peers[2]) {
+                            up.store(true, Ordering::Relaxed);
+                        }
+                    }
+                }
+            })
+        })
+        .collect();
+    let end = Instant::now() + Duration::from_secs(150);
+    while Instant::now() < end && !up.load(Ordering::Relaxed) {
+        thread::sleep(Duration::from_millis(50));
+    }
+    stop.store(true, Ordering::Relaxed);
+    for h in handles {
+        h.join().unwrap();
+    }
+    for d in dirs {
+        let _ = fs::remove_dir_all(d);
+    }
+    assert!(up.load(Ordering::Relaxed), "no session over the mesh");
+}
+
 #[test]
 fn a_protected_contact_is_reached_only_under_its_secret() {
     let (dl, dc) = (dir("psk-listener"), dir("psk-client"));

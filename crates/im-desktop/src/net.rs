@@ -94,6 +94,15 @@ const DIAL_TIMEOUT: Duration = Duration::from_secs(3);
 const HANDSHAKE_TIMEOUT: Duration = Duration::from_secs(5);
 const REDIAL_EVERY: Duration = Duration::from_secs(30);
 const BRIDGE_REDIAL: Duration = Duration::from_secs(5);
+/// A contact that has a route but no session is asked for one this often.
+const CONTACT_ROUTE_EVERY: Duration = Duration::from_secs(60);
+/// The first call comes this long after the route was seen.
+const CONTACT_ROUTE_FIRST: Duration = Duration::from_secs(10);
+/// The contact with the higher identifier waits this long for the other side to ask first.
+const CONTACT_ROUTE_YIELD: Duration = Duration::from_secs(30);
+/// Sessions over the mesh asked for in one turn, and kept in the list.
+const CONTACT_ROUTES_PER_STEP: usize = 2;
+const CONTACT_ROUTES_KEPT: usize = 64;
 const MAX_SERVICE_NAME: usize = 64;
 const MAX_EXPOSED: usize = 4;
 
@@ -143,6 +152,9 @@ pub struct Net {
     radios: Vec<Radio>,
     /// Endpoint, last attempt, first heard, and whether this node dials first.
     heard: Vec<(SocketAddr, Instant, Instant, bool)>,
+    /// Contacts reached over the mesh: when a session was last asked for, and when a route to the
+    /// contact was first seen without a session.
+    contact_routes: Vec<(PeerId, Instant, Instant)>,
     last_beacon_dial: Instant,
     services: Services,
     socks: Option<Proxy>,
@@ -284,6 +296,7 @@ impl Net {
                 radio::find(want_radio.as_deref())
             }))],
             heard: Vec::new(),
+            contact_routes: Vec::new(),
             last_beacon_dial: Instant::now() - BEACON_DIAL_EVERY,
             services: Services::load(dir),
             socks: None,
@@ -353,6 +366,7 @@ impl Net {
                 .node_mut()
                 .accept_tcp(stream, |_| true, HANDSHAKE_TIMEOUT);
         }
+        self.contact_route_step(app);
         self.beacon_step(app);
         self.radio_step(app);
         self.book_step(app);
@@ -449,6 +463,50 @@ impl Net {
             node.connect_direct(stream, None, DIRECT_HANDSHAKE)
         } else {
             node.accept_direct(stream, |_| true, DIRECT_HANDSHAKE)
+        }
+    }
+
+    /// A contact that is not connected but has a route is asked for a session over the mesh, so
+    /// that it shows as online and chats reach it. The side with the lower identifier asks first,
+    /// the other one after a pause, so two calls do not cross. Contacts may call back through
+    /// `Node::set_route_contacts`; nobody else may.
+    fn contact_route_step(&mut self, app: &mut App) {
+        let known = app.easy().known_peers();
+        let node = app.easy_mut().node_mut();
+        node.set_route_contacts(known.iter().copied());
+        let me = node.peer_id();
+        let connected: Vec<PeerId> = node.peers().collect();
+        self.contact_routes
+            .retain(|(p, ..)| known.contains(p) && !connected.contains(p));
+        let mut asked = 0;
+        for peer in known {
+            if connected.contains(&peer) || !node.has_route(&Node::dest_of(&peer)) {
+                self.contact_routes
+                    .retain(|(p, ..)| *p != peer || connected.contains(p));
+                continue;
+            }
+            let now = Instant::now();
+            let Some(entry) = self.contact_routes.iter_mut().find(|(p, ..)| *p == peer) else {
+                if self.contact_routes.len() < CONTACT_ROUTES_KEPT {
+                    // A route that just appeared is asked for after a few seconds.
+                    self.contact_routes.push((
+                        peer,
+                        now - CONTACT_ROUTE_EVERY + CONTACT_ROUTE_FIRST,
+                        now,
+                    ));
+                }
+                continue;
+            };
+            let waited = entry.2.elapsed() >= CONTACT_ROUTE_YIELD;
+            if asked >= CONTACT_ROUTES_PER_STEP
+                || entry.1.elapsed() < CONTACT_ROUTE_EVERY
+                || !(me.as_bytes() < peer.as_bytes() || waited)
+            {
+                continue;
+            }
+            entry.1 = now;
+            asked += 1;
+            let _ = node.connect_routed(Node::dest_of(&peer), Some(peer));
         }
     }
 

@@ -948,6 +948,26 @@ mod routing {
         assert_eq!(nodes[2].psk_state()[0].1, secret);
     }
 
+    /// A asks C for a session over B. C has no `accept_routed` and lists `contacts` of A and C's.
+    fn routed_for_contacts(contacts: impl Fn(PeerId) -> Vec<PeerId>) -> bool {
+        let mut nodes = line(fast());
+        let mut events: [Vec<Event>; 3] = Default::default();
+        let (a, c) = (nodes[0].peer_id(), nodes[2].peer_id());
+        nodes[2].set_route_contacts(contacts(a));
+        let dest = nodes[2].dest_id();
+        assert!(run(&mut nodes, &mut events, |n| n[0].has_route(&dest)));
+        nodes[0].connect_routed(dest, Some(c)).unwrap();
+        run(&mut nodes, &mut events, |_| false);
+        events[0].contains(&Event::Connected(c)) && events[2].contains(&Event::Connected(a))
+    }
+
+    #[test]
+    fn a_contact_may_open_a_session_over_the_mesh_and_a_stranger_may_not() {
+        assert!(routed_for_contacts(|a| vec![a]));
+        assert!(!routed_for_contacts(|_| vec![key(7).peer_id().unwrap()]));
+        assert!(!routed_for_contacts(|_| Vec::new()));
+    }
+
     /// A asks C for a routed session. `prepare` sets up the secrets and returns the one A names
     /// for C (none: a plain call). True if the session was refused on both sides.
     fn routed_refused(prepare: impl Fn(&mut [Node; 3]) -> Option<[u8; 32]>) -> bool {
