@@ -37,6 +37,7 @@
 #include <QGuiApplication>
 #include <QStyleHints>
 #include <QShortcut>
+#include <QScrollArea>
 #include <QStackedWidget>
 #include <QSystemTrayIcon>
 #include <QThread>
@@ -109,6 +110,18 @@ QFrame *tile(std::initializer_list<QWidget *> items) {
     return frame;
 }
 
+// The content in the middle of a wide window, no wider than a page of text is comfortable.
+QWidget *centered(QWidget *inner, int maxWidth) {
+    inner->setMaximumWidth(maxWidth);
+    auto *outer = new QWidget;
+    auto *layout = new QHBoxLayout(outer);
+    layout->setContentsMargins(0, 0, 0, 0);
+    layout->addStretch(1);
+    layout->addWidget(inner, 100);
+    layout->addStretch(1);
+    return outer;
+}
+
 QWidget *column(std::initializer_list<QWidget *> items) {
     auto *w = new QWidget;
     auto *layout = new QVBoxLayout(w);
@@ -116,7 +129,15 @@ QWidget *column(std::initializer_list<QWidget *> items) {
     layout->setSpacing(12);
     for (QWidget *item : items) addItem(layout, item);
     layout->addStretch();
-    return w;
+    // A page taller than the window scrolls; nothing is out of reach.
+    auto *scroll = new QScrollArea;
+    scroll->setWidgetResizable(true);
+    scroll->setFrameShape(QFrame::NoFrame);
+    scroll->setHorizontalScrollBarPolicy(Qt::ScrollBarAlwaysOff);
+    scroll->viewport()->setAutoFillBackground(false);
+    scroll->setWidget(centered(w, 640));
+    scroll->widget()->setAutoFillBackground(false);
+    return scroll;
 }
 
 bool dark(const QWidget *w) { return w->palette().window().color().lightness() < 128; }
@@ -134,14 +155,21 @@ QString sheet(bool night) {
                   onAccent = night ? "#1b1c1f" : "#ffffff";
     return QStringLiteral(
         "QMainWindow, QDialog, QStackedWidget, QWidget#page { background: %1; }"
+        "QScrollArea, QScrollArea > QWidget > QWidget { background: transparent; }"
+        "QScrollBar:vertical { background: transparent; width: 12px; margin: 2px; }"
+        "QScrollBar::handle:vertical { background: %5; border-radius: 4px; min-height: 40px; }"
+        "QScrollBar::handle:vertical:hover { background: %4; }"
+        "QScrollBar::add-line:vertical, QScrollBar::sub-line:vertical { height: 0; }"
+        "QScrollBar::add-page:vertical, QScrollBar::sub-page:vertical { background: transparent; }"
         "QWidget { color: %3; font-size: 14px; }"
         "QLabel[muted=true] { color: %4; }"
         "QLabel[pill=true] { background: %2; border: 1px solid %5; border-radius: 14px; padding: 6px 14px; }"
         "QPushButton { background: %2; border: 1px solid %5; border-radius: 10px; padding: 9px 14px; }"
         "QPushButton:hover { border-color: %6; }"
         "QPushButton[primary=true] { background: %6; border-color: %6; color: %7; font-weight: 600; }"
-        "QPushButton[nav=true] { background: transparent; border: none; border-radius: 0; padding: 12px; color: %4; }"
-        "QPushButton[nav=true]:checked { color: %6; font-weight: 600; border-top: 3px solid %6; }"
+        "QPushButton[nav=true] { background: transparent; border: none; border-radius: 10px; padding: 10px 14px; text-align: left; color: %4; }"
+        "QPushButton[nav=true]:hover { background: %5; }"
+        "QPushButton[nav=true]:checked { color: %6; font-weight: 600; background: %5; }"
         "QLineEdit, QPlainTextEdit, QTextEdit { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
         "QComboBox { background: %2; border: 1px solid %5; border-radius: 10px; padding: 8px; }"
         "QComboBox QAbstractItemView { background: %2; color: %3; border: 1px solid %5; selection-background-color: %5; selection-color: %3; outline: 0; }"
@@ -152,7 +180,7 @@ QString sheet(bool night) {
         "QPushButton[ghost=true]:hover { color: %6; }"
         "QFrame[tile=true] { background: %2; border: 1px solid %5; border-radius: 14px; }"
         "QFrame[tile=true] QLabel, QFrame[tile=true] QWidget#plain { background: transparent; border: none; }"
-        "QFrame[bar=true] { background: %2; border-top: 1px solid %5; }")
+        "QFrame[bar=true] { background: %2; border-right: 1px solid %5; }")
         .arg(bg, card, text, muted, line, accent, onAccent);
 }
 
@@ -209,7 +237,8 @@ QString svcUnescape(const QString &text) {
 MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     : client_(dataDir), strings_(lang) {
     setWindowTitle(QStringLiteral("IndieMesh"));
-    resize(460, 680);
+    resize(980, 700);
+    setMinimumSize(640, 480);
     applyTheme();
 #if QT_VERSION >= QT_VERSION_CHECK(6, 5, 0)
     // With the choice "like the system" the look follows the system while the program runs.
@@ -408,9 +437,15 @@ QWidget *MainWindow::buildHome() {
     actions->addWidget(roomsButton_, 1);
     pl2->addLayout(actions);
     auto *me = new QWidget;
-    auto *ml = new QVBoxLayout(me);
-    ml->setContentsMargins(20, 20, 20, 12);
+    auto *mine = new QHBoxLayout(me);
+    mine->setContentsMargins(20, 20, 20, 12);
+    mine->setSpacing(16);
+    auto *meLeft = new QVBoxLayout;
+    auto *ml = new QVBoxLayout;
     ml->setSpacing(10);
+    meLeft->setSpacing(10);
+    mine->addLayout(meLeft, 1);
+    mine->addLayout(ml, 1);
     qr_->setAlignment(Qt::AlignCenter);
     addressValue_->setAlignment(Qt::AlignCenter);
     myName_->setAlignment(Qt::AlignCenter);
@@ -425,43 +460,46 @@ QWidget *MainWindow::buildHome() {
         stats->addWidget(tile({statNames_[i], statValues_[i]}), i / 2, i % 2);
     }
     ml->addLayout(stats);
+    ml->addStretch();
+    ml->addWidget(settings_);
     auto *shareRow = new QWidget;
     shareRow->setObjectName(QStringLiteral("plain"));
     auto *share = new QHBoxLayout(shareRow);
     share->setContentsMargins(0, 0, 0, 0);
     share->addWidget(copy_);
     share->addWidget(pair_);
-    ml->addWidget(tile({qr_, pairHint_, addressLabel_, addressValue_, myName_, shareRow}));
-    ml->addStretch();
-    ml->addWidget(settings_);
+    meLeft->addWidget(tile({qr_, pairHint_, addressLabel_, addressValue_, myName_, shareRow}));
+    meLeft->addStretch();
     tabs_ = new QStackedWidget;
-    tabs_->addWidget(chats);
-    tabs_->addWidget(people);
-    tabs_->addWidget(me);
+    tabs_->addWidget(centered(chats, 820));
+    tabs_->addWidget(centered(people, 820));
+    tabs_->addWidget(centered(me, 900));
     navChats_ = new QPushButton;
     navPeople_ = new QPushButton;
     navMe_ = new QPushButton;
     auto *bar = new QFrame;
     bar->setProperty("bar", true);
-    auto *bl = new QHBoxLayout(bar);
-    bl->setContentsMargins(0, 0, 0, 0);
-    bl->setSpacing(0);
+    auto *bl = new QVBoxLayout(bar);
+    bl->setContentsMargins(12, 16, 12, 16);
+    bl->setSpacing(4);
+    bar->setFixedWidth(190);
     for (QPushButton *b : {navChats_, navPeople_, navMe_}) {
         b->setProperty("nav", true);
         b->setCheckable(true);
         b->setCursor(Qt::PointingHandCursor);
         bl->addWidget(b);
     }
+    bl->addStretch();
     connect(navChats_, &QPushButton::clicked, this, [this] { selectTab(0); });
     connect(navPeople_, &QPushButton::clicked, this, [this] { selectTab(1); });
     connect(navMe_, &QPushButton::clicked, this, [this] { selectTab(2); });
     auto *page = new QWidget;
     page->setObjectName(QStringLiteral("page"));
-    auto *pl = new QVBoxLayout(page);
+    auto *pl = new QHBoxLayout(page);
     pl->setContentsMargins(0, 0, 0, 0);
     pl->setSpacing(0);
-    pl->addWidget(tabs_, 1);
     pl->addWidget(bar);
+    pl->addWidget(tabs_, 1);
     selectTab(0);
     return page;
 }

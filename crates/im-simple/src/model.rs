@@ -114,6 +114,8 @@ pub struct App {
     first_start: bool,
     /// Set while the secret store did not take the secrets: when to try again.
     secrets_retry: Option<std::time::Instant>,
+    /// The announcement mark that is in the saved state (`Node::sequence_mark`).
+    mark_saved: Option<u32>,
 }
 
 fn now_ms() -> u64 {
@@ -166,6 +168,7 @@ impl App {
             },
             first_start,
             secrets_retry: None,
+            mark_saved: None,
         })
     }
 
@@ -210,9 +213,14 @@ impl App {
         let retry = self
             .secrets_retry
             .is_some_and(|at| at.elapsed() >= Duration::from_secs(5));
-        if changed || retry {
+        // The mark moves once in thousands of announcements; saving it then keeps a node whose
+        // clock was reset from announcing below what its neighbours remember.
+        let mark = self.easy.node().sequence_mark();
+        let moved = self.mark_saved.is_some() && mark != self.mark_saved;
+        if changed || retry || moved {
             self.persist();
         }
+        self.mark_saved = mark;
         events
     }
 
