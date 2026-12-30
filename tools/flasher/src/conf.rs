@@ -144,6 +144,52 @@ pub fn parse(text: &str) -> Result<Parsed, String> {
     })
 }
 
+fn word(on: bool) -> &'static str {
+    if on {
+        "yes"
+    } else {
+        "no"
+    }
+}
+
+/// The settings as a `relay.conf`, the same file `parse` reads: what the person chose in the
+/// window is kept for the next board. The update secret is never written here (it has its own
+/// file); the light, a fixed identity and LoRa only when they were set.
+pub fn render(record: &Record, antenna: bool, led_named: bool) -> String {
+    let mut out = String::from(
+        "# IndieMesh board settings, written by the flasher from what was chosen in its window.\n\
+         # See relay.conf.example in the release for what every line means.\n",
+    );
+    out.push_str(&format!(
+        "mode = {}\nrelay = {}\nneighbours = {}\nbeacon_ms = {}\nverify_per_second = {}\nauto_update = {}\n",
+        if antenna { "antenna" } else { "standalone" },
+        word(record.relay),
+        record.neighbours,
+        record.beacon_ms,
+        record.verify_per_second,
+        word(record.auto_update),
+    ));
+    if led_named {
+        out.push_str(&format!(
+            "led_pin = {}\nled_active_low = {}\n",
+            record.led_pin,
+            word(record.led_active_low)
+        ));
+    }
+    if let Some(l) = &record.lora {
+        out.push_str(&format!(
+            "lora = yes\ncountry = {}\nantenna_gain_dbi = {}\n",
+            l.country(),
+            f32::from(l.gain_dbi_x10) / 10.0
+        ));
+    }
+    if let Some(seed) = &record.seed {
+        let hex: String = seed.iter().map(|b| format!("{b:02x}")).collect();
+        out.push_str(&format!("seed = {hex}\n"));
+    }
+    out
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -170,6 +216,29 @@ mod tests {
             [0x49, 0x4D, 0x43, 0x31, 0x1D, 3, 7, 2, 0, 0, 0x0F, 0xA0, 1, b'A', b'T', 22]
         );
         assert!(out[16] == 0x5A && out[48] == 0x11 && out[79] == 0x11 && out[80] == 0);
+    }
+
+    #[test]
+    fn a_written_file_reads_back_the_same() {
+        let text = format!(
+            "relay = no\nauto_update = yes\nled_active_low = no\nled_pin = 2\nneighbours = 3\n\
+             verify_per_second = 7\nbeacon_ms = 4000\nlora = yes\ncountry = at\nantenna_gain_dbi = 2.2\nseed = {}\n",
+            "5a".repeat(32),
+        );
+        let first = parse(&text).unwrap();
+        let again = parse(&render(&first.record, false, true)).unwrap();
+        assert_eq!(again.record, first.record);
+        assert!(again.led_named && again.antenna == Some(false));
+        let plain = parse(&render(&Record::default(), true, false)).unwrap();
+        assert_eq!(plain.record, Record::default());
+        assert_eq!(plain.antenna, Some(true));
+        assert!(!plain.led_named);
+        // The secret never lands in the file.
+        let with_secret = Record {
+            secret: Some([0x77; 32]),
+            ..Record::default()
+        };
+        assert!(!render(&with_secret, false, false).contains("77"));
     }
 
     #[test]

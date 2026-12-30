@@ -29,7 +29,35 @@ pub fn ports() -> Vec<String> {
     found
 }
 
+/// How fast and how a try talks to the board: the first is the quick one, the later ones are
+/// slower and plainer for cables and ports that drop a talk.
+#[derive(Clone, Copy)]
+struct Way {
+    baud: u32,
+    stub: bool,
+}
+
+const QUICK: Way = Way {
+    baud: 460_800,
+    stub: true,
+};
+const WAYS: [Way; 3] = [
+    QUICK,
+    Way {
+        baud: 115_200,
+        stub: true,
+    },
+    Way {
+        baud: 115_200,
+        stub: false,
+    },
+];
+
 fn open(port: &str) -> Result<Flasher, String> {
+    open_with(port, QUICK)
+}
+
+fn open_with(port: &str, way: Way) -> Result<Flasher, String> {
     let serial = serialport::new(port, 115_200)
         .flow_control(FlowControl::None)
         .open_native()
@@ -56,8 +84,8 @@ fn open(port: &str) -> Result<Flasher, String> {
         ResetBeforeOperation::DefaultReset,
         115_200,
     );
-    Flasher::connect(connection, true, true, true, None, Some(460_800))
-        .map_err(|e| format!("{port}: {e}"))
+    Flasher::connect(connection, way.stub, true, true, None, Some(way.baud))
+        .map_err(|e| format!("{port}: {}", chain(&e)))
 }
 
 fn megabytes(size: FlashSize) -> u32 {
@@ -124,6 +152,19 @@ impl Images {
     }
 }
 
+/// An error with the causes below it: espflash wraps the real reason ("timed out", a ROM code)
+/// behind a short sentence, and the short sentence alone does not help anybody.
+fn chain(e: &dyn std::error::Error) -> String {
+    let mut text = e.to_string();
+    let mut next = e.source();
+    while let Some(cause) = next {
+        text.push_str(": ");
+        text.push_str(&cause.to_string());
+        next = cause.source();
+    }
+    text
+}
+
 struct Report<'a>(&'a dyn Fn(usize, usize));
 
 impl ProgressCallbacks for Report<'_> {
@@ -152,6 +193,44 @@ pub fn keeping(len: usize) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
+/// The image with the settings record laid into its sector (the image is made longer, filled with
+/// 0xFF, when it ends before it).
+pub fn with_settings(image: &[u8], record: &[u8]) -> Vec<u8> {
+    let mut out = image.to_vec();
+    let end = CONFIG_OFFSET as usize + SECTOR;
+    if out.len() < end {
+        out.resize(end, 0xFF);
+    }
+    let at = CONFIG_OFFSET as usize;
+    out[at..end].fill(0xFF);
+    out[at..at + record.len()].copy_from_slice(record);
+    out
+}
+
+/// Where a write is, so that the window can say what it waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Connecting,
+    Slower,
+    Erasing,
+    Writing,
+    Settings,
+    Restarting,
+}
+
+impl Stage {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Connecting => "Connecting to the board. Do not unplug it.",
+            Self::Slower => "The first try failed. Trying again, more slowly ...",
+            Self::Erasing => "Erasing the whole board. Do not unplug it.",
+            Self::Writing => "Writing the firmware. Do not unplug the board.",
+            Self::Settings => "Writing the settings. Do not unplug the board.",
+            Self::Restarting => "Written. Restarting the board ...",
+        }
+    }
+}
+
 /// Writes the image (and the settings of a standalone board). With `keep` the identity, the
 /// settings and the version floor that are on the board stay; without it everything is erased
 /// first (a factory reset).
@@ -161,43 +240,138 @@ pub fn write(
     settings: Option<&[u8]>,
     keep: bool,
     progress: &dyn Fn(usize, usize),
+    stage: &dyn Fn(Stage),
 ) -> Result<(), String> {
-    let mut flasher = open(&board.port)?;
+    let mut last = String::new();
+    for (n, way) in WAYS.into_iter().enumerate() {
+        if n > 0 {
+            stage(Stage::Slower);
+            std::thread::sleep(std::time::Duration::from_millis(2000));
+        }
+        match write_once(board, way, image, settings, keep, progress, stage) {
+            Ok(()) => return Ok(()),
+            // Writing the same bytes again is safe: a later try only repeats the work.
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
+fn write_once(
+    board: &Board,
+    way: Way,
+    image: &[u8],
+    settings: Option<&[u8]>,
+    keep: bool,
+    progress: &dyn Fn(usize, usize),
+    stage: &dyn Fn(Stage),
+) -> Result<(), String> {
+    stage(Stage::Connecting);
+    let mut flasher = open_with(&board.port, way)?;
+    stage(Stage::Writing);
+    // A full write carries the settings inside the image: one write, no second talk to the board.
+    let combined;
+    let (image, settings) = match (keep, settings) {
+        (false, Some(record)) => {
+            combined = with_settings(image, record);
+            (combined.as_slice(), None)
+        }
+        _ => (image, settings),
+    };
     if keep {
         flasher
             .erase_region(OTADATA.start as u32, (OTADATA.end - OTADATA.start) as u32)
-            .map_err(|e| format!("erasing: {e}"))?;
+            .map_err(|e| format!("erasing: {}", chain(&e)))?;
         for part in keeping(image.len()) {
             flasher
                 .write_bin_to_flash(part.start as u32, &image[part], &mut Report(progress))
-                .map_err(|e| format!("writing: {e}"))?;
+                .map_err(|e| format!("writing: {}", chain(&e)))?;
         }
     } else {
-        flasher.erase_flash().map_err(|e| format!("erasing: {e}"))?;
+        flasher
+            .erase_flash()
+            .map_err(|e| format!("erasing: {}", chain(&e)))?;
         flasher
             .write_bin_to_flash(0, image, &mut Report(progress))
-            .map_err(|e| format!("writing: {e}"))?;
+            .map_err(|e| format!("writing: {}", chain(&e)))?;
     }
     if let Some(record) = settings {
+        stage(Stage::Settings);
         let mut sector = record.to_vec();
         sector.resize(SECTOR, 0xFF);
-        flasher
-            .write_bin_to_flash(CONFIG_OFFSET, &sector, &mut Report(&|_, _| {}))
-            .map_err(|e| {
-                format!("The firmware is on the board, but the settings could not be written ({e}). Run it again.")
-            })?;
+        // The port can drop a talk after a long write: connect again and try three times.
+        let mut last = String::new();
+        let mut done = false;
+        for attempt in 0..3 {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                match open_with(&board.port, way) {
+                    Ok(again) => flasher = again,
+                    Err(e) => {
+                        last = e;
+                        continue;
+                    }
+                }
+            }
+            match flasher.write_bin_to_flash(CONFIG_OFFSET, &sector, &mut Report(&|_, _| {})) {
+                Ok(()) => {
+                    done = true;
+                    break;
+                }
+                Err(e) => last = chain(&e),
+            }
+        }
+        if !done {
+            return Err(format!(
+                "The firmware is on the board, but the settings could not be written ({last}). Run it again."
+            ));
+        }
     }
+    // Everything is on the board from here on; only the restart is left.
+    stage(Stage::Restarting);
     let chip = flasher.chip();
     flasher
         .connection()
         .reset_after(true, chip)
-        .map_err(|e| format!("restart: {e}"))?;
+        .map_err(|e| format!("restart: {}", chain(&e)))?;
+    Ok(())
+}
+
+/// Erases everything on the board: the program, the address, the settings and the version floor.
+/// The board stays empty until it is flashed again.
+pub fn wipe(board: &Board, stage: &dyn Fn(Stage)) -> Result<(), String> {
+    stage(Stage::Connecting);
+    let mut flasher = open(&board.port)?;
+    stage(Stage::Erasing);
+    flasher
+        .erase_flash()
+        .map_err(|e| format!("erasing: {}", chain(&e)))?;
+    stage(Stage::Restarting);
+    let chip = flasher.chip();
+    flasher
+        .connection()
+        .reset_after(true, chip)
+        .map_err(|e| format!("restart: {}", chain(&e)))?;
     Ok(())
 }
 
 #[cfg(test)]
 mod keep_tests {
     use super::*;
+
+    #[test]
+    fn the_settings_sit_in_their_sector_of_the_image() {
+        let record = [0x49u8, 0x4D, 0x43, 0x31, 7];
+        let long = with_settings(&vec![0u8; 0x20000], &record);
+        assert_eq!(long.len(), 0x20000);
+        assert_eq!(&long[0xB000..0xB005], &record);
+        assert!(long[0xB005..0xC000].iter().all(|b| *b == 0xFF));
+        assert!(long[..0xB000].iter().all(|b| *b == 0) && long[0xC000..].iter().all(|b| *b == 0));
+        let short = with_settings(&[1, 2, 3], &record);
+        assert_eq!(short.len(), 0xC000);
+        assert_eq!(&short[..3], &[1, 2, 3]);
+        assert_eq!(&short[0xB000..0xB005], &record);
+    }
 
     #[test]
     fn keeping_skips_the_identity_and_the_slot_choice() {
