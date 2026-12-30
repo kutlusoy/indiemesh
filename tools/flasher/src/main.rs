@@ -50,6 +50,10 @@ struct App {
     /// The settings shown in the window: relay.conf when there is one, else the defaults. What is
     /// chosen here is written back to relay.conf after a successful flash.
     values: im_relay::config::Record,
+    /// The last run erased the board and wrote nothing.
+    wiped: bool,
+    /// The person confirmed the erase.
+    wipe_sure: bool,
 }
 
 /// A switch, not a check box.
@@ -120,6 +124,8 @@ impl App {
             note: String::new(),
             profile: None,
             values,
+            wiped: false,
+            wipe_sure: false,
         };
         app.look();
         app
@@ -312,14 +318,16 @@ impl App {
         Ok(Some(record.encode().to_vec()))
     }
 
-    fn start(&mut self, board: Board) {
+    fn start(&mut self, board: Board, wipe: bool) {
+        self.wiped = wipe;
+        self.wipe_sure = false;
         let kind_antenna = self.antenna;
         let keep = self.keep && !kind_antenna;
         let path = self.images.path(kind_antenna, &board.chip);
         let settings = self.prepared(&board.chip).ok().flatten();
         let shared = self.shared.clone();
         // What is chosen in the window becomes the relay.conf for the next board.
-        let conf_text = (!kind_antenna).then(|| {
+        let conf_text = (!kind_antenna && !wipe).then(|| {
             let mut record = self.values.clone();
             record.auto_update = self.auto && matches!(self.secret, secret::State::Stored(_));
             let named = matches!(&self.settings, Some(Ok(p)) if p.led_named);
@@ -346,25 +354,43 @@ impl App {
             let (tx, rx) = std::sync::mpsc::channel();
             let worker = shared.clone();
             std::thread::spawn(move || {
-                let result = std::fs::read(&path)
-                    .map_err(|e| format!("{}: {e}", path.display()))
-                    .and_then(|image| {
-                        let progress = |done: usize, total: usize| {
-                            let mut s = worker.lock().unwrap();
-                            if total > 0 {
-                                s.total = total as u32;
-                            }
-                            s.done = done as u32;
-                        };
-                        let stage = |st: flash::Stage| {
-                            let mut s = worker.lock().unwrap();
-                            s.message = st.text().into();
-                            if st == flash::Stage::Restarting {
-                                s.restarting = Some(Instant::now());
-                            }
-                        };
-                        flash::write(&board, &image, settings.as_deref(), keep, &progress, &stage)
-                    });
+                let result = if wipe {
+                    let stage = |st: flash::Stage| {
+                        let mut s = worker.lock().unwrap();
+                        s.message = st.text().into();
+                        if st == flash::Stage::Restarting {
+                            s.restarting = Some(Instant::now());
+                        }
+                    };
+                    flash::wipe(&board, &stage)
+                } else {
+                    std::fs::read(&path)
+                        .map_err(|e| format!("{}: {e}", path.display()))
+                        .and_then(|image| {
+                            let progress = |done: usize, total: usize| {
+                                let mut s = worker.lock().unwrap();
+                                if total > 0 {
+                                    s.total = total as u32;
+                                }
+                                s.done = done as u32;
+                            };
+                            let stage = |st: flash::Stage| {
+                                let mut s = worker.lock().unwrap();
+                                s.message = st.text().into();
+                                if st == flash::Stage::Restarting {
+                                    s.restarting = Some(Instant::now());
+                                }
+                            };
+                            flash::write(
+                                &board,
+                                &image,
+                                settings.as_deref(),
+                                keep,
+                                &progress,
+                                &stage,
+                            )
+                        })
+                };
                 let _ = tx.send(result);
             });
             let result = loop {
@@ -544,8 +570,25 @@ impl eframe::App for App {
                 .clicked()
             {
                 if let Some(b) = board.clone() {
-                    self.start(b);
+                    self.start(b, false);
                 }
+            }
+            if let Some(b) = board.clone() {
+                ui.add_space(10.0);
+                ui.group(|ui| {
+                    ui.set_width(ui.available_width());
+                    ui.strong("Start from nothing");
+                    ui.label("Erases everything on the board: the program, its address, the settings and the update version floor. The board is empty afterwards; flash it again to set it up.");
+                    ui.add_enabled_ui(!flashing && !looking, |ui| {
+                        switch(ui, &mut self.wipe_sure, "Erase everything on this board.");
+                        if ui
+                            .add_enabled(self.wipe_sure, egui::Button::new("Erase the board"))
+                            .clicked()
+                        {
+                            self.start(b, true);
+                        }
+                    });
+                });
             }
             if flashing {
                 let fraction = if total > 0 {
@@ -565,7 +608,9 @@ impl eframe::App for App {
                 Some(Ok(())) if !flashing => {
                     ui.colored_label(
                         GOOD,
-                        if self.antenna {
+                        if self.wiped {
+                            "Done. The board is empty. Flash it again to set it up."
+                        } else if self.antenna {
                             "Done. The board is an IndieMesh antenna now."
                         } else {
                             "Done. The board restarts as a standalone IndieMesh node. You can unplug it now."

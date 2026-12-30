@@ -56,7 +56,9 @@ Settings of a standalone board (optional)
 A standalone board works with its defaults. The flasher window has a box "Settings of the board"
 (relay on or off, radio neighbours, beacon interval, signature checks per second) and a switch for
 autonomous updates; after a successful flash it writes what you chose to relay.conf beside the
-flasher, so the next board starts from the same values. The window shows "Done ... You can unplug
+flasher, so the next board starts from the same values. The window also has a part "Start from nothing": it erases the whole board (program, address,
+settings, version floor) after you switch on the confirmation; flash the board again afterwards.
+The window shows "Done ... You can unplug
 it now" when the board is written; if the board does not answer the restart, it says that it is
 written and safe to unplug. For everything else (status light pin, a fixed identity, LoRa ...):
 

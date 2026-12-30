@@ -156,6 +156,7 @@ pub fn keeping(len: usize) -> Vec<std::ops::Range<usize>> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     Connecting,
+    Erasing,
     Writing,
     Settings,
     Restarting,
@@ -165,6 +166,7 @@ impl Stage {
     pub fn text(self) -> &'static str {
         match self {
             Self::Connecting => "Connecting to the board. Do not unplug it.",
+            Self::Erasing => "Erasing the whole board. Do not unplug it.",
             Self::Writing => "Writing the firmware. Do not unplug the board.",
             Self::Settings => "Writing the settings. Do not unplug the board.",
             Self::Restarting => "Written. Restarting the board ...",
@@ -212,6 +214,22 @@ pub fn write(
             })?;
     }
     // Everything is on the board from here on; only the restart is left.
+    stage(Stage::Restarting);
+    let chip = flasher.chip();
+    flasher
+        .connection()
+        .reset_after(true, chip)
+        .map_err(|e| format!("restart: {e}"))?;
+    Ok(())
+}
+
+/// Erases everything on the board: the program, the address, the settings and the version floor.
+/// The board stays empty until it is flashed again.
+pub fn wipe(board: &Board, stage: &dyn Fn(Stage)) -> Result<(), String> {
+    stage(Stage::Connecting);
+    let mut flasher = open(&board.port)?;
+    stage(Stage::Erasing);
+    flasher.erase_flash().map_err(|e| format!("erasing: {e}"))?;
     stage(Stage::Restarting);
     let chip = flasher.chip();
     flasher
