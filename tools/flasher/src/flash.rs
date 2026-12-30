@@ -152,6 +152,20 @@ pub fn keeping(len: usize) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
+/// The image with the settings record laid into its sector (the image is made longer, filled with
+/// 0xFF, when it ends before it).
+pub fn with_settings(image: &[u8], record: &[u8]) -> Vec<u8> {
+    let mut out = image.to_vec();
+    let end = CONFIG_OFFSET as usize + SECTOR;
+    if out.len() < end {
+        out.resize(end, 0xFF);
+    }
+    let at = CONFIG_OFFSET as usize;
+    out[at..end].fill(0xFF);
+    out[at..at + record.len()].copy_from_slice(record);
+    out
+}
+
 /// Where a write is, so that the window can say what it waits for.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
@@ -188,6 +202,15 @@ pub fn write(
     stage(Stage::Connecting);
     let mut flasher = open(&board.port)?;
     stage(Stage::Writing);
+    // A full write carries the settings inside the image: one write, no second talk to the board.
+    let combined;
+    let (image, settings) = match (keep, settings) {
+        (false, Some(record)) => {
+            combined = with_settings(image, record);
+            (combined.as_slice(), None)
+        }
+        _ => (image, settings),
+    };
     if keep {
         flasher
             .erase_region(OTADATA.start as u32, (OTADATA.end - OTADATA.start) as u32)
@@ -207,11 +230,33 @@ pub fn write(
         stage(Stage::Settings);
         let mut sector = record.to_vec();
         sector.resize(SECTOR, 0xFF);
-        flasher
-            .write_bin_to_flash(CONFIG_OFFSET, &sector, &mut Report(&|_, _| {}))
-            .map_err(|e| {
-                format!("The firmware is on the board, but the settings could not be written ({e}). Run it again.")
-            })?;
+        // The port can drop a talk after a long write: connect again and try three times.
+        let mut last = String::new();
+        let mut done = false;
+        for attempt in 0..3 {
+            if attempt > 0 {
+                std::thread::sleep(std::time::Duration::from_millis(1500));
+                match open(&board.port) {
+                    Ok(again) => flasher = again,
+                    Err(e) => {
+                        last = e;
+                        continue;
+                    }
+                }
+            }
+            match flasher.write_bin_to_flash(CONFIG_OFFSET, &sector, &mut Report(&|_, _| {})) {
+                Ok(()) => {
+                    done = true;
+                    break;
+                }
+                Err(e) => last = e.to_string(),
+            }
+        }
+        if !done {
+            return Err(format!(
+                "The firmware is on the board, but the settings could not be written ({last}). Run it again."
+            ));
+        }
     }
     // Everything is on the board from here on; only the restart is left.
     stage(Stage::Restarting);
@@ -242,6 +287,20 @@ pub fn wipe(board: &Board, stage: &dyn Fn(Stage)) -> Result<(), String> {
 #[cfg(test)]
 mod keep_tests {
     use super::*;
+
+    #[test]
+    fn the_settings_sit_in_their_sector_of_the_image() {
+        let record = [0x49u8, 0x4D, 0x43, 0x31, 7];
+        let long = with_settings(&vec![0u8; 0x20000], &record);
+        assert_eq!(long.len(), 0x20000);
+        assert_eq!(&long[0xB000..0xB005], &record);
+        assert!(long[0xB005..0xC000].iter().all(|b| *b == 0xFF));
+        assert!(long[..0xB000].iter().all(|b| *b == 0) && long[0xC000..].iter().all(|b| *b == 0));
+        let short = with_settings(&[1, 2, 3], &record);
+        assert_eq!(short.len(), 0xC000);
+        assert_eq!(&short[..3], &[1, 2, 3]);
+        assert_eq!(&short[0xB000..0xB005], &record);
+    }
 
     #[test]
     fn keeping_skips_the_identity_and_the_slot_choice() {
