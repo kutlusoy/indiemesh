@@ -1426,6 +1426,10 @@ impl Dialer for Net {
         }
     }
 
+    fn peer_board(&self, peer: im_core::identity::PeerId) -> bool {
+        self.updates.is_board(peer)
+    }
+
     fn peer_version(&self, peer: im_core::identity::PeerId) -> Option<(String, bool)> {
         self.updates
             .version_of(peer)

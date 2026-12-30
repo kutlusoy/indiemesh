@@ -324,4 +324,8 @@ Verifique se é o endereço que o seu amigo lhe deu.</string>
     <string name="expert_nearby_failed" formatted="false">não iniciou</string>
     <string name="expert_nearby_advertise" formatted="false">os outros não o conseguem encontrar</string>
     <string name="simple_contact_population" formatted="false">Pessoas atrás deste contato</string>
+    <string name="simple_links_direct" formatted="false">Ligação direta</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">Placa repetidora</string>
+    <string name="simple_links_reach" formatted="false">Nós alcançáveis na malha: {count}</string>
 </resources>

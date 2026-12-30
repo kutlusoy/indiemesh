@@ -811,6 +811,14 @@ public final class SimpleActivity extends Activity {
             list.removeAllViews();
             int count = 0;
             for (String[] row : network.lines) {
+                if (row.length >= 2 && row[0].equals("routes")) {
+                    java.util.Map<String, String> reach = new java.util.HashMap<>();
+                    reach.put("count", row[1]);
+                    TextView total = text(list, SimpleText.get(this, "simple.links.reach", reach));
+                    total.setTextColor(muted());
+                }
+            }
+            for (String[] row : network.lines) {
                 if (row.length < 4 || !row[0].equals("neighbour")) continue;
                 count++;
                 LinearLayout cell = new LinearLayout(this);
@@ -844,7 +852,9 @@ public final class SimpleActivity extends Activity {
                 how.setTextSize(14);
                 how.setTextColor(muted());
                 String via = row[2].isEmpty() ? t("simple.links." + row[3]) : t("simple.links." + row[3]) + " \u00B7 " + row[2];
-                how.setText(row.length >= 5 && !row[4].isEmpty() ? via + " \u00B7 v" + row[4] : via);
+                String text = row.length >= 5 && !row[4].isEmpty() ? via + " \u00B7 v" + row[4] : via;
+                if (row.length >= 8 && row[7].equals("1")) text = t("simple.links.board") + " \u00B7 " + text;
+                how.setText(text);
                 cell.addView(how);
                 LinearLayout.LayoutParams params = new LinearLayout.LayoutParams(-1, -2);
                 params.setMargins(0, 0, 0, dp(8));

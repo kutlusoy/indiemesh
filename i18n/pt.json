@@ -319,5 +319,9 @@
   "expert.nearby.permission": "falta a permissão",
   "expert.nearby.failed": "não iniciou",
   "expert.nearby.advertise": "os outros não o conseguem encontrar",
-  "simple.contact.population": "Pessoas atrás deste contato"
+  "simple.contact.population": "Pessoas atrás deste contato",
+  "simple.links.direct": "Ligação direta",
+  "simple.links.ble": "Bluetooth",
+  "simple.links.board": "Placa repetidora",
+  "simple.links.reach": "Nós alcançáveis na malha: {count}"
 }

@@ -319,5 +319,9 @@
   "expert.nearby.permission": "autorisation manquante",
   "expert.nearby.failed": "n'a pas démarré",
   "expert.nearby.advertise": "les autres ne peuvent pas vous trouver",
-  "simple.contact.population": "Personnes derrière ce contact"
+  "simple.contact.population": "Personnes derrière ce contact",
+  "simple.links.direct": "Lien direct",
+  "simple.links.ble": "Bluetooth",
+  "simple.links.board": "Carte relais",
+  "simple.links.reach": "Nœuds joignables dans le maillage : {count}"
 }

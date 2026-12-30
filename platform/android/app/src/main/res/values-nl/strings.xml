@@ -324,4 +324,8 @@ Controleer of dit het adres is dat je vriend je gaf.</string>
     <string name="expert_nearby_failed" formatted="false">niet gestart</string>
     <string name="expert_nearby_advertise" formatted="false">anderen kunnen je niet vinden</string>
     <string name="simple_contact_population" formatted="false">Mensen achter dit contact</string>
+    <string name="simple_links_direct" formatted="false">Directe verbinding</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">Relaisbord</string>
+    <string name="simple_links_reach" formatted="false">Bereikbare knooppunten in het netwerk: {count}</string>
 </resources>

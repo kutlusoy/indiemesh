@@ -319,5 +319,9 @@
   "expert.nearby.permission": "izin eksik",
   "expert.nearby.failed": "başlamadı",
   "expert.nearby.advertise": "diğerleri sizi bulamaz",
-  "simple.contact.population": "Bu kişinin arkasındaki kişiler"
+  "simple.contact.population": "Bu kişinin arkasındaki kişiler",
+  "simple.links.direct": "Doğrudan bağlantı",
+  "simple.links.ble": "Bluetooth",
+  "simple.links.board": "Röle kartı",
+  "simple.links.reach": "Ağda ulaşılabilen düğümler: {count}"
 }

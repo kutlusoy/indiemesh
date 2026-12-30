@@ -319,5 +319,9 @@
   "expert.nearby.permission": "brak zgody",
   "expert.nearby.failed": "nie uruchomiono",
   "expert.nearby.advertise": "inni nie mogą cię znaleźć",
-  "simple.contact.population": "Osoby za tym kontaktem"
+  "simple.contact.population": "Osoby za tym kontaktem",
+  "simple.links.direct": "Łącze bezpośrednie",
+  "simple.links.ble": "Bluetooth",
+  "simple.links.board": "Płytka przekaźnikowa",
+  "simple.links.reach": "Węzły osiągalne w sieci: {count}"
 }

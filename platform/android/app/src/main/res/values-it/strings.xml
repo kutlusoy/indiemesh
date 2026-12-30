@@ -324,4 +324,8 @@ Controlla che sia l\'indirizzo che ti ha dato il tuo amico.</string>
     <string name="expert_nearby_failed" formatted="false">non avviato</string>
     <string name="expert_nearby_advertise" formatted="false">gli altri non possono trovarti</string>
     <string name="simple_contact_population" formatted="false">Persone dietro questo contatto</string>
+    <string name="simple_links_direct" formatted="false">Collegamento diretto</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">Scheda relay</string>
+    <string name="simple_links_reach" formatted="false">Nodi raggiungibili nella rete: {count}</string>
 </resources>

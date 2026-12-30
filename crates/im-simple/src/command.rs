@@ -133,6 +133,11 @@ pub trait Dialer {
     fn peer_version(&self, _peer: im_core::identity::PeerId) -> Option<(String, bool)> {
         None
     }
+    /// Whether a neighbour told that it is an ESP32 board (a standalone relay or an antenna), not a
+    /// program on a computer or phone.
+    fn peer_board(&self, _peer: im_core::identity::PeerId) -> bool {
+        false
+    }
     /// The fingerprint of the owner secret of relay updates, when there is one.
     fn owner_fingerprint(&self) -> Option<String> {
         None
@@ -428,10 +433,11 @@ pub fn run(
                 let remote = n.remote.map(|r| r.to_string()).unwrap_or_default();
                 let (version, behind) = net.peer_version(n.peer).unwrap_or_default();
                 out.push_str(&format!(
-                    "neighbour\t{name}\t{remote}\t{}\t{version}\t{}\t{}\n",
+                    "neighbour\t{name}\t{remote}\t{}\t{version}\t{}\t{}\t{}\n",
                     n.kind.as_str(),
                     u8::from(behind),
-                    im_app::easy::host_text(&im_core::address::Address::from_peer_id(&n.peer))
+                    im_app::easy::host_text(&im_core::address::Address::from_peer_id(&n.peer)),
+                    u8::from(net.peer_board(n.peer))
                 ));
             }
             for g in app.easy().gateways() {

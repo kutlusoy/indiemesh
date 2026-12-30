@@ -324,4 +324,8 @@
     <string name="expert_nearby_failed" formatted="false">не запустилось</string>
     <string name="expert_nearby_advertise" formatted="false">другие не могут вас найти</string>
     <string name="simple_contact_population" formatted="false">Люди за этим контактом</string>
+    <string name="simple_links_direct" formatted="false">Прямое соединение</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">Плата-ретранслятор</string>
+    <string name="simple_links_reach" formatted="false">Доступных узлов в сети: {count}</string>
 </resources>

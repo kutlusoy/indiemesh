@@ -319,5 +319,9 @@
   "expert.nearby.permission": "缺少权限",
   "expert.nearby.failed": "未能启动",
   "expert.nearby.advertise": "其他人无法找到你",
-  "simple.contact.population": "此联系人背后的人"
+  "simple.contact.population": "此联系人背后的人",
+  "simple.links.direct": "直接连接",
+  "simple.links.ble": "蓝牙",
+  "simple.links.board": "中继板",
+  "simple.links.reach": "网络中可到达的节点：{count}"
 }

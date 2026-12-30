@@ -319,5 +319,9 @@
   "expert.nearby.permission": "権限がありません",
   "expert.nearby.failed": "開始できませんでした",
   "expert.nearby.advertise": "他の人から見つけられません",
-  "simple.contact.population": "この連絡先の先にいる人たち"
+  "simple.contact.population": "この連絡先の先にいる人たち",
+  "simple.links.direct": "直接リンク",
+  "simple.links.ble": "Bluetooth",
+  "simple.links.board": "中継ボード",
+  "simple.links.reach": "メッシュ内で到達できるノード: {count}"
 }

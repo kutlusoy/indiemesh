@@ -272,6 +272,7 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     stack_->addWidget(buildSettings());
     stack_->addWidget(buildRooms());
     stack_->addWidget(buildOffers());
+    stack_->addWidget(buildLinks());
     for (QLabel *l : {relayHint_, offersIntro_, internetHint_, programsHint_, offersNote_, backgroundHint_, expertHint_, nickHint_, versionLabel_, backupFileHint_, svcHint_, dynHint_, pubHint_, updHint_, ownHint_, nickLabel_, languageLabel_, themeLabel_, styleLabel_})
         l->setProperty("muted", true);
     // One main action per page, back and later are quiet.
@@ -280,7 +281,7 @@ MainWindow::MainWindow(const QString &dataDir, const QString &lang)
     for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, offersBack_, backupLater_})
         b->setProperty("ghost", true);
     // The way back sits at the top left of its page, where it is expected.
-    for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, offersBack_}) {
+    for (QPushButton *b : {addBack_, restoreBack_, contactBack_, settingsBack_, roomsBack_, offersBack_, linksBack_}) {
         QFont f = b->font();
         f.setBold(true);
         b->setFont(f);
@@ -367,6 +368,11 @@ QWidget *MainWindow::buildHome() {
     convs_ = new QListWidget;
     add_ = new QPushButton;
     settings_ = new QPushButton;
+    linksButton_ = new QPushButton;
+    connect(linksButton_, &QPushButton::clicked, this, [this] {
+        refreshLinks();
+        showPage(LinksPage);
+    });
     roomsButton_ = new QPushButton;
     connect(roomsButton_, &QPushButton::clicked, this, [this] {
         refreshRooms();
@@ -486,6 +492,7 @@ QWidget *MainWindow::buildHome() {
     }
     ml->addLayout(stats);
     ml->addStretch();
+    ml->addWidget(linksButton_);
     ml->addWidget(settings_);
     auto *shareRow = new QWidget;
     shareRow->setObjectName(QStringLiteral("plain"));
@@ -611,6 +618,42 @@ QWidget *MainWindow::buildAdd() {
     connect(addBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
     addTitle_ = label(true);
     return column({addBack_, addTitle_, tile({nearbyTitle_, nearbyList_}), tile({addAddress_, addName_, addMessage_, addIpHint_}), addError_, addConfirm_});
+}
+
+QWidget *MainWindow::buildLinks() {
+    linksTitle_ = label(true);
+    linksReach_ = label();
+    linksReach_->setProperty("muted", true);
+    linksList_ = new QListWidget;
+    linksList_->setSelectionMode(QAbstractItemView::NoSelection);
+    linksBack_ = new QPushButton;
+    linksBack_->setProperty("ghost", true);
+    connect(linksBack_, &QPushButton::clicked, this, [this] { showPage(HomePage); });
+    return column({linksBack_, linksTitle_, linksReach_, linksList_});
+}
+
+// The nodes this computer has a session with, what carries each link and who they are.
+void MainWindow::refreshLinks() {
+    QString answer;
+    if (!client_.request({QStringLiteral("network")}, &answer)) return;
+    linksList_->clear();
+    for (const QString &line : answer.split(QLatin1Char('\n'))) {
+        const QStringList f = line.split(QLatin1Char('\t'));
+        if (f.size() >= 2 && f[0] == QLatin1String("routes")) {
+            linksReach_->setText(strings_.format(QStringLiteral("simple.links.reach"), {{QStringLiteral("count"), f[1]}}));
+        }
+        if (f.size() < 4 || f[0] != QLatin1String("neighbour")) continue;
+        QString how = strings_.get(QStringLiteral("simple.links.") + f[3]);
+        if (!f[2].isEmpty()) how += QStringLiteral(" \u00B7 ") + f[2];
+        if (f.size() >= 5 && !f[4].isEmpty()) how += QStringLiteral(" \u00B7 v") + f[4];
+        if (f.size() >= 8 && f[7] == QLatin1String("1")) how = strings_.get(QStringLiteral("simple.links.board")) + QStringLiteral(" \u00B7 ") + how;
+        linksList_->addItem(f[1] + QStringLiteral("\n") + how);
+    }
+    if (linksList_->count() == 0) {
+        auto *item = new QListWidgetItem(strings_.get(QStringLiteral("simple.links.empty")));
+        item->setFlags(Qt::NoItemFlags);
+        linksList_->addItem(item);
+    }
 }
 
 QWidget *MainWindow::buildRooms() {
@@ -1291,6 +1334,9 @@ void MainWindow::applyTexts() {
     add_->setText(t("simple.home.add"));
     settings_->setText(t("simple.settings.title"));
     roomsButton_->setText(t("simple.room.rooms"));
+    linksButton_->setText(t("simple.links.title"));
+    linksTitle_->setText(t("simple.links.title"));
+    linksBack_->setText(QStringLiteral("\u2190 ") + t("simple.dialog.back"));
     addAddress_->setPlaceholderText(t("simple.add.paste"));
     addName_->setPlaceholderText(t("simple.add.name"));
     addMessage_->setPlaceholderText(t("simple.add.message"));
@@ -1725,6 +1771,7 @@ void MainWindow::refresh() {
         expertInfo_->setText(text);
     }
     if (current() == RoomsPage) refreshRooms();
+    if (current() == LinksPage) refreshLinks();
     if (current() == HomePage) {
         fillContacts();
         navChats_->setText(strings_.get(QStringLiteral("simple.nav.chats")) + (home.unread > 0 ? QStringLiteral("  \u25CF %1").arg(home.unread) : QString()));

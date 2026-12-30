@@ -319,5 +319,9 @@
   "expert.nearby.permission": "permesso mancante",
   "expert.nearby.failed": "non avviato",
   "expert.nearby.advertise": "gli altri non possono trovarti",
-  "simple.contact.population": "Persone dietro questo contatto"
+  "simple.contact.population": "Persone dietro questo contatto",
+  "simple.links.direct": "Collegamento diretto",
+  "simple.links.ble": "Bluetooth",
+  "simple.links.board": "Scheda relay",
+  "simple.links.reach": "Nodi raggiungibili nella rete: {count}"
 }

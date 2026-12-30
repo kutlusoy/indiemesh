@@ -324,4 +324,8 @@ Sprawdź, czy to adres podany przez znajomego.</string>
     <string name="expert_nearby_failed" formatted="false">nie uruchomiono</string>
     <string name="expert_nearby_advertise" formatted="false">inni nie mogą cię znaleźć</string>
     <string name="simple_contact_population" formatted="false">Osoby za tym kontaktem</string>
+    <string name="simple_links_direct" formatted="false">Łącze bezpośrednie</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">Płytka przekaźnikowa</string>
+    <string name="simple_links_reach" formatted="false">Węzły osiągalne w sieci: {count}</string>
 </resources>

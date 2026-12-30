@@ -550,6 +550,13 @@ impl Updates {
         true
     }
 
+    /// The neighbour told that it is an ESP32 board.
+    pub fn is_board(&self, peer: PeerId) -> bool {
+        self.versions
+            .get(&peer)
+            .is_some_and(|(_, target)| (im_update::ESP32C2..=im_update::ESP32S3).contains(target))
+    }
+
     /// The version a neighbour told, as text, and whether it is older than the newest image
     /// that is held for its kind of device.
     pub fn version_of(&self, peer: PeerId) -> Option<(u32, bool)> {

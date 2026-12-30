@@ -319,5 +319,9 @@
   "expert.nearby.permission": "нет разрешения",
   "expert.nearby.failed": "не запустилось",
   "expert.nearby.advertise": "другие не могут вас найти",
-  "simple.contact.population": "Люди за этим контактом"
+  "simple.contact.population": "Люди за этим контактом",
+  "simple.links.direct": "Прямое соединение",
+  "simple.links.ble": "Bluetooth",
+  "simple.links.board": "Плата-ретранслятор",
+  "simple.links.reach": "Доступных узлов в сети: {count}"
 }

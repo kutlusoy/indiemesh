@@ -324,4 +324,8 @@
     <string name="expert_nearby_failed" formatted="false">未能启动</string>
     <string name="expert_nearby_advertise" formatted="false">其他人无法找到你</string>
     <string name="simple_contact_population" formatted="false">此联系人背后的人</string>
+    <string name="simple_links_direct" formatted="false">直接连接</string>
+    <string name="simple_links_ble" formatted="false">蓝牙</string>
+    <string name="simple_links_board" formatted="false">中继板</string>
+    <string name="simple_links_reach" formatted="false">网络中可到达的节点：{count}</string>
 </resources>

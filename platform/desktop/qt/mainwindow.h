@@ -24,7 +24,7 @@ class QSystemTrayIcon;
 class MainWindow : public QMainWindow {
     Q_OBJECT
 public:
-    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage, RoomsPage, OffersPage };
+    enum Page { Welcome, HomePage, AddPage, ContactPage, BackupPage, RestorePage, SettingsPage, RoomsPage, OffersPage, LinksPage };
 
     MainWindow(const QString &dataDir, const QString &lang);
     ~MainWindow() override;
@@ -64,6 +64,8 @@ private:
     QWidget *buildRestore();
     QWidget *buildSettings();
     QWidget *buildRooms();
+    QWidget *buildLinks();
+    void refreshLinks();
     QWidget *buildOffers();
     void refreshRooms();
     void applyTexts();
@@ -188,6 +190,9 @@ private:
     QComboBox *style_;
     QComboBox *theme_;
     QComboBox *language_;
+    QLabel *linksTitle_, *linksReach_;
+    QListWidget *linksList_;
+    QPushButton *linksButton_, *linksBack_;
     QLabel *roomsTitle_, *roomsNewTitle_, *roomsJoinTitle_, *roomInfo_;
     QListWidget *roomsList_;
     QLineEdit *roomName_, *roomHours_, *roomInvite_;

@@ -324,4 +324,8 @@
     <string name="expert_nearby_failed" formatted="false">開始できませんでした</string>
     <string name="expert_nearby_advertise" formatted="false">他の人から見つけられません</string>
     <string name="simple_contact_population" formatted="false">この連絡先の先にいる人たち</string>
+    <string name="simple_links_direct" formatted="false">直接リンク</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">中継ボード</string>
+    <string name="simple_links_reach" formatted="false">メッシュ内で到達できるノード: {count}</string>
 </resources>

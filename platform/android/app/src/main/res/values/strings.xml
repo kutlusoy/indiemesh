@@ -324,4 +324,8 @@ Check that the address is the one your friend told you.</string>
     <string name="expert_nearby_failed" formatted="false">did not start</string>
     <string name="expert_nearby_advertise" formatted="false">cannot be found by others</string>
     <string name="simple_contact_population" formatted="false">People behind this contact</string>
+    <string name="simple_links_direct" formatted="false">Direct link</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">Relay board</string>
+    <string name="simple_links_reach" formatted="false">Devices reachable through the network: {count}</string>
 </resources>

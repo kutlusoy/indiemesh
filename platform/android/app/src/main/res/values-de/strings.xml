@@ -324,4 +324,8 @@ Prüfe, dass es die Adresse ist, die dein Freund dir genannt hat.</string>
     <string name="expert_nearby_failed" formatted="false">nicht gestartet</string>
     <string name="expert_nearby_advertise" formatted="false">für andere nicht auffindbar</string>
     <string name="simple_contact_population" formatted="false">Personen hinter diesem Kontakt</string>
+    <string name="simple_links_direct" formatted="false">Direkte Verbindung</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">Relay-Board</string>
+    <string name="simple_links_reach" formatted="false">Über das Netz erreichbare Geräte: {count}</string>
 </resources>

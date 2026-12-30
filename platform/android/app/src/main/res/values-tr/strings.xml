@@ -324,4 +324,8 @@ Bunun arkadaşınızın verdiği adres olduğunu kontrol edin.</string>
     <string name="expert_nearby_failed" formatted="false">başlamadı</string>
     <string name="expert_nearby_advertise" formatted="false">diğerleri sizi bulamaz</string>
     <string name="simple_contact_population" formatted="false">Bu kişinin arkasındaki kişiler</string>
+    <string name="simple_links_direct" formatted="false">Doğrudan bağlantı</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">Röle kartı</string>
+    <string name="simple_links_reach" formatted="false">Ağda ulaşılabilen düğümler: {count}</string>
 </resources>

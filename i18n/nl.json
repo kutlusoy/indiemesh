@@ -319,5 +319,9 @@
   "expert.nearby.permission": "toestemming ontbreekt",
   "expert.nearby.failed": "niet gestart",
   "expert.nearby.advertise": "anderen kunnen je niet vinden",
-  "simple.contact.population": "Mensen achter dit contact"
+  "simple.contact.population": "Mensen achter dit contact",
+  "simple.links.direct": "Directe verbinding",
+  "simple.links.ble": "Bluetooth",
+  "simple.links.board": "Relaisbord",
+  "simple.links.reach": "Bereikbare knooppunten in het netwerk: {count}"
 }

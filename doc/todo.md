@@ -36,7 +36,6 @@ The release 0.1.1 (a candidate without a wire freeze) is described in [IM-Releas
 - Files: a lossy link test belongs to the radio and datagram links; the limits (16 MiB per file, 4 MiB for automatic pictures, 256 MiB kept) and shrinking pictures by default are open decisions; room files after 1.0.
 - Gateway: a run to a real web site through a contact's gateway; services with more than four records.
 - Android: more screens in the screenshot run (Add, Backup, Settings); the battery savers of some makers still stop the service, so the hint and shortcut need a device test.
-- Qt: no connections page; the neighbour list in expert mode is plain text.
 
 ## 2. Direct links without a router (plan of 27.12.2026, branch 0.1.1)
 

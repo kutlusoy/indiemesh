@@ -324,4 +324,8 @@ Vérifiez que c\'est l\'adresse donnée par votre ami.</string>
     <string name="expert_nearby_failed" formatted="false">n\'a pas démarré</string>
     <string name="expert_nearby_advertise" formatted="false">les autres ne peuvent pas vous trouver</string>
     <string name="simple_contact_population" formatted="false">Personnes derrière ce contact</string>
+    <string name="simple_links_direct" formatted="false">Lien direct</string>
+    <string name="simple_links_ble" formatted="false">Bluetooth</string>
+    <string name="simple_links_board" formatted="false">Carte relais</string>
+    <string name="simple_links_reach" formatted="false">Nœuds joignables dans le maillage : {count}</string>
 </resources>
