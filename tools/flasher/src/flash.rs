@@ -85,7 +85,7 @@ fn open_with(port: &str, way: Way) -> Result<Flasher, String> {
         115_200,
     );
     Flasher::connect(connection, way.stub, true, true, None, Some(way.baud))
-        .map_err(|e| format!("{port}: {e}"))
+        .map_err(|e| format!("{port}: {}", chain(&e)))
 }
 
 fn megabytes(size: FlashSize) -> u32 {
@@ -150,6 +150,19 @@ impl Images {
         names.sort();
         names
     }
+}
+
+/// An error with the causes below it: espflash wraps the real reason ("timed out", a ROM code)
+/// behind a short sentence, and the short sentence alone does not help anybody.
+fn chain(e: &dyn std::error::Error) -> String {
+    let mut text = e.to_string();
+    let mut next = e.source();
+    while let Some(cause) = next {
+        text.push_str(": ");
+        text.push_str(&cause.to_string());
+        next = cause.source();
+    }
+    text
 }
 
 struct Report<'a>(&'a dyn Fn(usize, usize));
@@ -268,17 +281,19 @@ fn write_once(
     if keep {
         flasher
             .erase_region(OTADATA.start as u32, (OTADATA.end - OTADATA.start) as u32)
-            .map_err(|e| format!("erasing: {e}"))?;
+            .map_err(|e| format!("erasing: {}", chain(&e)))?;
         for part in keeping(image.len()) {
             flasher
                 .write_bin_to_flash(part.start as u32, &image[part], &mut Report(progress))
-                .map_err(|e| format!("writing: {e}"))?;
+                .map_err(|e| format!("writing: {}", chain(&e)))?;
         }
     } else {
-        flasher.erase_flash().map_err(|e| format!("erasing: {e}"))?;
+        flasher
+            .erase_flash()
+            .map_err(|e| format!("erasing: {}", chain(&e)))?;
         flasher
             .write_bin_to_flash(0, image, &mut Report(progress))
-            .map_err(|e| format!("writing: {e}"))?;
+            .map_err(|e| format!("writing: {}", chain(&e)))?;
     }
     if let Some(record) = settings {
         stage(Stage::Settings);
@@ -303,7 +318,7 @@ fn write_once(
                     done = true;
                     break;
                 }
-                Err(e) => last = e.to_string(),
+                Err(e) => last = chain(&e),
             }
         }
         if !done {
@@ -318,7 +333,7 @@ fn write_once(
     flasher
         .connection()
         .reset_after(true, chip)
-        .map_err(|e| format!("restart: {e}"))?;
+        .map_err(|e| format!("restart: {}", chain(&e)))?;
     Ok(())
 }
 
@@ -328,13 +343,15 @@ pub fn wipe(board: &Board, stage: &dyn Fn(Stage)) -> Result<(), String> {
     stage(Stage::Connecting);
     let mut flasher = open(&board.port)?;
     stage(Stage::Erasing);
-    flasher.erase_flash().map_err(|e| format!("erasing: {e}"))?;
+    flasher
+        .erase_flash()
+        .map_err(|e| format!("erasing: {}", chain(&e)))?;
     stage(Stage::Restarting);
     let chip = flasher.chip();
     flasher
         .connection()
         .reset_after(true, chip)
-        .map_err(|e| format!("restart: {e}"))?;
+        .map_err(|e| format!("restart: {}", chain(&e)))?;
     Ok(())
 }
 
