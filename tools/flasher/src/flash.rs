@@ -29,7 +29,35 @@ pub fn ports() -> Vec<String> {
     found
 }
 
+/// How fast and how a try talks to the board: the first is the quick one, the later ones are
+/// slower and plainer for cables and ports that drop a talk.
+#[derive(Clone, Copy)]
+struct Way {
+    baud: u32,
+    stub: bool,
+}
+
+const QUICK: Way = Way {
+    baud: 460_800,
+    stub: true,
+};
+const WAYS: [Way; 3] = [
+    QUICK,
+    Way {
+        baud: 115_200,
+        stub: true,
+    },
+    Way {
+        baud: 115_200,
+        stub: false,
+    },
+];
+
 fn open(port: &str) -> Result<Flasher, String> {
+    open_with(port, QUICK)
+}
+
+fn open_with(port: &str, way: Way) -> Result<Flasher, String> {
     let serial = serialport::new(port, 115_200)
         .flow_control(FlowControl::None)
         .open_native()
@@ -56,7 +84,7 @@ fn open(port: &str) -> Result<Flasher, String> {
         ResetBeforeOperation::DefaultReset,
         115_200,
     );
-    Flasher::connect(connection, true, true, true, None, Some(460_800))
+    Flasher::connect(connection, way.stub, true, true, None, Some(way.baud))
         .map_err(|e| format!("{port}: {e}"))
 }
 
@@ -170,6 +198,7 @@ pub fn with_settings(image: &[u8], record: &[u8]) -> Vec<u8> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Stage {
     Connecting,
+    Slower,
     Erasing,
     Writing,
     Settings,
@@ -180,6 +209,7 @@ impl Stage {
     pub fn text(self) -> &'static str {
         match self {
             Self::Connecting => "Connecting to the board. Do not unplug it.",
+            Self::Slower => "The first try failed. Trying again, more slowly ...",
             Self::Erasing => "Erasing the whole board. Do not unplug it.",
             Self::Writing => "Writing the firmware. Do not unplug the board.",
             Self::Settings => "Writing the settings. Do not unplug the board.",
@@ -199,8 +229,32 @@ pub fn write(
     progress: &dyn Fn(usize, usize),
     stage: &dyn Fn(Stage),
 ) -> Result<(), String> {
+    let mut last = String::new();
+    for (n, way) in WAYS.into_iter().enumerate() {
+        if n > 0 {
+            stage(Stage::Slower);
+            std::thread::sleep(std::time::Duration::from_millis(2000));
+        }
+        match write_once(board, way, image, settings, keep, progress, stage) {
+            Ok(()) => return Ok(()),
+            // Writing the same bytes again is safe: a later try only repeats the work.
+            Err(e) => last = e,
+        }
+    }
+    Err(last)
+}
+
+fn write_once(
+    board: &Board,
+    way: Way,
+    image: &[u8],
+    settings: Option<&[u8]>,
+    keep: bool,
+    progress: &dyn Fn(usize, usize),
+    stage: &dyn Fn(Stage),
+) -> Result<(), String> {
     stage(Stage::Connecting);
-    let mut flasher = open(&board.port)?;
+    let mut flasher = open_with(&board.port, way)?;
     stage(Stage::Writing);
     // A full write carries the settings inside the image: one write, no second talk to the board.
     let combined;
@@ -236,7 +290,7 @@ pub fn write(
         for attempt in 0..3 {
             if attempt > 0 {
                 std::thread::sleep(std::time::Duration::from_millis(1500));
-                match open(&board.port) {
+                match open_with(&board.port, way) {
                     Ok(again) => flasher = again,
                     Err(e) => {
                         last = e;
