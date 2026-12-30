@@ -53,8 +53,12 @@ Flashing, step by step
 Settings of a standalone board (optional)
 -----------------------------------------
 
-A standalone board works with its defaults. To change something (neighbours, beacon interval,
-status light pin, automatic updates, a fixed identity ...):
+A standalone board works with its defaults. The flasher window has a box "Settings of the board"
+(relay on or off, radio neighbours, beacon interval, signature checks per second) and a switch for
+autonomous updates; after a successful flash it writes what you chose to relay.conf beside the
+flasher, so the next board starts from the same values. The window shows "Done ... You can unplug
+it now" when the board is written; if the board does not answer the restart, it says that it is
+written and safe to unplug. For everything else (status light pin, a fixed identity, LoRa ...):
 
 1. Copy relay.conf.example to relay.conf in the same folder as the flasher.
 2. Open relay.conf in a text editor, remove the # in front of a line to set it, save.

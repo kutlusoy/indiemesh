@@ -22,6 +22,10 @@ struct Shared {
     done: u32,
     total: u32,
     finished: Option<Result<(), String>>,
+    /// When the restart began: after it the board holds everything, whatever the port does next.
+    restarting: Option<Instant>,
+    /// What to tell after a successful run (where relay.conf went, a restart that stayed quiet).
+    after: String,
 }
 
 struct App {
@@ -43,7 +47,36 @@ struct App {
     note: String,
     /// The board the person says it is, for a chip that can be many boards (`profile`).
     profile: Option<usize>,
+    /// The settings shown in the window: relay.conf when there is one, else the defaults. What is
+    /// chosen here is written back to relay.conf after a successful flash.
+    values: im_relay::config::Record,
 }
+
+/// A switch, not a check box.
+fn switch(ui: &mut egui::Ui, on: &mut bool, label: &str) {
+    ui.horizontal(|ui| {
+        let (rect, response) = ui.allocate_exact_size(egui::vec2(38.0, 20.0), egui::Sense::click());
+        if response.clicked() {
+            *on = !*on;
+        }
+        let t = ui.ctx().animate_bool(response.id, *on);
+        let off = egui::Color32::from_rgb(190, 192, 198);
+        let lit = egui::Color32::from_rgb(60, 60, 64);
+        let fill = egui::Color32::from_rgb(
+            (off.r() as f32 + (lit.r() as f32 - off.r() as f32) * t) as u8,
+            (off.g() as f32 + (lit.g() as f32 - off.g() as f32) * t) as u8,
+            (off.b() as f32 + (lit.b() as f32 - off.b() as f32) * t) as u8,
+        );
+        ui.painter().rect_filled(rect, 10.0, fill);
+        let x = rect.left() + 10.0 + t * (rect.width() - 20.0);
+        ui.painter()
+            .circle_filled(egui::pos2(x, rect.center().y), 7.5, egui::Color32::WHITE);
+        ui.label(label);
+    });
+}
+
+const BAD: egui::Color32 = egui::Color32::from_rgb(180, 30, 30);
+const GOOD: egui::Color32 = egui::Color32::from_rgb(20, 120, 40);
 
 fn settings_file() -> Option<std::path::PathBuf> {
     let here = std::env::current_exe().ok()?.parent()?.to_path_buf();
@@ -65,6 +98,10 @@ impl App {
         let antenna = matches!(&settings, Some(Ok(p)) if p.antenna == Some(true));
         let secret = secret::load(&secret::folder());
         let auto = matches!(&settings, Some(Ok(p)) if p.record.auto_update);
+        let values = match &settings {
+            Some(Ok(p)) => p.record.clone(),
+            _ => im_relay::config::Record::default(),
+        };
         let mut app = Self {
             shared: Arc::default(),
             images: Images::beside_program(),
@@ -82,6 +119,7 @@ impl App {
             ack: false,
             note: String::new(),
             profile: None,
+            values,
         };
         app.look();
         app
@@ -183,7 +221,7 @@ impl App {
                     });
                     if self.replacing {
                         ui.label("Changing the secret does not change the secret on relays that are already installed. For them to accept updates under the new secret you must reconfigure or flash every affected relay locally. Keep a safe copy of the current secret.");
-                        ui.checkbox(&mut self.ack, "I understand: boards already flashed keep the old secret.");
+                        switch(ui, &mut self.ack, "I understand: boards already flashed keep the old secret.");
                         ui.horizontal(|ui| {
                             ui.text_edit_singleline(&mut self.import);
                             let parsed = secret::parse(&self.import);
@@ -220,17 +258,45 @@ impl App {
                     });
                 }
                 secret::State::Broken(e) => {
-                    ui.colored_label(egui::Color32::LIGHT_RED, e);
+                    ui.colored_label(BAD, e);
                     ui.label("Autonomous updates are off for boards flashed now. The file is not touched: repair or restore it.");
                 }
             }
             if !self.note.is_empty() {
-                ui.colored_label(egui::Color32::LIGHT_RED, &self.note);
+                ui.colored_label(BAD, &self.note);
             }
-            ui.add_enabled(
-                matches!(self.secret, secret::State::Stored(_)),
-                egui::Checkbox::new(&mut self.auto, "Enable autonomous updates on the next board (default off)"),
-            );
+            ui.add_enabled_ui(matches!(self.secret, secret::State::Stored(_)), |ui| {
+                switch(ui, &mut self.auto, "Enable autonomous updates on the next board (default off)");
+            });
+        });
+    }
+
+    fn settings_ui(&mut self, ui: &mut egui::Ui, flashing: bool) {
+        ui.group(|ui| {
+            ui.set_width(ui.available_width());
+            ui.strong("Settings of the board");
+            ui.add_enabled_ui(!flashing, |ui| {
+                switch(ui, &mut self.values.relay, "Relay for others (off: the board only announces itself)");
+                egui::Grid::new("settings").num_columns(2).show(ui, |ui| {
+                    let mut n = u32::from(self.values.neighbours);
+                    ui.label("Radio neighbours (1 to 16)");
+                    ui.add(egui::DragValue::new(&mut n).range(1..=16));
+                    self.values.neighbours = n as u8;
+                    ui.end_row();
+                    ui.label("Beacon every (ms, 500 to 600000)");
+                    ui.add(egui::DragValue::new(&mut self.values.beacon_ms).range(500..=600_000).speed(50));
+                    ui.end_row();
+                    let mut v = u32::from(self.values.verify_per_second);
+                    ui.label("Signature checks per second (1 to 100)");
+                    ui.add(egui::DragValue::new(&mut v).range(1..=100));
+                    self.values.verify_per_second = v as u8;
+                    ui.end_row();
+                });
+            });
+            ui.label(match &self.settings {
+                Some(Ok(_)) => "Started from relay.conf. After a successful flash it holds what you chose here.",
+                _ => "The defaults. After a successful flash they are saved as relay.conf beside this program.",
+            });
         });
     }
 
@@ -238,11 +304,10 @@ impl App {
     /// profile. `None` for an antenna, an error for a combination that is not written.
     fn prepared(&self, chip: &str) -> Result<Option<Vec<u8>>, String> {
         let named = matches!(&self.settings, Some(Ok(p)) if p.led_named);
-        let mut record = match (&self.settings, self.antenna) {
-            (Some(Ok(p)), false) => self.record(&p.record),
-            (None, false) => self.record(&im_relay::config::Record::default()),
-            _ => return Ok(None),
-        };
+        if self.antenna || matches!(&self.settings, Some(Err(_))) {
+            return Ok(None);
+        }
+        let mut record = self.record(&self.values);
         profile::apply(chip, self.profile, named, &mut record)?;
         Ok(Some(record.encode().to_vec()))
     }
@@ -253,29 +318,89 @@ impl App {
         let path = self.images.path(kind_antenna, &board.chip);
         let settings = self.prepared(&board.chip).ok().flatten();
         let shared = self.shared.clone();
+        // What is chosen in the window becomes the relay.conf for the next board.
+        let conf_text = (!kind_antenna).then(|| {
+            let mut record = self.values.clone();
+            record.auto_update = self.auto && matches!(self.secret, secret::State::Stored(_));
+            let named = matches!(&self.settings, Some(Ok(p)) if p.led_named);
+            conf::render(&record, false, named)
+        });
+        let conf_path = settings_file().or_else(|| {
+            std::env::current_exe()
+                .ok()
+                .and_then(|p| p.parent().map(|d| d.join("relay.conf")))
+        });
         {
             let mut s = shared.lock().unwrap();
             s.flashing = true;
             s.done = 0;
             s.total = 0;
             s.finished = None;
-            s.message = "Writing. Do not unplug the board.".into();
+            s.restarting = None;
+            s.after = String::new();
+            s.message = flash::Stage::Connecting.text().into();
         }
         std::thread::spawn(move || {
-            let result = std::fs::read(&path)
-                .map_err(|e| format!("{}: {e}", path.display()))
-                .and_then(|image| {
-                    let progress = |done: usize, total: usize| {
-                        let mut s = shared.lock().unwrap();
-                        if total > 0 {
-                            s.total = total as u32;
+            // The write runs in its own thread: a restart that never returns (the port of some
+            // boards goes away at once) must not leave the window waiting for ever.
+            let (tx, rx) = std::sync::mpsc::channel();
+            let worker = shared.clone();
+            std::thread::spawn(move || {
+                let result = std::fs::read(&path)
+                    .map_err(|e| format!("{}: {e}", path.display()))
+                    .and_then(|image| {
+                        let progress = |done: usize, total: usize| {
+                            let mut s = worker.lock().unwrap();
+                            if total > 0 {
+                                s.total = total as u32;
+                            }
+                            s.done = done as u32;
+                        };
+                        let stage = |st: flash::Stage| {
+                            let mut s = worker.lock().unwrap();
+                            s.message = st.text().into();
+                            if st == flash::Stage::Restarting {
+                                s.restarting = Some(Instant::now());
+                            }
+                        };
+                        flash::write(&board, &image, settings.as_deref(), keep, &progress, &stage)
+                    });
+                let _ = tx.send(result);
+            });
+            let result = loop {
+                match rx.recv_timeout(Duration::from_secs(1)) {
+                    Ok(result) => break result,
+                    Err(std::sync::mpsc::RecvTimeoutError::Disconnected) => {
+                        break Err("the write stopped unexpectedly".into())
+                    }
+                    Err(std::sync::mpsc::RecvTimeoutError::Timeout) => {
+                        let quiet = shared
+                            .lock()
+                            .unwrap()
+                            .restarting
+                            .is_some_and(|t| t.elapsed() > Duration::from_secs(10));
+                        if quiet {
+                            shared.lock().unwrap().after = "The board is written, but it did not answer the restart. It is safe to unplug it now; plug it in again to start it.".into();
+                            break Ok(());
                         }
-                        s.done = done as u32;
+                    }
+                }
+            };
+            let mut after = String::new();
+            if result.is_ok() {
+                if let (Some(text), Some(path)) = (&conf_text, &conf_path) {
+                    after = match std::fs::write(path, text) {
+                        Ok(()) => format!("{} now holds the settings you chose.", path.display()),
+                        Err(e) => format!("{} could not be updated: {e}", path.display()),
                     };
-                    flash::write(&board, &image, settings.as_deref(), keep, &progress)
-                });
+                }
+            }
             let mut s = shared.lock().unwrap();
             s.flashing = false;
+            if !s.after.is_empty() && !after.is_empty() {
+                s.after.push('\n');
+            }
+            s.after.push_str(&after);
             s.finished = Some(result);
         });
     }
@@ -285,7 +410,7 @@ impl eframe::App for App {
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         ctx.request_repaint_after(Duration::from_millis(300));
-        let (board, looking, flashing, message, done, total, finished) = {
+        let (board, looking, flashing, message, done, total, finished, after) = {
             let s = self.shared.lock().unwrap();
             (
                 s.board.clone(),
@@ -295,6 +420,7 @@ impl eframe::App for App {
                 s.done,
                 s.total,
                 s.finished.clone(),
+                s.after.clone(),
             )
         };
         if !looking
@@ -353,11 +479,13 @@ impl eframe::App for App {
                         ),
                         None => "Settings: relay.conf is written to the board.".into(),
                     }),
-                    Some(Err(e)) => ui.colored_label(egui::Color32::LIGHT_RED, e),
+                    Some(Err(e)) => ui.colored_label(BAD, e),
                     None => ui.label("Settings: the defaults (put a relay.conf beside this program to change them)."),
                 };
             }
             if !self.antenna {
+                ui.add_space(6.0);
+                self.settings_ui(ui, flashing);
                 ui.add_space(6.0);
                 self.secret_ui(ui);
             }
@@ -387,16 +515,18 @@ impl eframe::App for App {
                 }
             });
             if let Some(p) = &problem {
-                ui.colored_label(egui::Color32::LIGHT_RED, p);
+                ui.colored_label(BAD, p);
             }
             if !self.antenna {
-                ui.checkbox(
+                switch(
+                    ui,
                     &mut self.keep,
-                    "Keep the address and the version floor that are on the board (untick for a factory reset)",
+                    "Keep the address and the version floor that are on the board (off: factory reset)",
                 );
             }
             let keeping = self.keep && !self.antenna;
-            ui.checkbox(
+            switch(
+                ui,
                 &mut self.sure,
                 if keeping {
                     "It is the board I want to use."
@@ -424,21 +554,29 @@ impl eframe::App for App {
                     0.0
                 };
                 ui.add(egui::ProgressBar::new(fraction).show_percentage());
-                ui.label(&message);
+                ui.horizontal(|ui| {
+                    if fraction >= 1.0 || total == 0 {
+                        ui.spinner();
+                    }
+                    ui.label(&message);
+                });
             }
             match &finished {
                 Some(Ok(())) if !flashing => {
                     ui.colored_label(
-                        egui::Color32::LIGHT_GREEN,
+                        GOOD,
                         if self.antenna {
                             "Done. The board is an IndieMesh antenna now."
                         } else {
-                            "Done. The board restarts as a standalone IndieMesh node."
+                            "Done. The board restarts as a standalone IndieMesh node. You can unplug it now."
                         },
                     );
+                    if !after.is_empty() {
+                        ui.label(&after);
+                    }
                 }
                 Some(Err(e)) => {
-                    ui.colored_label(egui::Color32::LIGHT_RED, format!("Failed: {e}"));
+                    ui.colored_label(BAD, format!("Failed: {e}"));
                     ui.label("Unplug the board, plug it in again (hold BOOT while plugging in if it is not seen) and retry.");
                 }
                 _ => {}
@@ -457,6 +595,10 @@ fn main() -> eframe::Result {
     eframe::run_native(
         "IndieMesh flasher",
         options,
-        Box::new(|_| Ok(Box::new(App::new()))),
+        Box::new(|cc| {
+            // Light and plain: dark text on a light page reads well on every screen.
+            cc.egui_ctx.set_visuals(egui::Visuals::light());
+            Ok(Box::new(App::new()))
+        }),
     )
 }

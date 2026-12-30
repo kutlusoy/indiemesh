@@ -152,6 +152,26 @@ pub fn keeping(len: usize) -> Vec<std::ops::Range<usize>> {
         .collect()
 }
 
+/// Where a write is, so that the window can say what it waits for.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Stage {
+    Connecting,
+    Writing,
+    Settings,
+    Restarting,
+}
+
+impl Stage {
+    pub fn text(self) -> &'static str {
+        match self {
+            Self::Connecting => "Connecting to the board. Do not unplug it.",
+            Self::Writing => "Writing the firmware. Do not unplug the board.",
+            Self::Settings => "Writing the settings. Do not unplug the board.",
+            Self::Restarting => "Written. Restarting the board ...",
+        }
+    }
+}
+
 /// Writes the image (and the settings of a standalone board). With `keep` the identity, the
 /// settings and the version floor that are on the board stay; without it everything is erased
 /// first (a factory reset).
@@ -161,8 +181,11 @@ pub fn write(
     settings: Option<&[u8]>,
     keep: bool,
     progress: &dyn Fn(usize, usize),
+    stage: &dyn Fn(Stage),
 ) -> Result<(), String> {
+    stage(Stage::Connecting);
     let mut flasher = open(&board.port)?;
+    stage(Stage::Writing);
     if keep {
         flasher
             .erase_region(OTADATA.start as u32, (OTADATA.end - OTADATA.start) as u32)
@@ -179,6 +202,7 @@ pub fn write(
             .map_err(|e| format!("writing: {e}"))?;
     }
     if let Some(record) = settings {
+        stage(Stage::Settings);
         let mut sector = record.to_vec();
         sector.resize(SECTOR, 0xFF);
         flasher
@@ -187,6 +211,8 @@ pub fn write(
                 format!("The firmware is on the board, but the settings could not be written ({e}). Run it again.")
             })?;
     }
+    // Everything is on the board from here on; only the restart is left.
+    stage(Stage::Restarting);
     let chip = flasher.chip();
     flasher
         .connection()
