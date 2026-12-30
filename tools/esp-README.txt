@@ -58,6 +58,8 @@ A standalone board works with its defaults. The flasher window has a box "Settin
 autonomous updates; after a successful flash it writes what you chose to relay.conf beside the
 flasher, so the next board starts from the same values. The window also has a part "Start from nothing": it erases the whole board (program, address,
 settings, version floor) after you switch on the confirmation; flash the board again afterwards.
+"Read from the board" in the settings box reads the settings of a board that was flashed
+before into the fields (the update secret and the identity are never shown or copied).
 The window shows "Done ... You can unplug
 it now" when the board is written; if the board does not answer the restart, it says that it is
 written and safe to unplug. For everything else (status light pin, a fixed identity, LoRa ...):

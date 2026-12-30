@@ -327,6 +327,23 @@ fn write_once(
     Ok(())
 }
 
+/// Reads the settings record of a board that was flashed before. `None`: the board holds none
+/// (never flashed by this flasher, or erased). The board is restarted afterwards.
+pub fn read_settings(board: &Board) -> Result<Option<im_relay::config::Record>, String> {
+    let mut flasher = open(&board.port)?;
+    let path =
+        std::env::temp_dir().join(format!("indiemesh-flasher-read-{}.bin", std::process::id()));
+    let len = im_relay::config::LEN as u32;
+    let result = flasher
+        .read_flash(CONFIG_OFFSET, len, 0x1000, 64, path.clone())
+        .map_err(|e| format!("reading: {}", chain(&e)))
+        .and_then(|()| std::fs::read(&path).map_err(|e| format!("reading: {e}")));
+    let _ = std::fs::remove_file(&path);
+    let chip = flasher.chip();
+    let _ = flasher.connection().reset_after(true, chip);
+    Ok(im_relay::config::Record::decode(&result?))
+}
+
 /// Erases everything on the board: the program, the address, the settings and the version floor.
 /// The board stays empty until it is flashed again.
 pub fn wipe(board: &Board, stage: &dyn Fn(Stage)) -> Result<(), String> {

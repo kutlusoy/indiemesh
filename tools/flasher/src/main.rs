@@ -25,6 +25,9 @@ struct Shared {
     finished: Option<Result<(), String>>,
     /// When the restart began: after it the board holds everything, whatever the port does next.
     restarting: Option<Instant>,
+    reading: bool,
+    /// The settings read from a board that was flashed before; taken over by the window.
+    read: Option<Result<Option<im_relay::config::Record>, String>>,
     /// What to tell after a successful run (where relay.conf went, a restart that stayed quiet).
     after: String,
 }
@@ -55,6 +58,8 @@ struct App {
     wiped: bool,
     /// The person confirmed the erase.
     wipe_sure: bool,
+    /// What the last read of a board found, for the person.
+    read_note: String,
 }
 
 /// A switch, not a check box.
@@ -127,6 +132,7 @@ impl App {
             values,
             wiped: false,
             wipe_sure: false,
+            read_note: String::new(),
         };
         app.look();
         app
@@ -278,10 +284,76 @@ impl App {
         });
     }
 
-    fn settings_ui(&mut self, ui: &mut egui::Ui, flashing: bool) {
+    /// Reads the settings of a board that was flashed before (the secret is never shown).
+    fn read_board(&mut self, board: Board) {
+        let shared = self.shared.clone();
+        {
+            let mut s = shared.lock().unwrap();
+            if s.reading || s.flashing {
+                return;
+            }
+            s.reading = true;
+            s.read = None;
+        }
+        self.read_note = "Reading the board ...".into();
+        std::thread::spawn(move || {
+            let result = flash::read_settings(&board);
+            let mut s = shared.lock().unwrap();
+            s.reading = false;
+            s.read = Some(result);
+        });
+    }
+
+    fn settings_ui(&mut self, ui: &mut egui::Ui, flashing: bool, board: Option<&Board>) {
+        let taken = self.shared.lock().unwrap().read.take();
+        if let Some(result) = taken {
+            self.read_note = match result {
+                Ok(Some(record)) => {
+                    self.auto = record.auto_update;
+                    let note = match (&record.secret, &self.secret) {
+                        (None, _) => "The board holds no update secret.".to_string(),
+                        (Some(k), secret::State::Stored(mine)) if k == mine => {
+                            format!("Its update secret is the one stored here ({}).", secret::fingerprint(k))
+                        }
+                        (Some(k), _) => format!(
+                            "Its update secret ({}) is not the one stored here. Flashing writes the stored one, or none.",
+                            secret::fingerprint(k)
+                        ),
+                    };
+                    self.values = im_relay::config::Record {
+                        secret: None,
+                        seed: None,
+                        ..record
+                    };
+                    format!("Settings read from the board. {note}")
+                }
+                Ok(None) => {
+                    "The board holds no settings of this program (never flashed here, or erased)."
+                        .into()
+                }
+                Err(e) => format!("Could not read the board: {e}"),
+            };
+        }
         ui.group(|ui| {
             ui.set_width(ui.available_width());
             ui.strong("Settings of the board");
+            ui.horizontal(|ui| {
+                let busy = flashing || self.shared.lock().unwrap().reading;
+                if ui
+                    .add_enabled(board.is_some() && !busy, egui::Button::new("Read from the board"))
+                    .clicked()
+                {
+                    if let Some(b) = board {
+                        self.read_board(b.clone());
+                    }
+                }
+                if busy && self.shared.lock().unwrap().reading {
+                    ui.spinner();
+                }
+            });
+            if !self.read_note.is_empty() {
+                ui.label(&self.read_note);
+            }
             ui.add_enabled_ui(!flashing, |ui| {
                 switch(ui, &mut self.values.relay, "Relay for others (off: the board only announces itself)");
                 egui::Grid::new("settings").num_columns(2).show(ui, |ui| {
@@ -526,7 +598,7 @@ impl eframe::App for App {
             }
             if !self.antenna {
                 ui.add_space(6.0);
-                self.settings_ui(ui, flashing);
+                self.settings_ui(ui, flashing, board.as_ref());
                 ui.add_space(6.0);
                 self.secret_ui(ui);
             }
@@ -576,7 +648,8 @@ impl eframe::App for App {
                 },
             );
             ui.add_space(6.0);
-            let ready = board.is_some() && problem.is_none() && self.sure && !flashing && !looking;
+            let reading = self.shared.lock().unwrap().reading;
+            let ready = board.is_some() && problem.is_none() && self.sure && !flashing && !looking && !reading;
             if ui
                 .add_enabled(
                     ready,
