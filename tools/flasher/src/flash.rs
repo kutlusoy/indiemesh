@@ -2,6 +2,7 @@
 
 use espflash::connection::{Connection, ResetAfterOperation, ResetBeforeOperation};
 use espflash::flasher::{FlashSize, Flasher};
+use espflash::image_format::Segment;
 use espflash::target::ProgressCallbacks;
 use serialport::{FlowControl, SerialPortType, UsbPortInfo};
 use std::path::{Path, PathBuf};
@@ -165,17 +166,24 @@ fn chain(e: &dyn std::error::Error) -> String {
     text
 }
 
-struct Report<'a>(&'a dyn Fn(usize, usize));
+struct Report<'a> {
+    progress: &'a dyn Fn(usize, usize),
+    stage: &'a dyn Fn(Stage),
+}
 
 impl ProgressCallbacks for Report<'_> {
     fn init(&mut self, _addr: u32, total: usize) {
-        (self.0)(0, total);
+        (self.progress)(0, total);
     }
     fn update(&mut self, current: usize) {
-        (self.0)(current, 0);
+        (self.progress)(current, 0);
     }
-    fn verifying(&mut self) {}
-    fn finish(&mut self, _skipped: bool) {}
+    fn verifying(&mut self) {
+        (self.stage)(Stage::Verifying);
+    }
+    fn finish(&mut self, _skipped: bool) {
+        (self.stage)(Stage::Writing);
+    }
 }
 
 /// The NVS partition of the default layout holds the identity, the settings and the version floor
@@ -214,7 +222,7 @@ pub enum Stage {
     Slower,
     Erasing,
     Writing,
-    Settings,
+    Verifying,
     Restarting,
 }
 
@@ -225,7 +233,9 @@ impl Stage {
             Self::Slower => "The first try failed. Trying again, more slowly ...",
             Self::Erasing => "Erasing the whole board. Do not unplug it.",
             Self::Writing => "Writing the firmware. Do not unplug the board.",
-            Self::Settings => "Writing the settings. Do not unplug the board.",
+            Self::Verifying => {
+                "Checking what was written. This can take a minute. Do not unplug the board."
+            }
             Self::Restarting => "Written. Restarting the board ...",
         }
     }
@@ -268,65 +278,45 @@ fn write_once(
 ) -> Result<(), String> {
     stage(Stage::Connecting);
     let mut flasher = open_with(&board.port, way)?;
-    stage(Stage::Writing);
-    // A full write carries the settings inside the image: one write, no second talk to the board.
-    let combined;
-    let (image, settings) = match (keep, settings) {
-        (false, Some(record)) => {
-            combined = with_settings(image, record);
-            (combined.as_slice(), None)
-        }
-        _ => (image, settings),
-    };
+    // Everything goes in one call: a second call after the first one leaves the flash mode of the
+    // boot loader, and on a board that talks over its own USB port that second talk is lost.
+    let mut sector = settings.map(<[u8]>::to_vec);
+    if let Some(s) = &mut sector {
+        s.resize(SECTOR, 0xFF);
+    }
+    let mut parts: Vec<(u32, Vec<u8>)> = Vec::new();
     if keep {
         flasher
             .erase_region(OTADATA.start as u32, (OTADATA.end - OTADATA.start) as u32)
             .map_err(|e| format!("erasing: {}", chain(&e)))?;
         for part in keeping(image.len()) {
-            flasher
-                .write_bin_to_flash(part.start as u32, &image[part], &mut Report(progress))
-                .map_err(|e| format!("writing: {}", chain(&e)))?;
+            parts.push((part.start as u32, image[part].to_vec()));
+        }
+        if let Some(s) = sector {
+            parts.push((CONFIG_OFFSET, s));
         }
     } else {
+        stage(Stage::Erasing);
         flasher
             .erase_flash()
             .map_err(|e| format!("erasing: {}", chain(&e)))?;
-        flasher
-            .write_bin_to_flash(0, image, &mut Report(progress))
-            .map_err(|e| format!("writing: {}", chain(&e)))?;
+        // The settings lie inside the image: one segment.
+        let whole = match sector {
+            Some(s) => with_settings(image, &s),
+            None => image.to_vec(),
+        };
+        parts.push((0, whole));
     }
-    if let Some(record) = settings {
-        stage(Stage::Settings);
-        let mut sector = record.to_vec();
-        sector.resize(SECTOR, 0xFF);
-        // The port can drop a talk after a long write: connect again and try three times.
-        let mut last = String::new();
-        let mut done = false;
-        for attempt in 0..3 {
-            if attempt > 0 {
-                std::thread::sleep(std::time::Duration::from_millis(1500));
-                match open_with(&board.port, way) {
-                    Ok(again) => flasher = again,
-                    Err(e) => {
-                        last = e;
-                        continue;
-                    }
-                }
-            }
-            match flasher.write_bin_to_flash(CONFIG_OFFSET, &sector, &mut Report(&|_, _| {})) {
-                Ok(()) => {
-                    done = true;
-                    break;
-                }
-                Err(e) => last = chain(&e),
-            }
-        }
-        if !done {
-            return Err(format!(
-                "The firmware is on the board, but the settings could not be written ({last}). Run it again."
-            ));
+    for (_, data) in &mut parts {
+        while data.len() % 4 != 0 {
+            data.push(0xFF);
         }
     }
+    let segments: Vec<Segment<'_>> = parts.iter().map(|(a, d)| Segment::new(*a, d)).collect();
+    stage(Stage::Writing);
+    flasher
+        .write_bins_to_flash(&segments, &mut Report { progress, stage })
+        .map_err(|e| format!("writing: {}", chain(&e)))?;
     // Everything is on the board from here on; only the restart is left.
     stage(Stage::Restarting);
     let chip = flasher.chip();

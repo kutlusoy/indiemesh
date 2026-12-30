@@ -5,6 +5,7 @@
 
 mod conf;
 mod flash;
+mod logfile;
 mod profile;
 mod secret;
 
@@ -432,7 +433,21 @@ impl App {
     }
 }
 
+const PAGE: egui::Color32 = egui::Color32::from_rgb(242, 242, 244);
+
+fn light() -> egui::Visuals {
+    let mut v = egui::Visuals::light();
+    v.panel_fill = PAGE;
+    v.window_fill = PAGE;
+    v.extreme_bg_color = egui::Color32::WHITE;
+    v
+}
+
 impl eframe::App for App {
+    fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
+        PAGE.to_normalized_gamma_f32()
+    }
+
     fn ui(&mut self, ui: &mut egui::Ui, _frame: &mut eframe::Frame) {
         let ctx = ui.ctx().clone();
         ctx.request_repaint_after(Duration::from_millis(300));
@@ -623,6 +638,7 @@ impl eframe::App for App {
                 Some(Err(e)) => {
                     ui.colored_label(BAD, format!("Failed: {e}"));
                     ui.label("Unplug the board, plug it in again (hold BOOT while plugging in if it is not seen) and retry.");
+                    ui.label(format!("What happened step by step: {}", logfile::path().display()));
                 }
                 _ => {}
             }
@@ -631,6 +647,7 @@ impl eframe::App for App {
 }
 
 fn main() -> eframe::Result {
+    logfile::start();
     let options = eframe::NativeOptions {
         viewport: egui::ViewportBuilder::default()
             .with_inner_size([600.0, 640.0])
@@ -641,8 +658,10 @@ fn main() -> eframe::Result {
         "IndieMesh flasher",
         options,
         Box::new(|cc| {
-            // Light and plain: dark text on a light page reads well on every screen.
-            cc.egui_ctx.set_visuals(egui::Visuals::light());
+            // Light and plain: dark text on a very light grey page reads well on every screen,
+            // whatever the system theme is.
+            cc.egui_ctx.set_theme(egui::ThemePreference::Light);
+            cc.egui_ctx.set_visuals_of(egui::Theme::Light, light());
             Ok(Box::new(App::new()))
         }),
     )

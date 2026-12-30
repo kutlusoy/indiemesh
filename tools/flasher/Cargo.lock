@@ -1348,6 +1348,7 @@ dependencies = [
  "getrandom",
  "im-radio",
  "im-relay",
+ "log",
  "serialport",
  "sha2 0.10.9",
 ]
